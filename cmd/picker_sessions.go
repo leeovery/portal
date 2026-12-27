@@ -77,19 +77,20 @@ func (s shownIndex) doing(heard agents.Sessions, sessions []tui.Session) []tui.S
 func runningDoing(heard agents.Sessions, s tui.Session) agents.Doing {
 	doing := heard.Shows(s.Name, s.Created, s.PID, s.Foreground)
 	if doing.Since.IsZero() {
-		doing.Since = lastIn(heard, s)
+		doing.Since = lastIn(heard, s.Name, s.Created, s.PID)
 	}
 	return doing
 }
 
-// lastIn is when somebody was last in s, as near as can be told: the latest of
-// its making, its agent's last word, if it had one, and the last look, since one
-// who quits an agent is in its session, and leaves it after.
-func lastIn(heard agents.Sessions, s tui.Session) time.Time {
-	times := []time.Time{s.Created, heard.Last(s.Name, s.Created, s.PID).Since}
+// lastIn is when somebody was last in the session name, created at created and
+// running pid, as near as can be told: the latest of its making, its agent's last
+// word, if it had one, and the last look, since one who quits an agent is in its
+// session, and leaves it after.
+func lastIn(heard agents.Sessions, name string, created time.Time, pid int) time.Time {
+	times := []time.Time{created, heard.Last(name, created, pid).Since}
 	if dir, err := state.Dir(); err == nil {
 		// A look that can't be read is none.
-		looked, _ := state.LookedAt(dir, s.Name)
+		looked, _ := state.LookedAt(dir, name)
 		times = append(times, looked)
 	}
 	return slices.MaxFunc(times, time.Time.Compare)
@@ -103,9 +104,9 @@ func asleepDoing(heard agents.Sessions, e sessionindex.Entry) agents.Doing {
 	if e.Snoozed() {
 		return agents.Doing{Since: e.Asleep.At}
 	}
-	last := heard.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground.State)
+	last := heard.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground.Settled)
 	if last.Since.IsZero() {
-		last.Since = cmp.Or(e.CreatedAt, e.Asleep.At)
+		last.Since = cmp.Or(lastIn(heard, e.Name, e.CreatedAt, e.PID), e.Asleep.At)
 	}
 	return last
 }

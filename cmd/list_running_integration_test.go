@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/zmxtest"
@@ -25,6 +26,19 @@ func (w *bootWorld) awaitForeground(t *testing.T, name, program string) {
 	}) {
 		t.Fatalf("%s's foreground = %+v, want %q there\n--- portal.log ---\n%s", name, got.Foreground, program, w.log())
 	}
+}
+
+// awaitSettled waits for a program to have settled as what name runs.
+func (w *bootWorld) awaitSettled(t *testing.T, name string) foreground.State {
+	t.Helper()
+	var got sessionindex.Entry
+	if !harnesstest.PollUntil(t, dropSettle, 50*time.Millisecond, func() bool {
+		got, _ = w.entry(name)
+		return got.Foreground.Settled.Program != ""
+	}) {
+		t.Fatalf("%s's foreground = %+v, want a program settled there\n--- portal.log ---\n%s", name, got.Foreground, w.log())
+	}
+	return got.Foreground.Settled
 }
 
 // assertListedAs holds list --long, with one session, to its state and program.
@@ -98,19 +112,43 @@ func TestAProgramEndedByAShutdownWasRunningAgainstZmx(t *testing.T) {
 	client := zmxtest.Attach(t, w.dir.Backend, name)
 	w.awaitForeground(t, name, "")
 	client.Type(t, "/bin/sleep 1000\r")
-	w.awaitForeground(t, name, "sleep")
-	ran, _ := w.entry(name)
+	ran := w.awaitSettled(t, name)
 
 	client.Type(t, "\x03")
 	w.awaitPolls(t, 3)
 	w.assertListedAs(t, "shell", "-")
 	w.endSaver(t)
-	if e, _ := w.entry(name); e.Foreground != ran.Foreground {
-		t.Errorf("the session is said to have run %+v, want sleep, %+v", e.Foreground, ran.Foreground)
+	if e, _ := w.entry(name); ran.Program != "sleep" || e.Foreground.Settled != ran {
+		t.Errorf("the session is said to have run %+v, want sleep, %+v", e.Foreground, ran)
 	}
 	w.end(t, name)
 
 	w.portal(t, "list")
 	w.assertRunning(t)
 	w.terminal(t, "open").awaitAfter(t, 0, "was running")
+}
+
+// A program left in a shell typed inside the session leaves a prompt that isn't
+// the session's own process's, which the next poll finds: its row waits for
+// nothing more, though what it would say after a stop does.
+func TestAProgramLeftInAShellInsideASessionAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.keepEnded()
+	w.portal(t, "list")
+	name := w.open(t)
+	client := zmxtest.Attach(t, w.dir.Backend, name)
+	w.awaitForeground(t, name, "")
+	client.Type(t, "/bin/bash --norc --noprofile\r")
+	w.awaitPolls(t, 1)
+	w.assertListedAs(t, "shell", "-")
+	client.Type(t, "/bin/sleep 1000\r")
+	ran := w.awaitSettled(t, name)
+	w.assertListedAs(t, "running", "sleep")
+
+	client.Type(t, "\x03")
+	w.awaitPolls(t, 2)
+	w.assertListedAs(t, "shell", "-")
+	if e, _ := w.entry(name); e.Foreground.Settled != ran {
+		t.Errorf("the session's foreground = %+v, want %+v settled there still", e.Foreground, ran)
+	}
 }

@@ -1035,20 +1035,25 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 	t.Run("FindWork names the program with a session's terminal, but for a session just made", func(t *testing.T) {
 		s := newSubject(t)
 		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
-		found := func(age time.Duration) map[string]foreground.State {
+		found := func(age time.Duration) backend.Found {
 			t.Helper()
 			session := agedTo(t, s, "work", age)
 			got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session}, {Session: backend.Session{Name: "silent"}}})
 			if err != nil {
 				t.Fatalf("FindWork = %v", err)
 			}
-			return got.Foregrounds
+			return got
 		}
 
-		if got := found(longSince); len(got) != 1 || got["work"].Program != "sleep" || got["work"].PID <= 0 || got["work"].Started.IsZero() {
-			t.Errorf("FindWork found %+v with the terminal, want work's sleep, and its process", got)
+		got := found(longSince)
+		sleep := got.Foregrounds["work"]
+		if len(got.Foregrounds) != 1 || sleep.Program != "sleep" || sleep.PID <= 0 || sleep.Started.IsZero() {
+			t.Errorf("FindWork found %+v with the terminal, want work's sleep, and its process", got.Foregrounds)
 		}
-		if got := found(0); len(got) != 0 {
+		if programs := got.Programs["work"]; len(got.Programs) != 1 || len(programs) != 1 || foreground.ProcessOf(programs[0].PID, programs[0].Started) != sleep.Process() {
+			t.Errorf("FindWork found the programs %+v, want that sleep alone", got.Programs)
+		}
+		if got := found(0); len(got.Foregrounds)+len(got.Programs) != 0 {
 			t.Errorf("FindWork found %+v with the terminal of a session just made, want nothing", got)
 		}
 	})

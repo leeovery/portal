@@ -107,6 +107,24 @@ func (r Records) Of(name string, created time.Time, pid int) (Record, bool) {
 	return held, true
 }
 
+// Reporter is the program that reports for the session name, created at created
+// and running pid, where it is among there, those with the session's terminal:
+// the last to report that is, and zero with none.
+func (r Records) Reporter(name string, created time.Time, pid int, there []backend.Process) foreground.Process {
+	held, ok := r.Of(name, created, pid)
+	if !ok {
+		return foreground.Process{}
+	}
+	for _, reported := range append([]Record{held}, held.Behind...) {
+		for _, program := range reported.Programs() {
+			if slices.ContainsFunc(there, program.Same) {
+				return foreground.ProcessOf(program.PID, program.Started)
+			}
+		}
+	}
+	return foreground.Process{}
+}
+
 type states struct {
 	Version  int     `json:"version"`
 	Sessions Records `json:"sessions"`
@@ -275,31 +293,31 @@ func (s Sessions) Shows(name string, created time.Time, pid int, has foreground.
 }
 
 // Showed is what a session showed as until it ended: what its agent was last
-// known to be doing, as Last has it, or with none has, what was last found with
-// its terminal, the program there having ended with it. A prompt found there, or
-// a program that isn't the one that reported, is later than what the agent said,
-// all but how its work ended.
+// known to be doing, as Last has it, or with none has, what had settled at its
+// terminal, the program there having ended with it. A prompt there, or a program
+// that neither reported nor had the one that did beside it, is later than what
+// the agent said, all but how its work ended.
 func (s Sessions) Showed(name string, created time.Time, pid int, has foreground.State) Doing {
 	return s.last(name, created, pid, func(r Record) bool {
-		return has == foreground.State{} || slices.ContainsFunc(r.Programs(), processOf(has).Same)
+		return has == foreground.State{} || slices.ContainsFunc(r.Programs(), func(p backend.Process) bool {
+			reported := foreground.ProcessOf(p.PID, p.Started)
+			return reported == has.Process() || reported == has.Reporter
+		})
 	}).over(has)
-}
-
-func processOf(has foreground.State) backend.Process {
-	return backend.Process{PID: has.PID, Started: has.Started}
 }
 
 // Still is has, what was last found with the terminal of a live session running
 // pid, as it holds now: a shell once the program there has gone, or runs on
 // without the terminal, and the session's own shell has it back at its prompt.
 // Until then something else runs there, as a script's or a loop's next command
-// does, which the next look at the session is to name. It reads those two
+// does, or a shell started in the session is at its prompt, which the next look
+// at the session is to tell. It reads those two
 // processes at most, and what can't be read changes nothing.
 func (s Sessions) Still(pid int, has foreground.State) foreground.State {
 	if s.now == nil || has.Program == "" {
 		return has
 	}
-	named, of := s.now.process(processOf(has))
+	named, of := s.now.process(backend.Process(has.Process()))
 	switch {
 	case of == untold:
 		return has

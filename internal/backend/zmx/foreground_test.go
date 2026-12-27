@@ -94,9 +94,10 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		procs []zmx.Process
-		// left is that the session is left out.
-		left bool
-		want foreground.State
+		// left is that the session is left out, and nested that a prompt there isn't
+		// its own process's.
+		left, nested bool
+		want         foreground.State
 	}{
 		{name: "a program by its argv, not the kernel's name for it", want: named("agent", inner, 1), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "2.1.0", ""), 1, "/opt/bin/agent", "--key", "hunter2"),
@@ -134,10 +135,10 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "a program beside a shell given a command, whichever began first", want: named("tee", agent, 2), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "sh", "-c", "read answer"), run(child(agent, pid, inner, "tee", ""), 2, "tee"),
 		}},
-		{name: "a shell started in the session, at its prompt", want: foreground.AtPrompt(), procs: []zmx.Process{
+		{name: "a shell started in the session, at its prompt", nested: true, want: foreground.AtPrompt(), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "-i"),
 		}},
-		{name: "a shell at its prompt under one given a command", want: foreground.AtPrompt(), procs: []zmx.Process{
+		{name: "a shell at its prompt under one given a command", nested: true, want: foreground.AtPrompt(), procs: []zmx.Process{
 			run(leading(pid, inner, "bash", ""), 0, "sh", "-c", "zsh; echo left"), run(child(inner, pid, inner, "zsh", ""), 1, "zsh"),
 		}},
 		{name: "a program in a shell started in the session", want: named("vim", agent, 2), procs: []zmx.Process{
@@ -160,6 +161,12 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "left out as a job ends, its shell yet to take the terminal back", left: true, procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), exiting(child(inner, pid, inner, "vim", "")),
 		}},
+		{name: "a shell given a command, beside one at its prompt", want: named("sh", agent, 2), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "zsh", ""), 1, "-zsh"), run(child(agent, pid, inner, "bash", ""), 2, "sh", "-c", "read answer"),
+		}},
+		{name: "left out as the session's own process ends, another group in its foreground", left: true, procs: []zmx.Process{
+			exiting(leading(pid, inner, "zsh", "")), run(child(inner, pid, inner, "vim", ""), 1, "vim"),
+		}},
 		{name: "left out as the session's own process ends", left: true, procs: []zmx.Process{exiting(leading(pid, pid, "zsh", ""))}},
 		{name: "left out once that has gone", left: true},
 		{name: "left out while the program's arguments can't be read", left: true, procs: []zmx.Process{unread}},
@@ -178,6 +185,24 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 			if err != nil || !maps.Equal(got.Foregrounds, want) {
 				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, want)
 			}
+			if own := tt.want.Prompt && !tt.nested; got.OwnPrompts["work"] != own {
+				t.Errorf("FindWork says the prompt is the session's own: %v, want %v", !own, own)
+			}
 		})
+	}
+}
+
+// A login shell still starting has helpers of its own there.
+func TestFindWork_LeavesOutWhatASessionJustMadeRuns(t *testing.T) {
+	b, made := newBackend(t, "/tmp/zx-foreground"), time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	helper := child(101, 100, 101, "path_helper", "")
+	helper.Args.Argv = []string{"/usr/libexec/path_helper", "-s"}
+	zmx.FakeProcesses(b, []zmx.Process{leading(100, 101, "zsh", ""), helper}, nil)
+	for age, want := range map[time.Duration]int{time.Second: 0, time.Minute: 1} {
+		zmx.FakeNow(b, made.Add(age))
+		got, err := b.FindWork(t.Context(), []backend.Work{{Session: backend.Session{Name: "work", PID: 100, Created: made}}})
+		if err != nil || len(got.Foregrounds) != want || len(got.Programs) != want {
+			t.Errorf("FindWork %s on found %+v, %v; want %d with the terminal", age, got, err, want)
+		}
 	}
 }

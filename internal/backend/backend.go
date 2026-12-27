@@ -267,6 +267,11 @@ type Work struct {
 type Found struct {
 	Dirs        map[string]string
 	Foregrounds map[string]foreground.State
+	// OwnPrompts are the sessions at a prompt whose own process draws it, and not a
+	// shell started in one.
+	OwnPrompts map[string]bool
+	// Programs is what Foreground finds, in the same read.
+	Programs map[string][]Process
 }
 
 // SocketFile is one socket file, == to itself alone: a session made again under

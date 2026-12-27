@@ -104,6 +104,9 @@ func TestShows_ASessionWithNoAgentHeard(t *testing.T) {
 		{"a script", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash", "./npm"), npm, running},
 		{"a shell given a command", (&processes{}).under(front, "sh", "-c", "read answer"), own, running},
 
+		{"a shell whose arguments can't be read", &processes{table: table{}.running(front, program).as("bash", program)}, npm, running},
+		{"a program whose arguments read as a shell's at its prompt", (&processes{table: table{}.running(front, program)}).exec(program, "npm"), npm, running},
+
 		{"a shell once that has gone", (&processes{}).under(front, "-zsh"), npm, shell},
 		{"a shell once its pid is another's", (&processes{table: table{}.running(front, reused)}).under(front, "-zsh"), npm, shell},
 		{"a shell once it has become one", (&processes{table: table{}.running(front, program).as("zsh", program)}).exec(program, "zsh"), npm, shell},
@@ -181,6 +184,9 @@ func TestShowed_AnAgentHeard(t *testing.T) {
 	vim := foreground.State{Program: "vim", PID: 5150, Started: created.Add(time.Minute)}
 	beside := npm
 	beside.PID, beside.Started = helper.PID, helper.Started
+	under := foreground.State{Program: "work.sh", PID: 5151, Started: created, Reporter: npm.Process()}
+	besideAnother := under
+	besideAnother.Reporter = foreground.ProcessOf(5152, created)
 	reused := npm
 	reused.Started = npm.Started.Add(time.Second)
 	together := record(at(working, ""))
@@ -199,6 +205,8 @@ func TestShowed_AnAgentHeard(t *testing.T) {
 	}{
 		{"its word, with the program that reported there", record(at(idle, "")), npm, word(agents.Idle)},
 		{"its word, with one of several that may have", together, beside, word(agents.Working)},
+		{"its word, with the script it runs under there", record(at(working, "")), under, word(agents.Working)},
+		{"a script that ran another agent", record(at(working, "")), besideAnother, agents.Doing{Mark: agents.Unheard, Program: "work.sh"}},
 		{"its word, with nothing known", record(at(working, "")), foreground.State{}, word(agents.Working)},
 		{"its word, with one behind another there", behind, npm, word(agents.Working)},
 		{"a prompt", record(at(idle, "")), foreground.AtPrompt(), agents.Doing{}},
@@ -254,5 +262,38 @@ func TestAReadingAsksForEachProcessOnce(t *testing.T) {
 		if n != 1 {
 			t.Errorf("process %d read %d times, want once", pid, n)
 		}
+	}
+}
+
+func TestReporter(t *testing.T) {
+	one, other := record(at(working, "")), record(at(working, ""))
+	other.Program, other.Others = helper, []backend.Process{{PID: 5160, Started: created}}
+	behind := other
+	behind.Behind = []agents.Record{one}
+	for name, tt := range map[string]struct {
+		heard agents.Record
+		there []backend.Process
+		want  backend.Process
+	}{
+		"the program heard, beside others":       {one, []backend.Process{helper, program}, program},
+		"one of several that may have reported":  {other, other.Others, other.Others[0]},
+		"one behind, once the last has gone":     {behind, []backend.Process{program}, program},
+		"the last to report, with both there":    {behind, []backend.Process{program, helper}, helper},
+		"none, where none there is it":           {one, []backend.Process{helper}, backend.Process{}},
+		"none, where its pid is another's since": {one, []backend.Process{{PID: program.PID, Started: program.Started.Add(time.Second)}}, backend.Process{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := foreground.Process{}
+			if tt.want.PID != 0 {
+				want = foreground.ProcessOf(tt.want.PID, tt.want.Started)
+			}
+			records := agents.Records{session: tt.heard}
+			if got := records.Reporter(session, created, sessionPID, tt.there); got != want {
+				t.Errorf("Reporter = %+v, want %+v", got, want)
+			}
+			if got := records.Reporter(session, created.Add(time.Second), sessionPID, tt.there); got != (foreground.Process{}) {
+				t.Errorf("Reporter of another creation = %+v, want none", got)
+			}
+		})
 	}
 }

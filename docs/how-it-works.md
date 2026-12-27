@@ -71,14 +71,16 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 ### Programs Portal can't hear
 
-Most programs report nothing. A session running one shows `›` and the program's name, such as `npm` or `vim`. The daemon reads the name from the session's processes every few seconds, and keeps it in `state/sessions.json`, so a list can be that long in naming a new one. One that has ended goes from the list at once.
+Most programs report nothing. A session running one shows `›` and the program's name, such as `npm` or `vim`. The daemon reads the name from the session's processes every few seconds, and keeps it in `state/sessions.json`, so a list can be that long in naming a new one. One that has ended goes from the list at once, or in a few seconds where it ran in a shell you had started inside the session.
 
 - **It is the outermost program in the session's foreground**, the first of a pipeline, whatever that runs in turn. A shell script is one too, by its file's name, such as `deploy.sh`, from its start to its end. With nothing there but a shell at its prompt, the session shows `$`.
+- **Some go by another name.** An agent or tool that runs in Node or Python can show as `node` or `python3`.
+- **What the shell does itself is no program.** A loop shows the command it is on, and shows as a shell between commands, as does a `read` you typed.
 - **Only the name is kept, never the arguments**, which may hold a secret. The name of a shell's script is the one it reads.
 - **A program Portal can't name shows `$`**, as one run by `sudo` does, and so does any session Portal has yet to look at.
 - **An agent's own reports always win.** Once Portal has heard from it, its session shows what it says.
 
-After a restart a session says `was running` or `was a shell` by the same record. That comes before what its agent last said, unless the agent was what still ran there, or how its work ended is news to you. A program you had left counts until its session has been at its prompt for two minutes, since a shutdown ends programs before their sessions. A session saved before Portal kept the record says neither.
+After a restart a session says `was running` or `was a shell` by the same record. That comes before what its agent last said, unless the agent still ran there, on its own or in a script, or how its work ended is news to you. A program counts once it has been there for a few seconds, and until its session has been at its prompt for two minutes, since a shutdown ends programs before their sessions. So one you left suspended longer than that says `was a shell`. A session saved before Portal kept the record says neither.
 
 ## After a restart
 

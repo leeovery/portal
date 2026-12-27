@@ -22,7 +22,26 @@ type State struct {
 	Started time.Time `json:"started,omitzero"`
 	// Prompt is a shell there, running nothing.
 	Prompt bool `json:"prompt,omitempty"`
+	// Reporter is the program that reported what it was doing, where that had the
+	// terminal beside Program or is it: a script's agent, say. It is zero with none.
+	Reporter Process `json:"reporter,omitzero"`
 }
+
+// Process is one process, by its pid and when it started, which tells it from a
+// later one given the same pid.
+type Process struct {
+	PID     int       `json:"pid"`
+	Started time.Time `json:"started"`
+}
+
+// ProcessOf is the process pid started at started, == to itself once read back
+// from a file.
+func ProcessOf(pid int, started time.Time) Process {
+	return Process{PID: pid, Started: started.UTC().Round(0)}
+}
+
+// Process is Program's, zero with none.
+func (s State) Process() Process { return Process{PID: s.PID, Started: s.Started} }
 
 // AtPrompt is a shell at its prompt.
 func AtPrompt() State { return State{Prompt: true} }

@@ -46,7 +46,7 @@ A coding agent resumes a conversation by its id, which only the agent knows, and
 }
 ```
 
-It counts from the next conversation you start or clear. Then `xctl hook list` shows the session with its command, which is how you know it worked. To have the conversation come back by itself after a restart, add `--resume-mode eager` to the line. Portal can't hear an agent that came back so, and shows its session as `$` until you start the agent again.
+It counts from the next conversation you start or clear. Then `xctl hook list` shows the session with its command, which is how you know it worked. To have the conversation come back by itself after a restart, add `--resume-mode eager` to the line. Portal can't hear an agent that came back so, and shows its session as [running](how-it-works.md#programs-portal-cant-hear), under the agent's name, until you start the agent again.
 
 **Another agent** can use the same line if its start hook hands over a JSON object on standard input, with the conversation's id in it as text:
 
