@@ -287,12 +287,13 @@ func (e Entry) RecordsCreationOf(read Entry) bool {
 	return e.SameCreation(read.CreatedAt, read.PID)
 }
 
-// adopt makes the creation created, running pid, the entry at i's own, asleep
-// no more, recording the change as op, why it was adopted in its detail.
+// adopt makes the creation created, running pid, the entry at i's own, asleep no
+// more and with nothing known of what has its terminal. It records the change as
+// op, why it was adopted in its detail.
 func (idx *Index) adopt(i int, created time.Time, pid int, op, why string) {
 	e := &idx.sessions[i]
 	detail := fmt.Sprintf("%s; pid %d, in place of %s", why, pid, creationOf(*e))
-	e.CreatedAt, e.PID = created, pid
+	e.CreatedAt, e.PID, e.Foreground = created, pid, Foreground{}
 	idx.changes = append(idx.changes, change{op: op, session: e.Name, value: created.UTC().Format(time.RFC3339), detail: detail})
 	idx.clearAsleep(i, madeAgain)
 }

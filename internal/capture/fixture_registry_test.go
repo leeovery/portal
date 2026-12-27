@@ -65,3 +65,25 @@ func TestFixtureByName_UnknownNameErrorText(t *testing.T) {
 		t.Errorf("FixtureByName(no-such-fixture) error = %v, want %s", err, want)
 	}
 }
+
+// No terminal is on a session that isn't running, so none has the dot of one.
+func TestNoFixturesSleepingSessionIsOpenInATerminal(t *testing.T) {
+	asleep := 0
+	for _, build := range fixtureBuilders() {
+		fx := build()
+		if fx.Lister == nil {
+			continue
+		}
+		for _, s := range fx.Lister.sessions {
+			if s.Asleep {
+				asleep++
+				if s.Attached {
+					t.Errorf("%s: %s sleeps, open in a terminal", fx.Name(), s.Name)
+				}
+			}
+		}
+	}
+	if asleep == 0 {
+		t.Error("no fixture has a session asleep, so this proves nothing")
+	}
+}

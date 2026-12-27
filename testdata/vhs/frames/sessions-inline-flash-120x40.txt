@@ -1,20 +1,20 @@
 
-  P O R T A L ▌   by state  by group  most recent                                                 4 running · 0 asleep
+  P O R T A L ▌   all  by state  by group  most recent                                            4 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ ⚠ quill-Ue9fLr closed externally — list updated
 
-    ASKING  1
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
+    ▼ ASKING  1
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
-    FINISHED  1
-    ✓ tessera-proxy-Vb3kQw                        tessera                                                          1h
+    ▼ FINISHED  1
+    ✓ tessera-proxy-Vb3kQw                        tessera                                                         1h
 
-    WORKING  1
-    … kiln-relayx-explore                         kiln                                                             3m
+    ▼ WORKING  1
+    … kiln-relayx-explore                         kiln                                                            3m
 
-    IDLE  1
-    · relayx-3RJDWA                               relayx                                                          31m
+    ▼ IDLE  1
+    · relayx-3RJDWA                               relayx                                                         31m
 
 
 
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several                          ? help
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze             ? help

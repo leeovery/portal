@@ -19,16 +19,23 @@ type sessionList struct {
 	arrangement
 	// matches is what a filter found, in place of the items while it has text.
 	matches []list.Item
-	input   textinput.Model
-	state   list.FilterState
+	// whole is the text a filter finds only held whole, empty for none: a session
+	// search's. Any other is found fuzzily.
+	whole string
+	// search is whether a session search opened the picker, whole being its term.
+	search bool
+	input  textinput.Model
+	state  list.FilterState
 	// began is what the cursor was on as the filter began, and chosen the match the
-	// user last left it on, none for none: in the filter's box only an arrow leaves it
-	// anywhere, and a change of the list's never does. The cursor goes back to chosen,
-	// else to began, once the filter is taken away.
+	// user last left it on, none for none: a change of the list's never leaves it
+	// anywhere. The cursor goes back to chosen, else to began, once the filter is taken
+	// away.
 	began, chosen lineID
-	cursor        int
-	// away is the session the cursor is on the line of only because it is folded
-	// into it, which it goes back to once that is in view, until the user moves.
+	// cursor is the item the cursor is on, -1 while the filter's box is open: what
+	// is typed and a chosen row never show at once.
+	cursor int
+	// away is the session the cursor is on the heading of only because it is folded
+	// away under it, which it goes back to once that is in view, until the user moves.
 	away lineID
 	// offset is the first line in view.
 	offset        int
@@ -59,7 +66,7 @@ func stillInput() textinput.Model {
 }
 
 // lineID is what a line of the list stands for however the list moves: a
-// session, by name, or the line that folds a group or its asleep sessions.
+// session, by name, or a heading.
 type lineID struct {
 	kind lineKind
 	key  string
@@ -68,13 +75,12 @@ type lineID struct {
 type lineIDer interface{ lineID() lineID }
 
 func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name} }
-func (i GroupItem) lineID() lineID   { return lineID{lineGroup, foldKey(i.Group)} }
-func (i AsleepItem) lineID() lineID  { return lineID{lineAsleep, foldKey(i.Group)} }
+func (i HeadingItem) lineID() lineID { return i.id }
 
-// renamed is id, a line of the group n names being that group's under its new name.
+// renamed is id, the heading of the group n names being that group's under its new name.
 func (id lineID) renamed(n naming) lineID {
-	if (id.kind == lineGroup || id.kind == lineAsleep) && id.key == foldKey(n.was) {
-		id.key = foldKey(n.now)
+	if id == groupLine(n.was) {
+		return groupLine(n.now)
 	}
 	return id
 }
@@ -84,18 +90,16 @@ func (id lineID) renamed(n naming) lineID {
 func (l *sessionList) renameGroup(n naming) {
 	l.items = slices.Clone(l.items)
 	for i, item := range l.items {
-		if id := idOf(item); id == id.renamed(n) {
-			continue
-		}
-		switch line := item.(type) {
-		case GroupItem:
-			line.Group = n.now
-			l.items[i] = line
-		case AsleepItem:
-			line.Group = n.now
-			l.items[i] = line
+		if heading, ok := item.(HeadingItem); ok && heading.id == groupLine(n.was) {
+			heading.id, heading.Group = groupLine(n.now), n.now
+			l.items[i] = heading
 		}
 	}
+	into := make(map[lineID]lineID, len(l.into))
+	for row, heading := range l.into {
+		into[row] = heading.renamed(n)
+	}
+	l.into = into
 	l.began, l.chosen = l.began.renamed(n), l.chosen.renamed(n)
 }
 
@@ -131,8 +135,35 @@ func (l sessionList) searching() bool { return l.state != list.Unfiltered && l.q
 
 func (l sessionList) byGroup() bool { return l.order == prefs.ModeByGroup && !l.searching() }
 
-// groupSaid is whether something over a session says its group already.
-func (l sessionList) groupSaid() bool { return l.byGroup() || l.alone.on && !l.searching() }
+func (l sessionList) byState() bool { return l.order == prefs.ModeByState && !l.searching() }
+
+// headed is whether the sessions are under headings.
+func (l sessionList) headed() bool { return l.byGroup() || l.byState() }
+
+// placeKind is what the rows say of where their sessions live.
+type placeKind int
+
+const (
+	groupAndProject placeKind = iota
+	// projectAlone is under something that says the group already.
+	projectAlone
+	// folderMade is that of a picker a session search opened, for as long as it is open.
+	folderMade
+)
+
+func (k placeKind) String() string {
+	return [...]string{groupAndProject: "group/project", projectAlone: "project", folderMade: "folder"}[k]
+}
+
+func (l sessionList) places() placeKind {
+	switch {
+	case l.search:
+		return folderMade
+	case l.byGroup() || l.alone.on && !l.searching():
+		return projectAlone
+	}
+	return groupAndProject
+}
 
 func (l sessionList) Index() int                    { return l.cursor }
 func (l sessionList) Width() int                    { return l.width }
@@ -158,8 +189,11 @@ func (l sessionList) held() lineID {
 }
 
 // Select puts the cursor on the item at i, in view, for the user: relist keeps chosen
-// as it was.
+// as it was. With the filter's box open the cursor is on nothing.
 func (l *sessionList) Select(i int) {
+	if l.SettingFilter() {
+		return
+	}
 	l.away = lineID{}
 	l.cursor = max(min(i, len(l.VisibleItems())-1), 0)
 	l.scrollToCursor()
@@ -185,7 +219,7 @@ func (l *sessionList) setSize(width, height int) {
 }
 
 // moveTo puts the cursor on what id stands for, or, with that folded away, on
-// the line it folded into. It reports whether either is there.
+// its heading. It reports whether either is there.
 func (l *sessionList) moveTo(id lineID) bool {
 	i := l.find(id)
 	if i < 0 {
@@ -198,7 +232,8 @@ func (l *sessionList) moveTo(id lineID) bool {
 	return true
 }
 
-// lineOf is the line id stands for, or has folded into, none where it has gone.
+// lineOf is the line id stands for, or its heading where it is folded away, none where
+// it has gone.
 func (l sessionList) lineOf(id lineID) lineID {
 	i := l.find(id)
 	if i < 0 {
@@ -209,31 +244,30 @@ func (l sessionList) lineOf(id lineID) lineID {
 
 func (l sessionList) find(id lineID) int {
 	items := l.VisibleItems()
-	if i := indexOf(id, items); i >= 0 || !l.byGroup() {
+	if i := indexOf(id, items); i >= 0 || l.searching() {
 		return i
 	}
-	row := slices.IndexFunc(l.all, func(row SessionItem) bool { return row.lineID() == id })
-	if row < 0 {
-		return -1
-	}
-	group := foldKey(l.all[row].Place.Group)
-	if i := indexOf(lineID{lineAsleep, group}, items); i >= 0 && l.all[row].Session.state() == stateAsleep {
-		return i
-	}
-	return indexOf(lineID{lineGroup, group}, items)
+	return indexOf(l.into[id], items)
 }
 
 // relist gives the list its sessions arranged again. Rows that were in view stay
 // where they were on screen, as far as they can, and hold keeps the cursor on
-// what it was on, or, once that has gone, on the nearest after it still there,
-// else the last. Without hold, or from an empty list, no one has chosen a row,
-// so the cursor goes to the first.
+// what it was on, or, once that has gone, on the nearest after it still there, a
+// session's row for a session, else the last. In another order one on a heading that
+// isn't there goes to the first session, as it does without hold, or from an empty list,
+// where no one has chosen a row.
 func (l *sessionList) relist(next arrangement, hold bool) {
 	was, held, chosen := l.lines(), l.fromCursor(), l.chosen
 	defer func() { l.chosen = chosen }()
 	reordered := next.order != l.order
 	l.arrangement = next
 	l.runFilter()
+	if l.searching() && len(l.matches) == 0 {
+		l.focusFilter()
+	}
+	if l.SettingFilter() {
+		return // Its list is at its top.
+	}
 	if !hold || len(held) == 0 {
 		l.selectFirst()
 		return
@@ -243,23 +277,39 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 	} else {
 		l.offset += l.drift(was)
 	}
-	switch at := slices.IndexFunc(held, l.moveTo); {
-	case at < 0:
-		l.Select(len(l.VisibleItems()) - 1)
-	case at > 0: // Only its neighbour's line, so not to follow that off it.
-		l.away = lineID{}
+	if l.moveTo(held[0]) {
+		return
 	}
+	if reordered && held[0].kind != lineSession {
+		l.selectFirst()
+		return
+	}
+	// A neighbour folded away has no line of its own to go to.
+	for _, id := range held[1:] {
+		if at := indexOf(id, l.VisibleItems()); at >= 0 {
+			l.Select(at)
+			return
+		}
+	}
+	l.Select(len(l.VisibleItems()) - 1)
 }
 
-// fromCursor is what the cursor stays with and what comes after it.
+// fromCursor is what the cursor stays with, and what it goes to in turn once that has
+// gone: for a session, the sessions after it before any heading there.
 func (l sessionList) fromCursor() []lineID {
 	items := l.VisibleItems()
-	ids := make([]lineID, 0, len(items)+1)
+	var ids, sessions []lineID
 	if l.away != (lineID{}) {
 		ids = append(ids, l.away)
 	}
-	for _, item := range items[min(l.cursor, len(items)):] {
+	for _, item := range items[clampInt(l.cursor, 0, len(items)):] {
 		ids = append(ids, idOf(item))
+		if isSessionItem(item) {
+			sessions = append(sessions, idOf(item))
+		}
+	}
+	if len(ids) > 0 && ids[0].kind == lineSession && l.away == (lineID{}) {
+		return slices.Concat(sessions, ids)
 	}
 	return ids
 }
@@ -267,12 +317,21 @@ func (l sessionList) fromCursor() []lineID {
 func (l *sessionList) runFilter() {
 	l.matches = nil
 	if l.searching() {
-		l.matches = sessionItems(findIn(l.all, l.query()))
+		l.matches = sessionItems(l.sought().find(l.all))
 	}
 }
 
+// sought is what the filter finds by, nothing without one.
+func (l sessionList) sought() sought {
+	if !l.searching() {
+		return sought{}
+	}
+	return sought{text: l.query(), whole: l.query() == strings.TrimSpace(l.whole), places: l.places()}
+}
+
+// focusFilter opens the filter's box, the list at its top and the cursor on nothing.
 func (l *sessionList) focusFilter() {
-	l.state = list.Filtering
+	l.state, l.cursor, l.away, l.offset = list.Filtering, -1, lineID{}, 0
 	l.input.CursorEnd()
 	l.input.Focus()
 }
@@ -287,6 +346,9 @@ func (l *sessionList) filterTo(text string, state list.FilterState) {
 		l.applyFilter()
 	}
 	l.runFilter()
+	if l.searching() && len(l.matches) == 0 {
+		l.focusFilter() // For what to be typed on, there being nothing to act on.
+	}
 	l.selectFirst()
 	l.chosen = lineID{} // The first match is nobody's choice.
 }
@@ -312,8 +374,7 @@ func (l *sessionList) ResetFilter() {
 	l.goBack()
 }
 
-// leftOn is the match the user left the cursor on, none where they have only typed:
-// with the keys the list's, the one it is on, as long as there is any.
+// leftOn is the match the user left the cursor on, none where they have only typed.
 func (l sessionList) leftOn() lineID {
 	if item := l.SelectedItem(); l.state == list.FilterApplied && item != nil {
 		return idOf(item)

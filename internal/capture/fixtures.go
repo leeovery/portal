@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/spawn"
@@ -47,12 +48,14 @@ type Fixture struct {
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
+	// currentSession is the session the picker is opened from inside, empty outside one.
+	currentSession string
 	// killAsk opens the picker as the kill key does from inside the session it
 	// names: on that session's kill prompt.
 	killAsk string
-	// working names the sessions whose agents are working, which a snooze asks
-	// about first.
-	working []string
+	// snoozeEnds is what a snooze of each session it names would cut short, which it
+	// asks about first.
+	snoozeEnds map[string]agents.Work
 	// signpost opens the picker as an attach whose session went elsewhere does: on
 	// the screen saying where.
 	signpost           tui.Signpost
@@ -118,7 +121,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ThemeSource:   f.themeSource(th),
 		Lister:        lister,
 		Killer:        fakeKiller{lister: lister},
-		Snoozer:       fakeSnoozer{lister: lister, working: f.working},
+		Snoozer:       fakeSnoozer{lister: lister, ends: f.snoozeEnds},
 		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
@@ -139,16 +142,17 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		// a fold is kept nowhere.
 		// A fixture's paths are made up, so they match by their text: resolving
 		// one on disk stats /home, an automount on macOS, at every build.
-		DirKey:      filepath.Clean,
-		InitialMode: f.initialMode,
-		Search:      f.search,
-		KillAsk:     f.killAsk,
-		Signpost:    f.signpost,
-		Failures:    f.failures,
-		Command:     f.command,
-		CWD:         cmp.Or(f.cwd, fixtureHome),
-		Home:        fixtureHome,
-		NoColor:     f.noColor,
+		DirKey:         filepath.Clean,
+		InitialMode:    f.initialMode,
+		Search:         f.search,
+		CurrentSession: f.currentSession,
+		KillAsk:        f.killAsk,
+		Signpost:       f.signpost,
+		Failures:       f.failures,
+		Command:        f.command,
+		CWD:            cmp.Or(f.cwd, fixtureHome),
+		Home:           fixtureHome,
+		NoColor:        f.noColor,
 		Capture: tui.CaptureSeeds{
 			ThemeCursor:       f.initialThemeCursor,
 			ThemeCommitFailed: f.initialThemeCommitFailed,
@@ -205,6 +209,9 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsByStateNarrowFixture,
 		sessionsByStateColourlessFixture,
 		sessionsScrolledFixture,
+		sessionsAllFixture,
+		sessionsAllPhoneFixture,
+		sessionsByStateFoldedFixture,
 		sessionsMostRecentFixture,
 		sessionsByGroupFixture,
 		sessionsByGroupFoldedFixture,
@@ -214,6 +221,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsOneGroupEmptyFixture,
 		sessionsPickNotShownFixture,
 		sessionsFewFixture,
+		sessionsInsideFixture,
 		sessionsLabelledFixture,
 		sessionsEmptyFixture,
 		sessionsInlineFlashFixture,
@@ -225,6 +233,9 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsFindingFixture,
 		sessionsFindingPhoneFixture,
 		sessionsFindingNothingFixture,
+		sessionsFindingScatteredFixture,
+		sessionsFindingFolderFixture,
+		sessionsFoundColourlessFixture,
 		sessionsFoundFixture,
 		sessionsFoundPhoneFixture,
 		sessionsFoundLastKilledFixture,
@@ -232,11 +243,17 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsRestartedPhoneFixture,
 		sessionsRestartedByGroupPhoneFixture,
 		sessionsRestartedEagerFixture,
+		sessionsRunningFixture,
+		sessionsRunningMostRecentFixture,
+		sessionsRestartedRunningFixture,
 		sessionsStoppedFixture,
 		sessionsKillConfirmFixture,
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
 		sessionsSnoozeAskUntoldFixture,
+		sessionsSnoozeAskRunningFixture,
+		sessionsSnoozeAskSuspendedFixture,
+		sessionsSnoozeAskUnknownFixture,
 		sessionsSnoozedFixture,
 		sessionsTakenFixture,
 		sessionsTakenEndedFixture,
@@ -246,6 +263,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsInBackgroundFixture,
 		sessionsMultiSelectActiveFixture,
 		sessionsUnsupportedTerminalFixture,
+		sessionsPickRefusedFixture,
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
@@ -359,6 +377,13 @@ func sessionsFewFixture() *Fixture {
 		projectStore: &fakeProjectStore{projects: nil},
 		initialMode:  prefs.ModeByState,
 	}
+}
+
+// The picker opened from inside a session, which the list leaves out and the top names.
+func sessionsInsideFixture() *Fixture {
+	fx := sessionsFewFixture()
+	fx.name, fx.currentSession = "sessions-inside", "quill-Ue9fLr"
+	return fx
 }
 
 func sessionsEmptyFixture() *Fixture {
@@ -486,7 +511,7 @@ func sessionsSnoozeAskFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-snooze-ask"
 	fx.initialCursor = "orchard-pipeline-Hq7wNe"
-	fx.working = []string{"orchard-pipeline-Hq7wNe"}
+	fx.snoozeEnds = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
@@ -497,6 +522,34 @@ func sessionsSnoozeAskUntoldFixture() *Fixture {
 	fx := sessionsNotAnsweringFixture()
 	fx.name = "sessions-snooze-ask-untold"
 	fx.initialCursor = "quill-Ue9fLr"
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	return fx
+}
+
+// The same question of a program Portal hears nothing from.
+func sessionsSnoozeAskRunningFixture() *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name = "sessions-snooze-ask-running"
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	return fx
+}
+
+// The same question of a program suspended, its session at a prompt.
+func sessionsSnoozeAskSuspendedFixture() *Fixture {
+	return snoozeAskOfShell("sessions-snooze-ask-suspended", agents.Runs(foreground.Job{Name: "vim", Suspended: true}))
+}
+
+// The same question where nothing can tell what runs, as of top, or under sudo.
+func sessionsSnoozeAskUnknownFixture() *Fixture {
+	return snoozeAskOfShell("sessions-snooze-ask-unknown", agents.RunsUntold)
+}
+
+// snoozeAskOfShell is the fixture name, z pressed on a session shown as a shell
+// whose snooze would cut ends short.
+func snoozeAskOfShell(name string, ends agents.Work) *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name, fx.initialCursor = name, "tidy the shell setup"
+	fx.snoozeEnds = map[string]agents.Work{fx.initialCursor: ends}
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
@@ -576,6 +629,13 @@ func sessionsUnsupportedTerminalFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-unsupported-terminal"
 	fx.initialDetection = &spawn.Identity{Name: "Apple Terminal", BundleID: "com.apple.Terminal"}
+	return fx
+}
+
+// m there says there is no picking several, over the band that names the terminal.
+func sessionsPickRefusedFixture() *Fixture {
+	fx := sessionsUnsupportedTerminalFixture()
+	fx.name, fx.captureKeys = "sessions-pick-refused", keysTyping("m")
 	return fx
 }
 

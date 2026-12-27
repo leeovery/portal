@@ -59,13 +59,9 @@ A flag says which kind of target you mean, and nothing else is tried: `-s` a ses
 | Several | Opens the picker finding by the term, on the first match |
 | None | Opens the picker on the term, for you to change it or press `Esc` to see your sessions |
 
-It looks for the term, whatever its case, in the label, name, directory, project and group of every session but the one you're in, running or asleep. That is what the picker's [finding box](picker.md#finding-a-session) looks in. The directory is the one Portal made the session in, with your home written `~`, so a session made outside Portal has none.
+It looks for the term, whatever its case, in the label, name and directory of every session but the one you're in, running or asleep. The directory is the one Portal made the session in, with your home written `~`, so a session made outside Portal has none.
 
-**One match can still open the picker,** for you to choose, when Portal can't tell that nothing else matches:
-
-- a folder of one of your sessions didn't answer within 2 seconds, such as one on a drive that has gone;
-- a session isn't answering, and nothing is recorded of where it lives;
-- Portal can't read your labels or your projects.
+The picker it opens finds sessions by their project and group too, and each row shows its session's folder for as long as it is open. So it opens on a session that only its project or its group matches, for you to choose. It opens as well when Portal can't read your labels.
 
 **`x /`**, with no term, opens the picker with its finding box empty and ready.
 
@@ -117,13 +113,34 @@ It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions)
 
 What runs in the session ends as it does when you close a terminal window. Only the scrollback and the resume hook bring anything of it back.
 
-**When it asks.** If the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, the picker asks first. It asks too when Portal can't tell. `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z` or `Alt+Shift+Z`. The command can't ask, so it leaves the session running and says so, unless you give it `--force`.
+**When it asks.** The picker asks before it ends anything at work, going by what the session runs as you press the key:
+
+- a program has the terminal, such as a build, an editor or an agent Portal can't hear, and it is named;
+- a program is suspended at the prompt, as `Ctrl+Z` leaves an editor;
+- the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, or it runs on in the background;
+- Portal can't tell, as of `top` on macOS or anything under `sudo`, or of a session that isn't answering.
+
+A shell at its prompt is snoozed at once. So is an agent that is idle, has finished, is asking or was stopped by an error, where nothing else runs beside it.
+
+`y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z` or `Alt+Shift+Z`. The command can't ask, so it leaves the session running and says why, unless you give it `--force`.
+
+**What it doesn't ask about.** The snooze ends these unasked:
+
+- a job of the shell's own that runs on in the background, as with `make &`. A prompt's own helpers look just the same, and a prompt with nothing running would have you asked each time;
+- what the shell does itself, in a subshell too, such as a loop between two commands;
+- `top` on macOS, or anything under `sudo`, that you suspended;
+- in zsh, a `$(…)` whose program reads something other than the terminal, as with `x=$(ssh -n …)`. It looks just as a plugin's helper does;
+- after `set +m`, a program that doesn't read the terminal. The shell then gives it no process group of its own to know it by;
+- what an agent at rest started itself, such as a dev server.
+
+**It can ask at a bare prompt too.** In bash, a pipeline or a `<(…)` that your startup files leave running keeps hold of the terminal, so it counts as a program there for as long as it runs. A pipeline whose first program is given `</dev/null` doesn't.
 
 **When it can't.** The session runs on, and a line says why:
 
 - it isn't answering;
 - another terminal is opening it at that moment;
-- it is so new that Portal hasn't saved it yet.
+- it is so new that Portal hasn't saved it yet;
+- it asked you nothing, and a program has started there since.
 
 One that was told to end and hasn't may still go to sleep, and one that stops answering may have ended by itself. The line says which.
 

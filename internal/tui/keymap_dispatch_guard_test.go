@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"charm.land/bubbles/v2/list"
@@ -57,8 +58,8 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 			return m.sessionList.Index() == start+1
 		}},
-		"⇧↑/↓":     previewScrollProbe(shiftDown, shiftUp, previewBeside),
-		"Home/End": previewScrollProbe(keyEnd, keyHome, previewBeside),
+		"⇧↑/↓":      everyProbe(previewScrollProbe(shiftDown, shiftUp, previewBeside), previewScrollProbe(keyEnd, keyHome, previewBeside)),
+		"PgUp/PgDn": everyProbe(previewScrollProbe(pgDown, pgUp, previewBeside), previewScrollProbe(keyRune('f'), keyRune('b'), previewBeside), previewScrollProbe(keyRune('d'), keyRune('u'), previewBeside)),
 		"^↑/↓": {press: ctrlDown, honour: func(t *testing.T) bool {
 			if !previewScrollProbe(ctrlDown, ctrlUp, previewBeside).honour(t) {
 				return false
@@ -70,7 +71,10 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 		"⏎": {press: tea.KeyPressMsg{Code: tea.KeyEnter}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
 			updated, cmd := m.updateSessionList(tea.KeyPressMsg{Code: tea.KeyEnter})
-			return isQuitCmd(cmd) && updated.(Model).selected == "alpha"
+			folding := groupedGuardModel(t)
+			folding.sessionList.moveTo(groupLine("work"))
+			folding = pressSession(t, folding, keyEnter)
+			return isQuitCmd(cmd) && updated.(Model).selected == "alpha" && folding.folds[groupLine("work")]
 		}},
 		"?": {press: keyRune('?'), honour: func(t *testing.T) bool {
 			return pressSession(t, sessionsGuardModel(t), keyRune('?')).modal == modalHelp
@@ -84,7 +88,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m := sessionsGuardModel(t)
 			m.sessionList.filterTo("a", list.Filtering)
 			stepped := pressSession(t, sessionsGuardModel(t), keyTab).sessionListMode
-			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied && stepped == prefs.ModeByGroup
+			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied && stepped == nextOrder(sessionsGuardModel(t).sessionListMode)
 		}},
 		"␣": {press: tea.KeyPressMsg{Code: tea.KeySpace}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -97,11 +101,6 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			before := m.sessionListMode
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 's', Text: "s"})
 			return m.activePage == PageSessions && m.sessionListMode != before
-		}},
-		"→": {press: tea.KeyPressMsg{Code: tea.KeyRight}, honour: func(t *testing.T) bool {
-			m := groupedGuardModel(t)
-			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
-			return m.folds.folded["work"]
 		}},
 		"h": {press: tea.KeyPressMsg{Code: 'h', Text: "h"}, honour: func(t *testing.T) bool {
 			_, cmd := groupedGuardModel(t).updateSessionList(tea.KeyPressMsg{Code: 'h', Text: "h"})
@@ -182,9 +181,11 @@ func TestHelpModalDescriptorDispatchParity(t *testing.T) {
 
 func TestPreviewDescriptorDispatchParity(t *testing.T) {
 	probes := map[string]dispatchProbe{
-		"⇧↑/↓":     previewScrollProbe(shiftDown, shiftUp, previewWhole),
-		"^↑/↓":     previewScrollProbe(ctrlDown, ctrlUp, previewWhole),
-		"Home/End": previewScrollProbe(keyEnd, keyHome, previewWhole),
+		"⇧↑/↓":      previewScrollProbe(shiftDown, shiftUp, previewWhole),
+		"^↑/↓":      previewScrollProbe(ctrlDown, ctrlUp, previewWhole),
+		"PgUp/PgDn": everyProbe(previewScrollProbe(pgDown, pgUp, previewWhole), previewScrollProbe(keyRune('f'), keyRune('b'), previewWhole)),
+		"u/d":       previewScrollProbe(keyRune('d'), keyRune('u'), previewWhole),
+		"Home/End":  previewScrollProbe(keyEnd, keyHome, previewWhole),
 		"↑↓": {press: keyDown, honour: func(t *testing.T) bool {
 			m, _ := pressKeys(scrolledUpGuardModel(t, previewWhole), keyDown)
 			stepped := m.preview.session
@@ -224,6 +225,13 @@ func previewScrollProbe(down, up tea.KeyPressMsg, form previewForm) dispatchProb
 		m = pressSession(t, m, down)
 		moved := previewTop(m)
 		return moved > from && previewTop(pressSession(t, m, up)) < moved
+	}}
+}
+
+// everyProbe is of an entry that names more keys than its own, honoured where each is.
+func everyProbe(probes ...dispatchProbe) dispatchProbe {
+	return dispatchProbe{press: probes[0].press, honour: func(t *testing.T) bool {
+		return !slices.ContainsFunc(probes, func(p dispatchProbe) bool { return !p.honour(t) })
 	}}
 }
 

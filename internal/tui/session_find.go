@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"time"
 	"unicode/utf8"
@@ -10,106 +9,59 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/project"
-	"github.com/leeovery/portal/internal/resolver"
 )
 
 // Finding: / opens a box where the orders were, and the sessions whose label,
-// name, folder, project or group holds what is typed take the list's place, one
-// list in state order, those asleep or of a hidden group among them.
+// name, folder, project or group has what is typed take the list's place, those asleep or
+// of a hidden group among them (session_match.go).
 
-// findIn is those of rows that text finds, in the order they are in.
-func findIn(rows []SessionItem, text string) []SessionItem {
-	var found []SessionItem
-	for _, row := range rows {
-		if row.holds(text) {
-			found = append(found, row)
-		}
-	}
-	return found
-}
-
-// holds reports whether one of the texts the session is found by holds term.
-func (i SessionItem) holds(term string) bool {
-	s := i.Session
-	return resolver.MatchesSearchTerm(i.Home, term, resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir, Place: i.Place.String()})
-}
-
-// Finder finds sessions as the picker's box does, for a caller with no picker
-// open. Home, Catalog, DirRunner and DirKey are what Deps' Home, ProjectStore,
-// DirRunner and DirKey give the picker, and Within how long it asks the disk
-// where the sessions live. Unread is that the labels or the projects couldn't be
-// read, so any session may be one the term finds.
-type Finder struct {
-	Home      string
-	Catalog   project.Catalog
-	DirRunner resolver.CommandRunner
-	DirKey    func(string) string
-	Within    time.Duration
-	Unread    bool
-}
-
-// Find is those of sessions that term finds, in the order they are in. settled is
-// false where more may be told of them later. A folder still to answer stands as the
-// picker has it until then, and its answer may add a session or take one of these
-// away. A session that isn't answering, with nowhere recorded that it lives, may turn
-// out to be found as well.
-func (f Finder) Find(ctx context.Context, term string, sessions []Session) (found []Session, settled bool) {
-	ctx, cancel := context.WithTimeout(ctx, f.Within)
-	defer cancel()
-	key := f.DirKey
-	if key == nil {
-		key = project.CanonicalDirKey
-	}
-	var at places
-	cwds, _ := unasked(at.unplaced(sessions), nil)
-	folders, _ := unasked(at.folders(sessions, f.Catalog), nil)
-	projects, keys := asking(cwds, projectOf(f.DirRunner)), asking(folders, key)
-	projects, keys = projects.until(ctx), keys.until(ctx)
-	// A project found for a cwd is its own key.
-	at.found, at.index = projects.said, project.NewIndexBy(f.Catalog, keyedBy(keys.said))
-	settled = projects.left+keys.left == 0 && !f.Unread
-	for _, s := range sessions {
-		if (SessionItem{Session: s, Place: at.placeOf(s), Home: f.Home}).holds(term) {
-			found = append(found, s)
-		} else if s.NotAnswering && at.projectDir(s) == "" && s.Cwd == "" {
-			settled = false
-		}
-	}
-	return found, settled
-}
-
-// updateFilter takes a key while the box is open, but for the arrows, which move
-// over the matches, the box keeping the keys, so a letter typed after one is
-// still text. Tab hands them back to the list, and so does Enter where the page
-// has it open nothing.
+// updateFilter takes a key while the box is open, but for those that hand the keys to
+// what it found (browseMatches).
 func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
-	if pressed, ok := msg.(tea.KeyPressMsg); ok {
-		switch {
-		case key.Matches(pressed, l.keys.CancelWhileFiltering):
-			l.ResetFilter()
-			return l, nil
-		case key.Matches(pressed, l.keys.AcceptWhileFiltering):
-			if !l.searching() || len(l.matches) > 0 {
-				l.applyFilter()
-				l.noteChosen()
-			}
-			return l, nil
-		}
+	if pressed, ok := msg.(tea.KeyPressMsg); ok && key.Matches(pressed, l.keys.CancelWhileFiltering) {
+		l.ResetFilter()
+		return l, nil
 	}
 	was := l.query()
 	var cmd tea.Cmd
 	l.input, cmd = l.input.Update(msg)
-	if l.query() == was {
-		return l, cmd
-	}
-	l.runFilter()
-	if l.searching() {
-		l.selectFirst()
-	} else {
-		l.goBack()
+	if l.query() != was {
+		l.runFilter()
+		l.offset = 0
 	}
 	return l, cmd
+}
+
+// typeInFindBox takes a key while the find box is open. Every one that types goes in it.
+func (m Model) typeInFindBox(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if _, moves := moveOf(pressed); moves || key.Matches(pressed, m.sessionList.keys.AcceptWhileFiltering) {
+		m.browseMatches()
+		return m, nil
+	}
+	var cmd tea.Cmd
+	if m.sessionList, cmd = m.sessionList.Update(pressed); !m.sessionList.SettingFilter() {
+		m.forgetPictures()
+	}
+	return m, cmd
+}
+
+// browseMatches hands the keys from the find box to what it found, the highlight on the
+// first of them, as the user saw them. With nothing typed, and with no match, it does
+// nothing.
+func (m *Model) browseMatches() {
+	if !m.sessionList.searching() || m.sessionListNoMatches() {
+		return
+	}
+	now := m.look().picture
+	to, meant := now.first(), m.seen().first()
+	m.sessionList.applyFilter()
+	m.resting = time.Time{}
+	if now.holds(meant) {
+		to = meant
+	} else {
+		m.restKeys()
+	}
+	m.highlight(to)
 }
 
 // matchesNote is how many of the sessions are found, of how many there are.
@@ -142,8 +94,8 @@ func (m Model) findBox(room int) string {
 	}
 	th := m.themeState.active
 	box := m.findPrompt() +
-		headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(endOf(input.Value(), room-ansi.StringWidth(findCursor))) +
-		headerStyle(th.AccentPrimary, th, m.colourless).Bold(true).Render(findCursor)
+		headerStyle(th.AccentAttention, th, m.colourless).Render(endOf(input.Value(), room-ansi.StringWidth(findCursor))) +
+		headerStyle(th.AccentAttention, th, m.colourless).Render(findCursor)
 	return cutCells(box, len(findPrompt)+room, "")
 }
 
@@ -166,14 +118,14 @@ func endOf(text string, cells int) string {
 
 func (m Model) findPrompt() string {
 	th := m.themeState.active
-	return headerStyle(th.AccentKey, th, m.colourless).Bold(true).Render(findPrompt)
+	return headerStyle(th.AccentAttention, th, m.colourless).Render(findPrompt)
 }
 
 // foundText is what an applied filter is for, no cursor on it, since the keys
 // are the list's.
 func (m Model) foundText(room int) string {
 	th := m.themeState.active
-	text := headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(m.sessionList.FilterValue())
+	text := headerStyle(th.AccentAttention, th, m.colourless).Render(m.sessionList.FilterValue())
 	return cutCells(m.findPrompt()+text, room, "…")
 }
 

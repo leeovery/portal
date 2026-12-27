@@ -13,12 +13,13 @@ type keymapEntry struct {
 	// line it is of no use.
 	OfSession bool
 	// Core has the theme panel's footer name the key.
-	Core        bool
+	Core bool
+	// Attention has the list's footer draw the key in the accent of what wants the user.
+	Attention   bool
 	Destructive bool
 }
 
-// groupsKey opens the groups card. The list's last line names it too while a group is
-// hidden.
+// groupsKey opens the groups card.
 const groupsKey = "g"
 
 // helpKey opens help, and closes it.
@@ -28,10 +29,8 @@ const helpKey = "?"
 const previewKeyGlyph = "␣"
 
 const (
-	// openKeyGlyph opens the session under the cursor.
+	// openKeyGlyph opens the session under the cursor, and folds or opens a heading.
 	openKeyGlyph = "⏎"
-	// foldKeyGlyph folds what the cursor is on, or opens it.
-	foldKeyGlyph = "→"
 	// hideKey hides the group the cursor is in.
 	hideKey = "h"
 	// snoozeKey, renameKey and killKey are for the session under the cursor.
@@ -45,27 +44,26 @@ const (
 // The footer names some of these, in an order of its own (sessions_footer.go).
 func sessionsKeymap() []keymapEntry {
 	return []keymapEntry{
-		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move between sessions"},
-		{Key: "^↑/↓", Action: "page", HelpAction: "Page the list, or the preview if open"},
-		{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session", OfSession: true},
-		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Open or close the preview", OfSession: true},
-		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview"},
-		{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the preview's top or foot"},
-		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
-		{Key: "⇥", Action: "more keys", HelpAction: "Next order, or act on a match found"},
-		{Key: foldKeyGlyph, Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
+		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move selection"},
+		{Key: "^↑/↓", Action: "page", HelpAction: "Next / prev page, or the preview's"},
+		{Key: openKeyGlyph, Action: "attach", HelpAction: "Open / attach session, fold a heading", OfSession: true},
+		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Preview scrollback", OfSession: true},
+		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview, Home/End to its ends"},
+		{Key: "PgUp/PgDn", Action: "page preview", HelpAction: "Page the preview: b/f too, u/d by half"},
+		{Key: "s", Action: "switch view", HelpAction: "Switch view — all / state / group / recent"},
+		{Key: "⇥", Action: "next", HelpAction: "Next order, or go to the matches"},
 		{Key: hideKey, Action: "hide", HelpAction: "Hide the group, when by group"},
 		{Key: groupsKey, Action: "groups", HelpAction: "Show one group, hide or edit them"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
-		{Key: "/", Action: "find", HelpAction: "Find a session"},
-		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze the session", OfSession: true},
-		{Key: renameKey, Action: "rename", HelpAction: "Rename the session", OfSession: true},
-		{Key: killKey, Action: "kill", HelpAction: "Kill the session", OfSession: true, Destructive: true},
-		{Key: "e", Action: "edit project", HelpAction: "Edit the session's project", OfSession: true},
-		{Key: "m", Action: "pick several", HelpAction: "Pick several to open", OfSession: true},
+		{Key: "/", Action: "filter", HelpAction: "Filter sessions"},
+		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze session", OfSession: true},
+		{Key: renameKey, Action: "rename", HelpAction: "Rename session", OfSession: true},
+		{Key: killKey, Action: "kill", HelpAction: "Kill session", OfSession: true, Destructive: true},
+		{Key: "e", Action: "edit project", HelpAction: "Set project name, aliases, group", OfSession: true},
+		{Key: "m", Action: "multi", HelpAction: "Multi-select mode", OfSession: true},
 		{Key: "t", Action: "theme", HelpAction: "Theme picker"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
-		{Key: "esc", Action: "back", HelpAction: "Clear, cancel or quit"},
+		{Key: "esc", Action: "back", HelpAction: "Close the preview, clear, cancel or quit"},
 		{Key: helpKey, Action: "help", HelpAction: "Show this help"},
 	}
 }
@@ -104,9 +102,11 @@ func (m Model) previewKeymap() []keymapEntry {
 		entries = append(entries, k.keymapEntry)
 	}
 	return append(entries,
-		keymapEntry{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll"},
-		keymapEntry{Key: "^↑/↓", Action: "page", HelpAction: "Page up or down"},
-		keymapEntry{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the top or foot"},
+		keymapEntry{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll up / down"},
+		keymapEntry{Key: "^↑/↓", Action: "page", HelpAction: "Page up / down"},
+		keymapEntry{Key: "PgUp/PgDn", Action: "page", HelpAction: "Page up / down, as b/f do"},
+		keymapEntry{Key: "u/d", Action: "half page", HelpAction: "Half a page up / down"},
+		keymapEntry{Key: "Home/End", Action: "top/bottom", HelpAction: "Jump to top / bottom"},
 		keymapEntry{Key: "esc", Action: "back", HelpAction: "Back"},
 	)
 }

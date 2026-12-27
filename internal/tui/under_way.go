@@ -24,6 +24,8 @@ type underWay struct {
 	// ended closes once it is over, and err is why it failed.
 	ended chan struct{}
 	err   error
+	// made is the session a start made, once it has ended.
+	made string
 	// late is that it has taken long enough to say so.
 	late bool
 	// naming is the name a save gives a group, and refused that a key was for it
@@ -174,11 +176,23 @@ func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
 	failed, begun := slices.Clone(m.failures.untold), slices.Concat(m.saves, m.starts)
 	if m.selected == "" {
 		begun = append(begun, underWayOf(m.acts)...)
-		return AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...), Unfinished{}
+		failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
+		m.tellStarted(w)
+		return failed, Unfinished{}
 	}
 	from := time.Now()
 	failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
 	return failed, Unfinished{acts: m.acts, left: SeeThroughWait - time.Since(from)}
+}
+
+// tellStarted names on w each session the picker started and left before it could be
+// opened or listed, since nothing else will.
+func (m Model) tellStarted(w io.Writer) {
+	for _, u := range m.starts {
+		if closed(u.ended) && u.made != "" {
+			_, _ = fmt.Fprintf(w, "Portal started %s in %s, without opening it.\n", u.made, oneLine(m.shortDir(u.of)))
+		}
+	}
 }
 
 // seeThrough waits for each of begun, for wait in all, and returns why each that

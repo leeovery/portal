@@ -70,7 +70,7 @@ func TestNoMatches_FooterStaysInputActiveForm(t *testing.T) {
 	m := enterNoMatches(t, testDarkTheme(t), "zzqx")
 	vis := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"esc clear", "? help"} {
+	for _, want := range []string{"type to filter", "esc clear"} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("no-matches footer missing input-active entry %q:\n%s", want, vis)
 		}
@@ -138,7 +138,7 @@ func TestNoMatches_OnlyRendersWithActiveNonEmptyQueryAndZeroItems(t *testing.T) 
 
 func TestNoMatches_ColourRoles(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		body := renderNoMatchesBody("zzqx", noMatchesHint, filteringReskinWidth, 20, th, false)
+		body := renderNoMatchesBody("zzqx", filteringReskinWidth, 20, th, false)
 
 		if seq := tokenFgSeq(t, th.TextFaint); !strings.Contains(body, seq) {
 			t.Errorf("[%v] no-matches glyph missing text.faint SGR %q:\n%s", themeLabel(th), seq, escSeq(body))
@@ -195,21 +195,29 @@ func ledgerFound(t *testing.T, lose func(p *runningPicker), test func(t *testing
 	})
 }
 
-func TestAFilterThatLosesItsLastMatchKeepsTheListsKeys(t *testing.T) {
+// The keys go back to the box with the last match, so what is typed next edits it.
+func TestAFilterThatLosesItsLastMatchHasTheKeysAgain(t *testing.T) {
 	for name, lose := range takesTheMatch {
 		t.Run(name, func(t *testing.T) {
 			ledgerFound(t, lose, func(t *testing.T, p *runningPicker) {
-				if m, cmd := pressKeys(p.Model, keyRune('q')); !quits(cmd) {
-					t.Errorf("q didn't quit, the filter reading %q", m.sessionList.FilterValue())
-				}
 				view := strings.Join(screen(p.Model), "\n")
-				for _, want := range []string{`No sessions match "ledger"`, "/ to type again · esc to clear"} {
+				for _, want := range []string{"/ ledger" + findCursor, `No sessions match "ledger"`, noMatchesHint} {
 					if !strings.Contains(view, want) {
 						t.Errorf("the screen doesn't say %q:\n%s", want, view)
 					}
 				}
-				if got, want := footerOf(p.Model), "/ type again   esc clear"; !strings.HasPrefix(strings.TrimSpace(got), want+"  ") {
-					t.Errorf("the footer names %q, want %q", got, want)
+				if got := strings.TrimSpace(footerOf(p.Model)); got != "type to filter · esc clear" {
+					t.Errorf("the footer names %q", got)
+				}
+				for key, want := range map[tea.KeyPressMsg]string{press('q'): "ledgerq", press('?'): "ledger?", press(' '): "ledger ", keyBackspace: "ledge"} {
+					if m, cmd := pressKeys(p.Model, key); m.sessionList.FilterValue() != want || quits(cmd) || m.modal != modalNone {
+						t.Errorf("%s leaves the text %q, want %q", key, m.sessionList.FilterValue(), want)
+					}
+				}
+				for _, key := range []tea.KeyPressMsg{keyEnter, keyTab, keyUp, keyDown} {
+					if m, cmd := pressKeys(p.Model, key); !m.sessionList.SettingFilter() || m.Selected() != "" || quits(cmd) {
+						t.Errorf("%s does something with nothing found", key)
+					}
 				}
 
 				m, _ := pressKeys(p.Model, keyEsc)
@@ -220,79 +228,47 @@ func TestAFilterThatLosesItsLastMatchKeepsTheListsKeys(t *testing.T) {
 				if got := selectedSessionName(t, m); m.finding() || got != back {
 					t.Errorf("Esc leaves it finding %v, on %q; want the list, on %s", m.finding(), got, back)
 				}
-				if m, _ = pressKeys(p.Model, keyRune('/'), keyRune('q')); m.sessionList.FilterValue() != "ledgerq" {
-					t.Errorf("/ then q has the filter read %q, want the q after what was typed", m.sessionList.FilterValue())
-				}
-				if m, _ = pressKeys(p.Model, keyRune('n')); m.modal != modalNewSession {
-					t.Errorf("n opened %v, want the new-session card", m.modal)
-				}
-				if m, _ = pressKeys(p.Model, keyRune('?')); m.modal != modalHelp {
-					t.Errorf("? opened %v, want help", m.modal)
-				}
 			})
 		})
 	}
 }
 
-// A key that needs a session does nothing there, nor does one no filter leaves anything to
-// do: h, s, g and →.
-func TestAFilterThatLostItsLastMatchHasNothingToActOn(t *testing.T) {
-	m := foldedList(t, 160)
-	m.sessionList.filterTo("alpha", list.FilterApplied)
-	for _, key := range []tea.KeyPressMsg{keyEnter, spaceKey, press('z'), press('r'), press('k'), press('e'), press('m')} {
-		if !acts(m, key) {
-			t.Fatalf("setup: %s does nothing on a match", key)
-		}
-	}
-	m = listed(t, m, m.sessions[1:])
-	if !m.sessionListNoMatches() {
-		t.Fatal("setup: something matches")
-	}
-	for _, key := range []tea.KeyPressMsg{keyEnter, spaceKey, press('z'), press('r'), press('k'), press('e'), press('m'), press('h'), press('s'), press('g'), keyRight, keyUp, keyDown} {
-		if after, _ := pressKeys(m, key); acts(m, key) || after.multiSelectMode || after.modal != modalNone {
-			t.Errorf("%s does something with nothing found", key)
-		}
-	}
-}
-
-// A match that comes back is highlighted by none of the user's doing, so the keys rest.
-func TestAMatchThatComesBackIsHighlighted(t *testing.T) {
+// A match that comes back is highlighted by none of the user's doing, so nothing is
+// until they go to it.
+func TestAMatchThatComesBackWaitsToBeGoneTo(t *testing.T) {
 	sessions := workingSessions(5)
 	p := watchedList(t, sessions...)
 	p.Model, _ = pressKeys(p.Model, keySlash, press('3'), keyTab)
 	p.Model = listed(t, p.Model, without(sessions, "s03"))
 	*p.now = p.now.Add(time.Minute)
 	p.Model = listed(t, p.Model, sessions)
-	requireCursorRow(t, p.Model, "s03")
-	requireKeysRest(t, p.Model)
+	if p.highlighted() != nil || !p.sessionList.SettingFilter() {
+		t.Fatalf("%v is highlighted, the box open %v; want nothing, and it open", idOf(p.highlighted()), p.sessionList.SettingFilter())
+	}
 	*p.now = p.now.Add(moveSettle)
-	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "s03" {
-		t.Errorf("a moment later Enter opened %q, want s03", m.Selected())
+	if m, _ := pressKeys(p.Model, keyEnter, keyEnter); m.Selected() != "s03" {
+		t.Errorf("Enter to it, then Enter, opened %q, want s03", m.Selected())
 	}
 }
 
-// Esc is for the pick, so nothing says it clears the filter.
-func TestAPickWhoseFilterLostItsLastMatch(t *testing.T) {
+func TestAPickWhoseFilterLosesItsLastMatch(t *testing.T) {
 	sessions := workingSessions(3)
 	p := watchedList(t, sessions...)
 	p.Model, _ = pressKeys(p.Model, press('m'), keySlash, press('1'), keyEnter)
 	p.Model = listed(t, p.Model, without(sessions, "s01"))
-	view := strings.Join(screen(p.Model), "\n")
-	if !strings.Contains(view, noMatchesPickHint) || strings.Contains(view, "to clear") {
-		t.Errorf("want the screen to say %q and no more:\n%s", noMatchesPickHint, view)
+	m, _ := pressKeys(p.Model, press('q'))
+	if !m.multiSelectMode || m.sessionList.FilterValue() != "1q" {
+		t.Errorf("q leaves it picking %v, the text %q; want it typed", m.multiSelectMode, m.sessionList.FilterValue())
 	}
-	if m, _ := pressKeys(p.Model, keySlash); !m.sessionList.SettingFilter() {
-		t.Error("/ didn't open the box again")
-	}
-	if m, _ := pressKeys(p.Model, keyEsc); m.multiSelectMode || !m.finding() {
-		t.Errorf("Esc leaves it picking %v, finding %v; want the filter alone", m.multiSelectMode, m.finding())
+	if m, _ = pressKeys(m, keyEsc); !m.multiSelectMode || m.finding() {
+		t.Errorf("Esc leaves it picking %v, finding %v; want the filter alone gone", m.multiSelectMode, m.finding())
 	}
 }
 
 // Taking away a filter that has lost its last match goes back to the match the user left
 // the highlight on, wherever they put it there from, if that is on the list still.
 func TestAFilterThatLostItsLastMatchGoesBackToTheMatchTheUserLeft(t *testing.T) {
-	arrowedInTheBox := []tea.KeyPressMsg{keyDown, keyTab}
+	arrowedInTheBox := []tea.KeyPressMsg{keyDown, keyDown}
 	arrowedAfterTab := []tea.KeyPressMsg{keyTab, keyDown}
 	unlabelled := func(names ...string) func([]Session) []Session {
 		return func(sessions []Session) []Session {
@@ -318,14 +294,14 @@ func TestAFilterThatLostItsLastMatchGoesBackToTheMatchTheUserLeft(t *testing.T) 
 		to    string
 		rests bool
 	}{
-		"arrowed in the box":                     {arrowedInTheBox, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
-		"arrowed after tab":                      {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
-		"taken there by a snooze":                {[]tea.KeyPressMsg{keyTab, press('z')}, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
-		"arrowed nowhere, where tab left it":     {[]tea.KeyPressMsg{keyTab}, []func([]Session) []Session{unlabelled(all...)}, nil, "s01", false},
-		"its box opened again":                   {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, []tea.KeyPressMsg{keySlash}, "s02", false},
-		"the one arrowed to losing it first":     {arrowedAfterTab, []func([]Session) []Session{unlabelled("s02"), unlabelled(all...)}, nil, "s02", false},
-		"the one arrowed to ended":               {arrowedAfterTab, []func([]Session) []Session{ended("s02"), unlabelled(all...)}, nil, "s04", true},
-		"every one ended, arrowed to in the box": {arrowedInTheBox, []func([]Session) []Session{ended(all...)}, nil, "s04", true},
+		"arrowed from the box":                     {arrowedInTheBox, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"arrowed after tab":                        {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"taken there by a snooze":                  {[]tea.KeyPressMsg{keyTab, press('z')}, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"arrowed nowhere, where tab left it":       {[]tea.KeyPressMsg{keyTab}, []func([]Session) []Session{unlabelled(all...)}, nil, "s01", false},
+		"typed on since":                           {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, []tea.KeyPressMsg{press('x')}, "s02", false},
+		"the one arrowed to losing it first":       {arrowedAfterTab, []func([]Session) []Session{unlabelled("s02"), unlabelled(all...)}, nil, "s02", false},
+		"the one arrowed to ended":                 {arrowedAfterTab, []func([]Session) []Session{ended("s02"), unlabelled(all...)}, nil, "s04", true},
+		"every one ended, arrowed to from the box": {arrowedInTheBox, []func([]Session) []Session{ended(all...)}, nil, "s04", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sessions := workingSessions(6)

@@ -75,6 +75,7 @@ func (m *Model) mintSession(dir string, start uint64) tea.Cmd {
 		if name, failure = creator.CreateFromDir(dir, command); failure != nil {
 			return notStarted(failure)
 		}
+		begun.made = name
 		return nil
 	})
 	m.starts = append(slices.Clone(m.starts), begun)

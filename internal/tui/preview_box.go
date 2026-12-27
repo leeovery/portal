@@ -5,20 +5,18 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/theme"
 )
 
 const (
-	previewTitle = " preview "
+	previewTitle = " ◉ preview "
 	// leastTitleCells is what a session's name keeps of the box's title before
 	// what it is doing gives way.
 	leastTitleCells = 12
 )
 
-func border(th theme.Theme) theme.Token { return th.Border }
-
 // previewBox is the preview in a box w wide and h tall: the session's own screen
-// from its left edge, cut at the box's, under a border that says whose it is.
+// from its left edge, cut at the box's, under a border that says whose it is. That and
+// the marker its title begins with are in the accent no other frame has.
 func (m Model) previewBox(w, h int) []string {
 	if h <= 0 || w <= 0 {
 		return nil
@@ -41,7 +39,7 @@ func (m Model) previewBox(w, h int) []string {
 }
 
 func (m Model) boxEdge(glyphs string) string {
-	return headerStyle(m.themeState.active.Border, m.themeState.active, m.colourless).Render(glyphs)
+	return headerStyle(accentMode(m.themeState.active), m.themeState.active, m.colourless).Render(glyphs)
 }
 
 func boxRule(left string, w int, right string) string {
@@ -66,16 +64,16 @@ func (m Model) previewTop(w int) string {
 	s := m.rowOf(m.preview.session)
 	r := m.sessionRows().row(w, false)
 	if s.Name == "" || w < ansi.StringWidth(previewTitle)+4 {
-		r.put(plain(border), panelFrameTopLeft+panelRuleGlyph)
+		r.put(plain(accentMode), panelFrameTopLeft+panelRuleGlyph)
 		if at := r.at + ansi.StringWidth(previewTitle); at < w-1 {
-			r.put(plain(textMuted), previewTitle)
+			r.put(plain(accentMode), previewTitle)
 		}
-		r.put(plain(border), strings.Repeat(panelRuleGlyph, max(w-1-r.at, 0))+panelFrameTopRight)
+		r.put(plain(accentMode), strings.Repeat(panelRuleGlyph, max(w-1-r.at, 0))+panelFrameTopRight)
 		return r.String()
 	}
 	const end = panelRuleGlyph + panelFrameTopRight
-	r.put(plain(border), panelFrameTopLeft+panelRuleGlyph)
-	r.put(plain(textMuted), previewTitle)
+	r.put(plain(accentMode), panelFrameTopLeft+panelRuleGlyph)
+	r.put(plain(accentMode), previewTitle)
 	name := s.DisplayName()
 	// The name is parted from the rule by a space, and the rule is never less
 	// than a cell.
@@ -87,20 +85,20 @@ func (m Model) previewTop(w int) string {
 			break
 		}
 	}
-	r.putWithin(r.at+room-cellsOf(state), bold(textPrimary), name)
+	r.putWithin(r.at+room-cellsOf(state), plain(textPrimary), name)
 	r.put(plain(textMuted), " ")
-	r.put(plain(border), strings.Repeat(panelRuleGlyph, max(w-ansi.StringWidth(end)-cellsOf(state)-r.at, 0)))
+	r.put(plain(accentMode), strings.Repeat(panelRuleGlyph, max(w-ansi.StringWidth(end)-cellsOf(state)-r.at, 0)))
 	for _, p := range state {
 		r.put(p.ink, p.text)
 	}
-	r.put(plain(border), end)
+	r.put(plain(accentMode), end)
 	return r.String()
 }
 
 // stateInTitle is what s is doing as the box's title says it, the fullest first.
 func (m Model) stateInTitle(s Session) [][]inkedText {
 	look := s.state().look()
-	mark, word := inkedText{look.ink, " " + look.glyph}, inkedText{look.ink, " " + look.glyph + " " + look.word}
+	mark, word := inkedText{look.ink, " " + look.glyph}, inkedText{look.ink, " " + look.glyph + " " + cutCells(s.word(), titleProgramCells, "…")}
 	gap := inkedText{plain(textMuted), " "}
 	said := [][]inkedText{{word, gap}, {mark, gap}}
 	if age := ageLabel(s, m.asOf); age != "" {

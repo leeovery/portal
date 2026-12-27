@@ -20,17 +20,19 @@ func footerOf(m Model) string {
 	return strings.TrimRight(rows[len(rows)-1], " ")
 }
 
-// The way back is always named, since someone who only taps has no other; the
-// rest go from the right as the screen narrows.
+// It reads as 1.1.5's did, with the snooze after. The way back is always named, since
+// someone who only taps has no other; as the screen narrows the snooze goes, then what
+// each does, then the rest from the right.
 func TestWholePreview_TheFooterAlwaysNamesTheWayBack(t *testing.T) {
 	for width, want := range map[int]string{
-		99: "  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list",
-		60: "  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list",
-		59: "  ⏎ open   ↑↓ next session   ␣ back to the list",
-		50: "  ⏎ open   ↑↓ next session   ␣ back to the list",
-		48: "  ⏎ open   ␣ back to the list",
-		30: "  ␣ back to the list",
-		20: "  ␣ back to the list",
+		99: "  ↑↓ session  ⏎ attach  ␣ back  z snooze",
+		42: "  ↑↓ session  ⏎ attach  ␣ back  z snooze",
+		41: "  ↑↓ session  ⏎ attach  ␣ back",
+		32: "  ↑↓ session  ⏎ attach  ␣ back",
+		31: "  ↑↓  ⏎  ␣",
+		12: "  ↑↓  ⏎  ␣",
+		11: "  ↑↓  ␣",
+		8:  "  ␣",
 	} {
 		t.Run(fmt.Sprintf("at %d cells", width), func(t *testing.T) {
 			m, _, _ := previewedList(t, width, 30, false)
@@ -38,6 +40,20 @@ func TestWholePreview_TheFooterAlwaysNamesTheWayBack(t *testing.T) {
 				t.Errorf("the footer reads %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// Its keys are in the key accent at 1.1.5's weight, not bold.
+func TestWholePreview_TheFootersKeysAreNotBold(t *testing.T) {
+	m, _, _ := previewedList(t, 73, 36, false)
+	m = openPreviewOn(t, m)
+	th := m.themeState.active
+	view := m.viewWholePreview()
+	footer := view[strings.LastIndex(view, "\n")+1:]
+	for _, key := range []string{"↑↓", "⏎", "␣", "z"} {
+		if want := headerStyle(th.AccentKey, th, false).Render(key); !strings.Contains(footer, want) {
+			t.Errorf("%s isn't drawn %q in %q", key, want, footer)
+		}
 	}
 }
 
@@ -94,10 +110,10 @@ func TestWholePreview_InAPickTheFooterSaysWhatEnterOpens(t *testing.T) {
 		marked []string
 		want   string
 	}{
-		{73, []string{"alpha", "charlie"}, "  ⏎ open 2 selected   ↑↓ next session   ␣ back to the list"},
-		{50, []string{"alpha", "charlie"}, "  ⏎ open 2 selected   ␣ back to the list"},
-		{73, []string{"alpha"}, "  ⏎ open 1 selected   ↑↓ next session   ␣ back to the list"},
-		{73, nil, "  ⏎ stop picking   ↑↓ next session   ␣ back to the list"},
+		{73, []string{"alpha", "charlie"}, "  ↑↓ session  ⏎ open 2 selected  ␣ back"},
+		{38, []string{"alpha", "charlie"}, "  ↑↓  ⏎  ␣"},
+		{73, []string{"alpha"}, "  ↑↓ session  ⏎ open 1 selected  ␣ back"},
+		{73, nil, "  ↑↓ session  ⏎ stop picking  ␣ back"},
 	} {
 		t.Run(fmt.Sprintf("%d marked, at %d cells", len(tt.marked), tt.width), func(t *testing.T) {
 			m, _ := pickedOver(t, tt.width, tt.marked...)
@@ -135,14 +151,14 @@ func TestWholePreview_ATapDoesWhatTheKeyItLandsOnDoes(t *testing.T) {
 	}
 
 	for _, y := range []int{foot, foot - 1} {
-		if got := tapped(column("open"), y); got.Selected() != "alpha" {
-			t.Errorf("row %d: a tap on open picked %q, want alpha", y, got.Selected())
+		if got := tapped(column("attach"), y); got.Selected() != "alpha" {
+			t.Errorf("row %d: a tap on attach picked %q, want alpha", y, got.Selected())
 		}
-		if got := tapped(column("next"), y); got.preview.session != "bravo" || !previewing(got) {
-			t.Errorf("row %d: a tap on next session previews %q, want bravo", y, got.preview.session)
+		if got := tapped(column("session"), y); got.preview.session != "bravo" || !previewing(got) {
+			t.Errorf("row %d: a tap on session previews %q, want bravo", y, got.preview.session)
 		}
 		if got := tapped(column("back"), y); previewing(got) || got.Selected() != "" {
-			t.Errorf("row %d: a tap on back to the list left it open, or opened %q", y, got.Selected())
+			t.Errorf("row %d: a tap on back left it open, or opened %q", y, got.Selected())
 		}
 	}
 	if got := snoozer.snoozed(tapped(column("snooze"), foot)); len(got) != 1 {
@@ -158,7 +174,7 @@ func TestWholePreview_ATapDoesWhatTheKeyItLandsOnDoes(t *testing.T) {
 	}
 
 	press, _ := pointerUpdate(t, m, tea.MouseClickMsg{X: column("back"), Y: foot, Button: tea.MouseLeft})
-	if slid, _ := pointerUpdate(t, press, tea.MouseReleaseMsg{X: column("open"), Y: foot, Button: tea.MouseLeft}); !previewing(slid) || slid.Selected() != "" {
+	if slid, _ := pointerUpdate(t, press, tea.MouseReleaseMsg{X: column("attach"), Y: foot, Button: tea.MouseLeft}); !previewing(slid) || slid.Selected() != "" {
 		t.Error("a press on one key let go on another did something")
 	}
 }
@@ -171,51 +187,21 @@ func oneByte(r rune) rune {
 	return r
 }
 
-// The way back moves along as its session falls asleep and z goes. A tap on its way
-// there still means it, by what the user saw as they reached for it.
-func TestWholePreview_ATapOnTheWayBackMeansItThoughItMovedAlong(t *testing.T) {
-	const w = 73
-	for name, tt := range map[string]struct {
-		press, lift time.Duration
-		back        bool
-	}{
-		"tapped at once":                    {press: 100 * time.Millisecond, lift: 100 * time.Millisecond, back: true},
-		"down before, and lifted long on":   {press: -time.Millisecond, lift: time.Second, back: true},
-		"tapped once that had been a while": {press: moveSettle, lift: moveSettle},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m, _, now := previewedList(t, w, 36, false)
-			m = openPreviewOn(t, m)
-			*now = now.Add(time.Second)
-			foot := []rune(footerOf(m))
-			// The last cell of it, past where it is once it has moved along.
-			tap := tea.Mouse{X: len(foot) - 1, Y: 35, Button: tea.MouseLeft}
-			began := *now
-			at := func(d time.Duration, change func()) {
-				*now = began.Add(d)
-				change()
-			}
-			down := func() { m, _ = pointerUpdate(t, m, tea.MouseClickMsg(tap)) }
-			if tt.press < 0 {
-				at(tt.press, down)
-			}
-			at(0, func() {
-				asleep := slices.Clone(m.sessions)
-				asleep[0].Asleep = true
-				m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: asleep})))
-			})
-			if moved := []rune(footerOf(m)); !previewing(m) || len(moved) != len(foot)-len("   z snooze") {
-				t.Fatalf("with its session asleep the footer reads %q, after %q", string(moved), string(foot))
-			}
-			if tt.press >= 0 {
-				at(tt.press, down)
-			}
-			at(tt.lift, func() { m, _ = pointerUpdate(t, m, tea.MouseReleaseMsg(tap)) })
-
-			if back := !previewing(m); back != tt.back {
-				t.Errorf("the tap went back %v, want %v", back, tt.back)
-			}
-		})
+// The way back stays where it is as its session falls asleep and z goes, so a tap on its
+// way there still means it.
+func TestWholePreview_TheWayBackStaysPutAsTheSnoozeGoes(t *testing.T) {
+	m, _, now := previewedList(t, 73, 36, false)
+	m = openPreviewOn(t, m)
+	*now = now.Add(time.Second)
+	foot := footerOf(m)
+	asleep := slices.Clone(m.sessions)
+	asleep[0].Asleep = true
+	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: asleep})))
+	if got := footerOf(m); got+"  z snooze" != foot {
+		t.Fatalf("with its session asleep the footer reads %q, after %q", got, foot)
+	}
+	if m, _ = tapAtColumn(t, m, footerColumn(m, "back"), 35); previewing(m) {
+		t.Error("a tap on the way back at once didn't go back")
 	}
 }
 
@@ -244,11 +230,11 @@ func TestWholePreview_ArrowsStepToTheNextSessionOverWhatIsNone(t *testing.T) {
 	m.moveSessionCursor("chart")
 	m, _ = pressKeys(m, keySpaceMsg())
 
-	// Under chart is Lumen's line of the asleep, then the heading of no group.
+	// Under chart is mast, then the heading of no group.
 	for _, want := range []struct {
 		key     tea.KeyPressMsg
 		session string
-	}{{keyDown, "draft"}, {keyUp, "chart"}, {keyUp, "hero"}, {keyDown, "chart"}} {
+	}{{keyDown, "mast"}, {keyDown, "draft"}, {keyUp, "mast"}, {keyUp, "chart"}, {keyUp, "schema"}, {keyDown, "chart"}} {
 		if m, _ = pressKeys(m, want.key); m.preview.session != want.session || !previewing(m) {
 			t.Fatalf("%s previews %q, want %q", want.key, m.preview.session, want.session)
 		}
@@ -272,7 +258,7 @@ func TestWholePreview_SaysWhyAKeyPressedThereDidNothing(t *testing.T) {
 		if !strings.Contains(rows[0], why) || len(rows) != 36 {
 			t.Errorf("of %d rows the first is %q, want why nothing opened, over all 36", len(rows), rows[0])
 		}
-		if got := footerOf(p.Model); !strings.Contains(got, "back to the list") {
+		if got := footerOf(p.Model); !strings.Contains(got, "␣ back") {
 			t.Errorf("under it the last row reads %q, want the keys still", got)
 		}
 		if p.press(keyDown); !p.says(why) {
@@ -288,7 +274,7 @@ func TestWholePreview_HelpNamesItsKeysAlone(t *testing.T) {
 	m, _, _ := previewedList(t, 73, 36, false)
 	m, _ = pressKeys(openPreviewOn(t, m), keyRune('?'))
 	text := strings.Join(screen(m), "\n")
-	for _, want := range []string{"⇧↑/↓", "^↑/↓", "Home/End", "Back to the list", "esc", "Snooze the session"} {
+	for _, want := range []string{"⇧↑/↓", "^↑/↓", "PgUp/PgDn", "as b/f do", "u/d", "Home/End", "Prev / next session", "Attach this session", "Back to sessions", "esc", "Snooze this session"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("its help doesn't say %q:\n%s", want, text)
 		}

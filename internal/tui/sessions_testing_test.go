@@ -21,6 +21,13 @@ import (
 var testNow = time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC)
 
 // doing is a session of name whose agent has been at mark for age.
+// unheard is a session running program, which reports nothing.
+func unheard(name, program string, age time.Duration) Session {
+	s := doing(name, agents.Unheard, age)
+	s.Doing.Program = program
+	return s
+}
+
 func doing(name string, mark agents.Mark, age time.Duration) Session {
 	return Session{Name: name, Doing: agents.Doing{Mark: mark, Since: testNow.Add(-age)}}
 }

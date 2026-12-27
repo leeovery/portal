@@ -30,7 +30,7 @@ func TestEmptySessions_SaysSo(t *testing.T) {
 		m := emptySessionsModel(t, th)
 		vis := ansi.Strip(m.View().Content)
 
-		if !strings.Contains(vis, "No sessions. n starts one.") {
+		if !strings.Contains(vis, "No sessions yet") {
 			t.Errorf("[%v] the page doesn't say there are none:\n%s", themeLabel(th), vis)
 		}
 		if strings.Contains(vis, noMatchesGlyph) || strings.Contains(vis, "No sessions match") {

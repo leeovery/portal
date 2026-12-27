@@ -55,6 +55,17 @@ type section struct {
 	slept Slept
 }
 
+// key is what its heading is told by, the same whatever ended the sessions.
+func (s section) key() string {
+	switch s.slept {
+	case SleptAtStop:
+		return "stopped"
+	case SleptBefore:
+		return "asleep before"
+	}
+	return s.state.look().word
+}
+
 func (s Session) stopped() bool { return s.Asleep && !s.NotAnswering && s.Slept == SleptAtStop }
 
 func anyStopped(rows []SessionItem) bool {
@@ -71,23 +82,26 @@ func sectionOf(s Session, since bool) section {
 	return at
 }
 
-// bySection puts the sessions a stop ended first, in the order of what they were
-// doing, then the rest as byState has them, those asleep before the stop after
-// those that have gone to sleep since.
-func bySection(a, b SessionItem) int {
-	switch as, bs := a.Session.stopped(), b.Session.stopped(); {
-	case as && bs:
-		return cmp.Or(cmp.Compare(a.Session.wasDoing(), b.Session.wasDoing()), byRecency(a, b))
-	case as:
-		return -1
-	case bs:
+// compareSections puts first the sessions a stop ended, then the states in their own
+// order, those asleep before the stop after those that have gone to sleep since.
+func compareSections(a, b section) int {
+	if stopped := a.slept == SleptAtStop; stopped != (b.slept == SleptAtStop) {
+		if stopped {
+			return -1
+		}
 		return 1
 	}
-	return cmp.Or(cmp.Compare(a.Session.state(), b.Session.state()), cmp.Compare(a.Session.Slept, b.Session.Slept), byRecency(a, b))
+	return cmp.Or(cmp.Compare(a.state, b.state), cmp.Compare(a.slept, b.slept))
 }
 
-// wasDoing is the state a session a stop ended was in until then.
-func (s Session) wasDoing() sessionState { return markStates[s.Doing.Mark] }
+// wasDoing is the state a session a stop ended was in until then, or only asleep
+// where nothing tells.
+func (s Session) wasDoing() sessionState {
+	if s.Doing.Untold {
+		return stateAsleep
+	}
+	return markStates[s.Doing.Mark]
+}
 
 func (s sessionState) was() string {
 	if s == stateShell {

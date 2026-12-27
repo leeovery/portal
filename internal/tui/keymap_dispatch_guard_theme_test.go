@@ -249,12 +249,14 @@ var ctrlCGlyphs = []string{"^c", "^C", "ctrl+c", "ctrl-c", "Ctrl-C"}
 
 func TestKeymapGuard_PreviewDescriptorUnchanged(t *testing.T) {
 	want := []string{
-		"⏎ core=false destructive=false",
 		"↑↓ core=false destructive=false",
-		"z core=false destructive=false",
+		"⏎ core=false destructive=false",
 		"␣ core=false destructive=false",
+		"z core=false destructive=false",
 		"⇧↑/↓ core=false destructive=false",
 		"^↑/↓ core=false destructive=false",
+		"PgUp/PgDn core=false destructive=false",
+		"u/d core=false destructive=false",
 		"Home/End core=false destructive=false",
 		"esc core=false destructive=false",
 	}

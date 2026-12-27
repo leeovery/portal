@@ -236,6 +236,14 @@ func (p *portalTerm) typeIn(t *testing.T, input string) {
 	}
 }
 
+// find puts the picker's highlight on the first session its find box has for term,
+// whatever the box held, wherever that session is listed.
+func (p *portalTerm) find(t *testing.T, term string) {
+	t.Helper()
+	const ctrlU = "\x15"
+	p.typeIn(t, "/"+ctrlU+term+"\r")
+}
+
 // awaitOneSession waits for the world to hold one session of the user's, the
 // saver its first command's bootstrap started aside, and returns its name.
 func (w *portalWorld) awaitOneSession(t *testing.T) string {

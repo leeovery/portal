@@ -121,7 +121,7 @@ var wantJoined = []tui.Session{
 }
 
 // wantRows is the join's world as the picker's rows have it: a session with no
-// agent, a shell since it was made, and nothing said of its terminals.
+// agent, a shell since it was made.
 func wantRows() []tui.Session {
 	rows := slices.Clone(wantJoined)
 	for i := range rows {
@@ -131,7 +131,7 @@ func wantRows() []tui.Session {
 }
 
 func rowOf(s tui.Session) tui.Session {
-	s.Attached, s.Doing.Since = false, s.Created
+	s.Doing.Since, s.Doing.Untold = s.Created, true
 	return s
 }
 
@@ -215,8 +215,8 @@ func TestPickerLister(t *testing.T) {
 		if want := wantRows(); !slices.Equal(got, want) {
 			t.Errorf("ListSessions =\n%+v\nwant\n%+v", got, want)
 		}
-		if asked := fake.CallsTo(backendtest.OpAttached); len(asked) != 0 {
-			t.Errorf("it asked who is attached %d times, which no row shows", len(asked))
+		if asked := fake.CallsTo(backendtest.OpAttached); len(asked) != 1 {
+			t.Errorf("it asked who is attached %d times, want once for them all", len(asked))
 		}
 	})
 
@@ -253,7 +253,7 @@ func TestPickerLister_ReadSession(t *testing.T) {
 
 		got, found, err := read(fake, joinOwn.Name)
 
-		if want := rowOf(wantJoined[0]); err != nil || !found || got != want {
+		if want := rowOf(detached(wantJoined[0])); err != nil || !found || got != want {
 			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, want)
 		}
 		if lists := fake.CallsTo(backendtest.OpList); len(lists) > 0 {
@@ -361,7 +361,7 @@ func TestJoin_ListLong(t *testing.T) {
 	want := "api-x7Kd9a    api work    attached    /work/api" + openNow +
 		"docs-Lp2Hx9    docs-Lp2Hx9    detached    /work/docs" + neverOpened +
 		"lab-Zz9q1w    lab-Zz9q1w    detached    /work/lab" + neverOpened +
-		"quiet-Rt5mKe    quiet    -    /work/quiet    not answering    -    -\n" +
+		"quiet-Rt5mKe    quiet    -    /work/quiet    not answering    -    -    -\n" +
 		"web-Qm3pLz    web-Qm3pLz    detached    /work/web" + strings.Replace(neverOpened, "T09:", "T10:", 1)
 	if got := runList(t, "--long"); got != want {
 		t.Errorf("list --long =\n%s\nwant\n%s", got, want)

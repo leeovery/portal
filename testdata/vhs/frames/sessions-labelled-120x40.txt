@@ -1,24 +1,24 @@
 
-  P O R T A L ▌   by state  by group  most recent                                                 8 running · 0 asleep
+  P O R T A L ▌   all  by state  by group  most recent                                            8 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ASKING  2
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
-    ? notes on the outage                         untracked-scratch                                                4h
+    ▼ ASKING  2
+  ▌ ? notes on the outage                         untracked-scratch                                               4h
+    ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
-    FINISHED  1
-    ✓ spike                                       kiln                                                             1h
+    ▼ FINISHED  1
+    ✓ spike                                       kiln                                                            1h
 
-    WORKING  2
-    … release checklist                           orchard-pipeline                                                 3m
-    … kiln-aws-migration                          kiln                                                             2h
+    ▼ WORKING  2
+    … kiln-aws-migration                          kiln                                                            2h
+    … release checklist                           orchard-pipeline                                                3m
 
-    IDLE  2
-    · api · user search                           orchard-pipeline                                                31m
-    · scratch-Ue9fLr                              untracked-scratch                                                5h
+    ▼ IDLE  2
+    · api · user search                           orchard-pipeline                                               31m
+    · scratch-Ue9fLr                              untracked-scratch                                               5h
 
-    SHELL  1
-    $ spike                                       kiln                                                             1h
+    ▼ SHELL  1
+    $ spike                                       kiln                                                            1h
 
 
 
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several                          ? help
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze             ? help

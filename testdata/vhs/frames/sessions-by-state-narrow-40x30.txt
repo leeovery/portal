@@ -2,29 +2,29 @@
   P O R T A L ▌   by state
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ASKING  3
-  ▌ ? duplicate invoices           4m
-    ? new look for settings       12m
-    ? checkout on small screens    1h
+    ▼ ASKING  3
+    ? checkout on small screens   1h
+  ▌ ? duplicate invoices          4m
+    ? new look for settings      12m
 
-    FINISHED  4
-    ✓ move secrets out of the …   22m
-    ✓ cut the start-up time       35m
-    ✓ compare the two models       2h
-    ✓ why messages arrive twice    3h
+    ▼ FINISHED  4
+    ✓ compare the two models      2h
+    ✓ cut the start-up time      35m
+    ✓ move secrets out of the …  22m
+    ✓ why messages arrive twice   3h
 
-    WORKING  4
-    … shape the importer           1m
-    … worker shutdown breaks j…    3m
-    … sign-in redirects twice     11m
-    … tidy the shell setup        26m
+    ▼ WORKING  4
+    … shape the importer          1m
+    … sign-in redirects twice    11m
+    … tidy the shell setup       26m
+    … worker shutdown breaks j…   3m ●
 
-    IDLE  4                 ▼ 25 more
-    · upgrade the engine           2h
-    · pick the icons               4h
-    · booking calendar             5h
-    · reading list                 6h
+    ▼ IDLE  4               ▼ 25 more
+    · booking calendar            5h
+    · pick the icons              4h
+    · reading list                6h
+    · upgrade the engine          2h
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order  ? help
+  ⏎ attach · / filter · …       ? help

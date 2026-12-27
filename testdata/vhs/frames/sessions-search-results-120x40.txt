@@ -1,12 +1,12 @@
 
   P O R T A L ▌   / port                                                                                        5 of 6
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
-  ▌ ? api-work                                    work/portal-gateway                asking                       10m
-    ✓ portal-design-exports-review                2026-q3                            finished                      1h
-    … portal-a1b2                                 work/portal                        working                       3m
-    · legacy-port-shim                                                               idle                         31m
-    $ portal-notes                                tools/portal-tools                 shell                         1h
+      session                                     folder                             state                       for
+  ▌ ? api-work                                    ~/code/portal-gateway              asking                      10m
+    ✓ portal-design-exports-review                …n-exports/frames/archive/2026-q3  finished                     1h
+    … portal-a1b2                                 ~/code/portal                      working                      3m
+    · legacy-port-shim                                                               idle                        31m
+    $ portal-notes                                /opt/portal-tools                  shell                        1h
 
 
 
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several                 ? help
+  ↵ attach · ↑↓ navigate · esc clear filter · z snooze                                                          ? help

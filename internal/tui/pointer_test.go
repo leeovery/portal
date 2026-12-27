@@ -184,7 +184,7 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
 		m := groupedPointerModel(t, sessions, projects)
 
-		headed, cmd := tapAt(t, m, screenRowOf(t, m, "Vega "))
+		headed, cmd := tapAt(t, m, screenRowOf(t, m, "VEGA "))
 		requireNothingOpened(t, headed, cmd)
 
 		m, cmd = tapAt(t, m, screenRowOf(t, m, "vega-1"))

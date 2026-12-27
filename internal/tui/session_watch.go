@@ -31,8 +31,8 @@ const (
 // little cost that it can be asked every second. It asks no session anything.
 type SessionWatcher interface {
 	Stamp() Stamp
-	// Doing is sessions as they were given, each with what its agent is doing
-	// now.
+	// Doing is sessions as they were given, each with what its agent is doing now, and
+	// whether a terminal is on it, where terminals may have come or gone.
 	Doing(sessions []Session) []Session
 }
 

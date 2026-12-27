@@ -1,10 +1,10 @@
 
-  P O R T A L ▌   by state  by group ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+  P O R T A L ▌   all  by state  by g▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁│ Themes
                                      │ ▌ nord          ● dark
-    ASKING  3                        │
-  ▌ ? orchard-pipeline-codify        │ ⚠ couldn't save theme
-    ? lumen-sync-engine              │ ⏎   set theme
+    ▼ ASKING  3                      │
+  ▌ ? lumen-sync-engine              │ ⚠ couldn't save theme
+    ? orchard-pipeline-codify        │ ⏎   set theme
                                      │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ open   ␣ preview   s order   g gr│ esc close
+  ⏎ attach · / filter · ␣ preview · s│ esc close

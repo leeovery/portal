@@ -15,7 +15,7 @@ func (w *world) assertShows(mark agents.Mark, atWork agents.Work) agents.Doing {
 	w.t.Helper()
 	got, works := w.doing(work), w.work(work)
 	if got.Mark != mark || works != atWork {
-		w.t.Errorf("it is %s, its work %d; want %s, %d\nwritten = %+v", got.Mark, works, mark, atWork, w.written()[work])
+		w.t.Errorf("it is %s, its work %+v; want %s, %+v\nwritten = %+v", got.Mark, works, mark, atWork, w.written()[work])
 	}
 	return got
 }
@@ -551,6 +551,6 @@ func (w *world) lastWord(pid int, says ...string) {
 func (w *world) assertWork(want agents.Work) {
 	w.t.Helper()
 	if got := w.work(work); got != want {
-		w.t.Errorf("its work is %d, want %d\nwritten = %+v", got, want, w.written()[work])
+		w.t.Errorf("its work is %+v, want %+v\nwritten = %+v", got, want, w.written()[work])
 	}
 }

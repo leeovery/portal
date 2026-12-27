@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+    ? checkout on small screens              orchard/shop                                             1h
+    ? duplicate invoices                     harbour/api                                              4m
+    ? new look for settings                  personal/atelier                                        12m
+
+  ▌ ► FINISHED  4
+
+    ▼ WORKING  4
+    … shape the importer                     personal/tessera                                         1m
+    … sign-in redirects twice                harbour/web                                             11m
+    … tidy the shell setup                   personal/kiln                                           26m
+    … worker shutdown breaks jobs            harbour/api                                              3m ●
+
+    ▼ IDLE  4
+    · booking calendar                       lumen/web                                                5h
+    · pick the icons                         personal/loom                                            4h
+    · reading list                           personal/marlow                                          6h
+    · upgrade the engine                     harbour/workflows                                        2h
+
+    ▼ SHELL  1
+    $ dev server                             sundial                                                  2m ●
+
+    ► ASLEEP  24
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ unfold · / filter · s switch view · n new · t theme · g groups                                  ? help

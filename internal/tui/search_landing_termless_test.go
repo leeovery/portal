@@ -61,20 +61,21 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 			}
 		})
 
-		t.Run("it puts the cursor on a session row rather than a group header in "+mode.label, func(t *testing.T) {
+		t.Run("closed it leaves the cursor on a session row rather than a group header in "+mode.label, func(t *testing.T) {
 			grouped, projects := groupedSessions(t)
 			m := searchLanding(t, mode.mode, "", grouped, projects)
 
 			var headers int
 			for _, it := range m.sessionList.VisibleItems() {
-				if _, ok := it.(GroupItem); ok {
+				if _, ok := it.(HeadingItem); ok {
 					headers++
 				}
 			}
 			if headers == 0 && mode.mode == prefs.ModeByGroup {
 				t.Fatalf("precondition: the empty query left no group headers in %s", mode.label)
 			}
-			if _, isHeader := m.sessionList.SelectedItem().(GroupItem); isHeader {
+			m, _ = pressKeys(m, keyEsc)
+			if _, isHeader := m.sessionList.SelectedItem().(HeadingItem); isHeader {
 				t.Fatalf("selection rests on a group header, want a session row")
 			}
 			if _, ok := m.sessionList.SelectedItem().(SessionItem); !ok {

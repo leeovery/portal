@@ -14,6 +14,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/foreground"
 )
 
 // Op names a Backend method, for error injection and the call log.
@@ -36,7 +37,8 @@ const (
 	OpListen        Op = "Listen"
 	OpForeground    Op = "Foreground"
 	OpWorkDir       Op = "WorkDir"
-	OpWorkDirs      Op = "WorkDirs"
+	OpFindWork      Op = "FindWork"
+	OpJobs          Op = "Jobs"
 	OpReportDir     Op = "ReportDir"
 )
 
@@ -89,7 +91,11 @@ type Fake struct {
 	// listening is each session's listeners, still connected.
 	listening map[string][]*listening
 	workDirs  map[string]string
-	// programDirs is the directory of each process WorkDirs may be asked of,
+	// foregrounds is what has each session's terminal, for one told.
+	foregrounds map[string]foreground.State
+	// jobs is what each session told of runs.
+	jobs map[string]foreground.Jobs
+	// programDirs is the directory of each process FindWork may be asked of,
 	// by pid.
 	programDirs map[int]string
 	reported    map[string][]string
@@ -118,6 +124,8 @@ func New(sessions ...backend.Session) *Fake {
 		programs:    map[string][]backend.Process{},
 		listening:   map[string][]*listening{},
 		workDirs:    map[string]string{},
+		foregrounds: map[string]foreground.State{},
+		jobs:        map[string]foreground.Jobs{},
 		programDirs: map[int]string{},
 		reported:    map[string][]string{},
 		refusing:    map[string]bool{},
@@ -286,12 +294,26 @@ func (f *Fake) SetWorkDir(name, dir string) {
 	f.workDirs[name] = dir
 }
 
-// SetProgramDir sets the directory the process pid runs in, which WorkDirs
+// SetProgramDir sets the directory the process pid runs in, which FindWork
 // reads for a session whose work it does.
 func (f *Fake) SetProgramDir(pid int, dir string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.programDirs[pid] = dir
+}
+
+// SetHasTerminal sets what FindWork finds with the session's terminal.
+func (f *Fake) SetHasTerminal(name string, has foreground.State) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.foregrounds[name] = has
+}
+
+// SetJobs sets what a session runs that ending it would end, nothing until then.
+func (f *Fake) SetJobs(name string, jobs foreground.Jobs) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.jobs[name] = jobs
 }
 
 // Reported returns each directory ReportDir told the session, in order.
@@ -587,6 +609,20 @@ func (f *Fake) Foreground(sessions []backend.Session) (map[string][]backend.Proc
 	return programs, nil
 }
 
+// Jobs returns what SetJobs gave the session, or that nothing says for one the
+// Fake doesn't hold.
+func (f *Fake) Jobs(_ context.Context, s backend.Session) (foreground.Jobs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpJobs, Name: s.Name}); err != nil {
+		return foreground.Jobs{}, err
+	}
+	if held, ok := f.sessions[s.Name]; !ok || held.PID != s.PID {
+		return foreground.Jobs{Untold: true}, nil
+	}
+	return f.jobs[s.Name], nil
+}
+
 // WorkDir returns the Dir of a session just made that has one, as the driver
 // judges one (zmx.JustMade). Of any other it returns what SetWorkDir gave it,
 // as its Dir spells it when that is the same directory, as the driver does
@@ -600,20 +636,21 @@ func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	return f.workDir(ctx, f.sessions[name]), nil
 }
 
-// WorkDirs returns a directory for each of works, leaving out one with none:
+// FindWork returns what SetHasTerminal gave each of works, but for a session just
+// made, and a directory for each, leaving out one with none:
 //   - the Dir of a session just made;
 //   - of any other whose Program is known, what SetProgramDir gave that, as
 //     the session's Dir spells it when that is the same directory;
 //   - of any other the Fake holds, answering, what WorkDir returns.
 //
 // It records one call, naming no session.
-func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
+func (f *Fake) FindWork(ctx context.Context, works []backend.Work) (backend.Found, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.record(Call{Op: OpWorkDirs}); err != nil {
-		return nil, err
+	if err := f.record(Call{Op: OpFindWork}); err != nil {
+		return backend.Found{}, err
 	}
-	dirs := map[string]string{}
+	found := backend.Found{Dirs: map[string]string{}, Foregrounds: map[string]foreground.State{}}
 	for _, w := range works {
 		var dir string
 		held, ok := f.sessions[w.Session.Name]
@@ -628,10 +665,13 @@ func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]s
 			dir = f.workDir(ctx, held)
 		}
 		if dir != "" {
-			dirs[w.Session.Name] = dir
+			found.Dirs[w.Session.Name] = dir
+		}
+		if has, told := f.foregrounds[w.Session.Name]; told && !zmx.JustMade(w.Session, f.now()) {
+			found.Foregrounds[w.Session.Name] = has
 		}
 	}
-	return dirs, nil
+	return found, nil
 }
 
 // workDir is the directory the work of the session held runs in. The caller

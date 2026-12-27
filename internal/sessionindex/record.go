@@ -27,12 +27,16 @@ func (k kept) marshal(fields any) ([]byte, error) {
 type fields interface{ times() []time.Time }
 
 type (
-	stopFields   Stop
-	asleepFields Asleep
+	stopFields       Stop
+	asleepFields     Asleep
+	foregroundFields Foreground
 )
 
 func (s stopFields) times() []time.Time   { return []time.Time{s.At, s.After, s.To} }
 func (a asleepFields) times() []time.Time { return []time.Time{a.At} }
+func (f foregroundFields) times() []time.Time {
+	return []time.Time{f.Started, f.Settled.Started, f.CreatedAt}
+}
 
 // readRecord decodes data into a T, whose json tags are the members this
 // version models, none of it where it can't be read, or holds a time that UTC
@@ -70,5 +74,16 @@ func (a *Asleep) UnmarshalJSON(data []byte) error {
 	fields, kept := readRecord[asleepFields](data)
 	*a = Asleep(fields)
 	a.kept = kept
+	return nil
+}
+
+func (f Foreground) MarshalJSON() ([]byte, error) { return f.kept.marshal(foregroundFields(f)) }
+
+// UnmarshalJSON never fails: a record that can't be read is none, its bytes
+// kept.
+func (f *Foreground) UnmarshalJSON(data []byte) error {
+	fields, kept := readRecord[foregroundFields](data)
+	*f = Foreground(fields)
+	f.kept = kept
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
@@ -36,6 +37,7 @@ func (w *bootWorld) awaitTold(t *testing.T) {
 // says still which sessions ran until then.
 func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
+	w.listBy(t, prefs.ModeByState)
 	w.save(t, "api-saved")
 	w.save(t, "web-saved")
 	booted := time.Now().Add(-12 * time.Second)
@@ -49,7 +51,7 @@ func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 	p.awaitAfter(t, 0, "This Mac restarted")
 	p.awaitAfter(t, 0, "RUNNING BEFORE THE RESTART  2")
 
-	p.typeIn(t, "/api")
+	p.find(t, "api-saved")
 	p.typeIn(t, "\r")
 	w.awaitTold(t)
 
@@ -65,6 +67,7 @@ func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 // saver last saw them. Esc answers it here and for every picker after.
 func TestThePickerTellsOfALogoutUntilEscAgainstZmx(t *testing.T) {
 	w, name, _ := asleepWorld(t)
+	w.listBy(t, prefs.ModeByState)
 	stop := w.lastStop(t)
 	if stop.Restarted || stop.At.IsZero() || time.Since(stop.At) > bootSettle {
 		t.Fatalf("the last stop is %+v, want it when the saver ended, and no restart", stop)

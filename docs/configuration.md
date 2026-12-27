@@ -60,9 +60,9 @@ Your settings, and what the picker remembers between one opening and the next:
 
 | Key | What it holds |
 |---|---|
-| `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `by-state`, `by-group` or `most-recent`. The `by-tag` of 1.1.5 reads as `by-group`, and anything else as `by-state` |
+| `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `all`, `by-state`, `by-group` or `most-recent`. The `by-tag` of 1.1.5 reads as `by-group`, and anything else as `all` |
 | `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
-| `folds` | the groups you have [folded](picker.md#by-group), and those whose sleeping sessions you have opened |
+| `folds` | the [headings](picker.md#headings) you have folded: `folded` for groups and `states` for states |
 | `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
 | `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |

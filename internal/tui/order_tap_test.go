@@ -50,7 +50,7 @@ func inOrder(t *testing.T, order prefs.SessionListMode, w int) (Model, *fakeMode
 	m := listModel(t, order, w, 40, append(without(orderedSessions(), "wedge"), oldest), orderedCatalog())
 	kept := &fakeModePersister{}
 	m.modePersister, m.history = kept, newPreviewHistory(keymapParityHistory{})
-	m.folds = m.folds.withFolded("Lumen", true).withFolded("", true)
+	m.folds = m.folds.with(groupLine("Lumen"), true).with(groupLine(""), true)
 	m.rebuildSessionList()
 	return m, kept
 }
@@ -109,9 +109,13 @@ func TestTwoOrdersOnBeforeThePickerHasSettled(t *testing.T) {
 	}
 }
 
-// All three are named, and take a tap, from the very width they fit in.
-func TestTheNarrowestHeaderThatNamesTheThreeOrders(t *testing.T) {
-	const fits = 2 + len("P O R T A L |") + 2 + len(" by state  by group  most recent ") + 2
+// All four are named, and take a tap, from the very width they fit in, a phone's among
+// those wider.
+func TestTheNarrowestHeaderThatNamesTheFourOrders(t *testing.T) {
+	const fits, phone = 2 + len("P O R T A L |") + 2 + len(" all  by state  by group  most recent ") + 2, 73
+	if fits > phone {
+		t.Errorf("the four take %d cells, want a phone's %d to name them", fits, phone)
+	}
 	m, _ := inOrder(t, prefs.ModeByState, fits)
 	for _, o := range orderNames {
 		x, y := orderAt(t, m, o.name)
@@ -129,9 +133,9 @@ func TestTheNarrowestHeaderThatNamesTheThreeOrders(t *testing.T) {
 func TestOnlyWhatIsDrawnOfTheOrdersTakesATap(t *testing.T) {
 	type size struct{ w, h int }
 	// The terminals Portal is used on, a phone's first, then every width from too narrow
-	// for one name to wide enough for three.
+	// for one name to wide enough for four.
 	sizes := []size{{73, 61}, {73, 36}, {138, 30}, {138, 15}, {108, 44}, {108, 24}, {173, 53}, {109, 53}}
-	for w := 18; w <= 56; w++ {
+	for w := 18; w <= 58; w++ {
 		sizes = append(sizes, size{w, 24})
 	}
 	for _, s := range sizes {
@@ -271,15 +275,15 @@ func TestATapOnAnOrderAsTheScreenChanges(t *testing.T) {
 	}{
 		"the list moved as it came":         {nil, []tea.Msg{moved, down, up}, prefs.ModeByGroup},
 		"the list moved under the finger":   {nil, []tea.Msg{down, moved, up}, prefs.ModeByGroup},
-		"the names went as it came":         {nil, []tea.Msg{narrower, down, up}, prefs.ModeByState},
-		"the names went under the finger":   {nil, []tea.Msg{down, narrower, up}, prefs.ModeByState},
-		"the names came as it did":          {[]tea.Msg{narrower}, []tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeByState},
-		"a pick begun since the list moved": {nil, []tea.Msg{moved, press('m'), down, up}, prefs.ModeByState},
+		"the names went as it came":         {nil, []tea.Msg{narrower, down, up}, prefs.ModeMostRecent},
+		"the names went under the finger":   {nil, []tea.Msg{down, narrower, up}, prefs.ModeMostRecent},
+		"the names came as it did":          {[]tea.Msg{narrower}, []tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeMostRecent},
+		"a pick begun since the list moved": {nil, []tea.Msg{moved, press('m'), down, up}, prefs.ModeMostRecent},
 		"a pick over since the list moved":  {[]tea.Msg{press('m')}, []tea.Msg{moved, keyEsc, down, up}, prefs.ModeByGroup},
-		"a pick begun under the finger":     {nil, []tea.Msg{down, press('m'), up}, prefs.ModeByState},
+		"a pick begun under the finger":     {nil, []tea.Msg{down, press('m'), up}, prefs.ModeMostRecent},
 		"the whole-screen preview went by itself": {
 			[]tea.Msg{tea.WindowSizeMsg{Width: 73, Height: 40}, keySpace},
-			[]tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeByState,
+			[]tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeMostRecent,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

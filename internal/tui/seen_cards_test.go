@@ -225,6 +225,12 @@ func (w *walk) requireFolder() {
 func (w *walk) inNewSession() {
 	was := w.foldersShown()
 	switch n := w.IntN(20); {
+	case n < 3 && w.newSession.input.Value() != "" && w.newSession.start.dir == "":
+		w.clearsTyped(was)
+		return
+	case n < 3 && len(w.command) > 0:
+		w.cancelsCommand()
+		return
 	case n < 3:
 		w.keyed(keyEsc, 1)
 		return
@@ -255,6 +261,36 @@ func (w *walk) inNewSession() {
 	w.requireStack()
 	w.cards.own(was, w.foldersShown())
 	w.requireFolder()
+}
+
+// clearsTyped is esc on the new-session card with something typed in it, which that alone
+// goes from.
+func (w *walk) clearsTyped(was folders) {
+	text := w.newSession.input.Value()
+	w.keyed(keyEsc, 0)
+	w.requireStack()
+	if got := w.newSession.input.Value(); got != "" || w.leaving {
+		w.failf("esc left %q of what was typed, leaving %v", got, w.leaving)
+	}
+	if is := w.foldersShown(); strings.TrimSpace(text) == "" {
+		w.cards.own(was, is)
+	} else {
+		w.cards.asked(is)
+	}
+	w.requireFolder()
+	w.tally["typing cleared"]++
+}
+
+// cancelsCommand is esc on the card a command opened, which ends the picker. The next one
+// opens on its list.
+func (w *walk) cancelsCommand() {
+	left, cmd := pressKeys(w.Model, keyEsc)
+	if !quits(cmd) || left.Selected() != "" {
+		w.failf("esc on a command's card quits %v, with %q selected", quits(cmd), left.Selected())
+	}
+	w.say("the command cancelled, and another picker opened")
+	w.tally["commands cancelled"]++
+	w.sits(func(*Model) {})
 }
 
 // startsIn is Enter having asked for a session in dir, none for nowhere. It starts,

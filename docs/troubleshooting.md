@@ -20,7 +20,7 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 - **`Couldn't snooze <label>`, or a session `was left running`:** the line says why, and [Snoozing a session](sessions.md#snoozing-a-session) has what each reason means.
 - **A message as Portal starts, a warning or a stop:** see [Messages as Portal starts](#messages-as-portal-starts).
 - **Sessions missing after a reboot:** search the logs; see [After a reboot](#after-a-reboot). [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt) has the rules.
-- **`x /term` opens the picker though one session matches:** Portal couldn't tell that no other does. See [Searching your sessions](sessions.md#searching-your-sessions).
+- **`x /term` opens the picker though one session matches:** only its project or its group does, or Portal couldn't read your labels. See [Searching your sessions](sessions.md#searching-your-sessions).
 - **A resume command gone:** the log holds it; see [Getting a removed command back](#getting-a-removed-command-back).
 - **Stale hooks or projects:** run `xctl doctor --fix`; see [`doctor --fix`](#doctor---fix). It deletes every log from before today, so search the logs for anything you've lost first.
 - **Portal stops, naming two directories:** a state directory belongs to one zmx directory. See [The zmx directory](how-it-works.md#the-zmx-directory).
@@ -77,14 +77,14 @@ If the command ran and ended at once, the session is at a shell too, with what t
 
 ## A mark is wrong or missing
 
-Portal shows what the agent itself [says it is doing](how-it-works.md#hearing-agents), in the escape sequence OSC 7501. It guesses at nothing else.
+Portal shows what the agent itself [says it is doing](how-it-works.md#hearing-agents), in the escape sequence OSC 7501. It guesses at nothing else: with no word from one, it shows only the name of the program running.
 
-**`$`, though an agent is running.** Portal hasn't heard from it. An agent asks once, as it starts, whether anyone reads its reports, and stays silent if nobody says so. Start the agent again in a session you have open through Portal. It has gone unheard if:
+**`›` and its name, though an agent is at work or asking.** Portal hasn't heard from it. An agent asks once, as it starts, whether anyone reads its reports, and stays silent if nobody says so. Start the agent again in a session you have open through Portal. It has gone unheard if:
 
 - it was running already when you upgraded from 1.1.5, and not reporting;
 - an [eager hook](resume.md#lazy-or-eager) started it, with nobody in the session;
 - it started in a session you opened with a plain `zmx attach`;
-- it never sends these reports, so it shows `$` for as long as it runs.
+- it never sends these reports, so it shows `›` for as long as it runs.
 
 **`?`, though it has asked nothing.** An error stopped it. It needs you to go on, so it shows as asking.
 

@@ -42,6 +42,9 @@ type Process struct {
 	// process's controlling terminal, the one the terminal's input reaches;
 	// meaningless without a terminal.
 	ForegroundGroup int
+	// Forked reports a process that has exec'd nothing since it was forked, as a
+	// subshell has not, so that its arguments are its parent's.
+	Forked bool
 	// Stopped reports a process that runs no further until it is continued, as
 	// one suspended with ctrl-Z doesn't.
 	Stopped bool
@@ -97,6 +100,18 @@ func (t Table) HavingTerminal(p Process) map[int]bool {
 // Shell reports whether the process runs a shell, a shell script's included.
 func (p Process) Shell() bool { return shells[p.Command] }
 
+// TypedAt reports whether the process, a shell given nothing to run, is one typed at,
+// by reads, which is ReadsTerminal: it reads the terminal and leads its process group,
+// as a shell at a prompt does. Any other runs what it reads, as "curl … | bash" has it
+// do, a line of which may read the terminal in its place. One forked from another
+// leads no group that says so, and runs only what the shell does itself.
+func (p Process) TypedAt(reads func(pid int) (bool, error)) (bool, error) {
+	if !p.Forked && p.Group != p.PID {
+		return false, nil
+	}
+	return reads(p.PID)
+}
+
 // Describe names pid for an error or the log, by the kernel's name for what it
 // runs while it can be read. It says nothing of its arguments, which are
 // somebody's own command and may hold a secret.
@@ -109,10 +124,11 @@ func Describe(pid int) string {
 }
 
 // Args is a process's argv and environment as the kernel keeps them from its
-// exec. A process that forked without exec, as a zmx daemon does, keeps its
-// parent's. macOS hides a platform binary's environment, /bin/sh's among
+// exec, and the path of the file it exec'd, a script's being its interpreter. A
+// process that forked without exec, as a zmx daemon does, keeps its parent's. macOS hides a platform binary's environment, /bin/sh's among
 // them, so Env is empty for one.
 type Args struct {
+	Path string
 	Argv []string
 	Env  []string
 }
@@ -139,8 +155,8 @@ func parseArgs(raw []byte) (Args, error) {
 	if argv > len(rest) || bytes.ContainsFunc(rest[path:argv], func(r rune) bool { return r != 0 }) {
 		return Args{}, fmt.Errorf("%w: executable path padding", errMalformed)
 	}
+	args := Args{Path: string(rest[:path])}
 	rest = rest[argv:]
-	var args Args
 	for range argc {
 		end := bytes.IndexByte(rest, 0)
 		if end < 0 {

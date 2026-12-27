@@ -1,23 +1,29 @@
 // Package agents says what the agent in each session is doing, and since when,
 // from the programs' own reports of it (programstatus): the mark each session
 // has, the file the daemon keeps them in, and what of that file still holds.
-// Every reader judges by it, so no two of them can show a session differently.
+// With no agent heard, it says what the session shows as from what has its
+// terminal (foreground). Every reader judges by it, so no two of them can show a
+// session differently.
 package agents
 
 import (
 	"fmt"
 	"time"
 
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/programstatus"
 )
 
-// Mark is what a session's agent is doing, in rising order of how much it
-// presses for the user.
+// Mark is what a session shows as: what its agent is doing, or with none heard
+// what has its terminal, in rising order of how much it presses for the user.
 type Mark uint8
 
 const (
 	// Shell is no agent, as far as any has said.
 	Shell Mark = iota
+	// Unheard is a program that reports nothing, or that nothing has been heard
+	// from.
+	Unheard
 	// Idle is an agent at rest: with nothing to do, or done and looked at since.
 	Idle
 	// Working is an agent at work.
@@ -30,7 +36,7 @@ const (
 )
 
 // names is each mark as a reader is told it.
-var names = [...]string{Shell: "shell", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
+var names = [...]string{Shell: "shell", Unheard: "running", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
 
 func (m Mark) String() string {
 	if int(m) < len(names) {
@@ -46,9 +52,27 @@ var marks = [...]Mark{
 }
 
 // Doing is what a session's agent is doing, and since when, zero with no agent.
+// Of Shows and Showed, it is what the session shows as.
 type Doing struct {
 	Mark  Mark
 	Since time.Time
+	// Program is the name of an Unheard program.
+	Program string
+	// Untold is a Shell that nothing says is at its prompt.
+	Untold bool
+}
+
+// over is what a session shows as: d, what its agent says, wherever there is
+// that, and otherwise has, what has its terminal.
+func (d Doing) over(has foreground.State) Doing {
+	switch {
+	case d.Mark != Shell:
+	case has.Program != "":
+		d.Mark, d.Program = Unheard, has.Program
+	default:
+		d.Untold = !has.Prompt
+	}
+	return d
 }
 
 // or is what d and other come to: what presses the most, begun with the first of
@@ -61,17 +85,47 @@ func (d Doing) or(other Doing) Doing {
 	return d
 }
 
-// Work is whether anything of a session's agent is at work, which ending the
-// session would cut short. It is asked apart from Doing, whose one mark can hide
-// it: an agent that asks may have a part still working.
-type Work uint8
+// Work is what ending a session would cut short, as far as can be told: the one
+// rule of whether a snooze asks first, for every caller. It is asked apart from
+// Doing, whose one mark can hide it: an agent that asks may have a part still
+// working. Its == tells any two apart.
+type Work struct {
+	kind workKind
+	// Program is the name of the program a Runs is of, and Suspended that it is
+	// stopped at a prompt.
+	Program   string
+	Suspended bool
+}
+
+type workKind uint8
 
 const (
-	// WorkUntold is that nothing can say. A caller treats it as it would work.
-	WorkUntold Work = iota
-	// NotAtWork is an agent of which nothing says it works, or none.
-	NotAtWork
-	// AtWork is a program still running that says it works, or that a part of it
-	// does.
-	AtWork
+	untoldWork workKind = iota
+	noWork
+	atWork
+	runsProgram
+	runsUntold
 )
+
+var (
+	// WorkUntold, the zero Work, is that nothing can say whether an agent works. A
+	// caller treats it as it would work.
+	WorkUntold = Work{}
+	// NotAtWork is nothing to cut short: a shell at its prompt, or an agent that
+	// has said it is at rest, with nothing else there. No other Work is to be ended
+	// unasked.
+	NotAtWork = Work{kind: noWork}
+	// AtWork is an agent still running that says it works, or that a part of it
+	// does.
+	AtWork = Work{kind: atWork}
+	// RunsUntold is that nothing can say what runs there.
+	RunsUntold = Work{kind: runsUntold}
+)
+
+// Runs is the program job there, of which no agent has said that it is at rest.
+func Runs(job foreground.Job) Work {
+	if job.Name == "" {
+		return RunsUntold
+	}
+	return Work{kind: runsProgram, Program: job.Name, Suspended: job.Suspended}
+}

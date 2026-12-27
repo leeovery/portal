@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"context"
 	"maps"
 	"slices"
 	"time"
@@ -111,37 +110,11 @@ type answer struct{ dir, said string }
 // askEach asks of each of dirs beside the others, since a dead mount can hold
 // one for good, and those that answer wait for none that doesn't.
 func askEach(dirs []string, ask func(dir string) string) answers {
-	return asking(dirs, ask).next()
-}
-
-// asking has none of the answers yet.
-func asking(dirs []string, ask func(dir string) string) answers {
 	come := make(chan answer, len(dirs))
 	for _, dir := range dirs {
 		go func() { come <- answer{dir, ask(dir)} }()
 	}
-	return answers{rest: come, left: len(dirs)}
-}
-
-// until waits for those still to answer until ctx ends, and takes every one that
-// has by then.
-func (a answers) until(ctx context.Context) answers {
-	got := answers{said: map[string]string{}, rest: a.rest, left: a.left}
-	for got.left > 0 {
-		var come answer
-		select {
-		case come = <-got.rest:
-		default:
-			select {
-			case come = <-got.rest:
-			case <-ctx.Done():
-				return got
-			}
-		}
-		got.said[come.dir] = come.said
-		got.left--
-	}
-	return got
+	return answers{rest: come, left: len(dirs)}.next()
 }
 
 // next waits for the first of those still to answer, and takes those that

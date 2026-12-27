@@ -4,29 +4,29 @@
 
   ▌ Showing harbour only.
 
-    ASKING  1
-  ▌●? duplicate invoices                     api                                                       4m
+    ▼ ASKING  1
+  ● ? duplicate invoices                     api                                                      4m
 
-    FINISHED  1
-    ✓ move secrets out of the cluster        infra                                                    22m
+    ▼ FINISHED  1
+    ✓ move secrets out of the cluster        infra                                                   22m
 
-    WORKING  2
-    … worker shutdown breaks jobs            api                                                       3m
-    … sign-in redirects twice                web                                                      11m
+    ▼ WORKING  2
+    … sign-in redirects twice                web                                                     11m
+    … worker shutdown breaks jobs            api                                                      3m ●
 
-    IDLE  1
-    · upgrade the engine                     workflows                                                 2h
+    ▼ IDLE  1
+    · upgrade the engine                     workflows                                                2h
 
-    ASLEEP  9
-    z cost alert overnight                   infra                                                     1d
-    z resize the node pool                   k8s                                                       2d
-    z retry failed webhooks                  api                                                       3d
-    z new billing page                       web                                                       3d
-    z on-call runbook                        docs                                                      4d
-    z rate limits per key                    api                                                       5d
-    z restore drill                          infra                                                     6d
-    z nightly export                         workflows                                                 8d
-    z dark mode                              web                                                      12d
+    ▼ ASLEEP  9
+    z cost alert overnight                   infra                                                    1d
+    z dark mode                              web                                                     12d
+    z new billing page                       web                                                      3d
+    z nightly export                         workflows                                                8d
+    z on-call runbook                        docs                                                     4d
+    z rate limits per key                    api                                                      5d
+    z resize the node pool                   k8s                                                      2d
+    z restore drill                          infra                                                    6d
+    z retry failed webhooks                  api                                                      3d
 
 
 
@@ -41,4 +41,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel                                                ? help
+  ↑↓ navigate · m toggle · ␣ preview · ⏎ open · esc cancel

@@ -73,7 +73,7 @@ func requireCursorRow(t *testing.T, m Model, want string) {
 // screen, wherever a change of state puts its row.
 func TestTheCursorStaysOnItsSession(t *testing.T) {
 	const h = 16
-	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
 		sessions := workingSessions(40)
 		for i := range sessions {
 			sessions[i].Project = []string{acmeAPI, lumenApp, notes}[i%3]
@@ -160,7 +160,7 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
 		lines := strings.Split(listText(m), "\n")
 		shown := strings.Count(listText(m), "s0") + strings.Count(listText(m), "s1")
-		if want := fmt.Sprintf("▼ %d more", len(sessions)-shown); !strings.HasPrefix(lines[0], "  WORKING  12") || !strings.HasSuffix(lines[0], want) {
+		if want := fmt.Sprintf("▼ %d more", len(sessions)-shown); !strings.HasPrefix(lines[0], "  ▼ WORKING  12") || !strings.HasSuffix(lines[0], want) {
 			t.Errorf("the heading is %q, want it to say %q of those out of view", lines[0], want)
 		}
 	})
@@ -174,16 +174,29 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 			t.Errorf("the last line is %q, want %q", lines[len(lines)-1], want)
 		}
 	})
-	t.Run("folded sessions counted in the line they fold into", func(t *testing.T) {
+	t.Run("on the one heading by group", func(t *testing.T) {
 		m := listModel(t, prefs.ModeByGroup, 100, 12, sessions, project.Catalog{})
-		if below := m.sessionList.view(m.sessionList.lines()).below; below != len(sessions)-(m.sessionList.Height()-2) {
+		if below := m.sessionList.view(m.sessionList.lines()).below; below != len(sessions)-(m.sessionList.Height()-1) {
 			t.Errorf("%d are said to be below, want every session not drawn", below)
+		}
+	})
+	t.Run("a heading's folded sessions with it", func(t *testing.T) {
+		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
+		asleep := section{state: stateAsleep}.line()
+		m.setFolded(asleep, true)
+		lines := m.sessionList.lines()
+		v := m.sessionList.view(lines)
+		if at := slices.IndexFunc(lines, func(l listLine) bool { return l.id == asleep }); at < v.to {
+			t.Fatalf("setup: the folded heading is in view, on line %d of %d", at, v.to)
+		}
+		if want := len(sessions) - sessionsIn(lines[:v.to]); v.below != want || want < 3 {
+			t.Errorf("%d are said to be below, want %d, those folded away among them", v.below, want)
 		}
 	})
 	t.Run("nothing at the end of the list", func(t *testing.T) {
 		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
-		m, _ = pressKeys(m, keyUp)
-		if got := listText(m); selectedSessionName(t, m) != "z1" || strings.Contains(got, "▼") {
+		m, _ = pressKeys(m, keyUp, keyUp)
+		if got := listText(m); selectedSessionName(t, m) != "z1" || strings.Contains(got, " more") {
 			t.Errorf("at the last session the list reads\n%s\nwant nothing below it", got)
 		}
 	})
@@ -192,7 +205,7 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 // Every session can be reached, and is on screen when it is, at any height.
 func TestEverySessionScrollsIntoView(t *testing.T) {
 	sessions := append(orderedSessions(), workingSessions(20)...)
-	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
 		for _, h := range []int{9, 10, 12, 17, 24, 40} {
 			m := listModel(t, order, 100, h, sessions, orderedCatalog("Lumen"))
 			for _, arrow := range []tea.KeyPressMsg{keyDown, keyUp} {
@@ -220,7 +233,7 @@ func TestTheFirstOfAStateScrollsInWithItsHeading(t *testing.T) {
 	for selectedSessionName(t, m) != "s05" {
 		m, _ = pressKeys(m, keyUp)
 	}
-	if !strings.Contains(listText(m), "  IDLE  15") {
+	if !strings.Contains(listText(m), "  ▼ IDLE  15") {
 		t.Errorf("on the first idle one the list reads\n%s\nwant the heading over it", listText(m))
 	}
 }
@@ -252,29 +265,74 @@ func TestCtrlArrowsMoveAScreenful(t *testing.T) {
 // shows them in one list, each saying its state and its group.
 func TestAFilterFindsWhatIsFoldedOrHidden(t *testing.T) {
 	m := listModel(t, prefs.ModeByGroup, 120, 30, orderedSessions(), orderedCatalog("Lumen"))
-	m.sessionList.moveTo(lineID{lineGroup, "acme"})
-	m, _ = pressKeys(m, keyRight)
+	m = folding(t, m, groupLine("acme"))
 	m.SetSessionListFilter("a")
-	if got, want := itemsOf(m.sessionList.VisibleItems()), "banner draft schema chart ledger hero scratch mast dock"; got != want {
-		t.Errorf("the filter finds %q, want %q", got, want)
+	found := strings.Fields(itemsOf(m.sessionList.VisibleItems()))
+	slices.Sort(found)
+	if want := strings.Fields("banner chart dock draft hero ledger mast schema scratch"); !slices.Equal(found, want) {
+		t.Errorf("the filter finds %q, want %q", found, want)
 	}
 	if row := rowWith(t, m, "chart"); !strings.Contains(row, "Lumen/app") || !strings.Contains(row, "working") {
 		t.Errorf("a match reads %q, want its group and its state on its own row", row)
 	}
 	m.moveSessionCursor("schema")
 	m, _ = pressKeys(m, keyEsc)
-	requireCursorRow(t, m, "acme")
+	requireCursorRow(t, m, "ACME")
 }
 
-func TestNoSessions(t *testing.T) {
-	m := listModel(t, prefs.ModeByGroup, 80, 24, nil, project.Catalog{})
-	m.activePage = PageSessions
-	if got := strings.TrimRight(ansi.Strip(m.sessionListBody()[0]), " "); got != "  No sessions. n starts one." {
-		t.Errorf("with no sessions the list reads %q", got)
+// With no session the middle of the list says so, under its bars, and names no key: that is
+// for the bottom line.
+func TestAnEmptyListSaysSoInItsMiddle(t *testing.T) {
+	for current, message := range map[string]string{"": "No sessions yet", "here": "No other sessions"} {
+		for _, width := range []int{40, 80, 121} {
+			m := listModel(t, prefs.ModeByGroup, width, 24, nil, project.Catalog{})
+			if m.currentSession = current; current != "" {
+				m.applySessions([]Session{{Name: current}})
+			}
+			rows := m.sessionListBody()
+			var said []string
+			for i, row := range rows {
+				text := strings.TrimSpace(ansi.Strip(row))
+				if text == "" {
+					continue
+				}
+				said = append(said, text)
+				plain := []rune(ansi.Strip(row))
+				before := len(plain) - len([]rune(strings.TrimLeft(string(plain), " ")))
+				after := len(plain) - len([]rune(strings.TrimRight(string(plain), " ")))
+				if off := before - after; off < -1 || off > 1 {
+					t.Errorf("%d cells: %q has %d cells before it and %d after", width, text, before, after)
+				}
+				if middle := len(rows) / 2; i < middle-2 || i > middle+2 {
+					t.Errorf("%d cells: %q is on row %d of %d", width, text, i, len(rows))
+				}
+			}
+			if want := []string{"▌ ▌ ▌", message}; !slices.Equal(said, want) {
+				t.Errorf("%d cells: the list says %q, want %q", width, said, want)
+			}
+			th := m.themeState.active
+			body := strings.Join(rows, "\n")
+			if got := inkedAs(t, body, th.TextPrimary); got != message {
+				t.Errorf("%q is in the brightest text, want the message", got)
+			}
+			if got := inkedAs(t, body, th.TextFaint); got != "▌ ▌ ▌" {
+				t.Errorf("%q is in the faintest, want the bars", got)
+			}
+		}
 	}
 }
 
 // A box left open draws nothing on its own: its cursor doesn't blink.
+// What is typed and a highlighted row never show at once.
+func TestNothingIsHighlightedWhileTheBoxIsOpen(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 100, 20, workingSessions(4), project.Catalog{})
+	m, _ = pressKeys(m, keySlash, press('s'))
+	m.sessionList.Select(1)
+	if on := m.sessionList.SelectedItem(); on != nil {
+		t.Errorf("with the box open %q is highlighted", idOf(on).key)
+	}
+}
+
 func TestAFilterLeftOpenCostsNothing(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 120, 30, orderedSessions(), orderedCatalog())
 	for _, key := range []tea.KeyPressMsg{keySlash, press('l'), press('e')} {

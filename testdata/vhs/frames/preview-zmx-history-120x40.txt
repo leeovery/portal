@@ -1,18 +1,18 @@
 
-  P O R T A L ▌   by state  by group  most recent                                                 4 running · 0 asleep
+  P O R T A L ▌   all  by state  by group  most recent                                            4 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ASKING  1                                  ╭─ preview tessera-proxy-Vb3kQw ─────────────────────── … working 3m ─╮
-    ? orchard-pipeline-code-based         10m  │scrollback 7                                                         │
+    ▼ ASKING  1                                ╭─ ◉ preview tessera-proxy-Vb3kQw ───────────────────── … working 3m ─╮
+    ? orchard-pipeline-code-based        10m   │scrollback 7                                                         │
                                                │scrollback 8                                                         │
-    FINISHED  1                                │scrollback 9                                                         │
-    ✓ lumen-sync-engine                    1h  │scrollback 10                                                        │
+    ▼ FINISHED  1                              │scrollback 9                                                         │
+    ✓ lumen-sync-engine                   1h   │scrollback 10                                                        │
                                                │scrollback 11                                                        │
-    WORKING  1                                 │scrollback 12                                                        │
-  ▌ … tessera-proxy-Vb3kQw                 3m  │scrollback 13                                                        │
+    ▼ WORKING  1                               │scrollback 12                                                        │
+  ▌ … tessera-proxy-Vb3kQw                3m   │scrollback 13                                                        │
                                                │scrollback 14                                                        │
-    IDLE  1                                    │scrollback 15                                                        │
-    · kiln-relayx-explore                 31m  │scrollback 16                                                        │
+    ▼ IDLE  1                                  │scrollback 15                                                        │
+    · kiln-relayx-explore                31m   │scrollback 16                                                        │
                                                │scrollback 17                                                        │
                                                │scrollback 18                                                        │
                                                │scrollback 19                                                        │
@@ -37,4 +37,4 @@
                                                ╰─────────────────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ close preview   s order   g groups   n new   z snooze   / find   m pick several                    ? help
+  ⏎ attach · / filter · ␣ close preview · s switch view · n new · t theme · m multi · g groups · z snooze       ? help

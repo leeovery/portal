@@ -57,6 +57,32 @@ func orderIndex(t *testing.T, order prefs.SessionListMode) int {
 	return 0
 }
 
+// A row of a hundred days or more moves nothing, on it or any other: its age takes a cell
+// of the gap before it.
+func TestAnAgeOfAHundredDaysMovesNothing(t *testing.T) {
+	const day = 24 * time.Hour
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState} {
+		for width := 30; width <= 173; width++ {
+			rowOf := func(age time.Duration) string {
+				s := in(acmeAPI, doing(strings.Repeat("long-name-", 8), agents.Working, age))
+				s.Attached = true
+				m := listModel(t, order, width, 30, []Session{s}, orderedCatalog())
+				for row := range strings.SplitSeq(ansi.Strip(listView(m)), "\n") {
+					if strings.Contains(row, "long-") {
+						return row
+					}
+				}
+				t.Fatalf("%s at %d cells: no row names it", order, width)
+				return ""
+			}
+			older, newer := rowOf(123*day), rowOf(99*day)
+			if strings.Replace(older, " 123d", "  99d", 1) != newer || !strings.Contains(older, " 123d ●") {
+				t.Fatalf("%s at %d cells: the rows are\n%q\n%q\nwant them alike but for the age", order, width, older, newer)
+			}
+		}
+	}
+}
+
 func TestARowSaysMoreTheWiderTheTerminal(t *testing.T) {
 	sessions := []Session{in(acmeAPI, doing("schema", agents.Working, 9*time.Minute))}
 	for _, tt := range []struct {
@@ -117,6 +143,38 @@ func TestARowFitsWhateverItsNamesAre(t *testing.T) {
 	}
 }
 
+// The heading says a session runs a program, so its row says which, where there is
+// room for a word, cut to its column, with every other cell where it stands for
+// one at a shell.
+func TestARowNamesTheProgramItsSessionRuns(t *testing.T) {
+	long := strings.Repeat("設計", 60)
+	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeMostRecent} {
+		for width := 40; width <= 180; width++ {
+			row := func(program string) string {
+				s := in(acmeAPI, unheard("one", program, 9*time.Minute))
+				s.Label = strings.Repeat("ledger ", 20)
+				m := listModel(t, order, width, 20, []Session{s}, orderedCatalog())
+				row := rowWith(t, m, "ledger")
+				if got := lipgloss.Width(row); got != m.contentWidth()-dotCells {
+					t.Fatalf("%s at %d: a row of %d cells, want %d: %q", order, width, got, m.contentWidth(), row)
+				}
+				return row
+			}
+			said, cut := row("npm"), row(long)
+			if got := strings.Contains(said, " npm "); got != (width >= wordWidth) {
+				t.Errorf("%s at %d cells the row names the program: %v, in %q", order, width, got, said)
+			}
+			if width < wordWidth {
+				continue
+			}
+			before, after, _ := strings.Cut(said, "npm")
+			if !strings.HasPrefix(cut, before+"設") || !strings.HasSuffix(cut, "9m") || !strings.Contains(cut, "…  ") {
+				t.Errorf("%s at %d cells the row is\n%q, want the name cut to where %q has it, before %q", order, width, cut, said, after)
+			}
+		}
+	}
+}
+
 func TestALongNameIsCutWithAnEllipsis(t *testing.T) {
 	s := in(acmeAPI, doing("one", agents.Working, 9*time.Minute))
 	s.Label = strings.Repeat("設計", 40)
@@ -135,8 +193,38 @@ func TestTheRowsOfAPick(t *testing.T) {
 	m.multiSelectMode, m.selectedSessions = true, markedSet("draft", "chart")
 	m.goneFlagged = markedSet("chart")
 
-	if row := rowWith(t, m, "draft"); !strings.HasPrefix(row, " ● ?") && !strings.HasPrefix(row, " ●? draft") {
-		t.Errorf("a picked row is %q, want ● before its mark", row)
+	line := func(m Model, name string) string {
+		for line := range strings.SplitSeq(ansi.Strip(listView(m)), "\n") {
+			if strings.Contains(line, name) {
+				return line
+			}
+		}
+		t.Fatalf("no row has %s", name)
+		return ""
+	}
+	th := m.themeState.active
+	m.moveSessionCursor("ledger")
+	if got := line(m, "draft"); !strings.HasPrefix(got, "● ? draft") {
+		t.Errorf("a picked row is %q, want ● where the bar stands", got)
+	}
+	if got := line(m, "ledger"); !strings.HasPrefix(got, "▌ ") {
+		t.Errorf("an unpicked row under the cursor is %q, want its bar", got)
+	}
+	tint := func(m Model) bool { return strings.Contains(inkedRow(t, m, "draft"), tokenBgSeq(t, th.BgSelection)) }
+	if tint(m) {
+		t.Error("a picked row the cursor isn't on has its tint")
+	}
+	m.moveSessionCursor("draft")
+	if got := line(m, "draft"); !strings.HasPrefix(got, "● ? draft") || !tint(m) {
+		t.Errorf("a picked row under the cursor is %q, its tint %v; want ● in the bar's place, on the tint", got, tint(m))
+	}
+	if got := inkedAs(t, inkedRow(t, m, "draft"), th.AccentPrimary); got != pickedGlyph {
+		t.Errorf("%q is in the accent, want the mark of the pick alone", got)
+	}
+	plain := m
+	plain.colourless = true
+	if got := line(plain, "draft"); !strings.HasPrefix(got, "▌●? draft") {
+		t.Errorf("with no colour a picked row under the cursor is %q, want the bar too", got)
 	}
 	row := rowWith(t, m, "chart")
 	if !strings.Contains(row, flashWarningGlyph) || !strings.HasSuffix(row, goneBadge) || strings.Contains(row, "…") {
@@ -144,6 +232,49 @@ func TestTheRowsOfAPick(t *testing.T) {
 	}
 	if row := rowWith(t, m, "ledger"); strings.Contains(row, pickedGlyph) {
 		t.Errorf("an unpicked row is %q, want no ●", row)
+	}
+}
+
+// One a pre-flight found gone ends in that, though the listing had a terminal on it.
+func TestASessionGoneHasNoDot(t *testing.T) {
+	s := doing("alpha", agents.Idle, time.Hour)
+	s.Attached = true
+	for _, width := range []int{50, 73, 120} {
+		m := listModel(t, prefs.ModeAll, width, 30, []Session{s}, project.Catalog{})
+		m.goneFlagged = markedSet("alpha")
+		if row := rowWith(t, m, "alpha"); !strings.HasSuffix(row, goneBadge) || strings.Contains(row, openDot) {
+			t.Errorf("at %d cells the row is %q, want no dot", width, row)
+		}
+	}
+}
+
+// A session that isn't answering says so at every width, where a heading doesn't: with no
+// column for it, at the right, where the place gives way.
+func TestASessionNotAnsweringSaysSoAtEveryWidth(t *testing.T) {
+	const name = "a name long enough to be cut before the words that follow it are"
+	mute := in(acmeAPI, Session{Name: name, NotAnswering: true})
+	for width := 40; width <= 173; width++ {
+		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByGroup, prefs.ModeMostRecent} {
+			m := listModel(t, order, width, 30, []Session{mute}, orderedCatalog())
+			row := rowWith(t, m, "a name")
+			if strings.Count(row, "not answering") != 1 || width < wordWidth && !strings.HasSuffix(row, "  not answering") {
+				t.Fatalf("%s at %d cells: the row is %q, want the words once, at its right", order, width, row)
+			}
+			if cells := lipgloss.Width(strings.TrimRight(ansi.Strip(inkedRow(t, m, "a name")), " ")); cells > m.contentWidth() {
+				t.Fatalf("%s at %d cells: the row is %d wide", order, width, cells)
+			}
+		}
+	}
+	short := in(acmeAPI, Session{Name: "one", NotAnswering: true})
+	for width := placeWidth; width < wordWidth; width++ {
+		row := rowWith(t, listModel(t, prefs.ModeAll, width, 30, []Session{short}, orderedCatalog()), "one")
+		_, place, _ := strings.Cut(strings.TrimSuffix(row, "not answering"), "one")
+		if place = strings.TrimSpace(place); place != "" && ansi.StringWidth(place) < leastFolderCells {
+			t.Errorf("at %d cells the row is %q, want its place given way", width, row)
+		}
+	}
+	if row := rowWith(t, listModel(t, prefs.ModeByState, 73, 30, []Session{mute}, orderedCatalog()), "a name"); strings.Contains(row, "answering") {
+		t.Errorf("under the heading that says so the row is %q", row)
 	}
 }
 
@@ -199,4 +330,44 @@ func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
 			m, _ = pressKeys(m, keyDown)
 		}
 	})
+}
+
+// A session open in a terminal has a green dot at the far right of its row, past its age,
+// whose column is the same on every row; without colour it is a letter, the mark of a pick
+// being a dot too.
+func TestASessionOpenInATerminalHasADotAtItsRight(t *testing.T) {
+	sessions := []Session{doing("alpha", agents.Working, 3*time.Minute), doing("bravo", agents.Idle, 3*time.Minute), doing("carol", agents.Idle, 3*time.Minute)}
+	sessions[0].Attached, sessions[2].Attached, sessions[2].NotAnswering = true, true, true
+	for _, width := range []int{40, 73, 120} {
+		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState} {
+			m := listModel(t, order, width, 30, sessions, project.Catalog{})
+			open, shut := strings.TrimRight(rowWith(t, m, "alpha"), " "), strings.TrimRight(rowWith(t, m, "bravo"), " ")
+			if !strings.HasSuffix(open, "3m ●") || !strings.HasSuffix(shut, "3m") {
+				t.Errorf("%d cells, %s: the rows read %q and %q, want the dot past the age of the one open", width, order, open, shut)
+			}
+			if got, want := ansi.StringWidth(open), ansi.StringWidth(shut)+dotCells; got != want {
+				t.Errorf("%d cells, %s: the ages of %q and %q don't line up", width, order, open, shut)
+			}
+			if silent := rowWith(t, m, "carol"); strings.Contains(silent, "●") {
+				t.Errorf("%d cells, %s: one that isn't answering reads %q", width, order, silent)
+			}
+			for name, row := range map[string]string{"highlighted": inkedRow(t, m, "alpha"), "not": inkedRow(t, moved(t, m, "bravo"), "alpha")} {
+				if got := inkedAs(t, row, m.themeState.active.StatePositive); got != "●" {
+					t.Errorf("%d cells, %s, %s: %q is green, want the dot", width, order, name, got)
+				}
+			}
+			m.colourless = true
+			if row := strings.TrimRight(rowWith(t, m, "alpha"), " "); !strings.HasSuffix(row, "3m A") {
+				t.Errorf("%d cells, %s: without colour the row reads %q", width, order, row)
+			}
+		}
+	}
+}
+
+func moved(t *testing.T, m Model, to string) Model {
+	t.Helper()
+	if !m.highlight(lineID{lineSession, to}) {
+		t.Fatalf("%s isn't listed", to)
+	}
+	return m
 }

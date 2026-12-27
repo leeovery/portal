@@ -263,25 +263,6 @@ func TestASessionsActionThatFailsUnderACardIsSaidThere(t *testing.T) {
 	}
 }
 
-// Nobody has seen the list under the card a command opens, so nothing pressed as the
-// card closes can be meant for the row it shows first.
-func TestTheKeysRestAsTheCardThePickerOpenedOnCloses(t *testing.T) {
-	now := testNow
-	m := Build(Deps{Lister: fakeLister{}, Creator: &recordingCreator{}, Command: []string{"make"}})
-	m.now = func() time.Time { return now }
-	m = resizedTo(t, m, 120, 40)
-	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: workingSessions(3)})))
-	now = now.Add(time.Second)
-	m, _ = pressKeys(m, keyEsc)
-	if early, _ := pressKeys(m, keyEnter); early.Selected() != "" {
-		t.Errorf("Enter as the card closed opened %q", early.Selected())
-	}
-	now = now.Add(moveSettle)
-	if later, _ := pressKeys(m, keyEnter); later.Selected() != "s00" {
-		t.Errorf("Enter a moment after opened %q, want s00", later.Selected())
-	}
-}
-
 // With the projects unread, nothing tells a folder is no project's.
 func TestEditingAProjectThatCouldntBeReadSaysWhy(t *testing.T) {
 	const why = "Portal can't make sense of projects.json: Run portal doctor to see why"

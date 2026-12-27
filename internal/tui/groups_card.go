@@ -119,7 +119,7 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	switch item := m.highlighted(); {
 	case m.alone.on:
 		m.groups.list.at = groupKey(m.alone.name)
-	case item != nil:
+	case item != nil && idOf(item).kind != lineSection:
 		m.groups.list.at = groupKey(groupOf(item))
 	}
 	m.openCard(modalGroups)
@@ -246,7 +246,7 @@ func (m Model) groupRemoval(group string) removal {
 	return removal{
 		title: deleteGroupTitle, name: group, group: group, consequence: deleteGroupConsequence, label: deleteGroupLabel,
 		show:  func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupDeleted(group) },
-		folds: func(f folds) folds { return f.without(group) },
+		folds: func(f folds) folds { return f.with(groupLine(group), false) },
 		remove: func() error {
 			if _, err := editor.DeleteGroup(group, "tui"); err != nil {
 				return fmt.Errorf("couldn't delete %s: %w", group, err)

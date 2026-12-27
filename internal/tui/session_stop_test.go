@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,20 @@ func ran(name string, mark agents.Mark, ago time.Duration) Session {
 	return s
 }
 
+// ranProgram is a session a stop ended while program had its terminal.
+func ranProgram(name, program string, ago time.Duration) Session {
+	s := ran(name, agents.Unheard, ago)
+	s.Doing.Program = program
+	return s
+}
+
+// untold is a session a stop ended with nothing known of what it ran.
+func untold(name string, ago time.Duration) Session {
+	s := ran(name, agents.Shell, ago)
+	s.Doing.Untold = true
+	return s
+}
+
 func sleptBefore(name string, ago time.Duration) Session {
 	s := asleepFor(name, ago)
 	s.Slept = SleptBefore
@@ -65,7 +80,7 @@ func headingsOf(m Model) string {
 		switch {
 		case len(fields) == 0:
 		case line == strings.ToUpper(line):
-			parts = append(parts, strings.Join(fields[:len(fields)-1], " ")+":")
+			parts = append(parts, strings.Join(fields[1:len(fields)-1], " ")+":")
 		default:
 			parts = append(parts, fields[1])
 		}
@@ -75,8 +90,9 @@ func headingsOf(m Model) string {
 
 func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
 	sessions := []Session{
-		sleptBefore("older", 50*time.Hour), ran("idler", agents.Idle, time.Hour), ran("worker", agents.Working, time.Hour),
+		sleptBefore("elder", 50*time.Hour), ran("idler", agents.Idle, time.Hour), ran("worker", agents.Working, time.Hour),
 		ran("asker", agents.Asking, time.Hour), ran("done", agents.Finished, time.Hour), ran("shell", agents.Shell, time.Hour),
+		untold("old", time.Hour), ranProgram("runner", "npm", time.Hour),
 		doing("eager", agents.Working, time.Minute), asleepFor("nap", time.Minute), {Name: "wedge", NotAnswering: true},
 	}
 	for name, tt := range map[string]struct {
@@ -86,11 +102,11 @@ func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
 	}{
 		"a restart": {
 			restartedAt(testNow), sessions,
-			"RUNNING BEFORE THE RESTART: asker done worker idler shell WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: older NOT ANSWERING: wedge",
+			"RUNNING BEFORE THE RESTART: asker done idler old runner shell worker WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: elder NOT ANSWERING: wedge",
 		},
-		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: worker idler ASLEEP BEFORE THAT: older"},
+		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: idler worker ASLEEP BEFORE THAT: elder"},
 		"once each it stopped has been opened": {
-			restartedAt(testNow), []Session{sessions[0], sessions[6], sessions[7]}, "WORKING: eager ASLEEP: nap older",
+			restartedAt(testNow), []Session{sessions[0], sessions[8], sessions[9]}, "WORKING: eager ASLEEP: elder nap",
 		},
 		"one that stopped and doesn't answer is not answering": {
 			restartedAt(testNow), []Session{{Name: "wedge", NotAnswering: true, Asleep: true, Slept: SleptAtStop}}, "NOT ANSWERING: wedge",
@@ -122,11 +138,28 @@ func TestAfterAStop_ARowSaysWhatItWasDoing(t *testing.T) {
 		}
 	}
 	for mark, want := range map[agents.Mark]string{
-		agents.Asking: "was asking", agents.Finished: "was finished", agents.Working: "was working", agents.Idle: "was idle", agents.Shell: "was a shell",
+		agents.Asking: "was asking", agents.Finished: "was finished", agents.Working: "was working", agents.Idle: "was idle", agents.Unheard: "was running", agents.Shell: "was a shell",
 	} {
 		m, _ := stoppedList(t, prefs.ModeByState, 50, 30, restartedAt(testNow), ran("ledger", mark, time.Hour))
 		if row := rowWith(t, m, "ledger"); !strings.Contains(row, want) {
 			t.Errorf("the row reads %q, want %q", row, want)
+		}
+	}
+}
+
+// One nothing was known of says only how long, and where it lives where there is
+// room, as an asleep one does.
+func TestAfterAStop_ARowNothingWasKnownOfSaysNothingOfIt(t *testing.T) {
+	session := in(acmeAPI, untold("ledger", 4*day))
+	for w := 30; w <= 160; w++ {
+		m, _ := stoppedList(t, prefs.ModeByState, w, 30, restartedAt(testNow), session)
+		row := rowWith(t, m, "ledger")
+		want := []string{"z", "ledger", "4d"}
+		if w >= placeWidth {
+			want = []string{"z", "ledger", "acme/api", "4d"}
+		}
+		if got := strings.Fields(row); !slices.Equal(got, want) {
+			t.Errorf("at %d cells the row reads %q, want %q", w, row, want)
 		}
 	}
 }

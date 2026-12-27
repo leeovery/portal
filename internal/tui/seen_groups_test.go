@@ -88,10 +88,11 @@ func (w *walk) hidesOne(group string) {
 }
 
 // goesOver holds the highlight, the user having had other groups shown, to its line held
-// where that is on the list is, and to the first session where it isn't.
-func (w *walk) goesOver(held lineID, is frame) {
+// where that is on the list is, else to the heading on it had folded into, and to the
+// first session where neither is there.
+func (w *walk) goesOver(held, on lineID, is frame) {
 	w.Helper()
-	want, stops := w.lineOf(is, held), is.stops()
+	want, stops := cmp.Or(w.lineOf(is, held), w.lineOf(is, on)), is.stops()
 	if want == (lineID{}) && len(stops) > 0 {
 		want = stops[max(slices.IndexFunc(stops, func(id lineID) bool { return id.kind == lineSession }), 0)]
 	}
@@ -103,6 +104,9 @@ func (w *walk) goesOver(held lineID, is frame) {
 // showsEvery is Esc with one group alone, or on what is said over its band, which it
 // takes down alone.
 func (w *walk) showsEvery() {
+	if w.closesBeside() {
+		return
+	}
 	is := w.frame()
 	held, over := cmp.Or(w.foldedIn, is.cursor), w.flashed() || w.failing() && w.escaped == ""
 	w.say("esc, with %q alone, something said over it %v", *w.only, over)
@@ -110,7 +114,7 @@ func (w *walk) showsEvery() {
 	now := w.frame()
 	if !over {
 		w.only = nil
-		w.goesOver(held, now)
+		w.goesOver(held, is.cursor, now)
 		w.tally["every group shown"]++
 	}
 	w.chose(is, now, lineID{})
@@ -123,7 +127,7 @@ func (w *walk) opensGroups() {
 	switch {
 	case w.only != nil:
 		on = groupKey(*w.only)
-	case w.highlighted() != nil:
+	case w.highlighted() != nil && idOf(w.highlighted()).kind != lineSection:
 		on = groupKey(groupOf(w.highlighted()))
 	}
 	w.say("g")
@@ -198,15 +202,16 @@ func (w *walk) showsAlone() bool {
 		w.keyed(keyEnter, 0)
 		return false
 	}
-	held := cmp.Or(w.foldedIn, w.frame().cursor)
+	on := w.frame().cursor
+	held := cmp.Or(w.foldedIn, on)
 	if w.only = &row.name; row.every {
 		w.only = nil
 	}
 	was := w.frame()
 	w.keyed(keyEnter, 1)
 	is := w.frame()
-	w.goesOver(held, is)
-	if !row.every && w.folds.folded[foldKey(row.name)] {
+	w.goesOver(held, on, is)
+	if !row.every && w.folds[groupLine(row.name)] {
 		w.failf("%q is folded, though asked for", row.name)
 	}
 	if slices.Equal(was.lines, is.lines) && !was.samePlaces(is) {

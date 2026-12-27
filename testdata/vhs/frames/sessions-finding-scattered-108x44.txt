@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   / srt█                                                                          11 of 40
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+      session                                group/project                  state                    for
+    … sign-in redirects twice                harbour/web                    working                  11m
+    … shape the importer                     personal/tessera               working                   1m
+    ✓ cut the start-up time                  personal/quill                 finished                 35m
+    z sync conflicts                         personal/tessera               asleep                    2d
+    $ dev server                             sundial                        shell                     2m ●
+    z keyboard shortcuts                     personal/atelier               asleep                    6d
+    ✓ move secrets out of the cluster        harbour/infra                  finished                 22m
+    ✓ why messages arrive twice              orchard/relay                  finished                  3h
+    z cost alert overnight                   harbour/infra                  asleep                    1d
+    ? new look for settings                  personal/atelier               asking                   12m
+    ✓ compare the two models                 orchard/data                   finished                  2h
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  type to filter · ↵ / ↓ browse results · esc clear

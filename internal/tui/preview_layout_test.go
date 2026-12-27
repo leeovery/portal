@@ -43,6 +43,8 @@ func previewedList(t *testing.T, w, h int, kept bool) (Model, *previewKeeper, *t
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{})))), keeper, &now
 }
 
+func first(m Model, _ tea.Cmd) Model { return m }
+
 // screen is what m draws, as text.
 func screen(m Model) []string { return strings.Split(ansi.Strip(m.View().Content), "\n") }
 
@@ -55,7 +57,7 @@ func TestPreview_SharesTheScreenByItsWidth(t *testing.T) {
 			m = openPreviewOn(t, m)
 
 			rows := screen(m)
-			top := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "╭─ preview alpha ") })
+			top := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "╭─ ◉ preview alpha ") })
 			if top < 0 {
 				t.Fatalf("no box in:\n%s", strings.Join(rows, "\n"))
 			}
@@ -198,8 +200,11 @@ func TestPreview_GivesWayToTheListAUserIsBusyWith(t *testing.T) {
 		if m = resizedTo(t, m, 73, 36); previewing(m) {
 			t.Error("it hides the filter being typed")
 		}
-		if m = resizedTo(t, m, 120, 30); !previewing(m) || m.preview.session != "bravo" {
-			t.Errorf("with room again, previewing %v, of %q; want bravo's back", previewing(m), m.preview.session)
+		if m = resizedTo(t, m, 120, 30); !previewing(m) {
+			t.Error("with room again, it isn't back")
+		}
+		if m, _ = pressKeys(m, keyEnter); m.preview.session != "bravo" {
+			t.Errorf("gone to the match, it is of %q, want bravo", m.preview.session)
 		}
 	})
 
@@ -387,6 +392,20 @@ func TestPreview_AFilterNothingMatchesKeepsToTheList(t *testing.T) {
 				t.Errorf("at %d cells the way out isn't said:\n%s", width, text)
 			}
 		}
+	}
+}
+
+// With the last match gone the box has the keys again, so there Esc clears it, as it says,
+// the preview beside the list or not.
+func TestPreview_EscIsTheBoxsAgainWithNoMatchLeft(t *testing.T) {
+	m, _, _ := previewedList(t, 120, 30, true)
+	m, _ = pressKeys(m, keySlash, keyRune('b'), keyTab)
+	m = stood(listed(t, m, without(m.sessions, "bravo")))
+	if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear the filter") {
+		t.Errorf("want the way out said:\n%s", text)
+	}
+	if m, _ = pressKeys(m, keyEsc); m.finding() || m.previewForm() != previewBeside {
+		t.Errorf("esc leaves it finding %v, the preview in form %d; want the filter alone gone", m.finding(), m.previewForm())
 	}
 }
 

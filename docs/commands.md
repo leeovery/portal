@@ -139,9 +139,10 @@ The long form is for scripts and agents to read too. Its columns are four spaces
 | 2. Label | Its [label](sessions.md#labels), or its name when it has none |
 | 3. Terminal | `attached` while a terminal has it open, else `detached`. `-` for a session that isn't answering |
 | 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it |
-| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `shell` when nothing has said, whatever runs there: a build, or an agent Portal can't hear. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
+| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `running` for a program that says nothing, such as a build or an agent Portal can't hear. `shell` at its prompt, or where Portal can't tell what it runs, as with `top` or anything under `sudo`, or before its first look: no proof that nothing is going on. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
 | 6. Started | When it was made, or last brought back. `-` for one not answering |
 | 7. Last used | When a terminal last opened or left it: the moment of the listing while one has it open |
+| 8. Program | The name of the [program in it](how-it-works.md#programs-portal-cant-hear), such as `npm`, whatever its state. `-` at a prompt, where Portal can't tell, and for a session that is asleep |
 
 Times are UTC, as `2026-10-30T09:15:00Z`. A column Portal doesn't know holds `-`. A label or folder never shifts the columns after it: a newline, a tab, or a run of four spaces in one is shown as fewer spaces.
 
@@ -206,11 +207,11 @@ xctl snooze "api tests" --force
 
 | Flag | Description |
 |---|---|
-| `--force` | Snooze a session even while its agent is working |
+| `--force` | Snooze a session whatever it is running |
 
 - **A session goes by its exact name or its exact label**, never by part of one or by a pattern. A label several sessions share snoozes none of them, and the error names them.
-- **One whose agent is working is left running**, or with anything it has started at work. The command can't ask first, as the picker does. It looks as it is about to snooze the session, not when you ran it. So is one where Portal can't tell. `--force` snoozes both. One that isn't answering can't be snoozed at all, and is left running.
-- **The session it is run in** sleeps only if you name it, and goes last.
+- **One the picker would [ask about](sessions.md#snoozing-a-session) is left running**, since the command can't ask: one running a program, one with a program suspended at its prompt, one whose agent is working, and one where Portal can't tell. The line names the program, never its arguments. The command looks as it is about to snooze the session, not when you ran it. `--force` snoozes them all. One that isn't answering can't be snoozed at all, and is left running.
+- **The session it is run in** sleeps only if you name it, and goes last. Typed at its prompt, the command itself counts for nothing. In a script, or piped on as in `xctl snooze api-Rf4TmZ | tee log`, it needs `--force`, since something else runs there too.
 - It prints one line for each session, tab-separated: the name, then `snoozed` or `already asleep`. Why one wasn't snoozed goes to standard error and stops none of the rest. It exits `0` only if every session you named is asleep.
 
 ### `xctl kill`

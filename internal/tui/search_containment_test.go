@@ -96,7 +96,7 @@ func TestSearchContainmentNarrowsTheList(t *testing.T) {
 		assertVisible(t, m, []string{"portal-a1b2"}, "search-opened picker")
 	})
 
-	t.Run("it finds the same under -f", func(t *testing.T) {
+	t.Run("it finds scattered letters under -f", func(t *testing.T) {
 		sessions := scatteredSessions(t)
 
 		m := containmentPicker(t, tui.Deps{
@@ -104,12 +104,12 @@ func TestSearchContainmentNarrowsTheList(t *testing.T) {
 			InitialFilter: "port",
 		}, sessions, nil)
 
-		assertVisible(t, m, []string{"portal-a1b2"}, "-f picker")
+		assertVisible(t, m, []string{"portal-a1b2", "rust-tools"}, "-f picker")
 	})
 }
 
-// Every way of finding keeps the list's own order, and needs what is typed
-// whole.
+// The search form keeps the list's own order, and needs its term whole. -f and what is
+// typed take scattered letters, the best match first.
 func TestSearchContainmentPreservesListOrder(t *testing.T) {
 	sessions := []tui.Session{{Name: "app-port"}, {Name: "portal-a1b2"}, {Name: "pro-tools"}}
 
@@ -122,15 +122,17 @@ func TestSearchContainmentPreservesListOrder(t *testing.T) {
 
 	t.Run("-f's", func(t *testing.T) {
 		m := containmentPicker(t, tui.Deps{InitialFilter: "port"}, sessions, nil)
-		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "-f picker")
+		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "-f picker")
 	})
 
 	t.Run("one typed in the picker", func(t *testing.T) {
 		m := containmentPicker(t, tui.Deps{}, sessions, nil)
 		m.SetSessionListFilter("port")
-		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "unfiltered picker")
+		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "unfiltered picker")
 		m.SetSessionListFilter("prt")
-		assertVisible(t, m, nil, "scattered letters")
+		if got := containmentVisibleNames(m); len(got) != 3 {
+			t.Errorf("scattered letters find %q, want all three", got)
+		}
 	})
 }
 
@@ -178,7 +180,7 @@ func containmentHistory(sessions []tui.Session) *backendtest.Fake {
 func containmentVisibleHeadings(m tui.Model) []string {
 	var headings []string
 	for _, it := range m.SessionListVisibleItems() {
-		if h, ok := it.(tui.GroupItem); ok {
+		if h, ok := it.(tui.HeadingItem); ok {
 			headings = append(headings, h.Group)
 		}
 	}
@@ -213,10 +215,12 @@ func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
 	modes := []struct {
 		label string
 		mode  prefs.SessionListMode
+		want  []string
 	}{
-		{"by state", prefs.ModeByState},
-		{"by group", prefs.ModeByGroup},
-		{"most recent", prefs.ModeMostRecent},
+		{"all", prefs.ModeAll, []string{"app-port", "portal-a1b2"}},
+		{"by state", prefs.ModeByState, []string{"app-port", "portal-a1b2"}},
+		{"by group", prefs.ModeByGroup, []string{"portal-a1b2", "app-port"}}, // play, then work
+		{"most recent", prefs.ModeMostRecent, []string{"app-port", "portal-a1b2"}},
 	}
 
 	for _, mode := range modes {
@@ -228,7 +232,7 @@ func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
 				Search:      &tui.SearchForm{Term: "port"},
 			}, sessions, projects)
 
-			assertVisible(t, m, []string{"app-port", "portal-a1b2"}, mode.label)
+			assertVisible(t, m, mode.want, mode.label)
 			assertNoHeadings(t, m, mode.label)
 		})
 	}
@@ -262,7 +266,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 
 		updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		previewed := containmentDrain(t, updated, cmd).(tui.Model)
-		if !strings.Contains(ansi.Strip(previewed.View().Content), "─ preview ") {
+		if !strings.Contains(ansi.Strip(previewed.View().Content), "─ ◉ preview ") {
 			t.Fatalf("test setup invariant: Space did not open the preview")
 		}
 

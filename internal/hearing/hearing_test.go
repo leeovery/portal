@@ -21,6 +21,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/hearing"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/proctable"
@@ -260,7 +261,7 @@ func (w *world) doing(name string) agents.Doing {
 func (w *world) work(name string) agents.Work {
 	w.t.Helper()
 	held, _ := w.fake.Held(name)
-	return w.read().Work(name, held.Created, held.PID)
+	return w.read().Work(name, held.Created, held.PID, foreground.Jobs{})
 }
 
 func (w *world) read() agents.Sessions {

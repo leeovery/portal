@@ -162,33 +162,35 @@ func (j Judge) LeftIn(b backend.Backend, store *hooks.Store) func(ctx context.Co
 	}
 }
 
-// WorkDirs is the directory to reopen each of sessions in, as b listed them,
-// by name. The program a session's command in held belongs to is asked for its
-// own, since the terminal's foreground can be a wrapper that never moved, or
-// the shell the program is suspended under. Once whatever ran its hook is all
-// that has gone, or with no owner, it is where b finds the session's work. In
-// a session just made no program is asked: it is where the session was
-// started, or left out when it records no directory.
+// FindWork is the directory to reopen each of sessions in, as b listed them,
+// and what has its terminal, by name.
 //
-// One left out keeps the directory it has: none could be told, or the program
-// has gone while its command stands, leaving a shell in the directory the
-// program was started in. So that is asked last: a program gone by then may
-// have been gone as its session's directory was read.
-func (j Judge) WorkDirs(ctx context.Context, b backend.Backend, held hooks.Snapshot, sessions []backend.Session) (map[string]string, error) {
+// For the directory, the program a session's command in held belongs to is asked
+// for its own, since the terminal's foreground can be a wrapper that never moved,
+// or the shell the program is suspended under. Once whatever ran its hook is all
+// that has gone, or with no owner, it is where b finds the session's work. In a
+// session just made no program is asked: it is where the session was started, or
+// left out when it records no directory.
+//
+// One left out keeps the directory it has: none could be told, or the program has
+// gone while its command stands, leaving a shell in the directory the program was
+// started in. So that is asked last: a program gone by then may have been gone as
+// its session's directory was read. What has the terminal is as b finds it.
+func (j Judge) FindWork(ctx context.Context, b backend.Backend, held hooks.Snapshot, sessions []backend.Session) (backend.Found, error) {
 	works := make([]backend.Work, 0, len(sessions))
 	for _, s := range sessions {
 		works = append(works, backend.Work{Session: s, Program: j.working(ownerIn(held, s.Name), s.Created)})
 	}
-	dirs, err := b.WorkDirs(ctx, works)
+	found, err := b.FindWork(ctx, works)
 	if err != nil {
-		return nil, err
+		return backend.Found{}, err
 	}
 	for _, s := range sessions {
 		if left, err := j.Left(ownerIn(held, s.Name), s.Created); err != nil || left {
-			delete(dirs, s.Name)
+			delete(found.Dirs, s.Name)
 		}
 	}
-	return dirs, nil
+	return found, nil
 }
 
 // working is the pid of the program owner names, 0 for none in this life of
@@ -204,16 +206,17 @@ func (j Judge) working(owner *hooks.Owner, created time.Time) int {
 	return owner.Nearest.PID
 }
 
-// WorkDirIn is WorkDirs for one session, by its name: the directory to reopen
-// it in, "" to keep the one it has. A session that doesn't answer is an error.
+// WorkDirIn is the directory FindWork gives one session, by its name: the one to
+// reopen it in, "" to keep the one it has. A session that doesn't answer is an
+// error.
 func (j Judge) WorkDirIn(b backend.Backend, store *hooks.Store) func(ctx context.Context, session string) (string, error) {
 	return func(ctx context.Context, session string) (string, error) {
 		held, s, err := read(ctx, b, store, session)
 		if err != nil {
 			return "", fmt.Errorf("find the directory to reopen session %q in: %w", session, err)
 		}
-		dirs, err := j.WorkDirs(ctx, b, held, []backend.Session{s})
-		return dirs[session], err
+		found, err := j.FindWork(ctx, b, held, []backend.Session{s})
+		return found.Dirs[session], err
 	}
 }
 

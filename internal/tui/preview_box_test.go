@@ -109,19 +109,57 @@ func TestPreviewBox_TitleSaysWhoseItIsAndWhatThatIsDoing(t *testing.T) {
 		width   int
 		want    string
 	}{
-		{doing("banner", agents.Asking, 4*time.Minute), 50, "╭─ preview banner ─────────────────── ? asking 4m ─╮"},
-		{asleep, 50, "╭─ preview nightly export ─────────── z asleep 1d ─╮"},
-		{Session{Name: "wedge", NotAnswering: true}, 50, "╭─ preview wedge ──────────────────── ! not answering ─╮"},
-		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 50, "╭─ preview a name too long for t… ─ ? asking 4m ─╮"},
-		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 38, "╭─ preview a name too l… ─ ? asking ─╮"},
-		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 30, "╭─ preview a name too … ─ ? ─╮"},
-		{doing("banner", agents.Asking, 4*time.Minute), 18, "╭─ preview ba… ─╮"},
+		{doing("banner", agents.Asking, 4*time.Minute), 50, "╭─ ◉ preview banner ─────────────────── ? asking 4m ─╮"},
+		{asleep, 50, "╭─ ◉ preview nightly export ─────────── z asleep 1d ─╮"},
+		{Session{Name: "wedge", NotAnswering: true}, 50, "╭─ ◉ preview wedge ──────────────────── ! not answering ─╮"},
+		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 50, "╭─ ◉ preview a name too long for… ─ ? asking 4m ─╮"},
+		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 40, "╭─ ◉ preview a name too l… ─ ? asking ─╮"},
+		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 32, "╭─ ◉ preview a name too … ─ ? ─╮"},
+		{unheard("banner", "npm", 4*time.Minute), 50, "╭─ ◉ preview banner ──────────────────── › npm 4m ─╮"},
+		{unheard("banner", strings.Repeat("long", 60), 4*time.Minute), 50, "╭─ ◉ preview banner ─── › longlonglonglonglon… 4m ─╮"},
+		{doing("banner", agents.Asking, 4*time.Minute), 18, "╭─ ◉ preview … ─╮"},
 	} {
 		t.Run(fmt.Sprintf("%s at %d cells", tt.session.Name, tt.width), func(t *testing.T) {
 			m := Model{themeState: themeState{active: testDarkTheme(t)}, sessions: []Session{tt.session}, asOf: testNow}
 			m.preview.session = tt.session.Name
 			if got := ansi.Strip(m.previewTop(tt.width)); squeezed(got) != squeezed(tt.want) || lipgloss.Width(got) != tt.width {
 				t.Errorf("the title is %q, %d cells, want %q at %d", got, lipgloss.Width(got), tt.want, tt.width)
+			}
+		})
+	}
+}
+
+// Every edge of it, and the marker its title begins with, are in accent.mode, and the
+// session's name in primary text, wherever it stands: no other box is in that colour.
+func TestPreviewBox_EveryEdgeAndItsMarkerAreInTheModeAccent(t *testing.T) {
+	for name, width := range map[string]int{"beside the list": 120, "over the whole screen": 73} {
+		t.Run(name, func(t *testing.T) {
+			m := showing(t, width, 30, "hello")
+			th := m.themeState.active
+			mode := func(text string) string { return headerStyle(th.AccentMode, th, false).Render(text) }
+			view := m.View().Content
+			w, h := m.boxWidth(), m.sessionList.Height()
+			if m.previewCovers() {
+				w, h = width, m.wholeBoxRows()
+			}
+			box := m.previewBox(w, h)
+			for what, want := range map[string]string{
+				"its marker":         mode("╭─") + mode(" ◉ preview "),
+				"its name":           headerStyle(th.TextPrimary, th, false).Render("alpha"),
+				"its bottom edge":    mode("╰" + strings.Repeat("─", w-2) + "╯"),
+				"its top right edge": mode("─╮"),
+			} {
+				if !strings.Contains(strings.Join(box, "\n"), want) {
+					t.Errorf("%s isn't drawn %q:\n%q", what, want, box[0])
+				}
+			}
+			for i, row := range box[1 : len(box)-1] {
+				if !strings.HasPrefix(row, mode("│")) || !strings.HasSuffix(row, mode("│")) {
+					t.Fatalf("row %d is %q, want both its sides in the mode accent", i+1, row)
+				}
+			}
+			if !strings.Contains(ansi.Strip(view), "╭─ ◉ preview alpha ") {
+				t.Errorf("the screen has no such box:\n%s", ansi.Strip(view))
 			}
 		})
 	}

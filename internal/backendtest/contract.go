@@ -12,8 +12,25 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/harnesstest"
 )
+
+// ShellShape is what the shell of a session HoldShell holds has.
+type ShellShape int
+
+const (
+	// SuspendedJob is a sleep suspended at its prompt.
+	SuspendedJob ShellShape = iota
+	// StartupHelper is a sleep its startup files left in the background, which it runs
+	// beside its prompt, in its own process group.
+	StartupHelper
+	// RunningScript is a script of the name ScriptName, running a sleep.
+	RunningScript
+)
+
+// ScriptName is the file of the script a RunningScript runs.
+const ScriptName = "deploy.sh"
 
 // Subject is one backend under Contract, with the means to put sessions in
 // each state the contract covers. Contract makes a fresh one for every case.
@@ -30,7 +47,7 @@ type Subject interface {
 	// HoldWorkingIn holds an answering session under name, as Hold does,
 	// whose work runs in dir, an existing directory with its symlinks
 	// resolved, while the session records another, and returns, once the work
-	// runs there, the session as List should report it.
+	// runs there, the session as List should report it. The work is a sleep.
 	HoldWorkingIn(t *testing.T, name, dir string) backend.Session
 	// HoldRecordingNone holds a session as HoldWorkingIn does, but recording
 	// no directory.
@@ -39,6 +56,9 @@ type Subject interface {
 	// whose shell runs two programs as one job, and returns once both have the
 	// terminal.
 	HoldRunningTogether(t *testing.T, name string)
+	// HoldShell holds an answering session under name, as Hold does, a shell in which
+	// has shape, and returns once it does.
+	HoldShell(t *testing.T, name string, shape ShellShape)
 	// RunIn runs a process outside any session in dir, an existing directory
 	// with its symlinks resolved, and returns its pid once it runs there.
 	RunIn(t *testing.T, dir string) int
@@ -898,7 +918,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("WorkDirs is WorkDir of each session listed that answers", func(t *testing.T) {
+	t.Run("FindWork is WorkDir of each session listed that answers", func(t *testing.T) {
 		s := newSubject(t)
 		dir := realDir(t, t.TempDir())
 		s.HoldWorkingIn(t, "moved", dir)
@@ -915,7 +935,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			works = append(works, backend.Work{Session: listed})
 		}
 
-		got, err := b.WorkDirs(ctx, works)
+		got, err := b.FindWork(ctx, works)
 
 		want := map[string]string{"moved": dir}
 		if stayed, err := b.WorkDir(ctx, "stayed"); err != nil {
@@ -923,26 +943,26 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		} else if stayed != "" {
 			want["stayed"] = stayed
 		}
-		if err != nil || !maps.Equal(got, want) {
-			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		if err != nil || !maps.Equal(got.Dirs, want) {
+			t.Errorf("FindWork = %v, %v; want %v", got, err, want)
 		}
 	})
 
-	t.Run("WorkDirs of a session whose program is known is that program's own, and none when it has gone", func(t *testing.T) {
+	t.Run("FindWork of a session whose program is known is that program's own, and none when it has gone", func(t *testing.T) {
 		s := newSubject(t)
 		foreground, own := realDir(t, t.TempDir()), realDir(t, t.TempDir())
 		s.HoldWorkingIn(t, "work", foreground)
 		session := agedTo(t, s, "work", longSince)
 		pid := s.RunIn(t, own)
 
-		got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: pid}})
-		if want := map[string]string{"work": own}; err != nil || !maps.Equal(got, want) {
-			t.Errorf("WorkDirs = %v, %v; want %v, not the %q in the foreground", got, err, want, foreground)
+		got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session, Program: pid}})
+		if want := map[string]string{"work": own}; err != nil || !maps.Equal(got.Dirs, want) {
+			t.Errorf("FindWork = %v, %v; want %v, not the %q in the foreground", got, err, want, foreground)
 		}
 
 		const noProcess = 1 << 30
-		if got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: noProcess}}); err != nil || len(got) != 0 {
-			t.Errorf("WorkDirs of a program gone = %v, %v; want none", got, err)
+		if got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session, Program: noProcess}}); err != nil || len(got.Dirs) != 0 {
+			t.Errorf("FindWork of a program gone = %v, %v; want none", got, err)
 		}
 	})
 
@@ -953,13 +973,13 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		{"made this moment", 0},
 		{"made just under 5 seconds ago", 5*time.Second - time.Millisecond},
 	} {
-		t.Run("WorkDir and WorkDirs of a session "+tt.name+" are the directory it records, its program known or not", func(t *testing.T) {
+		t.Run("WorkDir and FindWork of a session "+tt.name+" are the directory it records, its program known or not", func(t *testing.T) {
 			s := newSubject(t)
 			at := holdMoved(t, s)
 			session := agedTo(t, s, "work", tt.age)
 
-			assertWorkDirs(t, s.Backend(), session, 0, at.recorded)
-			assertWorkDirs(t, s.Backend(), session, at.pid, at.recorded)
+			assertFoundIn(t, s.Backend(), session, 0, at.recorded)
+			assertFoundIn(t, s.Backend(), session, at.pid, at.recorded)
 		})
 	}
 
@@ -970,13 +990,13 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		{"made 5 seconds ago", 5 * time.Second},
 		{"made after now, the clock set back since", -time.Millisecond},
 	} {
-		t.Run("WorkDir and WorkDirs of a session "+tt.name+" are where its work runs", func(t *testing.T) {
+		t.Run("WorkDir and FindWork of a session "+tt.name+" are where its work runs", func(t *testing.T) {
 			s := newSubject(t)
 			at := holdMoved(t, s)
 			session := agedTo(t, s, "work", tt.age)
 
-			assertWorkDirs(t, s.Backend(), session, 0, at.working)
-			assertWorkDirs(t, s.Backend(), session, at.pid, at.program)
+			assertFoundIn(t, s.Backend(), session, 0, at.working)
+			assertFoundIn(t, s.Backend(), session, at.pid, at.program)
 		})
 	}
 
@@ -990,7 +1010,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("a session just made that records no directory is looked up by WorkDir, and left out of WorkDirs", func(t *testing.T) {
+	t.Run("a session just made that records no directory is looked up by WorkDir, and left out of FindWork", func(t *testing.T) {
 		s := newSubject(t)
 		dir := realDir(t, t.TempDir())
 		s.HoldRecordingNone(t, "work", dir)
@@ -1005,8 +1025,8 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			t.Errorf("WorkDir = %q, %v; want %q", got, err, dir)
 		}
 		for _, program := range []int{0, pid} {
-			if got, err := b.WorkDirs(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got) != 0 {
-				t.Errorf("WorkDirs with program %d = %v, %v; want it left out", program, got, err)
+			if got, err := b.FindWork(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got.Dirs) != 0 {
+				t.Errorf("FindWork with program %d = %v, %v; want it left out", program, got, err)
 			}
 		}
 	})
@@ -1028,6 +1048,76 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 		if one, other := got["together"][0], got["together"][1]; one.PID == other.PID {
 			t.Errorf("Foreground = %+v, want two programs", got["together"])
+		}
+	})
+
+	t.Run("FindWork names the program with a session's terminal, but for a session just made", func(t *testing.T) {
+		s := newSubject(t)
+		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
+		found := func(age time.Duration) map[string]foreground.State {
+			t.Helper()
+			session := agedTo(t, s, "work", age)
+			got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session}, {Session: backend.Session{Name: "silent"}}})
+			if err != nil {
+				t.Fatalf("FindWork = %v", err)
+			}
+			return got.Foregrounds
+		}
+
+		if got := found(longSince); len(got) != 1 || got["work"].Program != "sleep" || got["work"].PID <= 0 || got["work"].Started.IsZero() {
+			t.Errorf("FindWork found %+v with the terminal, want work's sleep, and its process", got)
+		}
+		if got := found(0); len(got) != 0 {
+			t.Errorf("FindWork found %+v with the terminal of a session just made, want nothing", got)
+		}
+	})
+
+	t.Run("Jobs names what a session runs now, a session just made among them", func(t *testing.T) {
+		s := newSubject(t)
+		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
+		s.HoldRunningTogether(t, "together")
+		for name, want := range map[string]int{"work": 1, "together": 2} {
+			session := agedTo(t, s, name, 0)
+			got, err := s.Backend().Jobs(t.Context(), session)
+			if err != nil || got.Untold || len(got.There) != want {
+				t.Fatalf("Jobs(%s) = %+v, %v; want %d", name, got, err, want)
+			}
+			for _, job := range got.There {
+				if job.Name != "sleep" || job.PID <= 0 || job.Started.IsZero() || job.Suspended {
+					t.Errorf("Jobs(%s) = %+v, want each its sleep, and its process", name, got)
+				}
+			}
+		}
+		if got, err := s.Backend().Jobs(t.Context(), backend.Session{Name: "silent"}); err != nil || !got.Untold {
+			t.Errorf("Jobs of a session of no process = %+v, %v; want it untold", got, err)
+		}
+	})
+
+	t.Run("what the row names is what Jobs says ends with the session", func(t *testing.T) {
+		s := newSubject(t)
+		for name, tt := range map[string]struct {
+			shape   ShellShape
+			program string // What the row names, "" for a prompt.
+			job     string
+		}{
+			"suspended": {SuspendedJob, "", "sleep"},
+			"helper":    {StartupHelper, "", ""},
+			"script":    {RunningScript, ScriptName, ScriptName},
+		} {
+			s.HoldShell(t, name, tt.shape)
+			session := agedTo(t, s, name, longSince)
+			found, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session}})
+			if row := found.Foregrounds[name]; err != nil || row.Program != tt.program || row.Prompt != (tt.program == "") {
+				t.Errorf("%s: FindWork found %+v, %v with the terminal; want %q, or a prompt for none", name, row, err, tt.program)
+			}
+			var got foreground.Job
+			jobs, err := s.Backend().Jobs(t.Context(), session)
+			if len(jobs.There) == 1 {
+				got = jobs.There[0]
+			}
+			if err != nil || jobs.Untold || len(jobs.There) > 1 || got.Name != tt.job || got.Suspended != (tt.shape == SuspendedJob) {
+				t.Errorf("%s: Jobs = %+v, %v; want %q alone", name, jobs, err, tt.job)
+			}
 		}
 	})
 
@@ -1092,18 +1182,18 @@ func holdMoved(t *testing.T, s Subject) moved {
 	return at
 }
 
-// assertWorkDirs holds WorkDirs of session, its program known as program, to
+// assertFoundIn holds FindWork of session, its program known as program, to
 // want, and WorkDir too when none is known.
-func assertWorkDirs(t *testing.T, b backend.Backend, session backend.Session, program int, want string) {
+func assertFoundIn(t *testing.T, b backend.Backend, session backend.Session, program int, want string) {
 	t.Helper()
 	if program == 0 {
 		if got, err := b.WorkDir(t.Context(), session.Name); err != nil || got != want {
 			t.Errorf("WorkDir(%s) = %q, %v; want %q", session.Name, got, err, want)
 		}
 	}
-	got, err := b.WorkDirs(t.Context(), []backend.Work{{Session: session, Program: program}})
-	if wantDirs := map[string]string{session.Name: want}; err != nil || !maps.Equal(got, wantDirs) {
-		t.Errorf("WorkDirs with program %d = %v, %v; want %v", program, got, err, wantDirs)
+	got, err := b.FindWork(t.Context(), []backend.Work{{Session: session, Program: program}})
+	if wantDirs := map[string]string{session.Name: want}; err != nil || !maps.Equal(got.Dirs, wantDirs) {
+		t.Errorf("FindWork with program %d = %v, %v; want %v", program, got, err, wantDirs)
 	}
 }
 

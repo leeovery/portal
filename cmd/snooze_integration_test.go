@@ -138,8 +138,8 @@ func TestSnoozeFromTheListAgainstZmx(t *testing.T) {
 	})
 }
 
-// The snooze key, typed inside a session at work: Portal detaches and the
-// picker snoozes it. The program in it ends as on a closed window, by SIGHUP,
+// The snooze key, typed inside a session at work: Portal detaches, and the
+// picker asks and then snoozes it. The program in it ends as on a closed window, by SIGHUP,
 // and keeps the resume command it registered.
 func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	w, name, workDir, mark := workingWorld(t)
@@ -155,6 +155,7 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 
 	at := p.mark()
 	p.typeIn(t, altZ)
+	p.answer(t, at, "is running. Snoozing ends it.")
 	p.awaitAfter(t, at, pickerMark)
 	p.awaitAfter(t, at, "Snoozed night shift. Open it to bring it back.")
 
@@ -165,6 +166,57 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	p.typeIn(t, "\r")
 	w.awaitFile(t, mark, name+"'s resume command")
 	w.assertRunning(t, name, other)
+}
+
+// A snooze asks about what the session runs as its key is pressed, however lately
+// that began, and never about a shell at its prompt, though a job of its runs on
+// behind it.
+func TestSnoozeAsksOfWhatRunsNowAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	name := w.open(t)
+	p := w.terminal(t, "open", name)
+	p.awaitClients(t, name, 1)
+	left := func(says string) {
+		t.Helper()
+		if out, err := w.command("snooze", name).CombinedOutput(); err == nil || !strings.Contains(string(out), name+" was left running: "+says) {
+			t.Errorf("portal snooze = %v, %s; want it left: %s", err, out, says)
+		}
+	}
+	asksThenBack := func(asks string) {
+		t.Helper()
+		at := p.mark()
+		p.typeIn(t, altZ)
+		p.awaitAfter(t, at, asks)
+		time.Sleep(time.Second)
+		p.typeIn(t, "\x1b")
+		p.awaitClients(t, name, 1)
+		w.assertRunning(t, name)
+	}
+
+	at := p.mark()
+	p.typeIn(t, "sleep 1000 & printf 'began %s.\\n' now; sleep 1001\r")
+	p.awaitAfter(t, at, "began now.")
+	asksThenBack("sleep is running. Snoozing ends it.")
+	left("sleep is running in it")
+
+	p.typeIn(t, ctrlZ)
+	at = p.mark()
+	p.typeIn(t, "printf 'now %s.\\n' suspended\r")
+	p.awaitAfter(t, at, "now suspended.")
+	asksThenBack("sleep is suspended. Snoozing ends it.")
+	left("sleep is suspended in it")
+
+	at = p.mark()
+	p.typeIn(t, "kill -9 %2; wait %2; printf 'now %s.\\n' ended\r")
+	p.awaitAfter(t, at, "now ended.")
+	at = p.mark()
+	p.typeIn(t, altZ)
+	p.awaitAfter(t, at, "Snoozed "+name+". Open it to bring it back.")
+	if shown := p.shownSince(at); strings.Contains(shown, "Snooze session?") {
+		t.Errorf("at its prompt it was asked about:\n%s", shown)
+	}
+	w.assertGone(t, name)
 }
 
 // An upgrade owes a bootstrap with no restart. One brings back the sessions a

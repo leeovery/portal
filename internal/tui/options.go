@@ -15,13 +15,12 @@ func (m Model) WithInitialFilter(filter string) Model {
 	return m
 }
 
-// WithCommand opens the picker on the new-session card, text typed in it. Every
-// session the picker makes runs command, and none it opens does.
+// WithCommand opens the picker on the new-session card, text typed in it, to start a
+// session that runs command. The card is all there is of that picker: it ends as the
+// card does.
 func (m Model) WithCommand(command []string, text string) Model {
 	m.command = command
 	m.openNewSession(text)
-	unseen := m.look()
-	m.cover(unseen, unseen, false)
 	return m
 }
 

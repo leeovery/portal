@@ -276,11 +276,22 @@ func TestPreview_AsksNothingOfASessionButItsHistory(t *testing.T) {
 	})
 }
 
-func TestPreview_FollowsTheCursorWhileFinding(t *testing.T) {
+// While a name is typed it shows the first match, its name in the title, though no row is
+// highlighted, and with no match none.
+func TestPreview_ShowsTheFirstMatchWhileFinding(t *testing.T) {
 	live(t, 120, stepSessions("alpha", "bravo", "charlie"), func(p *livePicker) {
 		p.press(keySpaceMsg(), keyRune('/'), keyRune('c'), keyRune('h'))
 		p.wait(previewSettle)
 
+		p.shows("the screen of charlie")
+		if got := drawn(p.Model); !strings.Contains(got, "preview charlie") || p.highlighted() != nil {
+			t.Errorf("want charlie in the title, and no row highlighted:\n%s", got)
+		}
+		p.press(keyRune('z'))
+		p.wait(previewSettle)
+		p.shows(previewNoSession)
+		p.press(tea.KeyPressMsg{Code: tea.KeyBackspace}, keyEnter)
+		p.wait(previewSettle)
 		p.shows("the screen of charlie")
 		if got := p.sessionList.FilterValue(); got != "ch" {
 			t.Errorf("the filter holds %q, want what was typed", got)
@@ -451,20 +462,31 @@ func TestPreview_ScrollKeys(t *testing.T) {
 			m.history = newPreviewHistory(historyFor(t, numbered(1, 200), sessions))
 			m = openPreviewOn(t, m)
 			room := m.previewRoom()
-			foot := 200 - room
+			foot, half := 200-room, room/2
 			for _, step := range []struct {
 				name string
 				key  tea.KeyPressMsg
 				want int
 			}{
 				{"shift+↑ a line up", shiftUp, foot - 1},
-				{"ctrl+↑ a page up, a line kept", ctrlUp, foot - room},
-				{"shift+↓ a line down", shiftDown, foot - room + 1},
+				{"ctrl+↑ a page up", ctrlUp, foot - 1 - room},
+				{"shift+↓ a line down", shiftDown, foot - room},
 				{"ctrl+↓ a page down", ctrlDown, foot},
 				{"shift+↓ no further than the foot", shiftDown, foot},
+				{"PgUp a page up", pgUp, foot - room},
+				{"PgDn a page down", pgDown, foot},
+				{"b a page up", keyRune('b'), foot - room},
+				{"f a page down", keyRune('f'), foot},
+				{"u half a page up", keyRune('u'), foot - half},
+				{"d half a page down", keyRune('d'), foot},
+				{"ctrl+u half a page up", ctrlU, foot - half},
+				{"ctrl+d half a page down", ctrlD, foot},
 				{"Home to the top", keyHome, 0},
 				{"shift+↑ no further than the top", shiftUp, 0},
+				{"PgUp no further than the top", pgUp, 0},
+				{"PgDn a page from the top", pgDown, room},
 				{"End to the foot", keyEnd, foot},
+				{"PgDn no further than the foot", pgDown, foot},
 			} {
 				m, _ = pressKeys(m, step.key)
 				if got := previewTop(m); got != step.want {
@@ -508,7 +530,32 @@ func TestPreview_ASpaceIsTheFindBoxsUntilItHandsTheKeysBack(t *testing.T) {
 	}
 }
 
-// Home and End are the text's while it is typed; shift and an arrow are not.
+// j goes for good, and k is the list's kill, or nothing over the whole screen.
+func TestPreview_JAndKScrollNothing(t *testing.T) {
+	for _, form := range []previewForm{previewBeside, previewWhole} {
+		for _, key := range "jk" {
+			m := scrolledUpGuardModel(t, form)
+			from := previewTop(m)
+			if m, _ = pressKeys(m, keyRune(key)); previewTop(m) != from {
+				t.Errorf("form %d: %c moved the view from line %d to %d", form, key, from, previewTop(m))
+			}
+		}
+	}
+}
+
+// With no preview open its keys do nothing to the list.
+func TestPreview_ItsScrollKeysDoNothingOnceItIsClosed(t *testing.T) {
+	m, _, _ := previewedList(t, 120, 30, false)
+	before := drawn(m)
+	for _, key := range []tea.KeyPressMsg{pgUp, pgDown, keyRune('b'), keyRune('f'), keyRune('u'), keyRune('d'), ctrlU, ctrlD} {
+		if after, cmd := pressKeys(m, key); cmd != nil || drawn(after) != before {
+			t.Errorf("%s did something: a command %v, and drew\n%s", key, cmd != nil, drawn(after))
+		}
+	}
+}
+
+// Home and End are the text's while it is typed, as are the letters that page and the
+// ctrl keys that edit it; shift and an arrow are not, nor a page's own keys.
 func TestPreview_ScrollsWhileFinding(t *testing.T) {
 	sessions := stepSessions("alpha", "bravo")
 	m := listModel(t, prefs.ModeMostRecent, 120, 30, sessions, project.Catalog{})
@@ -522,8 +569,20 @@ func TestPreview_ScrollsWhileFinding(t *testing.T) {
 	if m, _ = pressKeys(m, shiftUp); previewTop(m) != foot-1 {
 		t.Errorf("shift+↑ left the first line in view at %d, want %d", previewTop(m), foot-1)
 	}
+	if m, _ = pressKeys(m, pgUp); previewTop(m) != foot-1-m.previewRoom() {
+		t.Errorf("PgUp left the first line in view at %d, want a page up from %d", previewTop(m), foot-1)
+	}
+	if m, _ = pressKeys(m, pgDown, pgDown); previewTop(m) != foot {
+		t.Errorf("PgDn left the first line in view at %d, want the foot, %d", previewTop(m), foot)
+	}
 	if !m.sessionList.SettingFilter() || m.sessionList.FilterValue() != "a" {
 		t.Errorf("the filter holds %q, typing %v; want it as it was", m.sessionList.FilterValue(), m.sessionList.SettingFilter())
+	}
+	if m, _ = pressKeys(m, keyEnd, keyRune('b'), keyRune('f'), keyRune('u'), keyRune('d')); m.sessionList.FilterValue() != "abfud" {
+		t.Errorf("b, f, u and d leave the box holding %q, want them typed", m.sessionList.FilterValue())
+	}
+	if m, _ = pressKeys(m, ctrlU); m.sessionList.FilterValue() != "" {
+		t.Errorf("ctrl+u left the box holding %q, want it to clear what is typed", m.sessionList.FilterValue())
 	}
 }
 

@@ -323,7 +323,7 @@ func TestARefusedNameIsSaidWhereItWasTypedToBePutRight(t *testing.T) {
 			c.says("Edit group harbour ")
 			c.says("~/harbour")
 			c.says("⚠ " + refusedQuay)
-			if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay" + cursorBlock}) {
+			if got := toldBoxes(c.Model); !slices.Equal(got, []string{"quay" + cursorBlock}) {
 				c.Errorf("the keys are for %q, want quay to be put right", got)
 			}
 			c.want(harbourGroup, theirQuay)
@@ -360,7 +360,7 @@ func TestARefusedNameIsSaidWhereItWasTypedToBePutRight(t *testing.T) {
 			c.wantLoomIn("")
 			c.press(entering("side")...)
 			c.wantLoomIn("quayside")
-			if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quayside"}) {
+			if got := toldBoxes(c.Model); !slices.Equal(got, []string{"quayside"}) {
 				c.Errorf("the keys are for %q, want the group it is in now", got)
 			}
 			c.want(harbourGroup, theirQuay, project.Group{Name: "quayside"})
@@ -471,7 +471,7 @@ func TestARefusedNameIsPickedOnlyOnceTheCardHasSaidWhoseItIs(t *testing.T) {
 		enter(c, moveSettle-time.Millisecond)
 		c.says(asked)
 		c.wantLoomIn("")
-		if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay" + cursorBlock}) {
+		if got := toldBoxes(c.Model); !slices.Equal(got, []string{"quay" + cursorBlock}) {
 			c.Errorf("the keys are for %q, want the name still", got)
 		}
 		enter(c, time.Millisecond)
@@ -512,7 +512,7 @@ func TestARefusedNameWhoseBoxIsLeftIsAFailure(t *testing.T) {
 			c.press(keyTab)
 			c.elsewhere(addQuay(c.home))
 			c.release()
-			if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"loom"}) || len(c.failures.untold) != 1 {
+			if got := toldBoxes(c.Model); !slices.Equal(got, []string{"loom"}) || len(c.failures.untold) != 1 {
 				c.Errorf("the keys are for %q, still to be told %q; want loom's name, and why", got, c.failures.untold)
 			}
 		})
@@ -643,12 +643,12 @@ func TestANameBeingSavedStaysInItsBox(t *testing.T) {
 				c.loomHere()
 				tt.name(c)
 				c.press(tt.keys...)
-				if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay"}) {
+				if got := toldBoxes(c.Model); !slices.Equal(got, []string{"quay"}) {
 					c.Errorf("the keys are for %q, want quay being saved", got)
 				}
 				c.elsewhere(addQuay(c.home))
 				c.release()
-				if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay" + cursorBlock}) {
+				if got := toldBoxes(c.Model); !slices.Equal(got, []string{"quay" + cursorBlock}) {
 					c.Errorf("refused, the keys are for %q, want quay to be put right", got)
 				}
 			})
@@ -663,7 +663,7 @@ func TestAGroupBeingMadeIsNoneYet(t *testing.T) {
 		c := contest(t)
 		c.loomHere()
 		c.putLoomInNew("acme")
-		if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"acme"}) || c.editedGroup().name != "" {
+		if got := toldBoxes(c.Model); !slices.Equal(got, []string{"acme"}) || c.editedGroup().name != "" {
 			c.Errorf("the keys are for %q, loom shown in %q; want acme waiting in its box", got, c.editedGroup().name)
 		}
 		c.press(keyEnter)
@@ -712,7 +712,7 @@ func TestThePickerGoesOnWhileAGroupIsBeingNamed(t *testing.T) {
 		c := contest(t)
 		c.renameToQuay()
 		c.press(keyTab)
-		if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{editAddSlot}) {
+		if got := toldBoxes(c.Model); !slices.Equal(got, []string{editAddSlot}) {
 			c.Errorf("⇥ went to %q, want the folders", got)
 		}
 		c.press(keyEsc, keyDown)
@@ -1043,7 +1043,7 @@ func (c *contested) byGroup(group string, folders ...string) {
 
 func (c *contested) wantHeading(group string) {
 	c.Helper()
-	if got, heading := c.sessionList.SelectedItem().(GroupItem); !heading || got.Group != group {
+	if got, heading := c.sessionList.SelectedItem().(HeadingItem); !heading || got.Group != group {
 		c.Errorf("the cursor is on %+v, want the heading of %s", c.sessionList.SelectedItem(), group)
 	}
 }

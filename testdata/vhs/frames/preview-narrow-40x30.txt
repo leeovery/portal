@@ -1,0 +1,30 @@
+╭─ ◉ preview duplicate in… ─ ? asking ─╮
+│                                      │
+│ ● Read app/Billing/InvoiceWriter.php │
+│ ● Read tests/Billing/InvoiceWriterTes│
+│ ● Ran the billing tests              │
+│   └ 41 passed                        │
+│                                      │
+│ ● Both invoices come from the same we│
+│   twice. The second arrives before th│
+│   saved, so the check for one finds n│
+│                                      │
+│   There are two ways to stop it:     │
+│                                      │
+│   1. A unique index: the database ref│
+│      second. 212 duplicates need merg│
+│   2. A lock on the webhook's id: no c│
+│      data, but the old duplicates sta│
+│                                      │
+│   I'd go with the index. Which do you│
+│                                      │
+│ ✻ Worked for 1m 12s · done 15:19     │
+│                                      │
+│──────────────────────────────────────│
+│ ❯ █                                  │
+│──────────────────────────────────────│
+│  api · fix/duplicate-invoices · 84k/4│
+│  ▸▸ auto mode on (shift+tab to cycle)│
+│                                      │
+╰──────────────────────────────────────╯
+  ↑↓ session  ⏎ attach  ␣ back

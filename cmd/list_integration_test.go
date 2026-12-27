@@ -80,6 +80,15 @@ func TestPortalListAgainstZmx(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The saver looks once a session's login shell has had time to start.
+		if !harnesstest.PollUntil(t, 30*time.Second, 50*time.Millisecond, func() bool {
+			idx, err := sessionindex.Read(stateDir)
+			api, _ := idx.Lookup("api-x7Kd9a")
+			web, _ := idx.Lookup("web-Qm3pLz")
+			return err == nil && api.Foreground.Program == "sleep" && web.Foreground.Program == "sleep"
+		}) {
+			t.Fatal("the saver never recorded the sleep each session runs")
+		}
 		since := time.Now().Truncate(time.Second)
 		stamp := func(at time.Time) string { return at.UTC().Format(time.RFC3339) }
 
@@ -87,13 +96,13 @@ func TestPortalListAgainstZmx(t *testing.T) {
 
 		// The one with a terminal on it was last used as it was listed.
 		lines := strings.Split(got, "\n")
-		used := lines[1][strings.LastIndex(lines[1], " ")+1:]
+		used := strings.Split(lines[1], "    ")[6]
 		if at, err := time.Parse(time.RFC3339, used); err != nil || at.Before(since) || at.After(time.Now()) {
 			t.Errorf("web-Qm3pLz was last used %q, want as it was listed", used)
 		}
-		want := "api-x7Kd9a    api-x7Kd9a    detached    " + workDir + "    shell    " + stamp(api.Created) + "    -\n" +
-			"web-Qm3pLz    web · checkout    attached    " + workDir + "    shell    " + stamp(web.Created) + "    " + used + "\n" +
-			"wedged-Lp4s    wedged-Lp4s    -    -    not answering    -    -\n"
+		want := "api-x7Kd9a    api-x7Kd9a    detached    " + workDir + "    running    " + stamp(api.Created) + "    -    sleep\n" +
+			"web-Qm3pLz    web · checkout    attached    " + workDir + "    running    " + stamp(web.Created) + "    " + used + "    sleep\n" +
+			"wedged-Lp4s    wedged-Lp4s    -    -    not answering    -    -    -\n"
 		if got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -104,7 +113,7 @@ func TestPortalListAgainstZmx(t *testing.T) {
 func lastAsleep(listed string) bool {
 	lines := strings.Split(strings.TrimSpace(listed), "\n")
 	columns := strings.Split(lines[len(lines)-1], "    ")
-	return len(columns) == 7 && columns[4] == "asleep"
+	return len(columns) == 8 && columns[4] == "asleep"
 }
 
 func clients(t *testing.T, b *zmx.Backend, name string) int {

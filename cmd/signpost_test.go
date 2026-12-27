@@ -23,7 +23,7 @@ func TestSignpostReader(t *testing.T) {
 		e.Owed, e.Asleep = true, sessionindex.Asleep{At: snoozedAt, By: by, CreatedAt: created, PID: 4242}
 		return e
 	}
-	running := tui.Session{Name: takenSession, Label: "api work", Cwd: "/work/api", Created: created, PID: 4242, Doing: agents.Doing{Mark: agents.Shell, Since: created}}
+	running := tui.Session{Name: takenSession, Label: "api work", Cwd: "/work/api", Created: created, PID: 4242, Doing: agents.Doing{Mark: agents.Shell, Since: created, Untold: true}}
 	throughPortal := backend.ClientEnv{{Name: runnertoken.Var, Value: runnerToken}}
 	unseen := backend.ClientEnv{{Name: runnertoken.Var, Value: runnertoken.Unseen}}
 	shown := time.Now().Add(-time.Minute)

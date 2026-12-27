@@ -25,6 +25,9 @@ const stopped = 4
 // exiting is the p_flag bit of a process working on exiting: P_WEXIT.
 const exiting = 0x2000
 
+// execed is the p_flag bit of a process that has called exec: P_EXEC.
+const execed = 0x4000
+
 // List lists this user's processes.
 func List() ([]Process, error) {
 	procs, err := unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid())
@@ -61,6 +64,7 @@ func processOf(p unix.KinfoProc) Process {
 		Group:           int(p.Eproc.Pgid),
 		Terminal:        p.Eproc.Tdev != noDevice,
 		ForegroundGroup: int(p.Eproc.Tpgid),
+		Forked:          p.Proc.P_flag&execed == 0,
 		Stopped:         p.Proc.P_stat == stopped,
 		Gone:            goneFrom([]unix.KinfoProc{p}),
 		Command:         unix.ByteSliceToString(p.Proc.P_comm[:]),

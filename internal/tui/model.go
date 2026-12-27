@@ -240,7 +240,8 @@ type Model struct {
 	// has said since one of them was opened.
 	folders FolderReader
 	reads   folderReads
-	// command is what every session the picker makes runs, nil for a shell.
+	// command is what the session the picker was opened to make runs, nil where it was
+	// opened on its list.
 	command []string
 
 	minElapsed        bool

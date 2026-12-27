@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 const (
@@ -19,7 +20,9 @@ func chromeSessionNames() []string {
 func newChromePanelModel(t *testing.T) Model {
 	t.Helper()
 	rows := arrowValidRows(t, 6)
-	m := Build(newArrowPanelDeps(t, rows, rows[0].Slug))
+	deps := newArrowPanelDeps(t, rows, rows[0].Slug)
+	deps.InitialMode = prefs.ModeByState
+	m := Build(deps)
 
 	sessions := make([]Session, 0, len(chromeSessionNames()))
 	for _, name := range chromeSessionNames() {

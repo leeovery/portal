@@ -33,15 +33,15 @@ func readShownIndex() (shownIndex, error) {
 }
 
 // show joins a live session with the index: what every surface that names a
-// session shows of it. The entry counts for the session's own creation, and
-// for one a claim would take over; a session recreated under the name shows its
-// name and no recorded dir.
+// session shows of it. The entry counts for the session's own creation, and for
+// one a claim would take over, though what had that one's terminal says nothing
+// of this. A session recreated under the name shows its name and no recorded dir.
 func (s shownIndex) show(live backend.Session) tui.Session {
 	if !live.Answered {
 		return s.showSilent(live.Name)
 	}
 	entry, _ := s.idx.LookupLive(live.Name, live.Created, live.PID, s.rule)
-	return tui.Session{
+	shown := tui.Session{
 		Name:    live.Name,
 		Label:   entry.Label,
 		Dir:     entry.Dir,
@@ -50,6 +50,10 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 		Created: live.Created,
 		PID:     live.PID,
 	}
+	if entry.SameCreation(live.Created, live.PID) {
+		shown.Foreground = entry.Foreground.State
+	}
+	return shown
 }
 
 // showSilent is show for a session that did not answer, by the entry under its

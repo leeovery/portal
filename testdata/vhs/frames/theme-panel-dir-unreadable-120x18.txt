@@ -1,18 +1,18 @@
 
-  P O R T A L ▌   by state  by group  most recent
+  P O R T A L ▌   all  by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-    ASKING  3                                                                           │ Themes
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
-    ? lumen-sync-engine                           lumen                                 │ ⚠ dir unreadable
+    ▼ ASKING  3                                                                         │ Themes
+  ▌ ? lumen-sync-engine                           lumen                                 │
+    ? orchard-pipeline-codify                     orchard-pipeline                      │ ⚠ dir unreadable
     ? quill-Ue9fLr                                quill                                 │   solarized-dusk   ⚠ ● light
                                                                                         │   tokyo-night
-    FINISHED  2                                                                         │ ▌ tokyo-night-day
+    ▼ FINISHED  2                                                                       │ ▌ tokyo-night-day
     ✓ lumen webhooks and watchers                 lumen                                 │
     ✓ relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │
-    WORKING  3                                                                          │              ••
-    … orchard-pipeline-code-based                 orchard-pipeline                      │ ⏎   set theme
+    ▼ WORKING  3                                                                        │              ••
+    … atelier-web-m4TzpD                          atelier                               │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several  │ esc close
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups│ esc close

@@ -78,6 +78,15 @@ func (p picture) on(x, y int) place {
 	return place{}
 }
 
+// first is the first of what the highlight can rest on, none for none.
+func (p picture) first() lineID {
+	stops := p.stops()
+	if len(stops) == 0 {
+		return lineID{}
+	}
+	return stops[0]
+}
+
 func (p picture) holds(id lineID) bool { return id != lineID{} && slices.Contains(p.lines, id) }
 
 // move is a way the user moves the highlight.

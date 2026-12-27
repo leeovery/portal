@@ -37,9 +37,9 @@ With Portal:
 - **So do your agent's conversations.** With [one line in its settings](docs/resume.md), a coding agent keeps its session's resume hook on the conversation it's in. The session then opens where you left off. Claude Code is the agent we've tried.
 - **Snooze what can wait.** `z` in the list, or `Alt+Z` inside a session, ends what runs in it. The session keeps its place, its scrollback and its resume hook. [Open it](docs/sessions.md) next week, and if it has a hook its command runs again.
 - **A keyboard-driven picker.** It paints its own canvas, with every key on `?`. Six themes ship, matched to your terminal's background unless you choose one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
-- **What each session is doing.** For [the agents that report it](docs/how-it-works.md), the list says which are asking, finished, working or idle, and for how long. The ones waiting on you come first, and it follows them while it's open.
+- **What each session is doing.** For [the agents that report it](docs/how-it-works.md), the list says which are asking, finished, working or idle, and for how long. By state puts the ones waiting on you first, and the list follows them all while it's open.
 - **Your agent can run it too.** Ask your coding agent to [start, snooze, list or group](docs/commands.md#portal-setup-and-portal-agent) sessions. `portal agent` tells it how, and `portal setup` tells it how to set Portal up.
-- **Groups.** `s` orders the list by state, by group or by most recent. Link a folder to a group, and every project under it is in that group. A git worktree's sessions stay with its repository's.
+- **Groups.** `s` orders the list by name, by state, by group or by most recent. Link a folder to a group, and every project under it is in that group. A git worktree's sessions stay with its repository's.
 - **Scrollback preview.** `Space` opens any session's screen and scrollback beside the list, kept live while it's open, without attaching.
 - **Several windows at once.** `x 'api-*'` opens each session it matches in its own window, as `m` in the list does those you pick. So one command puts back the windows a restart closed. Ghostty works out of the box, and other terminals through a [`terminals.json` recipe](docs/custom-terminals.md).
 - **One terminal at a time.** Open a session here, and any other terminal showing it lets it go, so it's drawn at your terminal's size.
@@ -54,7 +54,7 @@ The tour: which sessions wait on you, the list by group, one group alone, and a 
 
 |  |  |
 |:---:|:---:|
-| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group, each group counting what its sessions are doing" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="A session asking a question, its screen previewed beside the list" width="430"></a><br>**Preview, beside the list** |
+| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group, each heading with how many are under it" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="A session asking a question, its screen previewed beside the list" width="430"></a><br>**Preview, beside the list** |
 | <a href="docs/resume.md#lazy-or-eager"><img src="art/loading.webp" alt="The loading screen, bringing back two of three sessions" width="430"></a><br>**After a restart, only what you set to eager** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
 | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card, with its name, aliases and group" width="430"></a><br>**Edit project: name, aliases, group** |
 | <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session, sleeping ones among them" width="430"></a><br>**Find as you type, asleep or not** | <a href="docs/picker.md#starting-a-session"><img src="art/new-session.webp" alt="The card that starts a session, listing the folder Portal was opened in, then projects by when they were last used" width="430"></a><br>**Start a session, on `n`** |
@@ -223,9 +223,10 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
 - **Nothing resumes until you open it.** The resume panel has gone. After a restart your sessions are [asleep](docs/sessions.md), and opening one runs its resume command straight away. One still waiting on the old panel is put to sleep by the first `x`.
 - **The panel's discard has gone with it.** To drop a sleeping session's command without running it, use `xctl hook rm --on-resume --key <name>`.
 - **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](docs/resume.md) still runs the command by itself.
-- **The list has new orders,** and by project isn't one. `s` steps through by state, by group and most recent. To see one project's sessions, find it by name with `/`.
-- **Finding isn't fuzzy.** What you type has to be there as you typed it, whatever its case. It looks in the project and the group too.
-- **The two dots have gone.** Each row starts with [a mark](docs/picker.md) for what its session is doing. An agent already running may show `$`, as a shell does, until you start it again.
+- **The list has new orders,** and by project isn't one. `s` steps through every session by name, as before, then by state, by group and most recent, and `Tab` does too. By state and by group, the sessions under each heading are by name. To see one project's sessions, find it by name with `/`.
+- **The highlight stops on headings,** which it used to pass over. `Enter` or a tap on one folds its sessions away, and opens them again.
+- **Finding looks in more.** It is fuzzy as before, and still looks in the label, the name and the directory. Now it looks in the project and the group too, and in sleeping sessions. What you typed whole comes first, and the letters that matched stand out.
+- **Each row starts with [a mark](docs/picker.md)** for what its session is doing. The green dot still says that a session is open in a terminal. The other one, for a session waiting on the resume panel, went with the panel. An agent already running may show `›` and its name, as any other program does, until you start it again.
 - **Your tags are groups now.** A project is in one group at most, so one with several tags took its first. The others are groups too, without that project in them. The first change to `projects.json`, such as starting a session, writes them to the log, perhaps some days ago:
 
   ```bash
@@ -233,8 +234,9 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
     ~/.config/portal/state/portal.log.*
   ```
 
-- **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list.
+- **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list. With no sessions, Portal opens on the empty list.
 - **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
+- **Leave a session, and the picker opens on it.** The highlight used to start on the first row. It still does where the session's group is hidden, as the list leaves it out.
 - **`Alt+Z` snoozes the session you're in,** and so does `Alt+Shift+Z`, which goes to the shell. Neither reaches the program there any more. If you had bound one to another action, it stays that action's, and you can [give `snooze` or `snooze_to_shell`](docs/configuration.md) a key of its own.
 - **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](docs/resume.md) there. Leave both in, and whichever runs last wins.
 - **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.
@@ -246,9 +248,8 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
 | Key | In 1.1.5 | Now |
 |---|---|---|
 | `j` / `k` | Scroll the preview | `Shift+↓` / `Shift+↑` do. `j` does nothing, and `k` asks to kill the session |
-| `Esc` | Close the preview | Quit, with nothing else to clear |
 
-In a terminal under 100 columns wide the preview takes the whole screen, as it did. There `Esc` still closes it, and `k` does nothing.
+In a terminal under 100 columns wide the preview takes the whole screen, as it did. `Esc` closes it either way, as it did. Over the whole screen `k` does nothing.
 
 ## Coming from the tmux version
 

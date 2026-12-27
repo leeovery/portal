@@ -19,14 +19,14 @@ type noticeBandRole int
 
 const (
 	bandWarning noticeBandRole = iota
+	// bandInfo warns of nothing: what is under way, what was just done, or what to do.
 	bandInfo
-	// bandDone says what was just done, naming what it was done to in the
-	// attention colour.
-	bandDone
 	// bandStopped tells of the sessions' last stop, until Esc or an open.
 	bandStopped
 	// bandAlone says only one group is shown, until Esc.
 	bandAlone
+	// bandRefused is why Enter in a pick opened nothing.
+	bandRefused
 	// bandUnsupported says Portal can open no windows in this terminal, and
 	// where to read of it.
 	bandUnsupported
@@ -35,37 +35,37 @@ const (
 	bandStartup
 )
 
+// bandLook is how a band is drawn. One without a bar stands on the canvas, since its
+// colours are held to be read there and on no tint.
+type bandLook struct {
+	bar, tint         func(theme.Theme) theme.Token
+	glyph             string
+	text, label, hint ink
+}
+
+func (r noticeBandRole) look() bandLook {
+	switch r {
+	case bandInfo, bandStopped, bandAlone:
+		return bandLook{bar: accentPrimary, tint: bgSelection, text: plain(textOnSelection), label: bold(textOnSelection), hint: plain(textOnSelection)}
+	case bandRefused:
+		return bandLook{tint: canvasToken, glyph: flashWarningGlyph, text: plain(stateDestructive), hint: plain(textMuted)}
+	case bandUnsupported:
+		return bandLook{tint: canvasToken, glyph: flashWarningGlyph, text: plain(textMuted), label: plain(accentAttention), hint: plain(accentKey)}
+	default:
+		return bandLook{bar: accentAttention, tint: bgAttention, glyph: flashWarningGlyph, text: plain(textOnAttention), hint: plain(textOnAttention)}
+	}
+}
+
+func canvasToken(th theme.Theme) theme.Token     { return th.Canvas }
+func bgSelection(th theme.Theme) theme.Token     { return th.BgSelection }
+func bgAttention(th theme.Theme) theme.Token     { return th.BgAttention }
+func textOnSelection(th theme.Theme) theme.Token { return th.TextOnSelection }
+func textOnAttention(th theme.Theme) theme.Token { return th.TextOnAttention }
+
 // escDismissHint names the key that takes down a band that stays till then.
 const escDismissHint = "esc dismiss"
 
-const noGroupsSignpostText = "No groups yet. Press g, then n, to make one."
-
-func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
-	switch r {
-	case bandWarning, bandStartup, bandDone, bandStopped, bandAlone, bandUnsupported:
-		return th.AccentAttention
-	default:
-		return th.AccentPrimary
-	}
-}
-
-func (r noticeBandRole) tintToken(th theme.Theme) theme.Token {
-	switch r {
-	case bandInfo:
-		return th.BgSelection
-	default:
-		return th.BgAttention
-	}
-}
-
-func (r noticeBandRole) statusGlyph() string {
-	switch r {
-	case bandWarning, bandStartup, bandUnsupported:
-		return flashWarningGlyph
-	default:
-		return ""
-	}
-}
+const noGroupsSignpostText = "No groups yet."
 
 // Band cells with no foreground paint through this, so the row is one tint with
 // no bg island.
@@ -85,20 +85,37 @@ func noticeBandFgStyle(fg, tint theme.Token, th theme.Theme, colourless bool) li
 		Background(tint.Color())
 }
 
-// Shared so band renders cannot diverge in bar glyph, bar colour, or tint.
-type bandBase struct {
-	tint theme.Token
-	bar  string
-	gap  string
+// bandPen draws a band's cells, all of them on its one tint.
+type bandPen struct {
+	bandLook
+	theme      theme.Theme
+	colourless bool
 }
 
-func newBandBase(role noticeBandRole, th theme.Theme, colourless bool) bandBase {
-	tint := role.tintToken(th)
-	return bandBase{
-		tint: tint,
-		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(role == bandDone || role == bandStopped || role == bandAlone).Render(noticeBarGlyph),
-		gap:  noticeBandTintStyle(tint, th, colourless).Render(" "),
+func (p bandPen) in(i ink) lipgloss.Style {
+	return noticeBandFgStyle(i.token(p.theme), p.tint(p.theme), p.theme, p.colourless).Bold(i.bold)
+}
+
+func (p bandPen) blank(cells int) string {
+	return noticeBandTintStyle(p.tint(p.theme), p.theme, p.colourless).Render(spaces(cells))
+}
+
+// lead is what comes before the text on the band's first row, or on one it wraps to.
+func (p bandPen) lead(first bool) string {
+	var lead string
+	if p.bar != nil {
+		lead = p.in(plain(p.bar)).Render(noticeBarGlyph) + p.blank(1)
 	}
+	switch {
+	case p.glyph == "":
+	case first && p.label.token != nil:
+		lead += p.in(p.label).Render(p.glyph) + p.blank(1)
+	case first:
+		lead += p.in(p.text).Render(p.glyph) + p.blank(1)
+	default:
+		lead += p.blank(lipgloss.Width(p.glyph) + 1)
+	}
+	return lead
 }
 
 // notice is what a band says. label, where there is one, is the part of text
@@ -151,19 +168,32 @@ func renderNoticeBand(role noticeBandRole, said notice, width int, th theme.Them
 	return renderNoticeBandRows(role, bandRows{rows: rows, before: said.before, label: said.label, hint: said.hint}, width, th, colourless)
 }
 
-// renderBandText is the text of said's row'th row, the label in it standing out. A
-// label the wrapping cut in two doesn't.
-func renderBandText(role noticeBandRole, said bandRows, row int, fg lipgloss.Style, tint theme.Token, th theme.Theme, colourless bool) string {
+// says is the text of said's row'th row, the label in it standing out. A label the
+// wrapping cut in two doesn't.
+func (p bandPen) says(said bandRows, row int) string {
 	before, after, found := said.labelled(row)
 	if !found {
-		return fg.Render(said.rows[row])
+		return p.in(p.text).Render(said.rows[row])
 	}
-	out := noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(true)
-	drawn := fg.Render(before) + out.Render(said.label)
+	drawn := p.in(p.label).Render(said.label)
+	if before != "" {
+		drawn = p.in(p.text).Render(before) + drawn
+	}
 	if after != "" {
-		drawn += fg.Render(after)
+		drawn += p.in(p.text).Render(after)
 	}
 	return drawn
+}
+
+func (p bandPen) hints(said bandRows) string {
+	if said.key != "" {
+		return p.in(ink{token: p.hint.token, bold: true}).Render(said.key) + p.in(p.hint).Render(" "+said.hint+" ")
+	}
+	style := p.in(p.hint)
+	if said.link != "" {
+		style = style.Hyperlink(said.link)
+	}
+	return style.Render(said.hint)
 }
 
 // noticeBandTextWidth is the width a band's text wraps to, after its prefix. A
@@ -174,57 +204,29 @@ func noticeBandTextWidth(role noticeBandRole, width int) int {
 }
 
 func noticeBandPrefixWidth(role noticeBandRole) int {
-	width := lipgloss.Width(noticeBarGlyph) + 1
-	if glyph := role.statusGlyph(); glyph != "" {
-		width += lipgloss.Width(glyph) + 1
+	look, width := role.look(), 0
+	if look.bar != nil {
+		width += lipgloss.Width(noticeBarGlyph) + 1
+	}
+	if look.glyph != "" {
+		width += lipgloss.Width(look.glyph) + 1
 	}
 	return width
 }
 
 func renderNoticeBandRows(role noticeBandRole, said bandRows, width int, th theme.Theme, colourless bool) string {
 	w := headerWidthOrFallback(width)
-	base := newBandBase(role, th, colourless)
-	tint := base.tint
-	gap := base.gap
-	bar := base.bar
-	fg := noticeBandFgStyle(noticeBandOnBandText(role, th), tint, th, colourless)
-	hintStyle := fg
-	if said.link != "" {
-		hintStyle = fg.Hyperlink(said.link)
-	}
-	hint := hintStyle.Render(said.hint)
-	if said.key != "" {
-		hint = noticeBandFgStyle(th.AccentKey, tint, th, colourless).Bold(true).Render(said.key) + fg.Render(" "+said.hint+" ")
-	}
-
-	glyph := role.statusGlyph()
-	prefixWidth := noticeBandPrefixWidth(role)
-
-	barGapWidth := lipgloss.Width(noticeBarGlyph) + 1
-	var contIndent string
-	if prefixWidth > barGapWidth {
-		contIndent = noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", prefixWidth-barGapWidth))
-	}
+	pen := bandPen{bandLook: role.look(), theme: th, colourless: colourless}
+	hint := pen.hints(said)
 
 	lines := make([]string, 0, len(said.rows))
-	for i, text := range said.rows {
-		segs := []string{bar, gap}
-		if i == 0 {
-			if glyph != "" {
-				segs = append(segs, fg.Render(glyph), gap)
-			}
-		} else if contIndent != "" {
-			segs = append(segs, contIndent)
+	for i := range said.rows {
+		row := pen.lead(i == 0) + pen.says(said, i)
+		if space := w - lipgloss.Width(row) - lipgloss.Width(hint); i == 0 && said.hint != "" && space > 0 {
+			row += pen.blank(space) + hint
 		}
-		segs = append(segs, renderBandText(role, said, i, fg, tint, th, colourless))
-		if space := w - prefixWidth - lipgloss.Width(text) - lipgloss.Width(hint); i == 0 && said.hint != "" && space > 0 {
-			segs = append(segs, noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", space)), hint)
-		}
-
-		row := lipgloss.JoinHorizontal(lipgloss.Top, segs...)
-		lines = append(lines, noticeBandPadRight(row, lipgloss.Width(row), w, tint, th, colourless))
+		lines = append(lines, noticeBandPadRight(row, lipgloss.Width(row), w, pen.tint(th), th, colourless))
 	}
-
 	return strings.Join(lines, "\n")
 }
 
@@ -232,12 +234,12 @@ func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.
 	return padRightWithStyle(seg, segWidth, w, noticeBandTintStyle(tint, th, colourless))
 }
 
-// activeNoticeBand is the band shown over the list, one at a time: why
-// nothing opened, what is taking long to, a flash, then what stands until it
-// changes.
+// activeNoticeBand is the band shown over the list: why nothing opened, what is taking
+// long to, a flash, then what stands until it changes. It stands alone but for
+// bandUnderPassing.
 func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
 	if m.abortBannerText != "" {
-		return bandWarning, notice{text: m.abortBannerText, hint: escDismissHint}, true
+		return bandRefused, notice{text: m.abortBannerText, hint: escDismissHint}, true
 	}
 	if said, live := m.openingClaim(); live {
 		return bandInfo, said, true
@@ -245,6 +247,11 @@ func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.flashSlotClaim(); live {
 		return role, said, true
 	}
+	return m.standingClaim()
+}
+
+// standingClaim is what the band says until that changes, with nothing else to say.
+func (m Model) standingClaim() (role noticeBandRole, said notice, ok bool) {
 	switch {
 	case m.multiSelectMode:
 	case m.tellsOfStop():
@@ -265,7 +272,8 @@ func (m Model) renderBand(role noticeBandRole, said notice) string {
 	switch role {
 	case bandStartup:
 		fitted, _ := m.fittedStartupWarnings()
-		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: fitted.hint}, width, th, m.colourless)
+		hint := startupHint(fitted.more, noticeBandTextWidth(role, width), !m.escIsPreviews())
+		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: hint}, width, th, m.colourless)
 	case bandStopped:
 		text := noticeBandTextWidth(role, width)
 		rows := capRows(wrappedRows(said.text, text), text, m.stopBandRows(), "…")
@@ -280,6 +288,7 @@ func (m Model) renderBand(role noticeBandRole, said notice) string {
 }
 
 const (
+	unsupportedLabel    = "unsupported terminal"
 	unsupportedDocsHint = "see docs"
 	unsupportedDocsURL  = "https://github.com/leeovery/portal/blob/main/docs/custom-terminals.md"
 )
@@ -287,13 +296,13 @@ const (
 // renderUnsupportedBand names the terminal, cut to its row, beside a link that
 // is a bare word in a terminal that draws none.
 func renderUnsupportedBand(id spawn.Identity, width int, th theme.Theme, colourless bool) string {
-	text := fmt.Sprintf("unsupported terminal — %s · %s", id.Name, id.BundleID)
+	text := fmt.Sprintf("%s — %s · %s", unsupportedLabel, id.Name, id.BundleID)
 	room := noticeBandTextWidth(bandUnsupported, width)
 	if beside := room - lipgloss.Width(unsupportedDocsHint) - 1; beside > 0 {
 		room = beside
 	}
 	return renderNoticeBandRows(bandUnsupported, bandRows{
-		rows: []string{cutCells(text, room, "…")}, hint: unsupportedDocsHint, link: unsupportedDocsURL,
+		rows: []string{cutCells(text, room, "…")}, label: unsupportedLabel, hint: unsupportedDocsHint, link: unsupportedDocsURL,
 	}, width, th, colourless)
 }
 
@@ -344,18 +353,14 @@ func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.passingClaim(); live {
 		return role, said, true
 	}
+	return m.untilEscClaim()
+}
+
+func (m Model) untilEscClaim() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.aloneClaim(); live {
 		return role, said, true
 	}
 	return m.startupWarningsClaim()
-}
-
-// text.on-selection is co-tuned for the info band's tint.
-func noticeBandOnBandText(role noticeBandRole, th theme.Theme) theme.Token {
-	if role == bandInfo {
-		return th.TextOnSelection
-	}
-	return th.TextOnAttention
 }
 
 func (m Model) renderActiveNoticeBand() string {
@@ -375,5 +380,27 @@ func (m Model) renderSessionBandSlot() string {
 		return ""
 	}
 	blank := blankCanvasRow(m.contentWidth(), m.themeState.active, m.colourless)
-	return lipgloss.JoinVertical(lipgloss.Left, band, blank)
+	slot := []string{band, blank}
+	if under := m.bandUnderPassing(); under != "" && lipgloss.Height(band)+blankUnderBand+lipgloss.Height(under)+blankUnderBand <= m.stayingBandRows() {
+		slot = append(slot, under, blank)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, slot...)
+}
+
+// bandUnderPassing is the band that names a terminal Portal opens no windows in, while
+// something passes over it: m, which does nothing there, leaves the naming to it. It is
+// none where another band would stand.
+func (m Model) bandUnderPassing() string {
+	_, opening := m.openingClaim()
+	_, _, passing := m.passingClaim()
+	if opening || !passing {
+		return ""
+	}
+	if _, _, covered := m.untilEscClaim(); covered {
+		return ""
+	}
+	if role, said, _ := m.standingClaim(); role == bandUnsupported {
+		return m.renderBand(role, said)
+	}
+	return ""
 }

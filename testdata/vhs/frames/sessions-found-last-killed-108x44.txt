@@ -1,5 +1,5 @@
 
-  P O R T A L ▌   / duplicate                                                                      0 of 39
+  P O R T A L ▌   / duplicate█                                                                     0 of 39
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
 
@@ -18,10 +18,10 @@
 
 
 
-                                                      ∅
+                                                     ∅
 
-                                        No sessions match "duplicate"
-                                       / to type again · esc to clear
+                                       No sessions match "duplicate"
+                              ⌫ to widen the search · esc to clear the filter
 
 
 
@@ -41,4 +41,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  / type again   esc clear                                                                          ? help
+  type to filter · esc clear

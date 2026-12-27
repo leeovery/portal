@@ -44,7 +44,7 @@ func TestFooterTopRule_UsesBorderToken(t *testing.T) {
 	}
 
 	retired := sgrParams(t, lipgloss.NewStyle().Foreground(lipgloss.Color("#20232E")))
-	frame := renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, dark, false)
+	frame := renderSessionsFooter(hintsOf(sessionsKeymap()), referenceFooterWidth, dark, false)
 	if strings.Contains(frame, retired) {
 		t.Errorf("the retired border.footer shade #20232E (SGR %q) still renders in the footer", retired)
 	}

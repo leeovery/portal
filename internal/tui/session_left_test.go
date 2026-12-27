@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
@@ -78,12 +79,11 @@ func TestTheSessionLeftInAGroup(t *testing.T) {
 		}
 	})
 
-	t.Run("asleep, on the line it folded into", func(t *testing.T) {
-		asleep := []Session{rows[0], {Name: leftName, Project: lumenApp, Asleep: true}}
-		m := leftPicker(t, grouped, asleep, orderedCatalog())
-		id := lineID{lineSession, leftName}
-		if got := idOf(m.highlighted()); got != m.sessionList.lineOf(id) || got == (lineID{}) || groupOf(m.highlighted()) != "Lumen" {
-			t.Errorf("the highlight is on %v, want where %v shows", got, id)
+	t.Run("asleep, on the heading it is folded under", func(t *testing.T) {
+		folded := Deps{InitialMode: prefs.ModeByState, Folds: prefs.Folds{States: []string{"asleep"}}}
+		m := leftPicker(t, folded, []Session{rows[0], asleepFor(leftName, time.Hour)}, orderedCatalog())
+		if got := idOf(m.highlighted()); got != (section{state: stateAsleep}).line() {
+			t.Errorf("the highlight is on %v, want the heading over those asleep", got)
 		}
 	})
 
@@ -93,6 +93,22 @@ func TestTheSessionLeftInAGroup(t *testing.T) {
 			t.Errorf("the highlight is on %q, want %q", got, rows[0].Name)
 		}
 	})
+}
+
+// Asleep it is a row among the others in every order, for Enter to bring back.
+func TestTheSessionLeftAsleepIsOnItsOwnRow(t *testing.T) {
+	rows := []Session{in(acmeAPI, doing("alpha", agents.Working, 0)), in(lumenApp, asleepFor(leftName, time.Hour)), in(lumenApp, doing("chart", agents.Idle, 0))}
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+		t.Run(order.String(), func(t *testing.T) {
+			m := stood(leftPicker(t, Deps{InitialMode: order, Restorer: &restorerStub{}}, rows, orderedCatalog()))
+			if got := selectedSessionName(t, m); got != leftName {
+				t.Fatalf("the highlight is on %q, want %q", got, leftName)
+			}
+			if m, _ = pressKeys(m, keyEnter); m.opening.name != leftName {
+				t.Errorf("Enter began opening %q, want %q brought back", m.opening.name, leftName)
+			}
+		})
+	}
 }
 
 func TestTheHighlightGoesWithASessionSnoozedFromInside(t *testing.T) {

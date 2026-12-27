@@ -2,6 +2,7 @@ package zmx
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/printable"
 	"github.com/leeovery/portal/internal/proctable"
 )
@@ -81,24 +83,31 @@ func (b *Backend) WorkDir(ctx context.Context, name string) (string, error) {
 	return b.preferRecorded(ctx, s.Dir, found), nil
 }
 
-// WorkDirs reads the process table once for all of works, and finds each
+// FindWork reads the process table once for all of works, and finds each
 // session's directory in it as WorkDir does, but for one whose Program is
-// known. The spellings it compares are bounded together by the probe ceiling.
-func (b *Backend) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
+// known, and what has its terminal. The spellings it compares and the arguments
+// it reads are bounded together by the probe ceiling.
+func (b *Backend) FindWork(ctx context.Context, works []backend.Work) (backend.Found, error) {
 	ctx, cancel := b.bound(ctx, b.limits.probe, "")
 	defer cancel()
 	now := b.now()
 	jobs, err := b.processes.jobs()
 	if err != nil {
-		return nil, fmt.Errorf("read the work directories of the sessions: %w", err)
+		return backend.Found{}, fmt.Errorf("read what the sessions run: %w", err)
 	}
-	dirs := map[string]string{}
+	found := backend.Found{Dirs: map[string]string{}, Foregrounds: map[string]foreground.State{}}
 	for _, w := range works {
 		if dir := b.dirOf(ctx, jobs, w, now); dir != "" {
-			dirs[w.Session.Name] = dir
+			found.Dirs[w.Session.Name] = dir
+		}
+		if JustMade(w.Session, now) {
+			continue
+		}
+		if has, ok := jobs.look(ctx, w.Session.PID).hasTerminal(); ok {
+			found.Foregrounds[w.Session.Name] = has
 		}
 	}
-	return dirs, nil
+	return found, nil
 }
 
 // Foreground reads the process table once for all of sessions.
@@ -198,7 +207,7 @@ type jobs struct {
 	procs    []proctable.Process
 	byPID    proctable.Table
 	children map[int][]proctable.Process
-	cwd      func(pid int) (string, error)
+	table    processTable
 }
 
 func (t processTable) jobs() (jobs, error) {
@@ -210,7 +219,7 @@ func (t processTable) jobs() (jobs, error) {
 		procs:    procs,
 		byPID:    proctable.TableOf(procs),
 		children: make(map[int][]proctable.Process, len(procs)),
-		cwd:      t.cwd,
+		table:    t,
 	}
 	for _, p := range procs {
 		j.children[p.PPID] = append(j.children[p.PPID], p)
@@ -221,7 +230,7 @@ func (t processTable) jobs() (jobs, error) {
 // dirOf is the directory of w's Program, or, none known, of its session's work.
 func (j jobs) dirOf(w backend.Work) (string, error) {
 	if w.Program > 0 {
-		return j.cwd(w.Program)
+		return j.table.cwd(w.Program)
 	}
 	return j.workDir(w.Session.PID)
 }
@@ -235,36 +244,44 @@ func (j jobs) workDir(pid int) (string, error) {
 	var dir string
 	var err error
 	for _, pid := range slices.Backward(j.walk(pid)) {
-		if dir, err = j.cwd(pid); err == nil && dir != "" {
+		if dir, err = j.table.cwd(pid); err == nil && dir != "" {
 			return dir, nil
 		}
 	}
 	return "", err
 }
 
-// foreground is each program in the foreground of the terminal of pid, the
-// session's own, by pid: the first process that is no shell on each way down that
-// walk could take, which where a shell has several on the way is every one. A
-// listing holds no cycle, but it looks at each process at most once all the same.
+// foreground is programs, by pid.
 func (j jobs) foreground(pid int) []backend.Process {
+	var programs []backend.Process
+	for _, p := range j.programs(pid) {
+		programs = append(programs, backend.Process{PID: p.PID, Started: p.Started})
+	}
+	slices.SortFunc(programs, func(p, q backend.Process) int { return p.PID - q.PID })
+	return programs
+}
+
+// programs is each program in the foreground of the terminal of pid, the
+// session's own, the outermost first, a script being what it runs. It takes at
+// most a step per process, as look does.
+func (j jobs) programs(pid int) []proctable.Process {
 	program, listed := j.byPID[pid]
 	if !listed {
 		return nil
 	}
-	onTheWay := j.byPID.HavingTerminal(program)
-	var programs []backend.Process
+	having := j.byPID.HavingTerminal(program)
+	var programs []proctable.Process
 	for left, looks := []proctable.Process{program}, len(j.procs); len(left) > 0 && looks > 0; looks-- {
 		p := left[0]
 		left = left[1:]
 		switch {
 		case p.Gone:
 		case p.Shell():
-			left = append(left, childrenOnTheWay(j.children[p.PID], onTheWay)...)
+			left = append(left, childrenOnTheWay(j.children[p.PID], having)...)
 		default:
-			programs = append(programs, backend.Process{PID: p.PID, Started: p.Started})
+			programs = append(programs, p)
 		}
 	}
-	slices.SortFunc(programs, func(p, q backend.Process) int { return p.PID - q.PID })
 	return programs
 }
 
@@ -274,8 +291,8 @@ func (j jobs) foreground(pid int) []backend.Process {
 // has, or at any process that is not a shell. A child on the way is one in that
 // group, or the ancestor of one, as a shell nested in another's job is; so a job
 // in a group of its own, stopped or in the background, a zombie or a process
-// exiting is not followed. A listing holds no cycle, but the walk takes at most
-// a step per process all the same.
+// exiting is not followed. The walk takes at most a step
+// per process, as look does.
 func (j jobs) walk(pid int) []int {
 	onTheWay := j.byPID.HavingTerminal(j.byPID[pid])
 	walked := []int{pid}
@@ -301,6 +318,7 @@ func foregroundChild(p proctable.Process, children []proctable.Process, onTheWay
 	return found[0], true
 }
 
+// childrenOnTheWay is those of children that are, the first started first.
 func childrenOnTheWay(children []proctable.Process, onTheWay map[int]bool) []proctable.Process {
 	var found []proctable.Process
 	for _, c := range children {
@@ -308,7 +326,12 @@ func childrenOnTheWay(children []proctable.Process, onTheWay map[int]bool) []pro
 			found = append(found, c)
 		}
 	}
+	slices.SortFunc(found, firstStarted)
 	return found
+}
+
+func firstStarted(p, q proctable.Process) int {
+	return cmp.Or(p.Started.Compare(q.Started), cmp.Compare(p.PID, q.PID))
 }
 
 // ReportDir sends the session, within the probe ceiling, one Output frame

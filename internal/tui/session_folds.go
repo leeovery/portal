@@ -3,6 +3,8 @@ package tui
 import (
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -16,83 +18,109 @@ type FoldPersister interface {
 	ChangeFolds(change func(prefs.Folds) prefs.Folds) error
 }
 
-// folds is what the list has folded, each group by its foldKey, so it follows
-// a group wherever that comes to stand.
-type folds struct {
-	folded, asleepOpen map[string]bool
-}
+// folds are the headings folded away, each by its line, so a fold follows a group or a
+// state wherever that comes to stand. One is never changed: earlier models share it.
+type folds map[lineID]bool
 
 func foldsFrom(p prefs.Folds) folds {
-	return folds{folded: foldSet(p.Folded), asleepOpen: foldSet(p.AsleepOpen)}
-}
-
-func foldSet(groups []string) map[string]bool {
-	set := make(map[string]bool, len(groups))
-	for _, g := range groups {
-		set[foldKey(g)] = true
+	f := folds{}
+	for _, group := range p.Folded {
+		f[groupLine(group)] = true
 	}
-	return set
+	for _, state := range p.States {
+		f[lineID{lineSection, state}] = true
+	}
+	return f
 }
 
 func (f folds) saved() prefs.Folds {
-	return prefs.Folds{Folded: slices.Sorted(maps.Keys(f.folded)), AsleepOpen: slices.Sorted(maps.Keys(f.asleepOpen))}
+	return prefs.Folds{Folded: f.keys(lineGroup), States: f.keys(lineSection)}
 }
 
-// with is set with group in it, or out of it. The one given stays as it is,
-// since earlier models share it.
-func with(set map[string]bool, group string, in bool) map[string]bool {
-	next := maps.Clone(set)
-	if next == nil {
-		next = map[string]bool{}
+// keys are those of the headings of kind folded.
+func (f folds) keys(kind lineKind) []string {
+	var keys []string
+	for id := range f {
+		if id.kind == kind {
+			keys = append(keys, id.key)
+		}
 	}
-	if in {
-		next[foldKey(group)] = true
+	slices.Sort(keys)
+	return keys
+}
+
+// at is f as it is after stop: what ran until then folded only if it was since, and those
+// asleep before as any asleep are.
+func (f folds) at(stop Stop) folds {
+	now := f.forgetStops(section{state: stateAsleep, slept: SleptAtStop}.line())
+	for _, slept := range []Slept{SleptAtStop, SleptBefore} {
+		line := section{state: stateAsleep, slept: slept}.line()
+		now = now.with(line, f[stop.foldLine(line)])
+	}
+	return now
+}
+
+// foldLine is what the fold of heading is kept by. What a stop ended is that stop's, so
+// the next opens it, and what was asleep already is asleep still.
+func (s Stop) foldLine(heading lineID) lineID {
+	switch heading {
+	case section{state: stateAsleep, slept: SleptAtStop}.line():
+		if !s.At.IsZero() {
+			heading.key += " " + s.At.UTC().Format(time.RFC3339)
+		}
+	case section{state: stateAsleep, slept: SleptBefore}.line():
+		return section{state: stateAsleep}.line()
+	}
+	return heading
+}
+
+// with is f with heading folded, or open.
+func (f folds) with(heading lineID, folded bool) folds {
+	next := folds{}
+	maps.Copy(next, f)
+	if folded {
+		next[heading] = true
 	} else {
-		delete(next, foldKey(group))
+		delete(next, heading)
 	}
 	return next
 }
 
-// withFolded is f with group folded, or open.
-func (f folds) withFolded(group string, folded bool) folds {
-	f.folded = with(f.folded, group, folded)
-	return f
+// forgetStops is f without the folds of what any stop ended, where line is of one: only
+// the last has a heading.
+func (f folds) forgetStops(line lineID) folds {
+	stopped := section{state: stateAsleep, slept: SleptAtStop}.line()
+	ofStop := func(id lineID) bool { return id.kind == stopped.kind && strings.HasPrefix(id.key, stopped.key) }
+	if !ofStop(line) {
+		return f
+	}
+	kept := folds{}
+	maps.Copy(kept, f)
+	maps.DeleteFunc(kept, func(id lineID, _ bool) bool { return ofStop(id) })
+	return kept
 }
 
-// withAsleepOpen is f with group's asleep sessions listed, or in their line.
-func (f folds) withAsleepOpen(group string, open bool) folds {
-	f.asleepOpen = with(f.asleepOpen, group, open)
-	return f
-}
-
-// without is f with nothing of group.
-func (f folds) without(group string) folds {
-	return f.withFolded(group, false).withAsleepOpen(group, false)
-}
-
-// renamed is f with what it has of the group n names under its new name. One made
+// renamed is f with the group n names folded as it was, under its new name. One made
 // has nothing of an old one's of the name.
 func (f folds) renamed(n naming) folds {
-	if n.was == "" {
-		return f.without(n.now)
+	folded := n.was != "" && f[groupLine(n.was)]
+	if n.was != "" {
+		f = f.with(groupLine(n.was), false)
 	}
-	folded, open := f.folded[foldKey(n.was)], f.asleepOpen[foldKey(n.was)]
-	return f.without(n.was).withFolded(n.now, folded).withAsleepOpen(n.now, open)
+	return f.with(groupLine(n.now), folded)
 }
 
-// notIn is what f remembers of that names no group of c, so a group made later
-// under an old one's name opens as any new one does.
-func (f folds) notIn(c project.Catalog) []string {
-	known := map[string]bool{"": true}
+// notIn are the groups f has folded that c doesn't name, so one made later under an old
+// one's name opens as any new one does.
+func (f folds) notIn(c project.Catalog) []lineID {
+	known := map[lineID]bool{groupLine(""): true}
 	for _, g := range c.Groups {
-		known[foldKey(g.Name)] = true
+		known[groupLine(g.Name)] = true
 	}
-	var gone []string
-	for _, set := range []map[string]bool{f.folded, f.asleepOpen} {
-		for group := range set {
-			if !known[group] {
-				gone = append(gone, group)
-			}
+	var gone []lineID
+	for id := range f {
+		if id.kind == lineGroup && !known[id] {
+			gone = append(gone, id)
 		}
 	}
 	return gone
@@ -109,64 +137,16 @@ func WithFoldPersister(p FoldPersister) Option {
 	return func(m *Model) { m.foldPersister = p }
 }
 
-// fold is one fold made, or one opened: a group's, or its asleep sessions'.
-type fold struct {
-	group         string
-	asleep, opens bool
+// foldHeading folds away what is under h, or opens it, the highlight on it.
+func (m Model) foldHeading(h HeadingItem) Model {
+	m.highlight(h.id)
+	m.setFolded(h.id, !h.folded)
+	return m
 }
 
-// foldOf is what the fold key does on item: to the group's asleep sessions, on their
-// line or under it, and to the group anywhere else. It does nothing on no item, nor in
-// a list that doesn't go by group.
-func (m Model) foldOf(item list.Item) (f fold, ok bool) {
-	switch item := item.(type) {
-	case GroupItem:
-		f.group = item.Group
-	case AsleepItem:
-		f.group, f.asleep = item.Group, true
-	case SessionItem:
-		f.group, f.asleep = item.Place.Group, item.Session.state() == stateAsleep
-	default:
-		return fold{}, false
-	}
-	f.opens = m.folds.folded[foldKey(f.group)]
-	if f.asleep {
-		f.opens = !m.folds.asleepOpen[foldKey(f.group)]
-	}
-	return f, m.sessionList.byGroup()
-}
-
-// word is what the footer calls making f.
-func (f fold) word() string {
-	switch {
-	case f.asleep && f.opens:
-		return "open asleep"
-	case f.asleep:
-		return "fold asleep"
-	case f.opens:
-		return "open group"
-	}
-	return "fold"
-}
-
-// handleFoldKey folds or opens what the cursor is on, or in. The cursor goes to the
-// line that folded.
-func (m Model) handleFoldKey() (tea.Model, tea.Cmd) {
-	f, ok := m.foldOf(m.chosenItem())
-	if !ok {
-		return m, nil
-	}
-	m.makeFold(f)
-	return m, nil
-}
-
-func (m *Model) makeFold(f fold) {
-	m.changeFolds(func(all folds) folds {
-		if f.asleep {
-			return all.withAsleepOpen(f.group, f.opens)
-		}
-		return all.withFolded(f.group, !f.opens)
-	})
+func (m *Model) setFolded(heading lineID, folded bool) {
+	line := m.stop.foldLine(heading)
+	m.changeFolds(func(all folds) folds { return all.forgetStops(line).with(line, folded) })
 	m.rebuildSessionList()
 }
 
@@ -193,7 +173,7 @@ func (m *Model) forgetFoldsGone() {
 	}
 	m.changeFolds(func(f folds) folds {
 		for _, group := range gone {
-			f = f.without(group)
+			f = f.with(group, false)
 		}
 		return f
 	})
@@ -231,9 +211,7 @@ func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 // groupOf is the group item is of, empty for none.
 func groupOf(item any) string {
 	switch item := item.(type) {
-	case GroupItem:
-		return item.Group
-	case AsleepItem:
+	case HeadingItem:
 		return item.Group
 	case SessionItem:
 		return item.Place.Group

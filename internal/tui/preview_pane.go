@@ -290,7 +290,7 @@ func (p previewPane) wantedRows() int {
 // What a session saved is shown no more once it is listed running.
 func (m *Model) followPreview() tea.Cmd {
 	p := &m.preview
-	if m.previewForm() == previewNowhere || m.activePage != PageSessions || m.modal != modalNone {
+	if m.previewForm() == previewNowhere || m.activePage != PageSessions || m.modal != modalNone && !m.fillsScreen() {
 		p.rest()
 		return nil
 	}

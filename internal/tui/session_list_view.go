@@ -1,22 +1,20 @@
 package tui
 
-import (
-	"github.com/leeovery/portal/internal/prefs"
-)
-
 // lineKind is what a line of the list is.
 type lineKind int
 
 const (
 	lineBlank lineKind = iota
 	lineSession
+	// lineGroup is a group's heading, and lineSection a section's.
 	lineGroup
-	lineAsleep
-	// lineSection is a section's heading, and lineHidden what is said of the groups
-	// left off. The cursor rests on neither, nor on a blank.
 	lineSection
+	// lineHidden is what is said of the groups left off. The cursor doesn't rest on it,
+	// nor on a blank.
 	lineHidden
 )
+
+func (k lineKind) heading() bool { return k == lineGroup || k == lineSection }
 
 type listLine struct {
 	lineKind
@@ -24,43 +22,22 @@ type listLine struct {
 	// and none for a line that draws no item.
 	item int
 	id   lineID
-	// section is what a lineSection heads, and count how many sessions the line
-	// stands for: those under a section's heading or folded into it, one for a
-	// session's own.
-	section section
-	count   int
+	// count is how many sessions the line stands for: those folded into a heading,
+	// one for a session's own.
+	count int
 }
 
-// lines is the whole list, a line an item with the headings and blanks between
-// them. Every line is one row on screen.
+// lines is the whole list, a line an item with a blank before each heading but the
+// first line. Every line is one row on screen.
 func (l sessionList) lines() []listLine {
 	items := l.VisibleItems()
 	lines := make([]listLine, 0, len(items)+2*int(stateCount))
-	byState := l.order == prefs.ModeByState && !l.searching()
-	heading := -1
 	for i, item := range items {
 		line := listLine{item: i, id: idOf(item), count: 1}
 		line.lineKind = line.id.kind
-		switch item := item.(type) {
-		case SessionItem:
-			if !byState {
-				break
-			}
-			in := sectionOf(item.Session, l.sinceStop)
-			if heading < 0 || lines[heading].section != in {
-				lines = appendBlank(lines)
-				heading = len(lines)
-				lines = append(lines, listLine{lineKind: lineSection, item: -1, section: in})
-			}
-			lines[heading].count++
-		case GroupItem:
+		if heading, ok := item.(HeadingItem); ok {
 			lines = appendBlank(lines)
-			line.count = foldedInto(item)
-		case AsleepItem:
-			line.count = item.Count
-			if item.Open {
-				line.count = 0
-			}
+			line.count = heading.away()
 		}
 		lines = append(lines, line)
 	}
@@ -68,18 +45,6 @@ func (l sessionList) lines() []listLine {
 		lines = append(appendBlank(lines), listLine{lineKind: lineHidden, item: -1})
 	}
 	return lines
-}
-
-// foldedInto is how many sessions the group's heading stands for.
-func foldedInto(g GroupItem) int {
-	if !g.Folded {
-		return 0
-	}
-	n := 0
-	for _, count := range g.Counts {
-		n += count
-	}
-	return n
 }
 
 // appendBlank parts lines from what follows them, where there are any.
@@ -109,12 +74,15 @@ func (l sessionList) view(lines []listLine) view {
 		return v
 	}
 	for i := v.from; i < v.to; i++ {
-		if lines[i].lineKind == lineSection {
+		if lines[i].heading() {
 			v.note = i
 		}
 	}
-	if v.note >= 0 && markColumn+lines[v.note].headingCells()+cellGap+noteCells(v.below)+edgeCells > l.width {
-		v.note = -1
+	if v.note >= 0 {
+		heading := l.VisibleItems()[lines[v.note].item].(HeadingItem)
+		if markColumn+heading.cells()+cellGap+noteCells(v.below)+edgeCells > l.width {
+			v.note = -1
+		}
 	}
 	switch {
 	case v.note >= 0:
@@ -143,9 +111,7 @@ func (l sessionList) screenful() int { return max(l.height-1, 1) }
 func sessionsIn(lines []listLine) int {
 	n := 0
 	for _, line := range lines {
-		if line.lineKind != lineSection {
-			n += line.count
-		}
+		n += line.count
 	}
 	return n
 }
@@ -161,7 +127,7 @@ func (l *sessionList) scrollToCursor() {
 		return
 	}
 	first := at
-	if at > 0 && lines[at-1].lineKind == lineSection {
+	if at > 0 && lines[at-1].heading() {
 		first--
 	}
 	l.offset = min(l.offset, first)

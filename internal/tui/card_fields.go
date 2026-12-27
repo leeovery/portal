@@ -29,23 +29,33 @@ const (
 	boxEdges = 2 + 2*boxPad
 )
 
-// box is content, already drawn, in an outline width cells wide. The outline
-// alone says how the box stands, by its weight and its colour: a border owns its
-// whole cell, so a fill would leave a gap or run past it.
+// What marks a box without colour, each a boxPad wide.
+const (
+	boxFocusedMark = "▌"
+	boxChosenMark  = "●"
+)
+
+// box is content, already drawn, in an outline width cells wide. Its colour alone says
+// how the box stands: a border owns its whole cell, so a fill would leave a gap or run
+// past it. Without colour a mark in the box's own blank says it, or the cursor of one
+// typed in.
 func (p cardPen) box(content string, width int, at lipgloss.Border, state boxState) []string {
-	outline := plain(borderInk)
+	outline, mark := plain(borderInk), spaces(boxPad)
 	switch state {
 	case boxChosen:
-		at, outline = lipgloss.ThickBorder(), plain(textMuted)
+		outline, mark = plain(textMuted), boxChosenMark
 	case boxFocused:
-		at, outline = lipgloss.ThickBorder(), bold(accentPrimary)
+		outline, mark = plain(accentPrimary), boxFocusedMark
 	case boxTyped:
-		at, outline = lipgloss.ThickBorder(), bold(accentAttention)
+		outline = plain(accentAttention)
+	}
+	if !p.colourless {
+		mark = spaces(boxPad)
 	}
 	inner := max(width-2, 0)
 	content = cutCells(content, max(inner-2*boxPad, 0), "…")
 	blank := headerCanvasBg(p.theme, p.colourless)
-	pad, rest := blank.Render(spaces(boxPad)), blank.Render(spaces(inner-lipgloss.Width(content)-boxPad))
+	pad, rest := blank.Render(mark), blank.Render(spaces(inner-lipgloss.Width(content)-boxPad))
 	return []string{
 		p.inked(outline, at.TopLeft+strings.Repeat(at.Top, inner)+at.TopRight),
 		p.inked(outline, at.Left) + pad + content + rest + p.inked(outline, at.Right),
@@ -111,11 +121,11 @@ func (t *typing) start(value string) {
 const promptMark = "/ "
 
 // promptBox is a card's one line typed into, over the list it narrows, placeholder
-// standing in it while it is empty.
+// standing in it while it is empty, in the find box's own colour.
 func (p cardPen) promptBox(input textinput.Model, placeholder string) string {
 	row := p.row(p.room(), false)
-	row.put(bold(accentKey), promptMark)
-	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, bold(accentPrimary)))
+	row.put(plain(accentAttention), promptMark)
+	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, plain(accentAttention), plain(accentAttention)))
 	if input.Value() == "" {
 		row.put(plain(textSubtle), " "+placeholder)
 	}
@@ -159,7 +169,7 @@ func (t *typing) step(msg tea.Msg) (typingStep, tea.Cmd) {
 func (t typing) value() string { return strings.TrimSpace(t.input.Value()) }
 
 func (p cardPen) typing(t typing, room int) string {
-	return p.typed(t.input.Value(), t.input.Position(), room, bold(accentAttention))
+	return p.typed(t.input.Value(), t.input.Position(), room, plain(textPrimary), bold(accentAttention))
 }
 
 // cardField is a field's rows, its label first, and which of them must be in view
@@ -204,14 +214,14 @@ func (c *card) fields(p cardPen, fields []cardField, focus int) {
 
 // typed is value being typed, in room cells, its cursor a block over the letter
 // it is on.
-func (p cardPen) typed(value string, cursor, room int, at ink) string {
+func (p cardPen) typed(value string, cursor, room int, letters, at ink) string {
 	text, on := windowed(value, cursor, room)
 	runes := []rune(text)
 	if on == len(runes) {
-		return p.inked(bold(textPrimary), text) + p.inked(at, cursorBlock)
+		return p.inked(letters, text) + p.inked(at, cursorBlock)
 	}
 	under := p.row(0, false).style(at).Reverse(true).Render(string(runes[on]))
-	return p.inked(bold(textPrimary), string(runes[:on])) + under + p.inked(bold(textPrimary), string(runes[on+1:]))
+	return p.inked(letters, string(runes[:on])) + under + p.inked(letters, string(runes[on+1:]))
 }
 
 const cursorBlock = "█"
@@ -241,17 +251,13 @@ type chip struct {
 // chip is text in a box as wide as it is, or what is typed there, once the box
 // the keys are for is typed in.
 func (p cardPen) chip(text string, state boxState, t typing) chip {
-	i := plain(textTertiary)
-	if state != boxAtRest {
-		i = bold(textPrimary)
-	}
 	if state == boxFocused && t.on {
 		return p.boxedChip(p.typing(t, p.room()-boxEdges), boxTyped)
 	}
 	if state == boxFocused {
 		text = t.atRest(text)
 	}
-	return p.boxedChip(p.inked(i, cutCells(text, p.room()-boxEdges, "…")), state)
+	return p.boxedChip(p.inked(plain(textPrimary), cutCells(text, p.room()-boxEdges, "…")), state)
 }
 
 // slot is where another is added. It has a box only while the keys are for it.
@@ -273,12 +279,12 @@ func (p cardPen) boxedChip(content string, state boxState) chip {
 // room.
 func (p cardPen) lineBox(text string, wanted int, focused bool, t typing) []string {
 	width, state := min(wanted, p.room()), boxAtRest
-	content := p.inked(bold(textPrimary), text)
+	content := p.inked(plain(textPrimary), text)
 	switch {
 	case focused && t.on:
 		state, content = boxTyped, p.typing(t, width-boxEdges)
 	case focused:
-		state, content = boxFocused, p.inked(bold(textPrimary), t.atRest(text))
+		state, content = boxFocused, p.inked(plain(textPrimary), t.atRest(text))
 	}
 	return p.box(content, width, lipgloss.RoundedBorder(), state)
 }

@@ -1,44 +1,44 @@
 
-  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  P O R T A L ▌   all  by state  by group  most recent                   15 running · 22 asleep · 3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ▾ harbour                                                                     ? 1  ✓ 1  … 2  · 1  z 9
-  ▌ ? duplicate invoices                     api                            asking                     4m
-    ✓ move secrets out of the cluster        infra                          finished                  22m
-    … worker shutdown breaks jobs            api                            working                    3m
-    … sign-in redirects twice                web                            working                   11m
-    · upgrade the engine                     workflows                      idle                       2h
-    z 9 asleep                                                                                          ▸
+    ▼ HARBOUR  14
+    z cost alert overnight                   infra                          asleep                    1d
+    z dark mode                              web                            asleep                   12d
+  ▌ ? duplicate invoices                     api                            asking                    4m
+    ✓ move secrets out of the cluster        infra                          finished                 22m
+    z new billing page                       web                            asleep                    3d
+    z nightly export                         workflows                      asleep                    8d
+    z on-call runbook                        docs                           asleep                    4d
+    z rate limits per key                    api                            asleep                    5d
+    z resize the node pool                   k8s                            asleep                    2d
+    z restore drill                          infra                          asleep                    6d
+    z retry failed webhooks                  api                            asleep                    3d
+    … sign-in redirects twice                web                            working                  11m
+    · upgrade the engine                     workflows                      idle                      2h
+    … worker shutdown breaks jobs            api                            working                   3m ●
 
-    ▾ orchard                                                                               ? 1  ✓ 2  z 4
-    ? checkout on small screens              shop                           asking                     1h
-    ✓ compare the two models                 data                           finished                   2h
-    ✓ why messages arrive twice              relay                          finished                   3h
-    z 4 asleep                                                                                          ▸
+    ▼ ORCHARD  7
+    ? checkout on small screens              shop                           asking                    1h
+    z clean the import                       data                           asleep                    9d
+    ✓ compare the two models                 data                           finished                  2h
+    z photo uploads                          shop                           asleep                    2d
+    z search ranking                         lab                            asleep                    5d
+    z usage page                             relay                          asleep                    3d
+    ✓ why messages arrive twice              relay                          finished                  3h
 
-    ▾ personal                                                                    ? 1  ✓ 1  … 2  · 2  z 9
-    ? new look for settings                  atelier                        asking                    12m
-    ✓ cut the start-up time                  quill                          finished                  35m
-    … shape the importer                     tessera                        working                    1m
-    … tidy the shell setup                   kiln                           working                   26m
-    · pick the icons                         loom                           idle                       4h
-    · reading list                           marlow                         idle                       6h
-    z 9 asleep                                                                                          ▸
-
-    ▾ no group                                                                                        $ 1
-    $ dev server                             sundial                        shell                      2m
-
-    1 group hidden: lumen   g groups
-
-
-
-
-
-
-
-
-
-
+    ▼ PERSONAL  15                                                                               ▼ 5 more
+    ✓ cut the start-up time                  quill                          finished                 35m
+    z fix the feed                           pebble                         asleep                    1d
+    z keyboard shortcuts                     atelier                        asleep                    6d
+    z new laptop                             kiln                           asleep                   11d
+    ? new look for settings                  atelier                        asking                   12m
+    z old exports                            loom                           asleep                    9d
+    · pick the icons                         loom                           idle                      4h
+    z print styles                           quill                          asleep                    5d
+    · reading list                           marlow                         idle                      6h
+    z release notes                          foxglove                       asleep                    2d
+    z search                                 marlow                         asleep                   14d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find       ? help
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · …     ? help

@@ -217,7 +217,7 @@ func TestAgentGuide_TheListsColumns(t *testing.T) {
 	if got := strings.Split(line, listColumnGap); len(got) != len(columns) || len(columns) == 0 {
 		t.Errorf("the list has %d columns, %q, and the guide says %d", len(got), got, len(columns))
 	}
-	for _, state := range []string{"working", "asking", "finished", "idle", "shell", listAsleep, listNotAnswering, startedNew, startedAgain, startedAlready} {
+	for _, state := range []string{"working", "asking", "finished", "idle", "running", "shell", listAsleep, listNotAnswering, startedNew, startedAgain, startedAlready} {
 		if !strings.Contains(strings.Join(strings.Fields(agentGuide), " "), state) {
 			t.Errorf("the guide says nothing of %q", state)
 		}
@@ -234,8 +234,9 @@ func TestAgentGuide_SendsAMistakeToSnooze(t *testing.T) {
 		"If its line said new or brought back, snooze it. If it said already running, there is nothing to undo",
 		"attached is open in front of somebody: snooze it only when the user asks",
 		"Never run portal kill unless the user asks",
-		"shell says nothing of what runs there",
-		"Ask the user before you snooze a session that you didn't start and that says shell",
+		"A program that reports nothing says running",
+		"Nor is shell proof of that",
+		"Ask the user before you snooze a session that you didn't start and that says running or shell",
 		"one argument alone is a line of shell",
 		"-- env NAME=value program",
 		"Never put a secret there",

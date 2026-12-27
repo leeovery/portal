@@ -261,7 +261,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		m, next := pressKeys(m, keyEnter)
 
-		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
 	})
 
 	t.Run("k confirms, tries the kill and says the killer's words", func(t *testing.T) {
@@ -278,7 +278,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		if killer.killedName != "wedged-Lp4s" {
 			t.Errorf("killed %q, want wedged-Lp4s tried", killer.killedName)
 		}
-		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; the kill may still land", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; the kill may still land", []string{"wedged-Lp4s", "zulu"})
 	})
 
 	t.Run("r says the labeller's refusal", func(t *testing.T) {
@@ -288,7 +288,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, press('r'), press('x'), keyEnter)
 		m, next := land(t, m, cmd)
 
-		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"wedged-Lp4s", "zulu"})
 	})
 
 	t.Run("Enter from its preview flashes and attaches nothing", func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		m, next := pressKeys(m, keyEnter)
 
-		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
 	})
 
 	t.Run("the one marked session of a multi-select flashes and attaches nothing", func(t *testing.T) {
@@ -311,7 +311,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		updated, next := m.handleMultiSelectEnter()
 
-		assertSaidAndOpen(t, updated.(Model), next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, updated.(Model), next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
 	})
 }
 

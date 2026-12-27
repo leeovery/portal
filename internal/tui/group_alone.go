@@ -41,13 +41,13 @@ func (g groupAlone) within(c project.Catalog) groupAlone {
 }
 
 // showAlone has the list show g, the cursor staying on its line where that is shown
-// still.
+// still, or on the heading it was folded away under.
 func (m *Model) showAlone(g groupAlone) {
-	on := idOf(m.sessionList.SelectedItem())
+	on, line := m.sessionList.held(), idOf(m.sessionList.SelectedItem())
 	m.alone = g
 	m.failures.dropAloneGone()
 	m.rebuildSessionList()
-	if m.sessionList.find(on) < 0 {
+	if m.sessionList.find(on) < 0 && m.sessionList.find(line) < 0 {
 		m.sessionList.selectFirst()
 	}
 }
@@ -56,8 +56,8 @@ func (m *Model) showAlone(g groupAlone) {
 // shown alone, opened if it was folded, or for all the groups, on every one but those
 // hidden.
 func (m Model) showChosenGroup(row groupRow) (tea.Model, tea.Cmd) {
-	if !row.every && m.folds.folded[foldKey(row.name)] {
-		m.makeFold(fold{group: row.name, opens: true})
+	if heading := groupLine(row.name); !row.every && m.folds[heading] {
+		m.setFolded(heading, false)
 	}
 	m.showAlone(groupAlone{on: !row.every, name: row.name})
 	cmd := m.closeCard()
@@ -93,8 +93,10 @@ func (m *Model) tellAloneGone(was groupAlone) {
 }
 
 // escShowsEvery reports whether Esc, with nothing said over the band, shows every
-// group again. Finding, and a pick, have their own use for it.
-func (m Model) escShowsEvery() bool { return m.alone.on && !m.finding() && !m.multiSelectMode }
+// group again. Finding, a pick and the preview beside the list have their own use for it.
+func (m Model) escShowsEvery() bool {
+	return m.alone.on && !m.finding() && !m.multiSelectMode && !m.escIsPreviews()
+}
 
 // answersAlone reports whether pressed does, or would but for a failure over the band
 // that has had its Esc.

@@ -21,13 +21,17 @@ import (
 type SessionListMode int
 
 const (
-	ModeByState SessionListMode = iota
+	// ModeAll is every session in one list by name, and the order a first picker opens
+	// in.
+	ModeAll SessionListMode = iota
+	ModeByState
 	ModeByGroup
 	ModeMostRecent
 )
 
 // Strings rather than ints keep prefs.json human-readable.
 const (
+	modeAllString        = "all"
 	modeByStateString    = "by-state"
 	modeByGroupString    = "by-group"
 	modeMostRecentString = "most-recent"
@@ -37,44 +41,55 @@ const (
 )
 
 // String returns the canonical on-disk string; an out-of-range mode maps to the
-// default, by state.
+// default, all.
 func (m SessionListMode) String() string {
 	switch m {
+	case ModeByState:
+		return modeByStateString
 	case ModeByGroup:
 		return modeByGroupString
 	case ModeMostRecent:
 		return modeMostRecentString
 	default:
-		return modeByStateString
+		return modeAllString
 	}
 }
 
-// parseMode reads any other string as the default, the retired flat and
-// by-project among them.
+// parseMode reads any other string as the default, among them flat, as an older
+// Portal calls it, and the retired by-project.
 func parseMode(s string) SessionListMode {
 	switch s {
+	case modeByStateString:
+		return ModeByState
 	case modeByGroupString, modeByTagString:
 		return ModeByGroup
 	case modeMostRecentString:
 		return ModeMostRecent
 	default:
-		return ModeByState
+		return ModeAll
 	}
 }
 
-// Folds is what the picker remembers of its groups, each by its name,
-// and empty for the sessions in none.
+// Folds is what the picker has folded away. What an older Portal kept of a group's
+// asleep sessions beside it is dropped at the next change.
 type Folds struct {
-	// Folded are the groups folded away.
+	// Folded are the groups, each by its name, and empty for the sessions in none.
 	Folded []string `json:"folded,omitempty"`
-	// AsleepOpen are the groups whose asleep sessions are shown, which are
-	// folded into one line otherwise.
-	AsleepOpen []string `json:"asleep_open,omitempty"`
+	// States are the headings the list has by state.
+	States []string `json:"states,omitempty"`
+}
+
+func (f Folds) empty() bool { return len(f.Folded)+len(f.States) == 0 }
+
+func (f Folds) equal(o Folds) bool {
+	return slices.Equal(f.Folded, o.Folded) && slices.Equal(f.States, o.States)
 }
 
 // foldsValue decodes any JSON value without error: a field-level error would
 // zero the tolerant load's whole record.
 type foldsValue Folds
+
+func (v foldsValue) IsZero() bool { return Folds(v).empty() }
 
 func (v *foldsValue) UnmarshalJSON(data []byte) error {
 	var f Folds
@@ -114,9 +129,8 @@ func (v *resumeModeValue) UnmarshalJSON(data []byte) error {
 }
 
 type prefsFile struct {
-	SessionListMode string `json:"session_list_mode,omitempty"`
-	// A pointer, so an install that has folded nothing keeps no key.
-	Folds *foldsValue `json:"folds,omitempty"`
+	SessionListMode string     `json:"session_list_mode,omitempty"`
+	Folds           foldsValue `json:"folds,omitzero"`
 	// PreviewOpen is kept only while the preview is open beside the list.
 	PreviewOpen flag `json:"preview_open,omitempty"`
 	// Preserved verbatim, never parsed. Do not delete the field: an undeclared
@@ -254,11 +268,11 @@ func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
 }
 
 // Load reads the persisted session list mode; every degenerate file yields
-// ModeByState with no error, and only a non-ErrNotExist read error propagates.
+// ModeAll with no error, and only a non-ErrNotExist read error propagates.
 func (s *Store) Load() (SessionListMode, error) {
 	f, _, err := s.readFile()
 	if err != nil {
-		return ModeByState, err
+		return ModeAll, err
 	}
 	return parseMode(f.SessionListMode), nil
 }
@@ -320,10 +334,7 @@ func (s *Store) LoadThemeState() (ThemeKeys, MigrationState, error) {
 // policy as Load.
 func (s *Store) LoadFolds() (Folds, error) {
 	f, _, err := s.readFile()
-	if err != nil || f.Folds == nil {
-		return Folds{}, err
-	}
-	return Folds(*f.Folds), nil
+	return Folds(f.Folds), err
 }
 
 // ChangeFolds changes what the picker has folded, as the file has it now,
@@ -331,19 +342,12 @@ func (s *Store) LoadFolds() (Folds, error) {
 // Save leaves it, and with nothing changed so is the file.
 func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 	return s.mutate(func(f *prefsFile, _ bool) bool {
-		var kept Folds
-		if f.Folds != nil {
-			kept = Folds(*f.Folds)
-		}
+		kept := Folds(f.Folds)
 		folds := change(kept)
-		if slices.Equal(folds.Folded, kept.Folded) && slices.Equal(folds.AsleepOpen, kept.AsleepOpen) {
+		if folds.equal(kept) {
 			return false
 		}
-		f.Folds = nil
-		if len(folds.Folded)+len(folds.AsleepOpen) > 0 {
-			v := foldsValue(folds)
-			f.Folds = &v
-		}
+		f.Folds = foldsValue(folds)
 		return true
 	})
 }

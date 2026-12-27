@@ -19,13 +19,14 @@ var confirmBudget = 500 * time.Millisecond
 
 // claim claims each answering session's entry by the one claim rule, with no
 // dir, since the saver knows none Portal minted a session in, and records
-// where the session works. A claimed entry records the listed creation, so
-// the directory recorded is its own; one whose directory wasn't read leaves the
-// one recorded. It returns how many entries the claims changed.
+// where the session works and what has its terminal. A claimed entry records the
+// listed creation, so both are its own. What wasn't read stays as it was
+// recorded. It returns how many entries the claims changed.
 func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, rule sessionindex.Rule) int {
 	ctx, cancel := context.WithTimeoutCause(ctx, confirmBudget, fmt.Errorf("the poll's %s to confirm claims ran out: %w", confirmBudget, backend.ErrTimeout))
 	defer cancel()
-	claimed := 0
+	claimed, now := 0, s.now()
+	defer s.looks.landed()
 	for _, live := range l.answered {
 		if !s.settleAsleep(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
 			continue
@@ -38,8 +39,13 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 		if changed {
 			claimed++
 		}
-		if dir := l.dirs[live.Name]; dir != "" {
+		if dir := l.found.Dirs[live.Name]; dir != "" {
 			idx.RecordCwd(live.Name, dir)
+		}
+		if has, read := l.found.Foregrounds[live.Name]; read {
+			e, _ := idx.Lookup(live.Name)
+			last, settled := s.looks.settle(live.Name, e.Foreground.State, e.Foreground.Settled, has, now)
+			idx.RecordForeground(live.Name, last, settled)
 		}
 	}
 	return claimed

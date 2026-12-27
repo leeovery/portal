@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -114,6 +115,39 @@ func TestHelpModalClose(t *testing.T) {
 
 }
 
+// Every mark is explained once, and the two that share a row leave the panel
+// whole in a terminal of 37 rows, as it was before there were two.
+func TestTheHelpModalExplainsEveryMark(t *testing.T) {
+	seen := map[sessionState]int{}
+	for _, row := range markMeanings {
+		for _, state := range row.marks {
+			seen[state]++
+		}
+	}
+	for state := range stateCount {
+		if seen[state] != 1 {
+			t.Errorf("the legend explains %s %d times, want once", state.look().glyph, seen[state])
+		}
+	}
+
+	m := helpModelSessions(t, theme.MemberDark)
+	m.termHeight = 37
+	m.modal = modalHelp
+	view := ansi.Strip(m.viewSessionList())
+	for _, want := range []string{"↑/↓          Move selection", "›/$          Running a program, or at its prompt", "!            Not answering", "●            Session attached"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("at 37 rows the help doesn't show %q:\n%s", want, view)
+		}
+	}
+	m.colourless = true
+	if bare := ansi.Strip(m.viewSessionList()); !strings.Contains(bare, "A            Session attached") {
+		t.Errorf("without colour the help doesn't explain A:\n%s", bare)
+	}
+	if strings.Contains(view, "↑↓ scroll") {
+		t.Errorf("at 37 rows the help scrolls:\n%s", view)
+	}
+}
+
 func TestHelpModalContent(t *testing.T) {
 	t.Run("it generates the Sessions help content from the descriptor including footer-core keys", func(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
@@ -121,26 +155,25 @@ func TestHelpModalContent(t *testing.T) {
 		view := m.viewSessionList()
 
 		for _, action := range []string{
-			"Move between sessions",
-			"Page the list, or the preview if open",
-			"Open the session",
-			"Open or close the preview",
+			"Move selection",
+			"Next / prev page, or the preview's",
+			"Open / attach session, fold a heading",
+			"Preview scrollback",
 			"Scroll the preview",
-			"Go to the preview's top or foot",
-			"Order by state, group or most recent",
-			"Fold or open a group, or its asleep",
+			"Scroll the preview, Home/End to its ends", "Page the preview: b/f too, u/d by half",
+			"Switch view — all / state / group / recent",
 			"Hide the group, when by group",
 			"Show one group, hide or edit them",
 			"Start a new session",
-			"Find a session",
-			"Snooze the session",
-			"Rename the session",
-			"Kill the session",
-			"Edit the session's project",
-			"Pick several to open",
+			"Filter sessions",
+			"Snooze session",
+			"Rename session",
+			"Kill session",
+			"Set project name, aliases, group",
+			"Multi-select mode",
 			"Theme picker",
 			"Quit",
-			"Clear, cancel or quit",
+			"Close the preview, clear, cancel or quit",
 		} {
 			if !strings.Contains(view, action) {
 				t.Errorf("Sessions help must list %q (complete keymap from descriptor), missing in:\n%s", action, view)
@@ -152,7 +185,7 @@ func TestHelpModalContent(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
 		view := m.viewSessionList()
-		if !strings.Contains(view, "Open or close the preview") {
+		if !strings.Contains(view, "Preview scrollback") {
 			t.Errorf("Sessions help must include the footer-core space/preview key; missing in:\n%s", view)
 		}
 		if !strings.Contains(view, "␣") {

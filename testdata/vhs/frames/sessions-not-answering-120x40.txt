@@ -1,17 +1,17 @@
 
-  P O R T A L ▌   by state  by group  most recent                                                 5 running · 0 asleep
+  P O R T A L ▌   all  by state  by group  most recent                                            5 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ASKING  1
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
+    ▼ ASKING  1
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
-    IDLE  1
-    · lumen-sync-engine                           lumen                                                           31m
+    ▼ IDLE  1
+    · lumen-sync-engine                           lumen                                                          31m
 
-    SHELL  1
-    $ loom-p84cXa                                 loom                                                             1h
+    ▼ SHELL  1
+    $ loom-p84cXa                                 loom                                                            1h
 
-    NOT ANSWERING  2
+    ▼ NOT ANSWERING  2
     ! cut the start-up time                       quill
     ! kiln-relayx-explore
 
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several                          ? help
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze             ? help

@@ -11,10 +11,14 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 // foldKeeper records what is folded each time it is kept.
@@ -50,100 +54,367 @@ func requireOn(t *testing.T, m Model, want lineID) {
 	}
 }
 
-func TestTheFoldKey(t *testing.T) {
+// folding is m with Enter pressed on heading.
+func folding(t *testing.T, m Model, heading lineID) Model {
+	t.Helper()
+	if !m.highlight(heading) {
+		t.Fatalf("no heading %v in %q", heading, itemsOf(m.sessionList.Items()))
+	}
+	m, _ = pressKeys(m, keyEnter)
+	return m
+}
+
+func stateLine(s sessionState) lineID { return section{state: s}.line() }
+
+// headingRow is the text of heading's row.
+func headingRow(t *testing.T, m Model, heading lineID) string {
+	t.Helper()
+	if !m.highlight(heading) {
+		t.Fatalf("no heading %v in\n%s", heading, listText(m))
+	}
+	for line := range strings.SplitSeq(listText(m), "\n") {
+		if strings.HasPrefix(line, selectorBar) {
+			return strings.Replace(line, selectorBar, " ", 1)
+		}
+	}
+	t.Fatalf("the highlight is off the list:\n%s", listText(m))
+	return ""
+}
+
+const wholeByGroup = "[acme] banner dock hero ledger schema [Lumen] chart mast [] draft scratch wedge"
+
+// By state and by group fold alike: Enter or a tap on a heading, the highlight staying on
+// it, and the fold kept.
+func TestAHeadingFoldsAndOpens(t *testing.T) {
+	const byState = "banner draft schema chart ledger hero scratch dock mast wedge"
 	for name, tt := range map[string]struct {
-		from lineID
-		want string
-		on   lineID
-		kept prefs.Folds
+		order       prefs.SessionListMode
+		on          lineID
+		text        string
+		whole, want string
+		kept        prefs.Folds
 	}{
-		"on a group's heading folds it": {
-			lineID{lineGroup, "acme"}, "[acme] [Lumen] chart z1 [] draft scratch wedge", lineID{lineGroup, "acme"}, prefs.Folds{Folded: []string{"acme"}},
+		"a group's": {
+			prefs.ModeByGroup, groupLine("acme"), "ACME", wholeByGroup, "[acme 5] [Lumen] chart mast [] draft scratch wedge", prefs.Folds{Folded: []string{"acme"}},
 		},
-		"on a session folds its group, the cursor on the heading": {
-			lineID{lineSession, "schema"}, "[acme] [Lumen] chart z1 [] draft scratch wedge", lineID{lineGroup, "acme"}, prefs.Folds{Folded: []string{"acme"}},
+		"the one over those in none": {
+			prefs.ModeByGroup, groupLine(""), "NO GROUP", wholeByGroup, "[acme] banner dock hero ledger schema [Lumen] chart mast [ 3]", prefs.Folds{Folded: []string{""}},
 		},
-		"on the asleep line opens it": {
-			lineID{lineAsleep, "acme"}, "[acme] banner schema ledger hero z1 dock [Lumen] chart z1 [] draft scratch wedge", lineID{lineAsleep, "acme"}, prefs.Folds{AsleepOpen: []string{"acme"}},
+		"a state's": {
+			prefs.ModeByState, stateLine(stateWorking), "WORKING", byState, "banner draft schema [working 2] hero scratch dock mast wedge", prefs.Folds{States: []string{"working"}},
 		},
-		"folds those in no group too": {
-			lineID{lineSession, "wedge"}, "[acme] banner schema ledger hero z1 [Lumen] chart z1 []", lineID{lineGroup, ""}, prefs.Folds{Folded: []string{""}},
+		"those not answering": {
+			prefs.ModeByState, stateLine(stateNotAnswering), "NOT ANSWERING", byState, "banner draft schema chart ledger hero scratch dock mast [not answering 1]", prefs.Folds{States: []string{"not answering"}},
+		},
+	} {
+		for by, press := range map[string]func(*testing.T, Model) Model{
+			"enter": func(t *testing.T, m Model) Model { return folding(t, m, tt.on) },
+			"a tap": func(t *testing.T, m Model) Model {
+				m, cmd := tapAt(t, m, m.firstListRow()+screenRow(t, m, " "+tt.text+"  "))
+				if cmd != nil || m.Selected() != "" {
+					t.Errorf("it ran a command, opening %q", m.Selected())
+				}
+				return m
+			},
+		} {
+			t.Run(name+", "+by, func(t *testing.T) {
+				m, keeper, _ := byGroupModel(t)
+				m.sessionListMode = tt.order
+				m.rebuildSessionList()
+				m = press(t, m)
+				if got := itemsOf(m.sessionList.Items()); got != tt.want {
+					t.Errorf("the list holds %q, want %q", got, tt.want)
+				}
+				requireOn(t, m, tt.on)
+				if len(keeper.kept) != 1 || fmt.Sprint(keeper.kept[0]) != fmt.Sprint(tt.kept) {
+					t.Errorf("kept %+v, want %+v once", keeper.kept, tt.kept)
+				}
+				keeper.err = errors.New("disk full")
+				m = press(t, m)
+				if got := itemsOf(m.sessionList.Items()); got != tt.whole {
+					t.Errorf("again the list holds %q, want it as it was, %q", got, tt.whole)
+				}
+				requireOn(t, m, tt.on)
+			})
+		}
+	}
+}
+
+func TestOnlyEnterFolds(t *testing.T) {
+	for _, o := range orderNames {
+		m, keeper, hider := byGroupModel(t)
+		m.sessionListMode = o.order
+		m.rebuildSessionList()
+		before := itemsOf(m.sessionList.Items())
+		keys := []tea.KeyPressMsg{keyRight, keyUp, keyRight, keyLeft, press('x')}
+		if o.order != prefs.ModeByGroup {
+			keys = append(keys, keyH)
+		}
+		m, _ = pressKeys(m, keys...)
+		if got := itemsOf(m.sessionList.Items()); got != before || len(keeper.kept)+len(hider.asked) != 0 {
+			t.Errorf("%s: the list holds %q, %d folds kept, %d groups hidden; want nothing done", o.name, got, len(keeper.kept), len(hider.asked))
+		}
+	}
+}
+
+// Enter in a pick opens the marked sessions wherever the highlight is, a heading and a
+// moment after the list moved among them. There a tap folds a heading.
+func TestInAPickEnterOpensAndATapFolds(t *testing.T) {
+	m, keeper, _ := byGroupModel(t)
+	now := testNow
+	m.now = func() time.Time { return now }
+	m.moveSessionCursor("banner")
+	m, _ = pressKeys(m, press('m'))
+
+	m.highlight(groupLine("acme"))
+	if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "banner" || len(keeper.kept) != 0 {
+		t.Errorf("on a heading Enter opened %q, folding %+v; want banner", opened.Selected(), keeper.kept)
+	}
+	m.moveSessionCursor("chart")
+	moved := listed(t, m, without(orderedSessions(), "chart"))
+	if opened, _ := pressKeys(moved, keyEnter); opened.Selected() != "banner" {
+		t.Errorf("as the list moved Enter opened %q, want banner", opened.Selected())
+	}
+	m, _ = tapAt(t, m, screenRowOf(t, m, "ACME"))
+	if len(keeper.kept) != 1 || m.Selected() != "" || !m.multiSelectMode || !m.IsSessionSelected("banner") {
+		t.Errorf("a tap kept %+v, opened %q, picking %v; want acme folded and the pick as it was", keeper.kept, m.Selected(), m.multiSelectMode)
+	}
+}
+
+// The fold of what a restart ended is that restart's: the next opens it. Those asleep are
+// folded, or not, whether or not a restart has them asleep before it.
+func TestTheFoldOfWhatARestartEndedIsItsOwn(t *testing.T) {
+	was := func(name string, slept Slept) Session {
+		s := asleepFor(name, time.Hour)
+		s.Slept = slept
+		return s
+	}
+	sessions := []Session{was("ran", SleptAtStop), was("slept", SleptBefore)}
+	keeper := &foldKeeper{}
+	at := func(when time.Time) Model {
+		m := listModel(t, prefs.ModeByState, 100, 30, nil, project.Catalog{})
+		m.foldPersister, m.folds = keeper, foldsFrom(keeper.was)
+		return stood(asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions, Stop: restartedAt(when)}))))
+	}
+	stopped, before := section{state: stateAsleep, slept: SleptAtStop}.line(), section{state: stateAsleep, slept: SleptBefore}.line()
+	foldedIn := func(m Model) map[lineID]bool {
+		folded := map[lineID]bool{}
+		for _, item := range m.sessionList.Items() {
+			if h, ok := item.(HeadingItem); ok {
+				folded[h.id] = h.folded
+			}
+		}
+		return folded
+	}
+	first := testNow.Add(-48 * time.Hour)
+	folding(t, folding(t, at(first), stopped), before)
+
+	if got := foldedIn(at(first)); !got[stopped] || !got[before] {
+		t.Errorf("in the next picker folded are %v, want both", got)
+	}
+	again := at(testNow.Add(-time.Hour))
+	if got := foldedIn(again); got[stopped] || !got[before] {
+		t.Errorf("after another restart folded are %v, want what it ended open", got)
+	}
+	folding(t, again, stopped)
+	if states := keeper.was.States; len(states) != 2 {
+		t.Errorf("kept are %q, want the last restart's and the asleep ones' alone", states)
+	}
+	sessions = []Session{asleepFor("slept", time.Hour)}
+	if got := foldedIn(at(testNow.Add(-time.Hour))); !got[stateLine(stateAsleep)] {
+		t.Errorf("once none of the restart's is left folded are %v, want those asleep", got)
+	}
+}
+
+// Another order that hasn't the heading highlighted starts at its top.
+func TestAnotherOrderWithoutTheHeadingHighlightedStartsAtItsTop(t *testing.T) {
+	m := listModel(t, prefs.ModeByState, 100, 20, orderedSessions(), orderedCatalog())
+	m.highlight(stateLine(stateShell))
+	m, _ = pressKeys(m, keyS)
+	if got, want := selectedSessionName(t, m), "banner"; got != want || m.sessionList.offset != 0 {
+		t.Errorf("by group it is on %s, %d lines down; want %s at the top", got, m.sessionList.offset, want)
+	}
+}
+
+// What a heading says is the same in both orders: its arrow under a session's mark, its
+// name in capitals over a session's, how many are under it and, folded, how many of
+// those want the user.
+func TestAHeadingsText(t *testing.T) {
+	sessions := append(orderedSessions(), in(acmeAPI, doing("quay", agents.Asking, 0)), ran("rope", agents.Asking, 0), ran("sail", agents.Finished, 0))
+	for name, tt := range map[string]struct {
+		order        prefs.SessionListMode
+		on           lineID
+		open, folded string
+	}{
+		"a group's":          {prefs.ModeByGroup, groupLine("acme"), "  ▼ ACME  6", "  ► ACME  6   ? 2  ✓ 1"},
+		"with none waiting":  {prefs.ModeByGroup, groupLine("lumen"), "  ▼ LUMEN  2", "  ► LUMEN  2"},
+		"over those in none": {prefs.ModeByGroup, groupLine(""), "  ▼ NO GROUP  5", "  ► NO GROUP  5   ? 1"},
+		"a state's":          {prefs.ModeByState, stateLine(stateAsking), "  ▼ ASKING  3", "  ► ASKING  3"},
+		"asleep":             {prefs.ModeByState, stateLine(stateAsleep), "  ▼ ASLEEP  2", "  ► ASLEEP  2"},
+		"what a restart ended": {
+			prefs.ModeByState, section{state: stateAsleep, slept: SleptAtStop}.line(), "  ▼ RUNNING BEFORE THE RESTART  2", "  ► RUNNING BEFORE THE RESTART  2   ? 1  ✓ 1",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m, keeper, _ := byGroupModel(t)
-			whole := itemsOf(m.sessionList.Items())
-			m.sessionList.moveTo(tt.from)
-			m, _ = pressKeys(m, keyRight)
-			if got := itemsOf(m.sessionList.Items()); got != tt.want {
-				t.Errorf("the list holds %q, want %q", got, tt.want)
+			m, _ := stoppedList(t, tt.order, 100, 60, restartedAt(testNow), sessions...)
+			if got := headingRow(t, m, tt.on); got != tt.open {
+				t.Errorf("open it reads %q, want %q", got, tt.open)
 			}
-			requireOn(t, m, tt.on)
-			if len(keeper.kept) != 1 || !slices.Equal(keeper.kept[0].Folded, tt.kept.Folded) || !slices.Equal(keeper.kept[0].AsleepOpen, tt.kept.AsleepOpen) {
-				t.Errorf("kept %+v, want %+v once", keeper.kept, tt.kept)
+			m = folding(t, m, tt.on)
+			if got := headingRow(t, m, tt.on); got != tt.folded {
+				t.Errorf("folded it reads %q, want %q", got, tt.folded)
 			}
-			keeper.err = errors.New("disk full")
-			m, _ = pressKeys(m, keyRight)
-			if got := itemsOf(m.sessionList.Items()); got != whole {
-				t.Errorf("pressed again the list holds %q, want it as it was, %q", got, whole)
-			}
-			back := tt.on
-			if tt.from.kind == lineSession {
-				back = tt.from
-			}
-			requireOn(t, m, back)
 		})
 	}
+}
 
-	t.Run("on an open asleep session closes the line, the cursor on it", func(t *testing.T) {
-		m, _, _ := byGroupModel(t)
-		m.sessionList.moveTo(lineID{lineAsleep, "acme"})
-		m, _ = pressKeys(m, keyRight, keyDown)
-		requireOn(t, m, lineID{lineSession, "dock"})
-		m, _ = pressKeys(m, keyRight)
-		requireOn(t, m, lineID{lineAsleep, "acme"})
-	})
-
-	t.Run("does nothing in the other orders", func(t *testing.T) {
-		for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeMostRecent} {
-			m, keeper, hider := byGroupModel(t)
-			m.sessionListMode = order
-			m.rebuildSessionList()
-			before := itemsOf(m.sessionList.Items())
-			m, _ = pressKeys(m, keyRight, keyH)
-			if got := itemsOf(m.sessionList.Items()); got != before || len(keeper.kept)+len(hider.asked) != 0 {
-				t.Errorf("%s: the list holds %q, %d folds kept, %d groups hidden; want nothing done", order, got, len(keeper.kept), len(hider.asked))
+// The arrow and the name are in the heading's own colour, and what a folded one counts in
+// its mark's.
+func TestAHeadingsColours(t *testing.T) {
+	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
+		drawn := func(order prefs.SessionListMode, on lineID, folded bool) string {
+			m := listModel(t, order, 100, 40, orderedSessions(), orderedCatalog())
+			m.themeState.active = th
+			m.setFolded(on, folded)
+			for i, line := range m.sessionList.lines() {
+				if line.id == on {
+					return strings.Split(listView(m), "\n")[i]
+				}
+			}
+			t.Fatalf("no heading %v", on)
+			return ""
+		}
+		for text, tt := range map[string]struct {
+			row   string
+			token theme.Token
+		}{
+			"▼":      {drawn(prefs.ModeByGroup, groupLine("acme"), false), th.AccentPrimary},
+			"ACME":   {drawn(prefs.ModeByGroup, groupLine("acme"), false), th.AccentPrimary},
+			"ASKING": {drawn(prefs.ModeByState, stateLine(stateAsking), false), th.AccentAttention},
+			"►":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentPrimary},
+			"?":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentAttention},
+			"✓":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.StatePositive},
+		} {
+			inked := inkedAs(t, tt.row, tt.token)
+			if !strings.Contains(inked, text) {
+				t.Errorf("%q is in none of what %s inks, %q", text, tt.token.Name, inked)
 			}
 		}
 	})
 }
 
-// A session whose state puts it away, asleep under a closed line or in a folded
-// group, leaves the cursor on the line it went into.
-func TestTheCursorOfASessionThatFoldsAway(t *testing.T) {
-	sessions := orderedSessions()
-	m, _, _ := byGroupModel(t)
-	m.moveSessionCursor("ledger")
-	for i := range sessions {
-		if sessions[i].Name == "ledger" {
-			sessions[i] = in(acmeAPI, asleepFor("ledger", 0))
+// inkedAs is the text of drawn in tok's colour, a bar where another comes between.
+func inkedAs(t *testing.T, drawn string, tok theme.Token) string {
+	t.Helper()
+	var inked []string
+	for run := range strings.SplitSeq(drawn, "\x1b[") {
+		if style, text, _ := strings.Cut(run, "m"); strings.Contains(style, tokenFgSeq(t, tok)) {
+			inked = append(inked, text)
 		}
 	}
-	m = listed(t, m, sessions)
-	requireOn(t, m, lineID{lineAsleep, "acme"})
+	return strings.Join(inked, "|")
+}
+
+// A name is only drawn in capitals. Two that would then read alike are two groups still,
+// and one of letters longer or wider for it is cut to its room, its count whole.
+func TestAHeadingsNameInCapitals(t *testing.T) {
+	groups := []string{"straße", "strasse", "ŉ", strings.Repeat("ﬃ", 60), strings.Repeat("ß", 90), strings.Repeat("設計", 40)}
+	c, sessions := project.Catalog{}, []Session{}
+	for i, name := range groups {
+		dir := fmt.Sprintf("/code/%d", i)
+		c.Projects = append(c.Projects, project.Project{Path: dir, Name: "p", Group: name})
+		c.Groups = append(c.Groups, project.Group{Name: name})
+		sessions = append(sessions, in(dir, doing(fmt.Sprintf("s%d", i), agents.Asking, 0)))
+	}
+	for width := 40; width <= 120; width += 8 {
+		m := listModel(t, prefs.ModeByGroup, width, 40, sessions, c)
+		for _, name := range groups {
+			said := headingRow(t, m, groupLine(name))
+			folded := headingRow(t, folding(t, m, groupLine(name)), groupLine(name))
+			if !strings.HasSuffix(said, "  1") || !strings.HasSuffix(folded, "  1   ? 1") || strings.ToUpper(said) != said || strings.ContainsRune(said, '�') {
+				t.Errorf("at %d cells %q reads %q and %q folded, want capitals and its count whole", width, name, said, folded)
+			}
+			if ansi.StringWidth(said) >= m.sessionList.Width() || ansi.StringWidth(folded) >= m.sessionList.Width() {
+				t.Errorf("at %d cells %q's heading outgrows the list", width, name)
+			}
+		}
+	}
+	m := listModel(t, prefs.ModeByGroup, 100, 40, sessions, c)
+	if got := itemsOf(folding(t, m, groupLine("straße")).sessionList.Items()); !strings.Contains(got, "[straße 1]") || !strings.Contains(got, "[strasse] s1") {
+		t.Errorf("folding straße leaves %q, want strasse open", got)
+	}
+	m, _ = pressKeys(m, keySlash, press('s'), press('0'), keyTab)
+	if row := rowWith(t, m, "s0"); !strings.Contains(row, "straße/p") {
+		t.Errorf("elsewhere it reads %q, want straße as typed", row)
+	}
+}
+
+// A state's fold waits for it: with nothing in it, it isn't shown, and it is folded when
+// something is.
+func TestAStatesFoldIsKeptWhileNothingIsInIt(t *testing.T) {
+	m, keeper, _ := byGroupModel(t)
+	m.sessionListMode = prefs.ModeByState
+	m.rebuildSessionList()
+	m = folding(t, m, stateLine(stateFinished))
+	m = listed(t, m, without(orderedSessions(), "schema"))
+	if got := listText(m); strings.Contains(got, "FINISHED") {
+		t.Fatalf("with none finished the list reads\n%s", got)
+	}
+	m = listed(t, m, orderedSessions())
+	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "[finished 1]") || len(keeper.kept) != 1 {
+		t.Errorf("one finished again, the list holds %q, kept %d times; want it folded still", got, len(keeper.kept))
+	}
+}
+
+// A session whose state or group puts it under a folded heading leaves the cursor there,
+// and the keys resting, until it has a line of its own again.
+func TestTheCursorOfASessionThatFoldsAway(t *testing.T) {
+	for name, tt := range map[string]struct {
+		order prefs.SessionListMode
+		into  lineID
+		gone  Session
+	}{
+		"its state's": {prefs.ModeByState, stateLine(stateFinished), in(acmeAPI, doing("ledger", agents.Finished, 0))},
+		"its group's": {prefs.ModeByGroup, groupLine("lumen"), in(lumenApp, doing("ledger", agents.Working, 0))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, orderedSessions()...)
+			c := orderedCatalog()
+			p.sessionListMode = tt.order
+			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups})))
+			p.Model = folding(t, p.Model, tt.into)
+			p.moveSessionCursor("ledger")
+			p.Model = stood(p.Model)
+
+			m := listed(t, p.Model, append(without(orderedSessions(), "ledger"), tt.gone))
+			requireOn(t, m, tt.into)
+			requireKeysRest(t, m)
+			*p.now = p.now.Add(moveSettle)
+			back := listed(t, m, orderedSessions())
+			requireOn(t, back, lineID{lineSession, "ledger"})
+			requireKeysRest(t, back)
+
+			opened, _ := pressKeys(m, keyEnter)
+			requireOn(t, opened, tt.into)
+			if opened.sessionList.away != (lineID{}) {
+				t.Error("once the user has opened the heading, the highlight still follows the session")
+			}
+		})
+	}
 }
 
 // The cursor goes back to a session an order folded away once one has it in
 // view, until the user moves off the line it went into.
 func TestTheCursorGoesBackToASessionFoldedAway(t *testing.T) {
 	keyS := press('s')
-	dock, line := lineID{lineSession, "dock"}, lineID{lineAsleep, "acme"}
+	dock, line := lineID{lineSession, "dock"}, groupLine("acme")
 
 	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
+	m.setFolded(line, true)
 	m.moveSessionCursor("dock")
 	m, _ = pressKeys(m, keyS)
 	requireOn(t, m, line)
-	for _, next := range []prefs.SessionListMode{prefs.ModeMostRecent, prefs.ModeByState} {
+	for _, next := range []prefs.SessionListMode{prefs.ModeMostRecent, prefs.ModeAll, prefs.ModeByState} {
 		m, _ = pressKeys(m, keyS)
 		if m.sessionListMode != next {
 			t.Fatalf("the order is %s, want %s", m.sessionListMode, next)
@@ -157,9 +428,13 @@ func TestTheCursorGoesBackToASessionFoldedAway(t *testing.T) {
 		m, _ = pressKeys(m, keyS)
 		requireOn(t, m, dock)
 	})
-	t.Run("nor does opening the line", func(t *testing.T) {
-		m, _ := pressKeys(m, keyS, keyRight)
-		requireOn(t, m, dock)
+	t.Run("opening the line leaves it there", func(t *testing.T) {
+		m, _ := pressKeys(m, keyS, keyEnter)
+		requireOn(t, m, line)
+		m, _ = pressKeys(m, keyS)
+		if got := selectedSessionName(t, m); got == "dock" {
+			t.Error("the cursor went back to dock after the user had opened its heading")
+		}
 	})
 	t.Run("once the user has moved, it stays where they went", func(t *testing.T) {
 		m, _ := pressKeys(m, keyS, keyUp, keyDown)
@@ -181,14 +456,14 @@ func TestTheCursorIsNotANeighboursThatFoldedAway(t *testing.T) {
 		t.Fatalf("setup: %v is above ledger, want a session", above)
 	}
 	m.moveSessionCursor(above.key)
-	awake := without(orderedSessions(), above.key)
-	asleep := slices.Clone(awake)
-	i := slices.IndexFunc(asleep, func(s Session) bool { return s.Name == "ledger" })
-	asleep[i] = in(acmeAPI, asleepFor("ledger", 0))
-	m = listed(t, m, asleep)
-	requireOn(t, m, lineID{lineAsleep, "acme"})
-	m = listed(t, m, awake)
-	requireOn(t, m, lineID{lineAsleep, "acme"})
+	m.folds = m.folds.with(groupLine("lumen"), true)
+	m.rebuildSessionList()
+	m.moveSessionCursor(above.key)
+	here := without(orderedSessions(), above.key)
+	m = listed(t, m, append(without(here, "ledger"), in(lumenApp, doing("ledger", agents.Working, 0))))
+	requireOn(t, m, lineID{lineSession, "schema"})
+	m = listed(t, m, here)
+	requireOn(t, m, lineID{lineSession, "schema"})
 }
 
 // What the picker opens folded is what was kept, by the groups' names, whatever
@@ -201,10 +476,10 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 		m = listed(t, m, orderedSessions())
 		return asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups}))), keeper
 	}
-	saved := prefs.Folds{Folded: []string{"lumen"}, AsleepOpen: []string{"acme"}}
+	saved := prefs.Folds{Folded: []string{"lumen"}, States: []string{"asleep"}}
 
 	m, keeper := open(saved, orderedCatalog())
-	if got, want := itemsOf(m.sessionList.Items()), "[acme] banner schema ledger hero z1 dock [Lumen] [] draft scratch wedge"; got != want {
+	if got, want := itemsOf(m.sessionList.Items()), "[acme] banner dock hero ledger schema [Lumen 2] [] draft scratch wedge"; got != want {
 		t.Errorf("opened, the list holds %q, want it folded as kept, %q", got, want)
 	}
 	if len(keeper.kept) != 0 {
@@ -216,7 +491,7 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 		c.Projects[3].Group = "early"
 		c.Groups = append(c.Groups, project.Group{Name: "early"})
 		m, _ := open(saved, c)
-		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner schema ledger hero z1 dock [early] draft scratch [Lumen] [] wedge"; got != want {
+		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner dock hero ledger schema [early] draft scratch [Lumen 2] [] wedge"; got != want {
 			t.Errorf("the list holds %q, want Lumen folded still, %q", got, want)
 		}
 	})
@@ -224,19 +499,19 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 		c := orderedCatalog()
 		c.Projects[2].Group, c.Groups[1].Name = "Candle", "Candle"
 		m, keeper := open(saved, c)
-		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner schema ledger hero z1 dock [Candle] chart z1 [] draft scratch wedge"; got != want {
+		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner dock hero ledger schema [Candle] chart mast [] draft scratch wedge"; got != want {
 			t.Errorf("the list holds %q, want %q", got, want)
 		}
-		if len(keeper.kept) != 1 || len(keeper.kept[0].Folded) != 0 || !slices.Equal(keeper.kept[0].AsleepOpen, saved.AsleepOpen) {
-			t.Errorf("kept %+v, want Lumen forgotten and acme's line left open", keeper.kept)
+		if len(keeper.kept) != 1 || len(keeper.kept[0].Folded) != 0 || !slices.Equal(keeper.kept[0].States, saved.States) {
+			t.Errorf("kept %+v, want Lumen forgotten and the state left folded", keeper.kept)
 		}
 	})
 	t.Run("projects that can't be read forget nothing", func(t *testing.T) {
 		keeper := &foldKeeper{}
 		m := Build(Deps{Lister: fakeLister{}, InitialMode: prefs.ModeByGroup, Folds: saved, FoldPersister: keeper})
 		m = asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Err: errors.New("projects.json: malformed")})))
-		if len(keeper.kept) != 0 || !m.folds.folded["lumen"] {
-			t.Errorf("kept %+v, folded %v; want the folds as they were", keeper.kept, m.folds.folded)
+		if len(keeper.kept) != 0 || !m.folds[groupLine("lumen")] {
+			t.Errorf("kept %+v, folded %v; want the folds as they were", keeper.kept, m.folds)
 		}
 	})
 }
@@ -251,14 +526,15 @@ func TestTwoPickersKeepEachOthersFolds(t *testing.T) {
 		m = listed(t, resizedTo(t, m, 100, 40), orderedSessions())
 		return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups}))))
 	}
-	press := func(m Model, on lineID) Model {
-		m.sessionList.moveTo(on)
-		m, _ = pressKeys(m, keyRight)
+	press := func(m Model, on lineID) Model { return folding(t, m, on) }
+	byState := func(m Model) Model {
+		m.sessionListMode = prefs.ModeByState
+		m.rebuildSessionList()
 		return m
 	}
 	requireKept := func(want prefs.Folds) {
 		t.Helper()
-		if got, err := store.LoadFolds(); err != nil || !slices.Equal(got.Folded, want.Folded) || !slices.Equal(got.AsleepOpen, want.AsleepOpen) {
+		if got, err := store.LoadFolds(); err != nil || !slices.Equal(got.Folded, want.Folded) || !slices.Equal(got.States, want.States) {
 			t.Errorf("kept %+v, %v; want %+v", got, err, want)
 		}
 	}
@@ -266,10 +542,10 @@ func TestTwoPickersKeepEachOthersFolds(t *testing.T) {
 	one, two := open(orderedCatalog()), open(orderedCatalog())
 	one = press(one, lineID{lineGroup, "acme"})
 	two = press(two, lineID{lineGroup, "lumen"})
-	two = press(two, lineID{lineAsleep, "acme"})
-	requireKept(prefs.Folds{Folded: []string{"acme", "lumen"}, AsleepOpen: []string{"acme"}})
+	press(byState(two), stateLine(stateAsleep))
+	requireKept(prefs.Folds{Folded: []string{"acme", "lumen"}, States: []string{"asleep"}})
 	one = press(one, lineID{lineGroup, "acme"})
-	requireKept(prefs.Folds{Folded: []string{"lumen"}, AsleepOpen: []string{"acme"}})
+	requireKept(prefs.Folds{Folded: []string{"lumen"}, States: []string{"asleep"}})
 
 	// Read again with acme deleted, the first picker has nothing of it to forget
 	// but what the second kept, which it knows nothing of.
@@ -277,17 +553,16 @@ func TestTwoPickersKeepEachOthersFolds(t *testing.T) {
 	c.Groups = c.Groups[1:]
 	c.Projects[0].Group, c.Projects[1].Group = "", ""
 	one = stood(asModel(t, dropCmd(one.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups}))))
-	requireKept(prefs.Folds{Folded: []string{"lumen"}, AsleepOpen: []string{"acme"}})
+	requireKept(prefs.Folds{Folded: []string{"lumen"}, States: []string{"asleep"}})
 	// The second, which folded it, forgets it, and that alone.
-	one = press(one, lineID{lineAsleep, "lumen"})
 	press(one, lineID{lineGroup, ""})
 	_ = asModel(t, dropCmd(two.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups})))
-	requireKept(prefs.Folds{Folded: []string{"", "lumen"}, AsleepOpen: []string{"lumen"}})
+	requireKept(prefs.Folds{Folded: []string{"", "lumen"}, States: []string{"asleep"}})
 }
 
 func TestHidingAGroup(t *testing.T) {
 	for name, from := range map[string]lineID{
-		"on its heading": {lineGroup, "lumen"}, "on a session of it": {lineSession, "chart"}, "on its asleep line": {lineAsleep, "lumen"},
+		"on its heading": {lineGroup, "lumen"}, "on a session of it": {lineSession, "chart"}, "on an asleep one": {lineSession, "mast"},
 	} {
 		m, _, hider := byGroupModel(t)
 		m.sessionList.moveTo(from)
@@ -308,17 +583,14 @@ func TestHidingAGroup(t *testing.T) {
 		}
 	})
 
-	t.Run("the list says which are, and the key that shows them", func(t *testing.T) {
+	t.Run("the list says which are, and names no key", func(t *testing.T) {
 		m, _, _ := byGroupModel(t, "Lumen")
-		if got := rowWith(t, m, "hidden"); got != "  1 group hidden: Lumen   g groups" {
+		if got := rowWith(t, m, "hidden"); got != "  1 group hidden: Lumen" {
 			t.Errorf("the line reads %q", got)
 		}
 		m, _, _ = byGroupModel(t, "Lumen", "acme")
-		if got := rowWith(t, m, "hidden"); got != "  2 groups hidden: acme, Lumen   g groups" {
+		if got := rowWith(t, m, "hidden"); got != "  2 groups hidden: acme, Lumen" {
 			t.Errorf("the line reads %q", got)
-		}
-		if !strings.Contains(headerText(m), "8 running · 2 asleep") {
-			t.Errorf("the header is %q, want it to count those hidden", headerText(m))
 		}
 		if m, _, _ = byGroupModel(t); strings.Contains(listText(m), "hidden") {
 			t.Error("with none hidden the list speaks of some")
@@ -339,13 +611,15 @@ func TestAGroupThatCantBeHiddenSaysWhy(t *testing.T) {
 
 // Nothing a session can have done to it can be done to a line that stands for
 // some.
-func TestALineThatFoldsIsNoSession(t *testing.T) {
-	for _, on := range []lineID{{lineGroup, "acme"}, {lineAsleep, "acme"}} {
-		for _, press := range []tea.KeyPressMsg{keyEnter, keySpace, press('z'), press('k'), press('r'), press('e'), press('m')} {
+func TestAHeadingIsNoSession(t *testing.T) {
+	for on, order := range map[lineID]prefs.SessionListMode{groupLine("acme"): prefs.ModeByGroup, stateLine(stateAsking): prefs.ModeByState} {
+		for _, press := range []tea.KeyPressMsg{keySpace, press('z'), press('k'), press('r'), press('e'), press('m')} {
 			m, _, _ := byGroupModel(t)
 			snoozer := &snoozerStub{}
 			m.sessionSnoozer, m.sessionKiller, m.sessionLabeller = snoozer, &killerStub{}, &recordingLabeller{}
 			m.history, m.projectEditor, m.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
+			m.sessionListMode = order
+			m.rebuildSessionList()
 			m.sessionList.moveTo(on)
 			m, cmd := pressKeys(m, press)
 			if cmd != nil || m.Selected() != "" || m.modal != modalNone || m.activePage != PageSessions || len(snoozer.snoozed(m))+len(m.selectedSessions) != 0 {
@@ -354,22 +628,16 @@ func TestALineThatFoldsIsNoSession(t *testing.T) {
 			}
 			requireOn(t, m, on)
 		}
-
-		m, _, _ := byGroupModel(t)
-		text := map[lineKind]string{lineGroup: "▾ acme", lineAsleep: "z 1 asleep"}[on.kind]
-		if m, cmd := tapAt(t, m, m.firstListRow()+screenRow(t, m, text)); cmd != nil || m.Selected() != "" {
-			t.Errorf("a tap on %+v opened %q", on, m.Selected())
-		}
 	}
 }
 
-// foldSet's groups are told apart as the groups themselves are, by no case.
+// Groups are told apart in the folds as the groups themselves are, by no case.
 func TestFoldsAsSaved(t *testing.T) {
-	f := foldsFrom(prefs.Folds{Folded: []string{"Lumen", "acme"}, AsleepOpen: []string{""}})
-	if want := (prefs.Folds{Folded: []string{"acme", "lumen"}, AsleepOpen: []string{""}}); !reflect.DeepEqual(f.saved(), want) {
+	f := foldsFrom(prefs.Folds{Folded: []string{"Lumen", "acme"}, States: []string{"asleep"}})
+	if want := (prefs.Folds{Folded: []string{"acme", "lumen"}, States: []string{"asleep"}}); !reflect.DeepEqual(f.saved(), want) {
 		t.Errorf("saved as %+v, want %+v", f.saved(), want)
 	}
-	if opened := f.withFolded("ACME", false); opened.folded["acme"] || !f.folded["acme"] {
+	if opened := f.with(groupLine("ACME"), false); opened[groupLine("acme")] || !f[groupLine("acme")] {
 		t.Error("opening a group must open it in the folds given back, and leave the ones there were")
 	}
 }
@@ -389,13 +657,13 @@ func TestTheGroupsCardOpensOnlyOverTheWholeList(t *testing.T) {
 // The picker's part in it is over as it closes, so what stores the change moves the
 // fold.
 func TestAFoldGoesWithItsGroup(t *testing.T) {
-	fold := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}
-	const folded = `{"folds":{"folded":["harbour"],"asleep_open":["harbour"]}}`
+	fold := prefs.Folds{Folded: []string{"harbour"}}
+	const folded = `{"folds":{"folded":["harbour"]}}`
 	for name, tt := range map[string]struct {
 		keys []tea.KeyPressMsg
 		want prefs.Folds
 	}{
-		"renamed":                {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('e')}, renamingTo("quay")), prefs.Folds{Folded: []string{"quay"}, AsleepOpen: []string{"quay"}}},
+		"renamed":                {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('e')}, renamingTo("quay")), prefs.Folds{Folded: []string{"quay"}}},
 		"deleted":                {[]tea.KeyPressMsg{keyG, keyDown, press('d'), press('y')}, prefs.Folds{}},
 		"deleted and made again": {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('d'), press('y'), press('n')}, entering("harbour")), prefs.Folds{}},
 	} {
@@ -434,7 +702,7 @@ func TestAFoldGoesWithItsGroup(t *testing.T) {
 			c.press(keyG, keyDown, press('d'), press('y'))
 			c.reads()
 			c.release()
-			if len(keeper.kept) != 0 || !c.folds.folded["harbour"] {
+			if len(keeper.kept) != 0 || !c.folds[groupLine("harbour")] {
 				c.Errorf("kept %+v, and here %+v is folded; want harbour folded still", keeper.kept, c.folds.saved())
 			}
 		})
@@ -468,18 +736,18 @@ func TestAGroupRenamedKeepsItsFold(t *testing.T) {
 		refused bool
 		want    prefs.Folds
 	}{
-		"stored":  {false, prefs.Folds{Folded: []string{"quay"}, AsleepOpen: []string{"quay"}}},
-		"refused": {true, prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}},
+		"stored":  {false, prefs.Folds{Folded: []string{"quay"}}},
+		"refused": {true, prefs.Folds{Folded: []string{"harbour"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				c := contest(t)
-				kept := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}
+				kept := prefs.Folds{Folded: []string{"harbour"}}
 				keeper := &foldKeeper{was: kept}
 				c.foldPersister, c.folds = keeper, foldsFrom(kept)
 				c.renameToQuay()
-				if len(keeper.kept) != 0 || !c.folds.folded["harbour"] {
-					c.Errorf("kept %+v before it is stored, and folded are %+v", keeper.kept, c.folds.folded)
+				if len(keeper.kept) != 0 || !c.folds[groupLine("harbour")] {
+					c.Errorf("kept %+v before it is stored, and folded are %+v", keeper.kept, c.folds)
 				}
 				if tt.refused {
 					c.elsewhere(addQuay(c.home))

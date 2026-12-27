@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -10,18 +11,21 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/theme"
 )
 
 // snoozerStub snoozes whatever it is asked to, or fails with err, recording
-// each session as it is asked for. The sessions in working are at work, and nothing
-// can tell of those in untold.
+// each session as it is asked for. The sessions in working are at work, nothing can
+// tell of those in untold, and those in runs run what it has for them.
 type snoozerStub struct {
 	err     error
 	working []string
 	untold  []string
+	runs    map[string]agents.Work
 	// ended runs as a snooze ends.
 	ended func(name string)
 
@@ -29,7 +33,8 @@ type snoozerStub struct {
 	asked []string
 }
 
-// snoozed is each session m has had it snooze, once those are done, by name.
+// snoozed is each session m has had it snooze, once those are done, by name, and by
+// more where it was told the user was asked and they weren't, or the other way.
 func (z *snoozerStub) snoozed(m Model) []string {
 	done(m)
 	z.mu.Lock()
@@ -43,14 +48,20 @@ func (z *snoozerStub) Work(s Session) agents.Work {
 		return agents.WorkUntold
 	case slices.Contains(z.working, s.Name):
 		return agents.AtWork
+	case z.runs[s.Name] != agents.Work{}:
+		return z.runs[s.Name]
 	}
 	return agents.NotAtWork
 }
 
-func (z *snoozerStub) Snooze(s Session) error {
+func (z *snoozerStub) Snooze(s Session, asked bool) error {
 	z.mu.Lock()
 	defer z.mu.Unlock()
-	z.asked = append(z.asked, s.Name)
+	name := s.Name
+	if asked != (z.Work(s) != agents.NotAtWork) {
+		name += fmt.Sprintf(" with asked %v", asked)
+	}
+	z.asked = append(z.asked, name)
 	if z.ended != nil {
 		z.ended(s.Name)
 	}
@@ -195,6 +206,26 @@ func TestSnooze_Z(t *testing.T) {
 	})
 }
 
+// A heading is no session, so z on one neither looks for what a snooze would end nor
+// asks.
+func TestSnooze_OnAHeadingDoesNothing(t *testing.T) {
+	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup} {
+		snoozer := &snoozerStub{}
+		m := listModel(t, order, 120, 40, orderedSessions(), orderedCatalog())
+		m.sessionSnoozer = snoozer
+		m, _ = pressKeys(m, keyUp)
+		on := idOf(m.highlighted())
+		if on.kind == lineSession {
+			t.Fatalf("%s: setup: %v is highlighted, want a heading", order, on)
+		}
+		m, cmd := pressKeys(m, press('z'))
+		snoozed := snoozer.snoozed(m)
+		if m.modal != modalNone || cmd != nil || len(snoozed) != 0 || idOf(m.highlighted()) != on {
+			t.Errorf("%s: z on %v opened modal %v, snoozed %q, and went to %v", order, on, m.modal, snoozed, idOf(m.highlighted()))
+		}
+	}
+}
+
 func TestSnooze_MovesTheCursorToTheNextSession(t *testing.T) {
 	t.Run("from the last row, with none below, it stays", func(t *testing.T) {
 		m := snoozePicker(t, snoozeRows, &snoozerStub{}, "charlie-g7h8i9")
@@ -247,7 +278,7 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 		if view := strings.Join(strings.Fields(strings.NewReplacer("│", " ").Replace(drawn(m))), " "); !strings.Contains(view, "build checklist "+snoozeUntold) {
 			t.Errorf("the prompt shows\n%s\nwant %q", view, snoozeUntold)
 		}
-		if m, _ = pressKeys(m, keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
+		if m, _ = pressKeys(stood(m), keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
 			t.Errorf("asked for %q once told y, want it snoozed", snoozer.snoozed(m))
 		}
 	})
@@ -255,7 +286,8 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 	t.Run("y snoozes it", func(t *testing.T) {
 		snoozer := working()
 		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
-		m, cmd := pressKeys(m, keyZ, keyY)
+		m, _ = pressKeys(m, keyZ)
+		m, cmd := pressKeys(stood(m), keyY)
 		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || m.modal != modalNone || selectedSessionName(t, m) != "charlie-g7h8i9" {
 			t.Fatalf("asked for %q, modal %v, cursor on %q; want it snoozed", snoozer.snoozed(m), m.modal, selectedSessionName(t, m))
 		}
@@ -267,7 +299,8 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 	t.Run("Esc keeps it, staying on its row, and any other key is ignored", func(t *testing.T) {
 		snoozer := working()
 		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
-		m, cmd := pressKeys(m, keyZ, tea.KeyPressMsg{Code: 'n', Text: "n"}, keyEnter, keyZ)
+		m, _ = pressKeys(m, keyZ)
+		m, cmd := pressKeys(stood(m), tea.KeyPressMsg{Code: 'n', Text: "n"}, keyEnter, keyZ)
 		if cmd != nil || m.modal != modalSnooze {
 			t.Fatalf("modal %v, want the prompt open still", m.modal)
 		}
@@ -276,6 +309,59 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 			t.Errorf("modal %v, asked for %q, selected %q; want the picker, nothing snoozed", m.modal, snoozer.snoozed(m), m.Selected())
 		}
 	})
+}
+
+func TestSnooze_AsksWhateverItWouldEnd(t *testing.T) {
+	npm := agents.Runs(foreground.Job{Name: "npm"})
+	vim := agents.Runs(foreground.Job{Name: "vim", Suspended: true})
+	long := agents.Runs(foreground.Job{Name: strings.Repeat("verylong", 30)})
+	for name, tt := range map[string]struct {
+		runs agents.Work
+		says string
+	}{
+		"a program":                   {npm, "npm is running. Snoozing ends it."},
+		"one suspended at the prompt": {vim, "vim is suspended. Snoozing ends it."},
+		"what can't be told":          {agents.RunsUntold, "Portal can't tell what's running. Snoozing ends it."},
+		"one of a long name":          {long, "verylongverylongverylongverylon… is running. Snoozing ends it."},
+	} {
+		for _, width := range []int{120, 73, 30} {
+			t.Run(name, func(t *testing.T) {
+				snoozer := &snoozerStub{runs: map[string]agents.Work{"bravo-d4e5f6": tt.runs}}
+				m := resizedTo(t, snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6"), width, 36)
+				m, _ = pressKeys(m, keyZ)
+				view := drawn(m)
+				if words := strings.Join(strings.Fields(strings.ReplaceAll(view, "│", " ")), " "); m.modal != modalSnooze || width > 30 && !strings.Contains(words, "build checklist "+tt.says) {
+					t.Errorf("the prompt shows\n%s\nwant %q", view, tt.says)
+				}
+				for row := range strings.SplitSeq(view, "\n") {
+					if ansi.StringWidth(row) > width {
+						t.Fatalf("a row is %d wide:\n%s", ansi.StringWidth(row), view)
+					}
+				}
+				if m, _ = pressKeys(stood(m), keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
+					t.Errorf("snoozed %q once told y", snoozer.snoozed(m))
+				}
+			})
+		}
+	}
+}
+
+// The snooze prompt may come later than its key, so a key on its way then was for the
+// list.
+func TestTheSnoozePromptTakesNoKeyAtFirst(t *testing.T) {
+	snoozer := &snoozerStub{working: []string{"s01"}}
+	p := watchedList(t, workingSessions(3)...)
+	p.sessionSnoozer = snoozer
+	p.moveSessionCursor("s01")
+	m, _ := pressKeys(p.Model, press('z'), press('y'))
+	*p.now = p.now.Add(moveSettle - time.Millisecond)
+	if m, _ = pressKeys(m, press('y')); m.modal != modalSnooze || len(snoozer.snoozed(m)) != 0 {
+		t.Fatalf("modal %v, snoozed %q; want the prompt, which took no y", m.modal, snoozer.snoozed(m))
+	}
+	*p.now = p.now.Add(time.Millisecond)
+	if m, _ = pressKeys(m, press('y')); !slices.Equal(snoozer.snoozed(m), []string{"s01"}) {
+		t.Errorf("snoozed %q, want s01 once the prompt had stood", snoozer.snoozed(m))
+	}
 }
 
 // snoozeAskPicker is the picker the snooze key's ask opens on asked, sized, its
@@ -318,7 +404,7 @@ func TestSnoozeAsk(t *testing.T) {
 			t.Fatalf("modal %v, want the question", m.modal)
 		}
 
-		m, cmd := pressKeys(m, keyEsc)
+		m, cmd := pressKeys(stood(m), keyEsc)
 
 		if m.Selected() != "bravo-d4e5f6" || !quits(cmd) || len(snoozer.snoozed(m)) != 0 {
 			t.Errorf("selected %q, quits %v, asked for %q; want the session attached again", m.Selected(), quits(cmd), snoozer.snoozed(m))
@@ -360,7 +446,7 @@ func TestSnoozeAsk_ToShell(t *testing.T) {
 			t.Fatalf("modal %v, quit %v, asked for %q; want the question", m.modal, m.leaving, snoozer.snoozed(m))
 		}
 
-		m, cmd := pressKeys(m, keyY)
+		m, cmd := pressKeys(stood(m), keyY)
 
 		if !quits(cmd) || m.Selected() != "" || !slices.Equal(snoozer.snoozed(m), []string{asked}) {
 			t.Errorf("quits %v, selected %q, asked for %q; want it snoozed on the way to the shell", quits(cmd), m.Selected(), snoozer.snoozed(m))
@@ -371,7 +457,7 @@ func TestSnoozeAsk_ToShell(t *testing.T) {
 		snoozer := &snoozerStub{untold: []string{asked}}
 		m, _ := toShell(t, snoozer, snoozeRows)
 
-		m, cmd := pressKeys(m, keyEsc)
+		m, cmd := pressKeys(stood(m), keyEsc)
 
 		if m.Selected() != asked || !quits(cmd) || len(snoozer.snoozed(m)) != 0 {
 			t.Errorf("selected %q, quits %v, asked for %q; want the session attached again", m.Selected(), quits(cmd), snoozer.snoozed(m))
@@ -412,7 +498,7 @@ func TestUnfinishedSnooze(t *testing.T) {
 		u, begun := (Unfinished{acts: []*sessionAct{renamed}}).Snooze(snoozer, snoozeRows[1])
 		failed := u.SeeThrough(io.Discard)
 
-		if !begun || !over || len(failed) != 1 || failed[0].Error() != snoozer.err.Error() {
+		if !begun || !over || !slices.Equal(snoozer.asked, []string{snoozeRows[1].Name}) || len(failed) != 1 || failed[0].Error() != snoozer.err.Error() {
 			t.Errorf("begun %v, the rename over %v, failed %v; want the snooze after it, and why it failed", begun, over, failed)
 		}
 	})

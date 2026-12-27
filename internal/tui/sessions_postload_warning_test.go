@@ -234,7 +234,7 @@ func warnedAt(t *testing.T, w, h int) Model {
 func TestColdTUIWarnings_FitThePageAndSayHowToDismissThem(t *testing.T) {
 	t.Run("cut on a short page, saying how many more there are", func(t *testing.T) {
 		view := ansi.Strip(warnedAt(t, 138, 15).View().Content)
-		for _, want := range []string{"alpha", "bravo", "open", "the saver is down", "+1 more · esc dismiss"} {
+		for _, want := range []string{"alpha", "bravo", "attach", "the saver is down", "+1 more · esc dismiss"} {
 			if !strings.Contains(view, want) {
 				t.Errorf("the page lacks %q:\n%s", want, view)
 			}

@@ -229,8 +229,8 @@ func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
 	altD := tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
-		p.press(offset(1), keyDown, keyDown, keyDown, keyRune('z'))
-		p.press(offset(2), finding("secrets")...)
+		p.press(offset(1), keyDown, keyDown, keyDown, keyDown, keyDown, keyRune('z')) // Past a heading.
+		p.press(offset(2), append(finding("secrets"), keyEnter())...)
 		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ z ") {
 			t.Fatalf("snoozed and found, its row reads %q, want it asleep", row)
 		}

@@ -36,6 +36,7 @@ var ownersSizes = []Size{
 // of page the picker draws, by the kind each stands for. Every other drawing is
 // swept at the owner's sizes alone.
 var sweptFully = map[string]string{
+	"sessions-all":              "the list of every session",
 	"sessions-by-state":         "the list by state",
 	"sessions-by-group":         "the list by group",
 	"sessions-most-recent":      "the list by most recent",
@@ -266,8 +267,7 @@ func plainRows(content string, height int) []string {
 
 // cursorOf is the text the picker's cursor row shows, as selectedRun reads
 // it, or, with no row on the selection's background, as under NO_COLOR, as
-// barRun does, where it shows a name the world gives; "" where no row does. A
-// notice band has a bar of its own.
+// barRun does, where it shows a name the world gives; "" where no row does.
 func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	if len(names) == 0 {
 		return "", nil
@@ -280,12 +280,19 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	selected := func(row []cell) string { return selectedRun(row, selection) }
 	for _, read := range []func([]cell) string{selected, barRun} {
 		for _, row := range g {
-			if text := read(row); text != "" && showsAName(text, names) {
+			if text := read(row); text != "" && !ofABand(row) && showsAName(text, names) {
 				return text, nil
 			}
 		}
 	}
 	return "", nil
+}
+
+// ofABand reports whether the row is a notice band's, whose bar, unlike the cursor's, is
+// not bold: one that informs is in the cursor's own colours.
+func ofABand(row []cell) bool {
+	i := slices.IndexFunc(row, func(c cell) bool { return c.glyph == "▌" })
+	return i >= 0 && !row[i].bold
 }
 
 // selectedRun is the row's first run of cells on the selection's background,
@@ -498,7 +505,10 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 // list, as the tall draw has it, but for what it says of those below; false with
 // the theme panel over its end.
 func atItsTop(row, first string) bool {
-	said, _, _ := strings.Cut(row, "▼")
+	said := row
+	if saysMore(row) {
+		said = row[:strings.LastIndex(row, "▼")]
+	}
 	return !strings.Contains(row, "│") && strings.HasPrefix(first, strings.TrimRight(said, " "))
 }
 
@@ -524,13 +534,19 @@ const headerRows = 3
 func bandRows(rows []string) int {
 	under := rows[tui.Vinset+headerRows:]
 	band := 0
-	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") {
+	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") && !isHeading(pageOf(under[band])) {
 		band++
 	}
 	if band == 0 {
 		return 0
 	}
 	return band + 1
+}
+
+// isHeading reports whether text is a heading's row, the cursor on it or not.
+func isHeading(text string) bool {
+	text = strings.TrimPrefix(text, "▌ ")
+	return strings.HasPrefix(text, "▼ ") || strings.HasPrefix(text, "► ")
 }
 
 // lastItem is the last of the rows that isn't blank, where the run of them it ends

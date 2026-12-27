@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
@@ -88,7 +89,7 @@ func watchedListOn(t *testing.T, stage func(*Model), sessions ...Session) *watch
 	}
 	m := Build(Deps{
 		Lister: p.lister, ProjectStore: p.projects, Watcher: p.watcher, WatchEvery: time.Millisecond,
-		InitialMode: prefs.ModeByState, AgesAsOf: func() time.Time { return *p.now },
+		InitialMode: prefs.ModeMostRecent, AgesAsOf: func() time.Time { return *p.now },
 	})
 	m.now = func() time.Time { return *p.now }
 	stage(&m)
@@ -137,7 +138,7 @@ func TestAWatchListsAgainEverySoOften(t *testing.T) {
 		within  time.Duration
 		want    string
 	}{
-		"one not answering answers":       {mute, []Session{mute[0], doing("mute", agents.Idle, time.Minute)}, 5 * time.Second, "s00 mute"},
+		"one not answering answers":       {mute, []Session{mute[0], doing("mute", agents.Idle, time.Minute)}, 5 * time.Second, "mute s00"},
 		"one stops answering":             {workingSessions(2), []Session{workingSessions(1)[0], {Name: "s01", NotAnswering: true}}, 30 * time.Second, "s00 s01"},
 		"one's daemon is killed outright": {workingSessions(2), workingSessions(1), 30 * time.Second, "s00"},
 	} {
@@ -469,5 +470,18 @@ func TestSessionsTheSame(t *testing.T) {
 	again.Created = testNow.Add(time.Second)
 	if s.same(again) {
 		t.Error("another session made since under its name is taken for it")
+	}
+
+	running := s
+	running.Foreground = foreground.Running("sleep", 100, testNow)
+	next := running
+	next.Foreground = foreground.Running("sleep", 101, testNow.Add(time.Second))
+	if !running.same(next) {
+		t.Error("a program run again under the same name is told apart")
+	}
+	for _, has := range []foreground.State{foreground.Running("vim", 100, testNow), foreground.AtPrompt(), {}} {
+		if next.Foreground = has; running.same(next) || next.same(running) {
+			t.Errorf("%+v is taken for the program there before", has)
+		}
 	}
 }

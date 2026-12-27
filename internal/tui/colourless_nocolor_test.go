@@ -204,7 +204,7 @@ func TestColourless_FilterParity(t *testing.T) {
 	if !equalStrings(cl, []string{"charlie"}) {
 		t.Errorf("colourless applied filter rows = %v, want [charlie] (filter must narrow under NO_COLOR)", cl)
 	}
-	frame := colourless.View().Content
+	frame := ansi.Strip(colourless.View().Content)
 	if !strings.Contains(frame, "charlie") {
 		t.Errorf("colourless filtered frame missing the matched row 'charlie'")
 	}

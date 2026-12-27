@@ -72,17 +72,17 @@ func panelBottom(view string) string {
 // where its last row shows, and no further either way.
 func TestTheHelpModalsArrowsScrollItsKeys(t *testing.T) {
 	top := helpOpenAt(t, shortModalWidth, shortModalHeight)
-	if !strings.Contains(drawn(top), "Move between sessions") || strings.Contains(drawn(top), "Kill the session") {
+	if !strings.Contains(drawn(top), "Move selection") || strings.Contains(drawn(top), "Kill session") {
 		t.Fatalf("the help modal opens other than at the top of its keys:\n%s", drawn(top))
 	}
 
 	once := pressed(t, top, down())
-	if strings.Contains(drawn(once), "Move between sessions") || !strings.Contains(drawn(once), "Page the list, or the preview if open") {
+	if strings.Contains(drawn(once), "Move selection") || !strings.Contains(drawn(once), "Next / prev page, or the preview's") {
 		t.Errorf("↓ doesn't scroll the keys a row:\n%s", drawn(once))
 	}
 
 	bottom := pressed(t, top, slices.Repeat([]tea.KeyPressMsg{down()}, 30)...)
-	if !strings.Contains(drawn(bottom), stateNotAnswering.look().meaning) {
+	if !strings.Contains(drawn(bottom), markMeanings[len(markMeanings)-1].meaning) {
 		t.Errorf("↓ held doesn't reach the last row:\n%s", drawn(bottom))
 	}
 	if past := pressed(t, bottom, down()); drawn(past) != drawn(bottom) {

@@ -1,14 +1,12 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
@@ -16,7 +14,6 @@ import (
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
-	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -539,18 +536,18 @@ func TestOpenCommand_SearchForm_AttachesASessionMatchedOnlyByItsRecordedDirector
 	}
 }
 
-// The picker finds a session by the project and the group it is in too, so the
-// one whose folder alone says the term is no only match beside those.
-func TestOpenCommand_SearchForm_CountsWhatThePickerWouldFind(t *testing.T) {
+// A session its folder alone finds is opened outright, whatever others the picker would
+// find beside it by their project or their group. One found by those alone isn't.
+func TestOpenCommand_SearchForm_CountsNoSessionByItsProjectOrGroup(t *testing.T) {
 	root := t.TempDir()
 	dir := func(name string) string { return filepath.Join(root, name) }
 	for name, tt := range map[string]struct {
 		terms    []string
 		attached string
 	}{
-		"several in the project or the group, and one whose folder says it": {[]string{"/harbour", "/coast"}, ""},
-		"one alone in its project": {[]string{"/lighthouse", "/ LIGHTHOUSE "}, "lamp"},
-		"one alone in its group":   {[]string{"/inland"}, "docs"},
+		"several in the project or the group, and one whose folder says it": {[]string{"/harbour", "/ COAST "}, "docs"},
+		"one alone in its project": {[]string{"/lighthouse"}, ""},
+		"one alone in its group":   {[]string{"/inland"}, ""},
 	} {
 		for _, term := range tt.terms {
 			t.Run(name+", by "+term, func(t *testing.T) {
@@ -587,37 +584,26 @@ func TestOpenCommand_SearchForm_CountsWhatThePickerWouldFind(t *testing.T) {
 	}
 }
 
-// One match so far may not be the only one while a folder is still to answer, so
-// the picker, which goes on asking, takes the search.
-func TestOpenCommand_SearchForm_OpensPickerWhileACountIsInDoubt(t *testing.T) {
-	for name, inDoubt := range map[string]bool{"every folder answered": false, "one never answers": true} {
-		t.Run(name, func(t *testing.T) {
-			sc := installSearchFormSeams(t)
-			sc.live("portal-a1b2", "blog-c3d4")
-			seedIndex(t, sessionindex.Entry{Name: "blog-c3d4", Dir: "/srv/blog", CreatedAt: joinCreated})
-			withFuncSeam(t, &searchFinder, func(context.Context) tui.Finder {
-				return tui.Finder{Within: 50 * time.Millisecond, DirKey: func(dir string) string {
-					if inDoubt {
-						<-t.Context().Done()
-					}
-					return dir
-				}}
-			})
+// It goes straight in with a folder still to answer: none is looked up to count.
+func TestOpenCommand_SearchForm_AttachesWaitingForNoFolder(t *testing.T) {
+	sc := installSearchFormSeams(t)
+	sc.live("portal-a1b2", "blog-c3d4")
+	seedIndex(t, sessionindex.Entry{Name: "blog-c3d4", Dir: "/srv/blog", CreatedAt: joinCreated})
+	path := filepath.Join(t.TempDir(), "projects.json")
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PORTAL_PROJECTS_FILE", path)
 
-			executeOpen(t, "/port")
+	executeOpen(t, "/port")
 
-			if sc.tuiCalled != inDoubt || (sc.attached == "") != inDoubt {
-				t.Fatalf("attached %q, the picker opened %v; want the picker %v", sc.attached, sc.tuiCalled, inDoubt)
-			}
-			if inDoubt && sc.landing.search.Term != "port" {
-				t.Errorf("the picker opened on %q, want port", sc.landing.search.Term)
-			}
-		})
+	if sc.attached != "portal-a1b2" || sc.tuiCalled {
+		t.Errorf("attached %q, the picker opened %v; want it attached, the projects not read", sc.attached, sc.tuiCalled)
 	}
 }
 
 // A session a take has only just left answers no listing for a moment. It counts by
-// what is recorded of it, and with nothing recorded it may be another match.
+// what is recorded of it, and with nothing recorded by its name.
 func TestOpenCommand_SearchForm_CountsASessionThatIsNotAnswering(t *testing.T) {
 	const docs, quiet = "api-a1b2", "web-c3d4"
 	labelled := func(name, label string) sessionindex.Entry {
@@ -630,8 +616,8 @@ func TestOpenCommand_SearchForm_CountsASessionThatIsNotAnswering(t *testing.T) {
 	}{
 		"its label matches too":              {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), labelled(quiet, "payments site")}, ""},
 		"nothing recorded of it matches":     {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), labelled(quiet, "blog")}, docs},
-		"nothing is recorded of it":          {"/payments", []sessionindex.Entry{labelled(docs, "payments docs")}, ""},
-		"nothing says where it lives":        {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), {Name: quiet, Label: "blog", CreatedAt: joinCreated}}, ""},
+		"nothing is recorded of it":          {"/payments", []sessionindex.Entry{labelled(docs, "payments docs")}, docs},
+		"nothing says where it lives":        {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), {Name: quiet, Label: "blog", CreatedAt: joinCreated}}, docs},
 		"it alone matches, by its label":     {"/site", []sessionindex.Entry{labelled(docs, "payments docs"), labelled(quiet, "payments site")}, quiet},
 		"it alone matches, by its bare name": {"/web-c3", []sessionindex.Entry{labelled(docs, "payments docs")}, quiet},
 	} {
@@ -650,29 +636,16 @@ func TestOpenCommand_SearchForm_CountsASessionThatIsNotAnswering(t *testing.T) {
 	}
 }
 
-// With the labels or the groups unread, any session may be one of them.
-func TestOpenCommand_SearchForm_OpensPickerWithTheLabelsOrGroupsUnread(t *testing.T) {
-	for name, block := range map[string]func(*testing.T){
-		"sessions.json can't be read": blockStateDir,
-		"projects.json can't be read": func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "projects.json")
-			if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("PORTAL_PROJECTS_FILE", path)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			fake := backendtest.New(backend.Session{Name: "portal-a1b2", Created: joinCreated}, backend.Session{Name: "blog-c3d4", Created: joinCreated})
-			isolateStateDir(t)
-			block(t)
+// With the labels unread, any session may be one the term finds.
+func TestOpenCommand_SearchForm_OpensPickerWithTheLabelsUnread(t *testing.T) {
+	fake := backendtest.New(backend.Session{Name: "portal-a1b2", Created: joinCreated}, backend.Session{Name: "blog-c3d4", Created: joinCreated})
+	isolateStateDir(t)
+	blockStateDir(t)
 
-			match, err := searchDecision(t.Context(), fake, "port")()
+	match, err := searchDecision(t.Context(), fake, "port")()
 
-			if err != nil || match.Name != "" {
-				t.Errorf("searchDecision = %q, %v; want it left to the picker", match.Name, err)
-			}
-		})
+	if err != nil || match.Name != "" {
+		t.Errorf("searchDecision = %q, %v; want it left to the picker", match.Name, err)
 	}
 }
 

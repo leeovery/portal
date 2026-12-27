@@ -61,7 +61,7 @@ func (m Model) viewProjectCard() string {
 
 func (m Model) projectCard(pen cardPen) card {
 	c := card{
-		title: []inkedText{{bold(textPrimary), projectCardTitle}, {bold(accentPrimary), oneLine(m.edit.project.Name)}},
+		title: []inkedText{{bold(textPrimary), projectCardTitle}, {plain(textMuted), oneLine(m.edit.project.Name)}},
 		note:  m.cardSays(m.edit.note), keys: m.projectCardKeys(),
 	}
 	if m.edit.typing.on {

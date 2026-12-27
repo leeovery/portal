@@ -2,9 +2,11 @@ package tui
 
 import (
 	"cmp"
+	"strings"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 )
 
 // Session is one picker row's session, in Portal's terms rather than any
@@ -29,13 +31,15 @@ type Session struct {
 	// one asleep.
 	Created time.Time
 	PID     int
-	// Attached is whether a terminal is on the session, which portal list tells
-	// and the picker doesn't.
+	// Attached is whether a terminal is on the session.
 	Attached bool
-	// Doing is what the session's agent is doing, a shell with none, and since
-	// when the session has been in the state its row shows. A snooze puts it in
-	// another, and a restart doesn't.
+	// Doing is what the session's agent is doing, or with none what has its
+	// terminal, and since when the session has been in the state its row shows. A
+	// snooze puts it in another, and a restart doesn't.
 	Doing agents.Doing
+	// Foreground is what was last found with the terminal of a session that runs,
+	// not known where nothing has looked. Doing goes by it where no agent is heard.
+	Foreground foreground.State
 	// Asleep marks a saved session that isn't running, which is brought back
 	// as it is opened.
 	Asleep bool
@@ -48,10 +52,15 @@ type Session struct {
 	NotAnswering bool
 }
 
-// same reports whether o shows as s does, and is the same session.
+// same reports whether o shows as s does, and is the same session. A program
+// there under the same name is the same, whatever its process: a script's or a
+// loop's commands come and go, and a reader asks after either as well.
 func (s Session) same(o Session) bool {
 	if !s.Created.Equal(o.Created) || !s.Doing.Since.Equal(o.Doing.Since) {
 		return false
+	}
+	if s.Foreground.Program != "" && s.Foreground.Program == o.Foreground.Program {
+		o.Foreground = s.Foreground
 	}
 	o.Created, o.Doing.Since = s.Created, s.Doing.Since
 	return s == o
@@ -66,7 +75,11 @@ func (s Session) DisplayName() string {
 }
 
 // compareShown orders sessions by the text their rows show, then by name, so
-// a labelled session sits where its text says and the order is stable.
+// a labelled session sits where its text says and the order is stable. Case is told
+// only between two that are otherwise the same.
 func compareShown(a, b Session) int {
-	return cmp.Or(cmp.Compare(a.DisplayName(), b.DisplayName()), cmp.Compare(a.Name, b.Name))
+	return cmp.Or(
+		cmp.Compare(strings.ToLower(a.DisplayName()), strings.ToLower(b.DisplayName())),
+		cmp.Compare(a.DisplayName(), b.DisplayName()), cmp.Compare(a.Name, b.Name),
+	)
 }

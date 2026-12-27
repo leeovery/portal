@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -98,7 +99,7 @@ func newCardStage() cardStage {
 func (s cardStage) deps() Deps {
 	return Deps{
 		Lister: fakeLister{}, Creator: s.creator, ProjectStore: s.store, ProjectEditor: s.store, GroupEditor: s.store, AliasEditor: s.aliases,
-		Folders: s.folders, DirKey: func(dir string) string { return dir }, Home: cardHome, CWD: "/home/user/code/tessera",
+		InitialMode: prefs.ModeByState, Folders: s.folders, DirKey: func(dir string) string { return dir }, Home: cardHome, CWD: "/home/user/code/tessera",
 	}
 }
 
@@ -194,9 +195,10 @@ func TestTypingInTheNewSessionCardMatches(t *testing.T) {
 		"a folder":                      {"code/l", []string{"code/loom", "code/lumen"}},
 		"a hidden group's, typed for":   {"candle", []string{"code/lumen"}},
 		"an alias of no project":        {"dl", []string{"downloads", "code/lumen"}},
-		"not an alias of a folder gone": {"old", nil},
+		"not an alias of a folder gone": {"olda", nil},
 		"a name whole before a part":    {"web", []string{"code/harbour/web"}},
 		"nothing":                       {"zzz", nil},
+		"letters with others between":   {"tsra", []string{"code/tessera"}},
 		"a path that is a folder":       {"~/code/tessera", []string{"code/tessera"}},
 		"what a path may go on to":      {"~/code/t", []string{"code/tessera"}},
 		"the folders in one":            {"~/code/harbour/", []string{"code/harbour", "code/harbour/api", "code/harbour/web"}},
@@ -322,6 +324,38 @@ func TestTheFoldersChangedBehindAProjectsCard(t *testing.T) {
 	s.later()
 	if _, start := pressKeys(m, keyEnter); start == nil {
 		t.Error("Enter a moment after started nothing")
+	}
+}
+
+// A folder is found by its path as it is shown, so the letters of the home folder are none
+// of it.
+func TestNoFolderIsFoundByTheHomeFoldersName(t *testing.T) {
+	m := typeKeys(t, newCardStage().open(t), "user")
+	if got := m.offers().dirs; len(got) != 0 {
+		t.Errorf("user offers %q, want none", got)
+	}
+}
+
+// Letters may be scattered in a project's name or an alias alone, and what has them
+// together comes first: Enter starts a session in the first.
+func TestTheNewSessionCardPutsWhatIsTypedWholeFirst(t *testing.T) {
+	s := newCardStage()
+	s.store.catalog = project.Catalog{
+		Projects: []project.Project{
+			{Path: "/home/user/code/orchard/cms", Name: "cms"},
+			{Path: "/home/user/code/dark-ocean-css", Name: "dark-ocean-css"},
+			{Path: "/home/user/code/deploy-docs", Name: "deploy-docs"},
+			{Path: "/home/user/docs/site", Name: "site"},
+		},
+		Groups: []project.Group{{Name: "dover-coast-shop", Folders: []string{"/home/user/code/orchard"}}},
+	}
+	m := typeKeys(t, s.open(t), "docs")
+	var got []string
+	for _, f := range m.offers().folders {
+		got = append(got, f.name)
+	}
+	if want := []string{"site", "deploy-docs", "dark-ocean-css"}; !slices.Equal(got, want) {
+		t.Errorf("docs offers %q, want %q", got, want)
 	}
 }
 
@@ -730,5 +764,34 @@ func TestAFolderOfThousandsHoldsNoKey(t *testing.T) {
 	}
 	if rows := strings.Count(drawn(m), "~/big/folder-"); rows != mostStarts {
 		t.Errorf("%d of them are drawn, want %d", rows, mostStarts)
+	}
+}
+
+// Esc clears what is typed before it closes the card, and while a session is starting is
+// that session's, whatever is typed.
+func TestEscInTheNewSessionCardClearsWhatIsTypedFirst(t *testing.T) {
+	for _, text := range []string{"loo", " "} {
+		m := typeInCard(t, newCardStage().open(t), text)
+		if !strings.Contains(drawn(m), "esc clear") {
+			t.Errorf("with %q typed the card doesn't say what esc does:\n%s", text, drawn(m))
+		}
+		m, _ = pressKeys(m, keyEsc)
+		if m.modal != modalNewSession || m.newSession.input.Value() != "" || !slices.Contains(startNames(m), "api") || !strings.Contains(drawn(m), "esc back") {
+			t.Fatalf("esc went to modal %v with %q typed:\n%s", m.modal, m.newSession.input.Value(), drawn(m))
+		}
+		if m, _ = pressKeys(m, keyEsc); m.modal != modalNone {
+			t.Errorf("the next esc left modal %v, want the list", m.modal)
+		}
+	}
+
+	s := newCardStage()
+	m := typeInCard(t, s.open(t), "loo")
+	s.later()
+	m, _ = pressKeys(m, keyEnter)
+	if m.newSession.start.dir == "" || !strings.Contains(drawn(m), "esc back") {
+		t.Fatalf("fixture: starting in %q:\n%s", m.newSession.start.dir, drawn(m))
+	}
+	if m, _ = pressKeys(m, keyEsc); m.modal != modalNone {
+		t.Errorf("esc with a session starting left modal %v, want the list", m.modal)
 	}
 }

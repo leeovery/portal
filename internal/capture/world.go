@@ -40,11 +40,15 @@ func designedDir(place string) string {
 	return fixtureHome + "/Code/" + place
 }
 
+// openElsewhere are the world's sessions another terminal is on.
+var openElsewhere = []string{"worker shutdown breaks jobs", "dev server"}
+
 // designedSessions are the world's, those of one age in the order given.
 func designedSessions() []tui.Session {
 	sessions := unorderedDesignedSessions()
 	for i := range sessions {
 		sessions[i].Doing.Since = sessions[i].Doing.Since.Add(-time.Duration(i) * time.Second)
+		sessions[i].Attached = slices.Contains(openElsewhere, sessions[i].Name)
 	}
 	return sessions
 }
@@ -175,7 +179,30 @@ func sessionsByStateColourlessFixture() *Fixture {
 // The cursor far down the list, which has scrolled with it past the headings.
 func sessionsScrolledFixture() *Fixture {
 	fx := sessionsByStateFixture()
-	fx.name, fx.initialCursor = "sessions-scrolled", "keyboard shortcuts"
+	fx.name, fx.initialCursor = "sessions-scrolled", "usage page"
+	return fx
+}
+
+// Every session by name, as a first run opens on them.
+func sessionsAllFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialMode, fx.initialCursor = "sessions-all", prefs.ModeAll, ""
+	return fx
+}
+
+// The four orders named on a phone, beside how many sessions are hidden.
+func sessionsAllPhoneFixture() *Fixture {
+	fx := sessionsAllFixture()
+	fx.name, fx.frame = "sessions-all-phone", phoneSize
+	fx.projectStore = designedProjects("lumen")
+	return fx
+}
+
+// Two states folded, the cursor on one of them.
+func sessionsByStateFoldedFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.folds = "sessions-by-state-folded", prefs.Folds{States: []string{"finished", "asleep"}}
+	fx.initialCursor = "move secrets out of the cluster"
 	return fx
 }
 
@@ -204,32 +231,33 @@ func sessionsNotAnsweringByGroupFixture() *Fixture {
 	return fx
 }
 
-// One group folded, and another's asleep sessions opened, the cursor on the
-// line that opened them.
+// One group folded, the cursor on an asleep session of another's.
 func sessionsByGroupFoldedFixture() *Fixture {
 	fx := sessionsByGroupFixture()
 	fx.name = "sessions-by-group-folded"
-	fx.folds = prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"orchard"}}
+	fx.folds = prefs.Folds{Folded: []string{"harbour"}}
 	fx.initialCursor = "photo uploads"
 	return fx
 }
 
-// The cursor on a line that is no session's: a group's heading, and its asleep ones'.
-// The footer names what works there, → first.
+// The cursor on a line that is no session's, a group's heading. The footer names what
+// works there, folding it first.
 func sessionsOnAHeadingFixture() *Fixture {
 	fx := sessionsByGroupFixture()
-	fx.name, fx.captureKeys = "sessions-on-a-heading", []tea.KeyPressMsg{{Code: tea.KeyUp}}
+	fx.name, fx.initialCursor = "sessions-on-a-heading", "cost alert overnight"
+	fx.captureKeys = []tea.KeyPressMsg{{Code: tea.KeyUp}}
 	return fx
 }
 
+// The cursor on an asleep session, among those of its group that run.
 func sessionsOnTheAsleepFixture() *Fixture {
 	fx := sessionsByGroupFixture()
-	fx.name, fx.initialCursor = "sessions-on-the-asleep", "upgrade the engine"
-	fx.captureKeys, fx.frame = []tea.KeyPressMsg{arrowDown()}, harnessSize
+	fx.name, fx.initialCursor = "sessions-on-the-asleep", "cost alert overnight"
+	fx.frame = harnessSize
 	return fx
 }
 
-// After a restart every group is its heading and its asleep sessions' line.
+// After a restart every session under every group sleeps.
 func sessionsRestartedByGroupPhoneFixture() *Fixture {
 	fx := sessionsRestartedPhoneFixture()
 	fx.name, fx.initialMode = "sessions-restarted-by-group-phone", prefs.ModeByGroup
@@ -262,7 +290,7 @@ func sessionsPickNotShownFixture() *Fixture {
 }
 
 // A session just snoozed: the band saying so and how it comes back, the session
-// at the head of the asleep ones, and the cursor on the next.
+// among the asleep ones by name, and the cursor on the one that was below it.
 func sessionsSnoozedFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.initialCursor = "sessions-snoozed", "pick the icons"
@@ -271,7 +299,7 @@ func sessionsSnoozedFixture() *Fixture {
 }
 
 // The box open over the list and what is typed in it finding a hidden group's
-// sessions, asleep ones among them.
+// sessions, asleep ones among them, none of them highlighted.
 func sessionsFindingFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.projectStore = "sessions-finding", designedProjects("harbour")
@@ -287,7 +315,28 @@ func sessionsFindingPhoneFixture() *Fixture {
 
 func sessionsFindingNothingFixture() *Fixture {
 	fx := sessionsFindingFixture()
-	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("harbor")
+	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("jupiter")
+	return fx
+}
+
+// Letters found with others between them, the best match first.
+func sessionsFindingScatteredFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-finding-scattered", finding("srt")
+	return fx
+}
+
+// Sessions found by a folder no row of theirs says, which each then does.
+func sessionsFindingFolderFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-finding-folder", finding("sites")
+	return fx
+}
+
+// Without colour what was found is bold, or underlined where all of a name is.
+func sessionsFoundColourlessFixture() *Fixture {
+	fx := sessionsFoundFixture()
+	fx.name, fx.noColor = "sessions-found-colourless", true
 	return fx
 }
 
@@ -304,7 +353,7 @@ func sessionsFoundPhoneFixture() *Fixture {
 	return fx
 }
 
-// The one session found killed, the keys still the list's.
+// The one session found killed, the box open again to be typed in.
 func sessionsFoundLastKilledFixture() *Fixture {
 	fx := sessionsFindingFixture()
 	fx.name, fx.landsEveryRead = "sessions-found-last-killed", true
@@ -343,6 +392,51 @@ func sessionsRestartedEagerFixture() *Fixture {
 	return fx
 }
 
+// Programs that report nothing, each by its name, beside a shell at its prompt.
+func sessionsRunningFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor = "sessions-running", "dev server"
+	fx.Lister = &fakeLister{sessions: programSessions()}
+	return fx
+}
+
+func sessionsRunningMostRecentFixture() *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name, fx.initialMode = "sessions-running-most-recent", prefs.ModeMostRecent
+	return fx
+}
+
+// A restart that stopped programs, a shell at its prompt, and a session nothing
+// was known of, saved before Portal looked.
+func sessionsRestartedRunningFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name, fx.initialCursor = "sessions-restarted-running", "dev server"
+	sessions := programSessions()
+	old := designedSession("marlow", "reading list", being(agents.Shell, 6*day), false)
+	old.Doing.Untold = true
+	fx.Lister = &fakeLister{sessions: stoppedSessions(append(sessions, old))}
+	return fx
+}
+
+// programSessions are a few of the world's, most running a program Portal hears
+// nothing from.
+func programSessions() []tui.Session {
+	running := func(place, label, program string, age time.Duration) tui.Session {
+		doing := being(agents.Unheard, age)
+		doing.Program = program
+		return designedSession(place, label, doing, false)
+	}
+	return []tui.Session{
+		designedSession("harbour/api", "duplicate invoices", being(agents.Working, 4*time.Minute), false),
+		designedSession("lumen/web", "booking calendar", being(agents.Idle, 5*time.Hour), false),
+		running("sundial", "dev server", "npm", 2*time.Minute),
+		running("harbour/docs", "on-call runbook", "vim", 3*time.Hour),
+		running("orchard/data", "clean the import", "a-very-long-name-of-a-program", day),
+		designedSession("kiln", "tidy the shell setup", being(agents.Shell, 26*time.Minute), false),
+		designedSession("quill", "print styles", being(agents.Shell, 5*day), true),
+	}
+}
+
 // A logout or a crash, which no machine's start dates.
 func sessionsStoppedFixture() *Fixture {
 	fx := sessionsRestartedFixture()
@@ -357,7 +451,7 @@ func stoppedSessions(sessions []tui.Session) []tui.Session {
 		if sessions[i].Asleep {
 			sessions[i].Slept = tui.SleptBefore
 		}
-		sessions[i].Asleep = true
+		sessions[i].Asleep, sessions[i].Attached = true, false
 	}
 	return sessions
 }

@@ -113,7 +113,7 @@ func TestSearchFormLanding(t *testing.T) {
 						sessionNames(m.sessionList.VisibleItems()), "other")
 				}
 			}
-			if _, isHeader := m.sessionList.SelectedItem().(GroupItem); isHeader {
+			if _, isHeader := m.sessionList.SelectedItem().(HeadingItem); isHeader {
 				t.Fatalf("selection rests on a group header, want a session row")
 			}
 			si, ok := m.sessionList.SelectedItem().(SessionItem)

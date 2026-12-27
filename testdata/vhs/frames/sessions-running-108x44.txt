@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   all  by state  by group  most recent                                6 running · 1 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ WORKING  1
+    … duplicate invoices                     harbour/api                                              4m
+
+    ▼ IDLE  1
+    · booking calendar                       lumen/web                                                5h
+
+    ▼ RUNNING  3
+    › clean the import                       orchard/data                   a-very-long-name-of-a-…   1d
+  ▌ › dev server                             sundial                        npm                       2m
+    › on-call runbook                        harbour/docs                   vim                       3h
+
+    ▼ SHELL  1
+    $ tidy the shell setup                   personal/kiln                                           26m
+
+    ▼ ASLEEP  1
+    z print styles                           personal/quill                                           5d
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help

@@ -22,17 +22,23 @@ func footerVisible(s string) string {
 
 func TestSessionsFooter_TokenColours(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
-		footer := renderSessionsFooter(sessionsFooterKeys(), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), referenceFooterWidth, th, false)
 		for _, tok := range []theme.Token{th.AccentKey, th.TextMuted, th.Border} {
 			if seq := tokenFgSeq(t, tok); !strings.Contains(footer, seq) {
 				t.Errorf("footer missing %s %q", tok.Name, seq)
 			}
 		}
+		if got := inkedAs(t, footer, th.AccentPrimary); got != "?" {
+			t.Errorf("%q is in accent.primary, want the help key alone", got)
+		}
+		if strings.Contains(footer, "\x1b[1;") {
+			t.Errorf("the footer has something bold: %q", escSeq(footer))
+		}
 	})
 }
 
 func TestSessionsFooter_ColourlessDropsHueAndCanvas(t *testing.T) {
-	footer := renderSessionsFooter(sessionsFooterKeys(), referenceFooterWidth, testDarkTheme(t), true)
+	footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), referenceFooterWidth, testDarkTheme(t), true)
 	if !strings.Contains(footerVisible(footer), wantSessionsFooterCluster) {
 		t.Errorf("colourless footer reads %q, want the same keys", footerVisible(footer))
 	}
@@ -54,25 +60,26 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 		change func(m *Model)
 		want   string
 	}{
-		"by state":                 {func(*Model) {}, wantSessionsFooterCluster},
-		"by group, on one in none": {func(m *Model) { m.sessionListMode = prefs.ModeByGroup }, "⏎ open   ␣ preview   s order   → fold   g groups   e edit project   n new   / find"},
-		"nothing":                  {func(m *Model) { m.applySessions(nil) }, "n new   g groups   t theme   q quit"},
-		"a filter open":            {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
-		"a pick's filter open":     {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
-		"no match":                 {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
-		"none left of a filter":    {func(m *Model) { m.sessionList.filterTo("zz", list.FilterApplied) }, "/ type again   esc clear"},
-		"none left, the preview": {func(m *Model) {
-			m.sessionList.filterTo("zz", list.FilterApplied)
+		"by state": {func(*Model) {}, wantSessionsFooterCluster},
+		"by group, on a heading": {func(m *Model) {
+			m.sessionListMode = prefs.ModeByGroup
+			m.rebuildSessionList()
+			m.highlight(groupLine(""))
+		}, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
+		"most recent":          {func(m *Model) { m.sessionListMode = prefs.ModeMostRecent }, wantSessionsFooterCluster},
+		"all":                  {func(m *Model) { m.sessionListMode = prefs.ModeAll }, wantSessionsFooterCluster},
+		"nothing":              {func(m *Model) { m.applySessions(nil) }, "n new · g groups · t theme · q quit"},
+		"a filter open":        {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "type to filter · ↵ / ↓ browse results · esc clear"},
+		"a pick's filter open": {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "type to filter · ↵ / ↓ browse results · esc clear"},
+		"no match":             {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "type to filter · esc clear"},
+		"opened on no match":   {func(m *Model) { m.sessionList.filterTo("zz", list.FilterApplied) }, "type to filter · esc clear"},
+		"a filter kept":        {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "↵ attach · ↑↓ navigate · esc clear filter · z snooze"},
+		"a filter kept, the preview beside": {func(m *Model) {
+			m.sessionList.filterTo("a", list.FilterApplied)
 			m.history = newPreviewHistory(keymapParityHistory{})
 			m.preview.open(true)
-		}, "␣ close preview   / type again   esc clear"},
-		"none left, one group": {func(m *Model) {
-			m.alone = groupAlone{on: true, name: "acme"}
-			m.sessionList.filterTo("zz", list.FilterApplied)
-		}, "/ type again   esc clear"},
-		"none left, picking": {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("zz", list.FilterApplied) }, "⏎ open   esc cancel"},
-		"a filter kept":      {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several"},
-		"picking":            {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
+		}, "↵ attach · ↑↓ navigate · esc close preview · z snooze"},
+		"picking": {func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · m toggle · ␣ preview · ⏎ open · esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := at(t, tt.change); got != tt.want {
@@ -94,7 +101,7 @@ func foldedList(t *testing.T, w int) Model {
 	m.groupEditor, m.projectStore = &groupHiderStub{}, stubProjectStore{}
 	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
 	m.sessionSnoozer, m.sessionKiller, m.sessionLabeller, m.sessionCreator = &snoozerStub{}, &killerStub{}, &recordingLabeller{}, quietCreator{}
-	m.history = newPreviewHistory(keymapParityHistory{})
+	m.history, m.themeState.source = newPreviewHistory(keymapParityHistory{}), newEntryThemeSource(t, false)
 	return m
 }
 
@@ -109,40 +116,42 @@ func acts(m Model, key tea.KeyPressMsg) bool {
 	return cmd != nil && whatever == nil || after.Selected() != "" || is != was && !empty
 }
 
-// By group the footer names the keys that work on the line the cursor is on, as the
-// keys themselves have it, and says what → would do there.
-func TestSessionsFooter_ByGroupNamesWhatWorksOnTheLine(t *testing.T) {
+// The footer names the keys that work on the line the cursor is on, as the keys
+// themselves have it, and says what ⏎ would do there.
+func TestSessionsFooter_NamesWhatWorksOnTheLine(t *testing.T) {
 	pressOf := func(key string) tea.KeyPressMsg {
 		switch key {
-		case "⏎":
+		case openKeyGlyph:
 			return keyEnter
-		case "→":
-			return keyRight
 		case previewKeyGlyph:
 			return keySpaceMsg()
 		}
 		return press([]rune(key)[0])
 	}
-	acme, asleep := lineID{lineGroup, "acme"}, lineID{lineAsleep, "acme"}
+	acme, asleep := groupLine("acme"), stateLine(stateAsleep)
 	for name, tt := range map[string]struct {
-		line         lineID
-		folded, open bool
-		fold         string
+		order  prefs.SessionListMode
+		line   lineID
+		folded bool
+		enter  string
 	}{
-		"a group's heading":              {line: acme, fold: "fold"},
-		"a folded group's":               {line: acme, folded: true, fold: "open group"},
-		"the heading over those in none": {line: lineID{lineGroup, ""}, fold: "fold"},
-		"a group's asleep sessions":      {line: asleep, fold: "open asleep"},
-		"those, listed":                  {line: asleep, open: true, fold: "fold asleep"},
-		"a session":                      {line: lineID{lineSession, "alpha"}, fold: "fold"},
-		"an asleep session":              {line: lineID{lineSession, "bravo"}, open: true, fold: "fold"},
-		"a session in no group":          {line: lineID{lineSession, "spare"}, fold: "fold"},
+		"a group's heading":              {prefs.ModeByGroup, acme, false, "fold"},
+		"a folded group's":               {prefs.ModeByGroup, acme, true, "unfold"},
+		"the heading over those in none": {prefs.ModeByGroup, groupLine(""), false, "fold"},
+		"a state's":                      {prefs.ModeByState, asleep, false, "fold"},
+		"a folded state's":               {prefs.ModeByState, asleep, true, "unfold"},
+		"a session":                      {prefs.ModeByGroup, lineID{lineSession, "alpha"}, false, "attach"},
+		"an asleep session":              {prefs.ModeByGroup, lineID{lineSession, "bravo"}, false, "attach"},
+		"a session in no group":          {prefs.ModeByGroup, lineID{lineSession, "spare"}, false, "attach"},
 	} {
 		for shown, opens := range map[string]bool{"": false, ", the preview open": true} {
 			t.Run(name+shown, func(t *testing.T) {
 				m := foldedList(t, 173)
-				m.changeFolds(func(f folds) folds { return f.withFolded("acme", tt.folded).withAsleepOpen("acme", tt.open) })
+				m.sessionListMode = tt.order
 				m.rebuildSessionList()
+				if tt.line.kind != lineSession {
+					m.setFolded(tt.line, tt.folded)
+				}
 				if opens {
 					m.preview.open(true)
 				}
@@ -157,28 +166,30 @@ func TestSessionsFooter_ByGroupNamesWhatWorksOnTheLine(t *testing.T) {
 					if !acts(m, pressOf(e.Key)) {
 						t.Errorf("it names %s %s, which does nothing there", e.Key, e.Action)
 					}
-					if e.Key == "→" && e.Action != tt.fold {
-						t.Errorf("→ is called %q, want %q", e.Action, tt.fold)
+					if e.Key == "⏎" && e.Action != tt.enter {
+						t.Errorf("⏎ is called %q, want %q", e.Action, tt.enter)
 					}
 				}
-				for _, key := range groupedFooterKeys {
-					if acts(m, pressOf(key)) && !slices.Contains(named, key) {
+				keys := groupedFooterKeys
+				if tt.order == prefs.ModeByState {
+					keys = footerKeys
+				}
+				for _, key := range keys {
+					// m there begins a pick, marking nothing.
+					if key != "m" && acts(m, pressOf(key)) && !slices.Contains(named, key) {
 						t.Errorf("it names %q, and not %s, which works there", named, key)
 					}
 				}
-				if first := map[bool]string{true: "⏎", false: "→"}[tt.line.kind == lineSession]; named[0] != first {
-					t.Errorf("it leads with %s, want %s", named[0], first)
-				}
-				opened, _ := pressKeys(m, keyRight)
-				if more := len(opened.sessionList.VisibleItems()) > len(m.sessionList.VisibleItems()); more != strings.HasPrefix(tt.fold, "open") {
-					t.Errorf("→, called %q, listed more: %v", tt.fold, more)
+				if named[0] != "⏎" {
+					t.Errorf("it leads with %s, want ⏎", named[0])
 				}
 			})
 		}
 	}
 }
 
-func TestSessionsFooter_OnAFoldedLine(t *testing.T) {
+func TestSessionsFooter_OnAHeading(t *testing.T) {
+	byState := func(m *Model) { m.sessionListMode = prefs.ModeByState; m.rebuildSessionList() }
 	for _, tt := range []struct {
 		name   string
 		width  int
@@ -186,12 +197,13 @@ func TestSessionsFooter_OnAFoldedLine(t *testing.T) {
 		change func(*Model)
 		want   string
 	}{
-		{"a heading", 108, lineID{lineGroup, "acme"}, func(*Model) {}, "→ fold   s order   g groups   h hide   n new   / find"},
-		{"a heading, on a phone", 73, lineID{lineGroup, "acme"}, func(*Model) {}, "→ fold   s order   g groups   h hide   n new   / find"},
-		{"no group's heading", 108, lineID{lineGroup, ""}, func(*Model) {}, "→ fold   s order   g groups   n new   / find"},
-		{"those asleep", 73, lineID{lineAsleep, "acme"}, func(*Model) {}, "→ open asleep   s order   g groups   h hide   n new   / find"},
-		{"the preview open", 108, lineID{lineAsleep, "acme"}, func(m *Model) { m.preview.open(true) }, "→ open asleep   ␣ close preview   s order   g groups   h hide   n new   / find"},
-		{"in a pick", 108, lineID{lineGroup, "acme"}, func(m *Model) { m.multiSelectMode = true }, "→ fold   ⏎ open   ↑↓ move   esc cancel"},
+		{"a group's", 108, groupLine("acme"), func(*Model) {}, "⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide"},
+		{"on a phone", 73, groupLine("acme"), func(*Model) {}, "⏎ fold · / filter · s switch view · n new · t theme · …"},
+		{"no group's", 108, groupLine(""), func(*Model) {}, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
+		{"folded", 108, groupLine("acme"), func(m *Model) { m.setFolded(groupLine("acme"), true) }, "⏎ unfold · / filter · s switch view · n new · t theme · g groups · h hide"},
+		{"a state's", 108, stateLine(stateAsleep), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
+		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · ␣ close preview · s switch view · n new · t theme · g groups · h hide"},
+		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · ⏎ open · esc cancel"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := foldedList(t, tt.width)
@@ -207,8 +219,8 @@ func TestSessionsFooter_OnAFoldedLine(t *testing.T) {
 // No footer names a key on a session it is of no use to: z on one asleep, nor, on one on
 // its way out, what only says so. What follows closes up.
 func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
-	const open, snooze, rename, kill, between = "⏎ open", "z snooze", "r rename", "k kill", "   "
-	keys := map[string]tea.KeyPressMsg{open: keyEnter, snooze: press('z'), rename: press('r'), kill: press('k')}
+	const open, snooze, between = "⏎ attach", "z snooze", "  "
+	keys := map[string]tea.KeyPressMsg{open: keyEnter, snooze: press('z')}
 	sessions := map[string]struct {
 		name  string
 		fate  fate
@@ -216,7 +228,7 @@ func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
 	}{
 		"asleep":             {"bravo", stays, []string{snooze}},
 		"on its way asleep":  {"spare", sleeps, []string{open, snooze}},
-		"on its way out":     {"spare", dies, []string{open, snooze, rename, kill}},
+		"on its way out":     {"spare", dies, []string{open, snooze}},
 		"only being renamed": {"spare", stays, nil},
 	}
 	for name, tt := range map[string]struct {
@@ -244,12 +256,14 @@ func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
 			m, _ = pressKeys(m, press('x')) // Its preview, open, is read.
 			rows := screen(m)
 			footer := strings.TrimSuffix(strings.TrimRight(rows[len(rows)-1], " "), wantFooterHelpAnchor)
-			return m, strings.Split(strings.TrimSpace(footer), between)
+			footer = strings.TrimSuffix(strings.ReplaceAll(strings.TrimSpace(footer), footerEntrySeparator, between), between+"…")
+			footer = strings.ReplaceAll(footer, foundKeyGlyph, openKeyGlyph)
+			return m, strings.Split(footer, between)
 		}
 		for being, session := range sessions {
 			t.Run(name+", "+being, func(t *testing.T) {
 				_, awake := on(t, "alpha", stays)
-				if !slices.Contains(awake, open) || !slices.Contains(awake, snooze) {
+				if !slices.Contains(awake, open) || tt.wide && !slices.Contains(awake, snooze) {
 					t.Fatalf("on one awake the footer names %q", awake)
 				}
 				m, named := on(t, session.name, session.fate)
@@ -269,46 +283,18 @@ func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
 	}
 }
 
-// With the box open and nothing typed the cursor may still be on a line that is no
-// session's, which Enter opens nothing from, as it does from a session on its way out.
-func TestSessionsFooter_TheBoxNamesOpenOnlyOnASession(t *testing.T) {
-	for _, tt := range []struct {
-		line lineID
-		want string
-	}{
-		{lineID{lineGroup, "acme"}, "⇥ more keys   esc clear   ↑↓ move"},
-		{lineID{lineAsleep, "acme"}, "⇥ more keys   esc clear   ↑↓ move"},
-		{lineID{lineSession, "alpha"}, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
-		{lineID{lineSession, "spare"}, "⇥ more keys   esc clear   ↑↓ move"},
-	} {
-		m := foldedList(t, 108)
-		m.acts = []*sessionAct{{session: Session{Name: "spare"}, fate: dies}}
-		m.highlight(tt.line)
-		m, _ = pressKeys(m, keySlash)
-		if m.highlighted() == nil || idOf(m.highlighted()) != tt.line || !m.sessionList.SettingFilter() {
-			t.Fatalf("the box open, the cursor is on %v, want %v", m.highlighted(), tt.line)
-		}
-		if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); got != tt.want {
-			t.Errorf("on %v the footer names %q, want %q", tt.line, got, tt.want)
-		}
-		if entered, _ := pressKeys(m, keyEnter); (entered.Selected() != "") != strings.HasPrefix(tt.want, "⏎") {
-			t.Errorf("on %v Enter opens %q", tt.line, entered.Selected())
-		}
-	}
-}
-
-// On a phone the box still names the way out of it to the keys, and the matches it
-// is left for what is most wanted of one.
+// On a phone the box still names the way out of it, and the matches it is left for what
+// is most wanted of one.
 func TestSessionsFooter_FindingOnAPhoneKeepsWhatMattersMost(t *testing.T) {
 	for _, tt := range []struct {
 		width int
 		state list.FilterState
 		want  string
 	}{
-		{73, list.Filtering, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
-		{50, list.Filtering, "⏎ open   ⇥ more keys   esc clear"},
-		{73, list.FilterApplied, "⏎ open   ␣ preview   z snooze   / type again   esc clear"},
-		{50, list.FilterApplied, "⏎ open   ␣ preview   z snooze"},
+		{73, list.Filtering, "type to filter · ↵ / ↓ browse results · esc clear"},
+		{50, list.Filtering, "type to filter · esc clear · …"},
+		{73, list.FilterApplied, "↵ attach · ↑↓ navigate · esc clear filter · z snooze"},
+		{50, list.FilterApplied, "↵ attach · esc clear filter · …"},
 	} {
 		m := listModel(t, prefs.ModeByState, tt.width, 30, pointerSessions("alpha", "bravo"), project.Catalog{})
 		m.sessionList.filterTo("a", tt.state)
@@ -354,7 +340,7 @@ func TestFinding_TheKeysItsFootersNameWork(t *testing.T) {
 
 func TestSessionsFooter_PaintsCanvasNoEdgeBleed(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		footer := renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(hintsOf(sessionsKeymap()), referenceFooterWidth, th, false)
 		if seq := canvasSeq(t, th); !strings.Contains(footer, seq) {
 			t.Errorf("footer does not paint the canvas background sequence %q:\n%s", seq, footer)
 		}

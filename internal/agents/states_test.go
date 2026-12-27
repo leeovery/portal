@@ -11,6 +11,7 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/state"
@@ -93,17 +94,21 @@ func TestDoingReadsTheProcessesRunning(t *testing.T) {
 	held := record(at(working, ""))
 	held.Program = backend.Process{PID: p.PID, Started: p.Started}
 	write(t, dir, agents.Records{session: held})
-	sessions, err := agents.In(dir).Read()
-	if err != nil {
-		t.Fatalf("Read = %v", err)
+	doing := func() agents.Doing {
+		t.Helper()
+		sessions, err := agents.In(dir).Read()
+		if err != nil {
+			t.Fatalf("Read = %v", err)
+		}
+		return sessions.Doing(session, created, sessionPID)
 	}
 
-	if got := sessions.Doing(session, created, sessionPID); got.Mark != agents.Working {
+	if got := doing(); got.Mark != agents.Working {
 		t.Errorf("Doing with its program running = %s, want working", got.Mark)
 	}
 	_ = child.Process.Kill()
 	_ = child.Wait()
-	if got := sessions.Doing(session, created, sessionPID); got != (agents.Doing{}) {
+	if got := doing(); got != (agents.Doing{}) {
 		t.Errorf("Doing with its program killed = %+v, want no agent", got)
 	}
 }
@@ -134,7 +139,7 @@ func TestStatesFile(t *testing.T) {
 	t.Run("none is no agent anywhere, and no error", func(t *testing.T) {
 		dir := t.TempDir()
 		sessions, err := agents.In(dir).Read()
-		if err != nil || sessions.Doing(session, created, sessionPID) != (agents.Doing{}) || sessions.Work(session, created, sessionPID) != agents.NotAtWork {
+		if err != nil || sessions.Doing(session, created, sessionPID) != (agents.Doing{}) || sessions.Work(session, created, sessionPID, foreground.Jobs{}) != agents.NotAtWork {
 			t.Errorf("Read = %v, want no agent and no error", err)
 		}
 		if _, err := os.Stat(agents.Path(dir)); !errors.Is(err, os.ErrNotExist) {
@@ -167,8 +172,8 @@ func TestStatesFile(t *testing.T) {
 			if err == nil || sessions.Doing(session, created, sessionPID) != (agents.Doing{}) {
 				t.Errorf("Read of %s = %v, want an error and no agent", body, err)
 			}
-			if got := sessions.Work(session, created, sessionPID); got != agents.WorkUntold {
-				t.Errorf("Work = %d, want nothing told", got)
+			if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != agents.WorkUntold {
+				t.Errorf("Work = %+v, want nothing told", got)
 			}
 		})
 	}

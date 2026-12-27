@@ -10,7 +10,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	t.Run("opens by state for a missing prefs file", func(t *testing.T) {
+	t.Run("opens on all for a missing prefs file", func(t *testing.T) {
 		dir := t.TempDir()
 		store := prefs.NewStore(filepath.Join(dir, "nonexistent", "prefs.json"))
 
@@ -18,12 +18,12 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeByState {
-			t.Errorf("mode = %v, want ModeByState", mode)
+		if mode != prefs.ModeAll {
+			t.Errorf("mode = %v, want ModeAll", mode)
 		}
 	})
 
-	t.Run("opens by state for an empty prefs file", func(t *testing.T) {
+	t.Run("opens on all for an empty prefs file", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte(""), 0o644); err != nil {
@@ -35,12 +35,12 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeByState {
-			t.Errorf("mode = %v, want ModeByState", mode)
+		if mode != prefs.ModeAll {
+			t.Errorf("mode = %v, want ModeAll", mode)
 		}
 	})
 
-	t.Run("opens by state for corrupt unparseable JSON", func(t *testing.T) {
+	t.Run("opens on all for corrupt unparseable JSON", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte("{invalid json!!!"), 0o644); err != nil {
@@ -52,12 +52,12 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeByState {
-			t.Errorf("mode = %v, want ModeByState", mode)
+		if mode != prefs.ModeAll {
+			t.Errorf("mode = %v, want ModeAll", mode)
 		}
 	})
 
-	t.Run("opens by state for an unrecognised mode value", func(t *testing.T) {
+	t.Run("opens on all for an unrecognised mode value", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"by-galaxy"}`), 0o644); err != nil {
@@ -69,21 +69,21 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeByState {
-			t.Errorf("mode = %v, want ModeByState", mode)
+		if mode != prefs.ModeAll {
+			t.Errorf("mode = %v, want ModeAll", mode)
 		}
 	})
 }
 
 func TestRoundTrip(t *testing.T) {
 	for _, retired := range []string{"flat", "by-project"} {
-		t.Run("reads "+retired+", as an older Portal wrote it, as by state", func(t *testing.T) {
+		t.Run("reads "+retired+", as an older Portal wrote it, as all", func(t *testing.T) {
 			filePath := filepath.Join(t.TempDir(), "prefs.json")
 			if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"`+retired+`"}`), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeByState {
-				t.Errorf("Load = %v, %v, want ModeByState", mode, err)
+			if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeAll {
+				t.Errorf("Load = %v, %v, want ModeAll", mode, err)
 			}
 		})
 	}
@@ -95,6 +95,18 @@ func TestRoundTrip(t *testing.T) {
 		}
 		if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeByGroup {
 			t.Errorf("Load = %v, %v, want ModeByGroup", mode, err)
+		}
+	})
+
+	t.Run("round-trips every order", func(t *testing.T) {
+		store := prefs.NewStore(filepath.Join(t.TempDir(), "prefs.json"))
+		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+			if err := store.Save(order); err != nil {
+				t.Fatal(err)
+			}
+			if mode, err := store.Load(); err != nil || mode != order {
+				t.Errorf("%s loads as %s, %v", order, mode, err)
+			}
 		}
 	})
 
@@ -171,6 +183,7 @@ func TestModeString(t *testing.T) {
 		mode prefs.SessionListMode
 		want string
 	}{
+		{prefs.ModeAll, "all"},
 		{prefs.ModeByState, "by-state"},
 		{prefs.ModeMostRecent, "most-recent"},
 		{prefs.ModeByGroup, "by-group"},

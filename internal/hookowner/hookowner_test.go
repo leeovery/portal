@@ -3,12 +3,14 @@ package hookowner_test
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
@@ -473,4 +475,28 @@ func TestWorkDirInReadsTheProgramsOwnDirectory(t *testing.T) {
 			t.Errorf("WorkDirIn = %q, %v; want ErrTimeout", got, err)
 		}
 	})
+}
+
+// A program's going takes its session's directory, and says nothing of what has
+// the terminal.
+func TestFindWorkOfAProgramLeft(t *testing.T) {
+	for name, then := range map[string]func(tb *table){
+		"gone, its command still stored": func(tb *table) { tb.end(agent) },
+		"that can't be read":             func(tb *table) { tb.unread[agent] = errors.New("sysctl refused") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			tb := chain(running(agent, "agent"), running(hook, "portal"))
+			held := hooks.Snapshot{"api": {hooks.EventOnResume.String(): {Command: "agent --resume", Owner: tb.lineage(t).Owner()}}}
+			session := backend.Session{Name: "api", Answered: true, Dir: "/srv/api", PID: shell, Created: created}
+			fake := backendtest.New(session)
+			fake.SetHasTerminal("api", foreground.AtPrompt())
+			then(tb)
+
+			got, err := tb.judge().FindWork(t.Context(), fake, held, []backend.Session{session})
+
+			if err != nil || len(got.Dirs) != 0 || !maps.Equal(got.Foregrounds, map[string]foreground.State{"api": foreground.AtPrompt()}) {
+				t.Errorf("FindWork = %+v, %v; want no directory, and the shell at its prompt", got, err)
+			}
+		})
+	}
 }
