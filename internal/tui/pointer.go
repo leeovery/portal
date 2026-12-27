@@ -238,9 +238,6 @@ func (m Model) orderTapped(tapped namedOrder) (tea.Model, tea.Cmd) {
 	if !named || tapped.order == m.sessionListMode || m.landingPending() {
 		return m, nil
 	}
-	if m.abortBannerText != "" {
-		m.clearAbortBanner()
-	}
 	m.clearNotice(tea.KeyPressMsg{Code: 's', Text: "s"})
 	return m.putInOrder(tapped.order), nil
 }

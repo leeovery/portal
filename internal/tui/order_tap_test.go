@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 )
 
@@ -41,10 +42,12 @@ func tappedAt(t *testing.T, m Model, x, y int) (Model, tea.Cmd) {
 }
 
 // inOrder is a picker w cells wide in order, with somewhere to keep it, and two groups
-// folded, the last among them.
+// folded, the last among them. From that one, which no other order has a line for or
+// after, the highlight goes to the last session: another by state than by most recent.
 func inOrder(t *testing.T, order prefs.SessionListMode, w int) (Model, *fakeModePersister) {
 	t.Helper()
-	m := listModel(t, order, w, 40, orderedSessions(), orderedCatalog())
+	oldest := in(notes, doing("attic", agents.Idle, 90*time.Hour))
+	m := listModel(t, order, w, 40, append(without(orderedSessions(), "wedge"), oldest), orderedCatalog())
 	kept := &fakeModePersister{}
 	m.modePersister, m.history = kept, newPreviewHistory(keymapParityHistory{})
 	m.folds = m.folds.withFolded("Lumen", true).withFolded("", true)
@@ -87,6 +90,38 @@ func TestATapOnAnOrderDoesAsTheOrderKeyWould(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Before the picker has settled on what it opens with, the first step of the order finds
+// the highlight chosen by no one, and the next finds the user begun.
+func TestTwoOrdersOnBeforeThePickerHasSettled(t *testing.T) {
+	m := coldBootInterim(t, orderedSessions())
+	m.moveSessionCursor("banner")
+	want, _ := pressKeys(m, keyS, keyS)
+	x, y := orderAt(t, m, "most recent")
+	tapped, _ := tappedAt(t, m, x, y)
+	back, _ := pressKeys(m, keyShiftTab)
+	for name, got := range map[string]Model{"a tap": tapped, "shift+tab": back} {
+		if got.sessionListMode != prefs.ModeMostRecent || got.highlighted() == nil || idOf(got.highlighted()) != idOf(want.highlighted()) {
+			t.Errorf("%s went to %v in %s, want %v in most recent, as s twice does", name, idOf(got.highlighted()), got.sessionListMode, idOf(want.highlighted()))
+		}
+	}
+}
+
+// All three are named, and take a tap, from the very width they fit in.
+func TestTheNarrowestHeaderThatNamesTheThreeOrders(t *testing.T) {
+	const fits = 2 + len("P O R T A L |") + 2 + len(" by state  by group  most recent ") + 2
+	m, _ := inOrder(t, prefs.ModeByState, fits)
+	for _, o := range orderNames {
+		x, y := orderAt(t, m, o.name)
+		if got, _ := tappedAt(t, m, x, y); got.sessionListMode != o.order {
+			t.Errorf("at %d cells a tap on %q left it in %s", fits, o.name, got.sessionListMode)
+		}
+	}
+	m, _ = inOrder(t, prefs.ModeByState, fits-1)
+	if _, text := headerOn(t, m); strings.Contains(string(text), "by group") || !strings.Contains(string(text), " by state ") {
+		t.Errorf("at %d cells the header is %q, want the order in use alone", fits-1, string(text))
 	}
 }
 

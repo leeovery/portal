@@ -351,6 +351,7 @@ func (m Model) putInOrder(order prefs.SessionListMode) Model {
 	for m.sessionListMode != order {
 		m.sessionListMode = nextOrder(m.sessionListMode)
 		m.rebuildSessionList()
+		m.begun = true // As a press of s would leave it for the next.
 	}
 	if m.modePersister != nil {
 		_ = m.modePersister.Save(order)

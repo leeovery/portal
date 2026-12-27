@@ -30,7 +30,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot |
 | `/` | [Find a session](#finding-a-session) |
 | `s`, `Tab` | Change the [order](#the-session-list): by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
-| `Shift+Tab` | Go back an order |
+| `Shift+Tab` | Go back an order (not while finding) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions |
 | `h` | By group, hide the group |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
