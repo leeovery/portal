@@ -50,7 +50,7 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 	_, frame := stillFrame(t, "sessions-help")
 
 	assertLineHolds(t, frame, "? Keybindings", "esc close")
-	assertLineHolds(t, frame, "/", "Find a session")
+	assertLineHolds(t, frame, "/", "Filter sessions")
 	assertLineHolds(t, frame, "n", "Start a new session")
 	if strings.Contains(frame, "orchard-pipeline-code-based") {
 		t.Errorf("the modal draws over a cleared list, yet a session row shows:\n%s", frame)

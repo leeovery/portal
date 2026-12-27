@@ -33,7 +33,7 @@
     ▼ NO GROUP  1
     $ dev server                             sundial                        shell                      2m
 
-    1 group hidden: lumen   g groups
+    1 group hidden: lumen
 
 
 
@@ -41,4 +41,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   g groups   h hide   e edit project   n new   / find                ? help
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · …     ? help

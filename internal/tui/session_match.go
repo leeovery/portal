@@ -17,14 +17,36 @@ type sought struct {
 	whole bool
 }
 
-// match is where in a text what is sought is, and how well it is found there, the
-// highest the best.
+// match is where in a text what is sought is, and how well it is found there: whole
+// before scattered, and then the highest score first.
 type match struct {
 	at    []resolver.Span
+	whole bool
 	score int
 }
 
-// fuzzily is where text has the letters of sought in order, in any case.
+// byBest puts the better of two matches first.
+func byBest(a, b match) int {
+	if a.whole != b.whole {
+		if a.whole {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(b.score, a.score)
+}
+
+// found is where text has sought whole, or, failing that, its letters in order.
+func found(sought, text string) (match, bool) {
+	m, ok := fuzzily(sought, text)
+	if at := resolver.FindTerm(sought, text); len(at) > 0 {
+		m.at, m.whole, ok = at, true, true
+	}
+	return m, ok
+}
+
+// fuzzily is where text has the letters of sought in order, in any case. Each is the
+// first there is that will do, so one that stands whole can be missed.
 func fuzzily(sought, text string) (match, bool) {
 	found := fuzzy.Find(sought, []string{text})
 	if len(found) == 0 {
@@ -74,24 +96,25 @@ func (i SessionItem) texts() []foundIn {
 // textGap parts the texts as they are joined.
 const textGap = " "
 
-// among is where text has the letters sought, its texts joined, all of them only where
-// those the row doesn't show as its place haven't got them, so that how well one is
-// found goes by where it lives only for what nothing else says.
+// among is where texts, joined, have what is sought. Its score goes by where the session
+// lives only for what nothing else says.
 func among(texts []foundIn, sought string) (match, bool) {
-	join := func(texts []foundIn) string {
-		all := make([]string, len(texts))
-		for i, t := range texts {
-			all[i] = t.text
-		}
-		return strings.Join(all, textGap)
+	all := make([]string, len(texts))
+	for i, t := range texts {
+		all[i] = t.text
 	}
+	m, ok := found(sought, strings.Join(all, textGap))
 	last := len(texts) - 1
-	if texts[last].cell == placeCell {
-		if m, ok := fuzzily(sought, join(texts[:last])); ok {
-			return m, true
+	if !ok || texts[last].cell != placeCell {
+		return m, ok
+	}
+	if unplaced, scattered := fuzzily(sought, strings.Join(all[:last], textGap)); scattered {
+		m.score = unplaced.score
+		if !m.whole {
+			m = unplaced
 		}
 	}
-	return fuzzily(sought, join(texts))
+	return m, true
 }
 
 // in is where i has what is sought, its texts joined, and how well. Whole text is held or
@@ -114,15 +137,15 @@ func (s sought) together(texts []foundIn) []foundIn {
 	return found
 }
 
-// lettered are those of texts that m has a letter in, m being of them joined.
+// lettered are those of texts that m has any of, m being of them joined.
 func lettered(texts []foundIn, m match) []foundIn {
 	var found []foundIn
 	from := 0
 	for _, t := range texts {
 		to := from + len(t.text)
 		for _, at := range m.at {
-			if from <= at.From && at.From < to {
-				t.at = append(t.at, resolver.Span{From: at.From - from, To: min(at.To, to) - from})
+			if at.From < to && at.To > from {
+				t.at = append(t.at, resolver.Span{From: max(at.From, from) - from, To: min(at.To, to) - from})
 			}
 		}
 		if len(t.at) > 0 {
@@ -164,18 +187,18 @@ func (s sought) marked(i SessionItem) (name []resolver.Span, place foundIn) {
 func (s sought) find(rows []SessionItem) []SessionItem {
 	type ranked struct {
 		SessionItem
-		score int
+		match
 	}
-	var found []ranked
+	var ranks []ranked
 	for _, row := range rows {
 		if m, ok := s.in(row); ok {
-			found = append(found, ranked{row, m.score})
+			ranks = append(ranks, ranked{row, m})
 		}
 	}
-	slices.SortStableFunc(found, func(a, b ranked) int { return cmp.Compare(b.score, a.score) })
-	items := make([]SessionItem, len(found))
-	for i, f := range found {
-		items[i] = f.SessionItem
+	slices.SortStableFunc(ranks, func(a, b ranked) int { return byBest(a.match, b.match) })
+	items := make([]SessionItem, len(ranks))
+	for i, r := range ranks {
+		items[i] = r.SessionItem
 	}
 	return items
 }

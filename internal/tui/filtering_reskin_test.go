@@ -135,7 +135,7 @@ func TestFiltering_ListActiveFooter(t *testing.T) {
 	m := enterListActive(t, testDarkTheme(t))
 	view := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"⏎ open", "␣ preview", "/ type again", "esc clear"} {
+	for _, want := range []string{"↵ attach", "↑↓ navigate", "esc clear filter"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("list-active footer missing %q:\n%s", want, view)
 		}

@@ -483,12 +483,8 @@ func (r *rowCells) hiddenGroups(names []string) {
 	if len(names) != 1 {
 		what = fmt.Sprintf("%d groups hidden: ", len(names))
 	}
-	hint := []inkedText{{bold(accentKey), "   " + groupsKey}, {plain(textSubtle), " groups"}}
 	r.to(markColumn)
-	r.putWithin(r.width-edgeCells-cellsOf(hint), plain(textSubtle), what+strings.Join(names, ", "))
-	for _, p := range hint {
-		r.put(p.ink, p.text)
-	}
+	r.putWithin(r.width-edgeCells, plain(textSubtle), what+strings.Join(names, ", "))
 }
 
 // below says how many sessions are out of view under the list's last lines.

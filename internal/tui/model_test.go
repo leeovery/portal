@@ -960,12 +960,12 @@ func TestSessionListHelpBar(t *testing.T) {
 
 		view := updated.View().Content
 
-		for _, desc := range []string{"open", "preview", "order", "new", "snooze", "find", "pick several", "help"} {
+		for _, desc := range []string{"attach", "filter", "preview", "switch view", "new", "theme", "multi", "groups", "snooze", "help"} {
 			if !strings.Contains(view, desc) {
 				t.Errorf("the footer should contain %q, got:\n%s", desc, view)
 			}
 		}
-		for _, desc := range []string{"move", "rename", "kill", "projects", "theme", "quit"} {
+		for _, desc := range []string{"navigate", "rename", "kill", "projects", "quit"} {
 			if strings.Contains(view, desc) {
 				t.Errorf("the footer must not contain %q, got:\n%s", desc, view)
 			}

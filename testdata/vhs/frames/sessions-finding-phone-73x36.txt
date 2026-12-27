@@ -15,8 +15,8 @@
     … sign-in redirects twice          harbour/web                 11m
     · upgrade the engine               harbour/workflows            2h
     ✓ move secrets out of the cluster  harbour/infra               22m
-    z search ranking                   ~/Code/orchard/lab           5d
     … worker shutdown breaks jobs      harbour/api                  3m
+    z search ranking                   ~/Code/orchard/lab           5d
 
 
 

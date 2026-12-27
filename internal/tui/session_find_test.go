@@ -43,7 +43,7 @@ func TestFinding_ByWhatASessionShowsItselfBy(t *testing.T) {
 		"ledger": "api-x7Kd9a", "R SYN": "api-x7Kd9a", // its label
 		"x7kd":   "api-x7Kd9a",                          // its name
 		"~/work": "api-x7Kd9a", "/srv/ch": "chart-e5f6", // its folder
-		"notes": "blog-c3d4",                                                    // its project
+		"notes":    "blog-c3d4",                                                    // its project
 		"acme/api": "api-x7Kd9a", "lumen": "chart-e5f6", "Lumen/app": "chart-e5f6", // its group, a hidden one's too
 		" blog ": "blog-c3d4",                                                // the spaces about it are no part of it
 		"lgy":    "api-x7Kd9a", "lumenapp": "chart-e5f6", "a7": "api-x7Kd9a", // scattered

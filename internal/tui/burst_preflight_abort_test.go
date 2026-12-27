@@ -166,8 +166,8 @@ func TestBurstPreflightAbort_EscDismissesWithoutExitingMode(t *testing.T) {
 		t.Error("the survivor must stay marked after dismissal")
 	}
 	am.termWidth = 120
-	if footer := footerVisible(renderSessionsFooter(am.footerEntries(), am.contentWidth(), am.themeState.active, am.colourless)); !strings.Contains(footer, "m pick") {
-		t.Errorf("after dismissal the multi-select footer must render (missing 'm pick'):\n%s", footer)
+	if footer := footerVisible(renderSessionsFooter(am.footerEntries(), am.contentWidth(), am.themeState.active, am.colourless)); !strings.Contains(footer, "m toggle") {
+		t.Errorf("after dismissal the multi-select footer must render (missing 'm toggle'):\n%s", footer)
 	}
 
 	after2, _ := am.updateSessionList(tea.KeyPressMsg{Code: tea.KeyEscape})

@@ -583,13 +583,13 @@ func TestHidingAGroup(t *testing.T) {
 		}
 	})
 
-	t.Run("the list says which are, and the key that shows them", func(t *testing.T) {
+	t.Run("the list says which are, and names no key", func(t *testing.T) {
 		m, _, _ := byGroupModel(t, "Lumen")
-		if got := rowWith(t, m, "hidden"); got != "  1 group hidden: Lumen   g groups" {
+		if got := rowWith(t, m, "hidden"); got != "  1 group hidden: Lumen" {
 			t.Errorf("the line reads %q", got)
 		}
 		m, _, _ = byGroupModel(t, "Lumen", "acme")
-		if got := rowWith(t, m, "hidden"); got != "  2 groups hidden: acme, Lumen   g groups" {
+		if got := rowWith(t, m, "hidden"); got != "  2 groups hidden: acme, Lumen" {
 			t.Errorf("the line reads %q", got)
 		}
 		if m, _, _ = byGroupModel(t); strings.Contains(listText(m), "hidden") {

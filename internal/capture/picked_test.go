@@ -29,15 +29,15 @@ var picked = []string{
 // folds; the columns' names; what is typed in a box, and what more it finds; and the
 // footer, which names other keys.
 var redrawn = map[string][]int{
-	"sessions-by-state":       {2, 5, 10, 16, 22, 28, 31},
-	"sessions-by-state-phone": {2, 5, 10, 16, 22, 28, 31},
-	"sessions-one-group":      {2, 7, 10, 13, 17, 20},
-	"sessions-most-recent":    {2, 4},
-	"sessions-snoozed":        {2, 7, 12, 18, 24, 29, 32},
+	"sessions-by-state":       {2, 5, 10, 16, 22, 28, 31, 44},
+	"sessions-by-state-phone": {2, 5, 10, 16, 22, 28, 31, 36},
+	"sessions-one-group":      {2, 7, 10, 13, 17, 20, 44},
+	"sessions-most-recent":    {2, 4, 44},
+	"sessions-snoozed":        {2, 7, 12, 18, 24, 29, 32, 44},
 	"new-session":             {14},
 	"new-session-typing":      {14, 22},
-	"preview-beside":          {2, 5, 10, 16, 22, 28, 31},
-	"preview-beside-tablet":   {2, 5, 10, 16, 22, 28, 31},
+	"preview-beside":          {2, 5, 10, 16, 22, 28, 31, 53},
+	"preview-beside-tablet":   {2, 5, 10, 16, 22, 28, 31, 44},
 	"preview-phone":           {36},
 	"sessions-restarted":      {2, 7, 25, 44},
 }

@@ -194,7 +194,7 @@ func TestTypingInTheNewSessionCardMatches(t *testing.T) {
 		"a group":                       {"harbo", []string{"code/harbour/api", "code/harbour/web"}},
 		"a folder":                      {"code/l", []string{"code/loom", "code/lumen"}},
 		"a hidden group's, typed for":   {"candle", []string{"code/lumen"}},
-		"an alias of no project":        {"dl", []string{"downloads", "code/loom", "code/lumen"}},
+		"an alias of no project":        {"dl", []string{"downloads", "code/lumen"}},
 		"not an alias of a folder gone": {"olda", nil},
 		"a name whole before a part":    {"web", []string{"code/harbour/web"}},
 		"nothing":                       {"zzz", nil},
@@ -333,6 +333,29 @@ func TestNoFolderIsFoundByTheHomeFoldersName(t *testing.T) {
 	m := typeKeys(t, newCardStage().open(t), "user")
 	if got := m.offers().dirs; len(got) != 0 {
 		t.Errorf("user offers %q, want none", got)
+	}
+}
+
+// Letters may be scattered in a project's name or an alias alone, and what has them
+// together comes first: Enter starts a session in the first.
+func TestTheNewSessionCardPutsWhatIsTypedWholeFirst(t *testing.T) {
+	s := newCardStage()
+	s.store.catalog = project.Catalog{
+		Projects: []project.Project{
+			{Path: "/home/user/code/orchard/cms", Name: "cms"},
+			{Path: "/home/user/code/dark-ocean-css", Name: "dark-ocean-css"},
+			{Path: "/home/user/code/deploy-docs", Name: "deploy-docs"},
+			{Path: "/home/user/docs/site", Name: "site"},
+		},
+		Groups: []project.Group{{Name: "dover-coast-shop", Folders: []string{"/home/user/code/orchard"}}},
+	}
+	m := typeKeys(t, s.open(t), "docs")
+	var got []string
+	for _, f := range m.offers().folders {
+		got = append(got, f.name)
+	}
+	if want := []string{"site", "deploy-docs", "dark-ocean-css"}; !slices.Equal(got, want) {
+		t.Errorf("docs offers %q, want %q", got, want)
 	}
 }
 

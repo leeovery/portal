@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several"
+	wantSessionsFooterCluster = "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze"
 	wantFooterHelpAnchor      = "? help"
 )
 
@@ -43,7 +43,7 @@ func TestFooterRevision_SessionsPinnedCopy(t *testing.T) {
 	}
 }
 
-// A narrower footer loses its keys one at a time, whole, from the right, and
+// A narrower footer loses its keys one at a time, whole, from the right, saying so, and
 // its help key last of all.
 func TestFooterRevision_SessionsKeysGoFromTheRight(t *testing.T) {
 	previous := wantSessionsFooterCluster
@@ -56,8 +56,10 @@ func TestFooterRevision_SessionsKeysGoFromTheRight(t *testing.T) {
 		}
 		cluster, anchor := splitFooterRow(footerRowVisible(t, footer))
 		if cluster != previous {
-			if cut := previous[:max(strings.LastIndex(previous, "   "), 0)]; cluster != cut {
-				t.Fatalf("at %d cells the footer reads %q after %q, want its last key alone gone", w, cluster, previous)
+			kept := strings.TrimSuffix(strings.TrimSuffix(previous, "…"), footerEntrySeparator)
+			cut := kept[:max(strings.LastIndex(kept, footerEntrySeparator), 0)]
+			if want := strings.TrimPrefix(cut+footerEntrySeparator+"…", footerEntrySeparator); cluster != want && (kept != "" || cluster != "") {
+				t.Fatalf("at %d cells the footer reads %q after %q, want %q", w, cluster, previous, want)
 			}
 			previous = cluster
 		}
@@ -134,8 +136,8 @@ func TestFooterRevision_BlockedMultiKeyFilteredInLockstep(t *testing.T) {
 		t.Fatal("precondition: a supported terminal must keep the m entry")
 	}
 	supportedRow := footerRowVisible(t, sessionsFooterOf(widened(supported)))
-	if !strings.Contains(supportedRow, "m pick several") {
-		t.Errorf("a supported terminal's footer must carry `m pick several`:\n%s", supportedRow)
+	if !strings.Contains(supportedRow, "m multi") {
+		t.Errorf("a supported terminal's footer must carry `m multi`:\n%s", supportedRow)
 	}
 
 	blocked := unsupportedResolvedModel(t, appleTerminalIdentity())
@@ -146,10 +148,10 @@ func TestFooterRevision_BlockedMultiKeyFilteredInLockstep(t *testing.T) {
 		t.Error("the call-site keymap must DROP m on a resolved-unsupported terminal")
 	}
 	blockedRow := footerRowVisible(t, sessionsFooterOf(widened(blocked)))
-	if strings.Contains(blockedRow, "m pick several") {
-		t.Errorf("the blocked footer still advertises `m pick several` (footer and help filter in lockstep):\n%s", blockedRow)
+	if strings.Contains(blockedRow, "m multi") {
+		t.Errorf("the blocked footer still advertises `m multi` (footer and help filter in lockstep):\n%s", blockedRow)
 	}
-	if body := footerVisible(helpModalBody(blocked.sessionsHelpKeymap(), th, false)); strings.Contains(body, "Pick several to open") {
+	if body := footerVisible(helpModalBody(blocked.sessionsHelpKeymap(), th, false)); strings.Contains(body, "Multi-select mode") {
 		t.Errorf("the blocked help body still lists the multi-select row:\n%s", body)
 	}
 }

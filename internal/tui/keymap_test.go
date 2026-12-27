@@ -31,7 +31,7 @@ func TestSessionsKeymap(t *testing.T) {
 	})
 
 	t.Run("every key a footer names is one of them", func(t *testing.T) {
-		for _, keys := range [][]string{footerKeys, groupedFooterKeys, emptyListKeys, foundKeys} {
+		for _, keys := range [][]string{footerKeys, groupedFooterKeys, emptyListKeys, emptyGroupKeys} {
 			if got := keysNamed(entries, keys); len(got) != len(keys) {
 				t.Errorf("%q finds %+v", keys, got)
 			}

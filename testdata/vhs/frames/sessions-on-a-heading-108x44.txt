@@ -41,4 +41,4 @@
     z print styles                           quill                          asleep                     5d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ fold   s order   g groups   h hide   n new   / find                                             ? help
+  ⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide                           ? help

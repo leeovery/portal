@@ -50,15 +50,13 @@ func (m Model) sessionsHeader() string {
 	th, w := m.themeState.active, m.contentWidth()
 	left := m.headerLead()
 	room, note, hidden := w-lipgloss.Width(left), m.sessionsNote(), m.hiddenNote()
-	if len(hidden) > 0 {
+	switch beside := room - noteGap - cellsOf(note); {
+	case m.finding() && len(note) > 0 && beside >= leastFindCells:
+		room = beside
+	case len(hidden) > 0:
 		room -= 1 + cellsOf(hidden)
-	}
-	if m.finding() && len(note) > 0 {
-		if beside := room - noteGap - cellsOf(note); beside >= leastFindCells {
-			room = beside
-		} else {
-			note = nil
-		}
+	case m.finding():
+		note = nil
 	}
 	left += m.shownInHeader(room)
 	if len(hidden) > 0 && w-lipgloss.Width(left) < 1+cellsOf(note) {

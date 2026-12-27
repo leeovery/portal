@@ -94,12 +94,12 @@ func (m Model) startFolders(known []startFolder) []startFolder {
 		case slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, text) }):
 			exact = append(exact, f)
 		default:
-			if score, ok := m.matches(f, names, text); ok {
-				matched = append(matched, matchedFolder{f, score})
+			if found, ok := m.matches(f, names, text); ok {
+				matched = append(matched, matchedFolder{f, found})
 			}
 		}
 	}
-	slices.SortStableFunc(matched, func(a, b matchedFolder) int { return cmp.Compare(b.score, a.score) })
+	slices.SortStableFunc(matched, func(a, b matchedFolder) int { return byBest(a.match, b.match) })
 	found := exact
 	for _, f := range matched {
 		found = append(found, f.startFolder)
@@ -107,11 +107,10 @@ func (m Model) startFolders(known []startFolder) []startFolder {
 	return m.withBesideTyped(text, onePerFolder(append(m.typedFolder(text), found...)))
 }
 
-// matchedFolder is a folder what is typed is found in, and how well, the highest the
-// best.
+// matchedFolder is a folder what is typed is found in, and how well.
 type matchedFolder struct {
 	startFolder
-	score int
+	match
 }
 
 // knownFolders are the folders the card has of its own: the one Portal was run
@@ -168,15 +167,25 @@ func (m Model) aliasesByFolder() map[string][]string {
 	return names
 }
 
-// matches reports whether f's folder, its group or any of its names has the letters of
-// want, as the list's box finds a session, and how well the best of them does.
-func (m Model) matches(f startFolder, names []string, want string) (score int, ok bool) {
-	for _, text := range append(names, m.shortDir(f.dir), m.places.index.Group(f.placed)) {
-		if found, has := fuzzily(want, text); has && (!ok || found.score > score) {
-			score, ok = found.score, true
+// matches is how well any of f's names has want, whole or its letters scattered, or its
+// folder or its group has it whole: scattered there, a word would find most of them.
+func (m Model) matches(f startFolder, names []string, want string) (best match, ok bool) {
+	better := func(found match) {
+		if !ok || byBest(found, best) < 0 {
+			best, ok = found, true
 		}
 	}
-	return score, ok
+	for _, name := range names {
+		if in, has := found(want, name); has {
+			better(in)
+		}
+	}
+	for _, text := range []string{m.shortDir(f.dir), m.places.index.Group(f.placed)} {
+		if in, _ := found(want, text); in.whole {
+			better(in)
+		}
+	}
+	return best, ok
 }
 
 func (m Model) shortDir(dir string) string { return resolver.AbbreviateHome(m.home, dir) }

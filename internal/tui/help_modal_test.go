@@ -134,12 +134,12 @@ func TestTheHelpModalExplainsEveryMark(t *testing.T) {
 	m.termHeight = 37
 	m.modal = modalHelp
 	view := ansi.Strip(m.viewSessionList())
-	for _, want := range []string{"↑/↓          Move between sessions", "›/$          Running a program, or at its prompt", "!            Not answering"} {
+	for _, want := range []string{"↑/↓          Move selection", "›/$          Running a program, or at its prompt", "!            Not answering"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("at 37 rows the help doesn't show %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "scroll") {
+	if strings.Contains(view, "↑↓ scroll") {
 		t.Errorf("at 37 rows the help scrolls:\n%s", view)
 	}
 }
@@ -151,22 +151,22 @@ func TestHelpModalContent(t *testing.T) {
 		view := m.viewSessionList()
 
 		for _, action := range []string{
-			"Move between sessions",
-			"Page the list, or the preview if open",
-			"Open the session",
-			"Open or close the preview",
+			"Move selection",
+			"Next / prev page, or the preview's",
+			"Open / attach session, fold a heading",
+			"Preview scrollback",
 			"Scroll the preview",
 			"Scroll the preview, Home/End to its ends", "Page the preview: b/f too, u/d by half",
-			"All, by state, group or most recent",
+			"Switch view — all / state / group / recent",
 			"Hide the group, when by group",
 			"Show one group, hide or edit them",
 			"Start a new session",
-			"Find a session",
-			"Snooze the session",
-			"Rename the session",
-			"Kill the session",
-			"Edit the session's project",
-			"Pick several to open",
+			"Filter sessions",
+			"Snooze session",
+			"Rename session",
+			"Kill session",
+			"Set project name, aliases, group",
+			"Multi-select mode",
 			"Theme picker",
 			"Quit",
 			"Close the preview, clear, cancel or quit",
@@ -181,7 +181,7 @@ func TestHelpModalContent(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
 		view := m.viewSessionList()
-		if !strings.Contains(view, "Open or close the preview") {
+		if !strings.Contains(view, "Preview scrollback") {
 			t.Errorf("Sessions help must include the footer-core space/preview key; missing in:\n%s", view)
 		}
 		if !strings.Contains(view, "␣") {

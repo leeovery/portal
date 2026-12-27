@@ -27,8 +27,10 @@ func inkedRow(t *testing.T, m Model, text string) string {
 	return ""
 }
 
-// What 1.1.5's box found is found, and in its order, wherever a session lives: its own
-// ranking, over the label, the name and the folder, is what these are held to.
+// What 1.1.5's box found is found, wherever a session lives: its own ranking, over the
+// label, the name and the folder, is what these are held to. Its order is kept among
+// those that have the text whole, and among those that only have its letters, but the
+// first now come before the others. That is the one place the two differ.
 func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
 	const code = "/home/user/Code/"
 	sessions := []Session{
@@ -56,14 +58,37 @@ func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
 	}
 	for _, text := range []string{"fix portal", "login code/portal", "portal/", "ledger", "ptl", "portal", "code", "al", "sync d4", "inv ledg", "e", "~/c", "acc", "xyz"} {
 		var want []string
+		var scattered []string
 		for _, rank := range list.DefaultFilter(text, values) {
-			want = append(want, names[rank.Index])
+			if strings.Contains(strings.ToLower(values[rank.Index]), text) {
+				want = append(want, names[rank.Index])
+			} else {
+				scattered = append(scattered, names[rank.Index])
+			}
 		}
+		want = append(want, scattered...)
 		got := strings.Fields(matchesOf(finding(m, text)))
 		among := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !slices.Contains(want, name) })
 		if !slices.Equal(among, want) {
 			t.Errorf("%q finds %q, want %q in that order", text, got, want)
 		}
+	}
+}
+
+// A word that stands whole is what is marked, not the letters of it that come first, and
+// it is found before any of its letters scattered.
+func TestFinding_AWordThatStandsWholeComesFirst(t *testing.T) {
+	sessions := []Session{{Name: "a", Label: "deploy portal docs"}, {Name: "b", Label: "dark mode options, css"}, {Name: "c", Label: "fix the build", Dir: "/srv/portal"}}
+	m := listModel(t, prefs.ModeAll, 120, 30, sessions, project.Catalog{})
+	if got := matchesOf(finding(m, "docs")); got != "a b" {
+		t.Errorf("docs finds %q, want the one that says so first", got)
+	}
+	if got := inkedAs(t, inkedRow(t, finding(m, "docs"), "deploy"), m.themeState.active.AccentAttention); got != "docs" {
+		t.Errorf("it marks %q, want docs", got)
+	}
+	// Whole across two texts, it is marked in each.
+	if got := inkedAs(t, inkedRow(t, finding(m, "docs a"), "deploy"), m.themeState.active.AccentAttention); got != "docs|a" {
+		t.Errorf("docs a marks %q, want docs, and a in the name that stands in for the place", got)
 	}
 }
 
@@ -314,6 +339,10 @@ func TestTheHeaderSaysHowManyAreHidden(t *testing.T) {
 		m, _ = pressKeys(m, press('m'))
 		if got := headerText(m); !strings.Contains(got, "2 hidden") {
 			t.Errorf("picking, at %d cells the header is %q", width, got)
+		}
+		m, _ = pressKeys(m, keySlash)
+		if got := headerText(m); !strings.HasSuffix(strings.TrimRight(got, " "), " 2 hidden") || ansi.StringWidth(got) != m.contentWidth() {
+			t.Errorf("its box open, at %d cells the header is %q", width, got)
 		}
 	}
 

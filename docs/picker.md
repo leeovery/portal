@@ -28,7 +28,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Enter` | Attach to / open the highlighted session, or [fold or open](#headings) the highlighted heading |
 | `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session |
 | `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot. [More keys](#scrollback-preview) page it |
-| `/` | [Find a session](#finding-a-session) |
+| `/` | Filter the sessions, to [find one](#finding-a-session) |
 | `s`, `Tab` | Change the [order](#the-session-list): all, by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
 | `Shift+Tab` | Go back an order (not while finding) |
 | `h` | [By group](#by-group), hide the group |
@@ -143,7 +143,7 @@ Portal remembers what you hide. With no groups at all, everything is under `NO G
 
 `/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. It looks in a session's label, name, directory, group and project, together, so `fix portal` finds the session labelled `fix` in a `portal` directory.
 
-The matches are one list, the best first, and the letters that matched stand out in each. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
+The matches are one list. Those that have what you typed whole come first, then those with its letters scattered, the best of each first, and the letters that matched stand out in each. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
 
 While you type, no match is highlighted, and every key that types goes in the box, `?` included. An open preview beside the list shows the first match.
 
@@ -182,7 +182,7 @@ Until the session is asleep, opening it or pressing `z` again only says that it 
 
 Portal remembers a project as you start a session in it. One whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
 
-Type to narrow the list. It is fuzzy, as [finding a session](#finding-a-session) is, over a project's name, aliases, group and folder, the best match first. Type a path, such as `~/Code/new`, and its folder is offered once Portal has found one there, with the folders you could go on to under it. A folder inside a git repository starts its session at the repository's root, as [`xctl open -p`](commands.md) does.
+Type to narrow the list. A project's name and aliases are matched as [finding a session](#finding-a-session) matches, scattered letters too. Its group and its folder must hold what you type whole. The best match is first. Type a path, such as `~/Code/new`, and its folder is offered once Portal has found one there, with the folders you could go on to under it. A folder inside a git repository starts its session at the repository's root, as [`xctl open -p`](commands.md) does.
 
 | Key | Action |
 |---|---|

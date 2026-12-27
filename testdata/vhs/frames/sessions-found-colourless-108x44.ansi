@@ -15,8 +15,8 @@
     [1m…[m sign-in redirects twice                [1mharb[mour/web                    [1mworking[m                   11m   
     · upgrade the engine                     [1mharb[mour/workflows              idle                       2h   
     [1m✓[m [1mmove secrets out of the cluster[m        [1mharb[mour/infra                  [1mfinished[m                  22m   
-    z searc[1mh[m r[1ma[mnking                         ~/Code/o[1mr[mchard/la[1mb[m             asleep                     5d   
     [1m…[m worker shutdown breaks jobs            [1mharb[mour/api                    [1mworking[m                    3m   
+    z searc[1mh[m r[1ma[mnking                         ~/Code/o[1mr[mchard/la[1mb[m             asleep                     5d   
                                                                                                             
                                                                                                             
                                                                                                             
@@ -41,4 +41,4 @@
                                                                                                             
                                                                                                             
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  
-  [1m⏎[m open   [1m␣[m preview   [1m/[m type again   [1mesc[m clear   [1mr[m rename   [1mk[m kill   [1mm[m pick several                [1m?[m help  
+  ↵ attach · ↑↓ navigate · esc clear filter                                                         ? help  

@@ -270,7 +270,7 @@ func pageFooter(t *testing.T, m tea.Model) string {
 	t.Helper()
 	rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 	page, _, _ := strings.Cut(rows[len(rows)-1], panelBorder)
-	if footer := strings.TrimRight(page, " "); strings.Contains(footer, "open") {
+	if footer := strings.TrimRight(page, " "); strings.Contains(footer, "attach") {
 		return footer
 	}
 	t.Fatalf("the last row is no footer:\n%s", strings.Join(rows, "\n"))

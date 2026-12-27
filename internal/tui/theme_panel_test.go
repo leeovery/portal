@@ -574,9 +574,9 @@ func TestThemePanel_OverlayDoesNotRelayoutTheBase(t *testing.T) {
 // how the footer lays ITSELF out, so a covered footer is cut, not re-laid-out.
 func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	th := testDarkTheme(t)
-	// At this content width the panel's left border lands inside `z snooze`; a
+	// At this content width the panel's left border lands inside `m multi`; a
 	// re-authored footer row or a move of the width ladder shifts that.
-	const contentW, contentH = 75, 20
+	const contentW, contentH = 104, 20
 
 	footer := renderSessionsFooter(sessionsFooterKeys(), contentW, th, false)
 	footerLines := strings.Split(ansi.Strip(footer), "\n")
@@ -607,7 +607,7 @@ func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	if got, want := string(covered[:cut]), string(full[:cut]); got != want {
 		t.Errorf("the covered footer reflowed: got %q, want the unreduced footer's first %d cells %q", got, cut, want)
 	}
-	if want := "n n"; !strings.HasSuffix(string(covered[:cut]), want) {
+	if want := "m mult"; !strings.HasSuffix(string(covered[:cut]), want) {
 		t.Errorf("the cut does not land mid-label: %q does not end in %q", string(covered[:cut]), want)
 	}
 	if strings.Contains(string(covered), "? help") {

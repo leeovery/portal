@@ -180,6 +180,19 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 			t.Errorf("%d are said to be below, want every session not drawn", below)
 		}
 	})
+	t.Run("a heading's folded sessions with it", func(t *testing.T) {
+		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
+		asleep := section{state: stateAsleep}.line()
+		m.setFolded(asleep, true)
+		lines := m.sessionList.lines()
+		v := m.sessionList.view(lines)
+		if at := slices.IndexFunc(lines, func(l listLine) bool { return l.id == asleep }); at < v.to {
+			t.Fatalf("setup: the folded heading is in view, on line %d of %d", at, v.to)
+		}
+		if want := len(sessions) - sessionsIn(lines[:v.to]); v.below != want || want < 3 {
+			t.Errorf("%d are said to be below, want %d, those folded away among them", v.below, want)
+		}
+	})
 	t.Run("nothing at the end of the list", func(t *testing.T) {
 		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
 		m, _ = pressKeys(m, keyUp, keyUp)
@@ -276,6 +289,16 @@ func TestNoSessions(t *testing.T) {
 }
 
 // A box left open draws nothing on its own: its cursor doesn't blink.
+// What is typed and a highlighted row never show at once.
+func TestNothingIsHighlightedWhileTheBoxIsOpen(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 100, 20, workingSessions(4), project.Catalog{})
+	m, _ = pressKeys(m, keySlash, press('s'))
+	m.sessionList.Select(1)
+	if on := m.sessionList.SelectedItem(); on != nil {
+		t.Errorf("with the box open %q is highlighted", idOf(on).key)
+	}
+}
+
 func TestAFilterLeftOpenCostsNothing(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 120, 30, orderedSessions(), orderedCatalog())
 	for _, key := range []tea.KeyPressMsg{keySlash, press('l'), press('e')} {

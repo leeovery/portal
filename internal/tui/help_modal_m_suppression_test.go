@@ -8,9 +8,9 @@ import (
 	"github.com/leeovery/portal/internal/spawn"
 )
 
-const multiSelectHelpLabel = "Pick several to open"
+const multiSelectHelpLabel = "Multi-select mode"
 
-const multiSelectFooterLabel = "m pick several"
+const multiSelectFooterLabel = "m multi"
 
 func keymapHasMKey(entries []keymapEntry) bool {
 	for _, e := range entries {

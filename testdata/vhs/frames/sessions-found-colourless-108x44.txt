@@ -15,8 +15,8 @@
     … sign-in redirects twice                harbour/web                    working                   11m
     · upgrade the engine                     harbour/workflows              idle                       2h
     ✓ move secrets out of the cluster        harbour/infra                  finished                  22m
-    z search ranking                         ~/Code/orchard/lab             asleep                     5d
     … worker shutdown breaks jobs            harbour/api                    working                    3m
+    z search ranking                         ~/Code/orchard/lab             asleep                     5d
 
 
 
@@ -41,4 +41,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   / type again   esc clear   r rename   k kill   m pick several                ? help
+  ↵ attach · ↑↓ navigate · esc clear filter                                                         ? help

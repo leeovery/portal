@@ -622,10 +622,10 @@ func TestTheFooterOfAnEmptyGroupNamesWhatWorks(t *testing.T) {
 		keys []tea.KeyPressMsg
 		want string
 	}{
-		"the list":     {nil, "s order   g groups   n new   / find   t theme   q quit"},
-		"by group":     {[]tea.KeyPressMsg{press('s')}, "s order   g groups   n new   / find   t theme   q quit"},
+		"the list":     {nil, "/ filter · s switch view · n new · t theme · g groups · q quit"},
+		"by group":     {[]tea.KeyPressMsg{press('s')}, "/ filter · s switch view · n new · t theme · g groups · q quit"},
 		"an empty box": {[]tea.KeyPressMsg{keySlash}, "type to filter · esc clear"},
-		"a pick":       {[]tea.KeyPressMsg{press('m')}, "⏎ open   esc cancel"},
+		"a pick":       {[]tea.KeyPressMsg{press('m')}, "⏎ open · esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := pressKeys(m, tt.keys...)

@@ -37,4 +37,4 @@
                                      │ ⏎   set theme
                                      │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ open   ␣ preview   s order   g gr│ esc close
+  ⏎ attach · / filter · ␣ preview · s│ esc close
