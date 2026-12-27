@@ -16,6 +16,22 @@ import (
 	"github.com/leeovery/portal/internal/harnesstest"
 )
 
+// ShellShape is what the shell of a session HoldShell holds has.
+type ShellShape int
+
+const (
+	// SuspendedJob is a sleep suspended at its prompt.
+	SuspendedJob ShellShape = iota
+	// StartupHelper is a sleep its startup files left in the background, which it runs
+	// beside its prompt, in its own process group.
+	StartupHelper
+	// RunningScript is a script of the name ScriptName, running a sleep.
+	RunningScript
+)
+
+// ScriptName is the file of the script a RunningScript runs.
+const ScriptName = "deploy.sh"
+
 // Subject is one backend under Contract, with the means to put sessions in
 // each state the contract covers. Contract makes a fresh one for every case.
 type Subject interface {
@@ -40,6 +56,9 @@ type Subject interface {
 	// whose shell runs two programs as one job, and returns once both have the
 	// terminal.
 	HoldRunningTogether(t *testing.T, name string)
+	// HoldShell holds an answering session under name, as Hold does, a shell in which
+	// has shape, and returns once it does.
+	HoldShell(t *testing.T, name string, shape ShellShape)
 	// RunIn runs a process outside any session in dir, an existing directory
 	// with its symlinks resolved, and returns its pid once it runs there.
 	RunIn(t *testing.T, dir string) int
@@ -1071,6 +1090,34 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 		if got, err := s.Backend().Jobs(t.Context(), backend.Session{Name: "silent"}); err != nil || !got.Untold {
 			t.Errorf("Jobs of a session of no process = %+v, %v; want it untold", got, err)
+		}
+	})
+
+	t.Run("what the row names is what Jobs says ends with the session", func(t *testing.T) {
+		s := newSubject(t)
+		for name, tt := range map[string]struct {
+			shape   ShellShape
+			program string // What the row names, "" for a prompt.
+			job     string
+		}{
+			"suspended": {SuspendedJob, "", "sleep"},
+			"helper":    {StartupHelper, "", ""},
+			"script":    {RunningScript, ScriptName, ScriptName},
+		} {
+			s.HoldShell(t, name, tt.shape)
+			session := agedTo(t, s, name, longSince)
+			found, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session}})
+			if row := found.Foregrounds[name]; err != nil || row.Program != tt.program || row.Prompt != (tt.program == "") {
+				t.Errorf("%s: FindWork found %+v, %v with the terminal; want %q, or a prompt for none", name, row, err, tt.program)
+			}
+			var got foreground.Job
+			jobs, err := s.Backend().Jobs(t.Context(), session)
+			if len(jobs.There) == 1 {
+				got = jobs.There[0]
+			}
+			if err != nil || jobs.Untold || len(jobs.There) > 1 || got.Name != tt.job || got.Suspended != (tt.shape == SuspendedJob) {
+				t.Errorf("%s: Jobs = %+v, %v; want %q alone", name, jobs, err, tt.job)
+			}
 		}
 	})
 

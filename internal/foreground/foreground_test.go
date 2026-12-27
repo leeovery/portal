@@ -118,3 +118,16 @@ func TestForegroundPackage_IsALeaf(t *testing.T) {
 		sourceguardtest.AssertDepsWithin(t, module+"foreground", []string{module + "printable"}, sourceguardtest.ForbiddingThirdParty(), lane)
 	}
 }
+
+func TestOwn(t *testing.T) {
+	for want, lines := range map[bool][][]string{
+		true:  {{"/opt/homebrew/bin/portal", "state", "await-terminal", "--", "zsh"}, {"portal", "state", "hydrate"}},
+		false: {nil, {"portal"}, {"portal", "open"}, {"/opt/bin/portald", "state"}, {"terraform", "state", "list"}},
+	} {
+		for _, argv := range lines {
+			if got := foreground.Own(argv); got != want {
+				t.Errorf("Own(%q) = %v, want %v", argv, got, want)
+			}
+		}
+	}
+}

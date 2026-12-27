@@ -42,6 +42,9 @@ type Process struct {
 	// process's controlling terminal, the one the terminal's input reaches;
 	// meaningless without a terminal.
 	ForegroundGroup int
+	// Forked reports a process that has exec'd nothing since it was forked, as a
+	// subshell has not, so that its arguments are its parent's.
+	Forked bool
 	// Stopped reports a process that runs no further until it is continued, as
 	// one suspended with ctrl-Z doesn't.
 	Stopped bool

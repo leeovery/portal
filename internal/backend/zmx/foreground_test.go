@@ -184,6 +184,7 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 			if err != nil || !maps.Equal(got.Foregrounds, want) {
 				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, want)
 			}
+			agree(t, b, tt.procs)
 		})
 	}
 }

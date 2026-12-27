@@ -21,100 +21,192 @@ func (b *Backend) Jobs(ctx context.Context, s backend.Session) (foreground.Jobs,
 	if err != nil {
 		return foreground.Jobs{}, fmt.Errorf("read what session %q runs: %w", s.Name, err)
 	}
-	return jobs.endedWith(ctx, s.PID), nil
+	return jobs.look(ctx, s.PID).endsWith(), nil
 }
 
-// endedWith is what ends with the session whose own process is pid.
-func (j jobs) endedWith(ctx context.Context, pid int) foreground.Jobs {
-	own, listed := j.byPID[pid]
-	if !listed || own.Gone {
-		return foreground.Jobs{Untold: true}
-	}
-	l := look{jobs: j, having: j.byPID.HavingTerminal(own)}
-	for left, looks := []below{{Process: own}}, len(j.procs); len(left) > 0 && looks > 0; looks-- {
-		left = append(left[1:], l.at(ctx, left[0])...)
-	}
-	return foreground.Jobs{There: append(l.front, l.suspended...), Untold: l.unread || !l.told}
-}
-
-// below is a process on the way down from a session's own.
-type below struct {
-	proctable.Process
-	// parent is what the shell above it was exec'd with, and script the outermost
-	// script above it. Each is empty for none.
-	parent []string
-	script string
-}
-
-// look finds what a session runs, one process on the way down at a time.
+// look is what a session runs, found one process at a time from its own down
+// through its shells. What the row names and what a snooze asks about are both read
+// off the one look, so neither misses what the other shows.
 type look struct {
 	jobs
-	having           map[int]bool
-	front, suspended []foreground.Job
-	// told is that something known has the terminal, and unread that a process that
-	// runs still can't be read.
-	told, unread bool
+	having map[int]bool
+	// front is each program with the terminal, what a script runs in the script's
+	// place, and commands each shell there given a command, with nothing under it.
+	front, commands, suspended []found
+	// prompt and own are that a shell at its prompt has the terminal, or Portal's own
+	// program, which is nothing of the user's.
+	prompt, own bool
+	// lost is that what has the terminal couldn't be read, ending that something
+	// there is on its way out, and unread that a process running still couldn't be.
+	lost, ending, unread bool
 }
 
-// at takes in p, and is what is on the way on from it: what a shell runs, in the
-// foreground or suspended. One that runs nothing there is a program itself, as a
-// script between its commands is, unless it is at its prompt.
+// found is one program, and as what the row names it: a script, for all it runs.
+type found struct {
+	foreground.Job
+	as foreground.State
+}
+
+// below is a process on the way down, and the outermost script above it, if any.
+type below struct {
+	proctable.Process
+	script foreground.State
+}
+
+// look looks at what the session whose own process is pid runs. A listing holds no
+// cycle, but the look takes at most a step per process all the same.
+func (j jobs) look(ctx context.Context, pid int) *look {
+	own, listed := j.byPID[pid]
+	l := &look{jobs: j, having: j.byPID.HavingTerminal(own), lost: !listed || own.Gone}
+	l.ending = slices.ContainsFunc(j.procs, func(p proctable.Process) bool { return p.Gone && p.Group == own.ForegroundGroup })
+	if !l.lost {
+		l.down(ctx, []below{{Process: own}})
+	}
+	return l
+}
+
+func (l *look) down(ctx context.Context, left []below) {
+	for looks := len(l.procs); len(left) > 0 && looks > 0; looks-- {
+		p := left[0]
+		left = append(left[1:], l.at(ctx, p)...)
+	}
+}
+
+// hasTerminal is what has the session's terminal, false while that is ending or can't
+// be read: the outermost program there, or else a shell. It is not known where the
+// listing doesn't show it, as it doesn't another user's program, one under sudo say.
+func (l *look) hasTerminal() (foreground.State, bool) {
+	switch {
+	case l.lost:
+		return foreground.State{}, false
+	case len(l.front) > 0:
+		return l.front[0].as, true
+	case l.prompt && len(l.commands) == 0:
+		return foreground.AtPrompt(), true
+	case l.ending || len(l.commands) == 0:
+		return foreground.State{}, !l.ending
+	}
+	return l.commands[0].as, true
+}
+
+// endsWith is what ends with the session.
+func (l *look) endsWith() foreground.Jobs {
+	told := len(l.front) > 0 || len(l.commands) > 0 || l.prompt || l.own
+	ends := foreground.Jobs{Untold: l.unread || !told}
+	for _, f := range slices.Concat(l.front, l.commands, l.suspended) {
+		ends.There = append(ends.There, f.Job)
+	}
+	return ends
+}
+
+// at takes in p, and is what to look at under it. A shell counts for what it runs,
+// and with nothing there is a program itself, unless it is at its prompt.
 func (l *look) at(ctx context.Context, p below) []below {
-	args, err := l.table.args(ctx, p.PID)
+	away := p.Stopped && !l.having[p.PID]
+	is, err := l.read(ctx, p.Process)
 	if err != nil {
 		l.unread = l.unread || !errors.Is(err, proctable.ErrGone)
+		l.lost = l.lost || !away && len(l.front) == 0
 		return nil
 	}
-	name, role := foreground.Program(args.Path, args.Argv), foreground.Script
+	outermost := p.Shell() && is.role == foreground.Script && p.script == (foreground.State{})
+	if outermost {
+		p.script = foreground.Running(is.name, p.PID, p.Started)
+	}
 	var under []below
-	if p.Shell() {
-		var script string
-		role, script = foreground.Shell(p.Command, args.Argv)
-		name = cmp.Or(script, name)
-		p.script = cmp.Or(p.script, script)
-		under = l.under(p, args.Argv, role)
+	runs := false
+	for _, c := range is.under {
+		under = append(under, below{c, p.script})
+		runs = runs || away || l.having[c.PID]
 	}
-	atPrompt := role == foreground.Prompt
-	if slices.ContainsFunc(under, l.inFront) || !atPrompt && len(under) > 0 {
-		return under
-	}
-	front := l.inFront(p)
-	l.told = l.told || front
-	job := foreground.Job{Name: cmp.Or(p.script, name), PID: p.PID, Started: p.Started, Suspended: p.Stopped && !front}
 	switch {
-	case atPrompt, foreground.Own(args.Path, args.Argv):
-	case front:
-		l.front = append(l.front, job)
-	case p.Stopped:
-		l.suspended = append(l.suspended, job)
+	case !runs:
+		l.add(p, is, away)
+	case outermost:
+		l.down(ctx, under) // Now, so that it comes before what runs beside the script.
+		return nil
 	}
 	return under
 }
 
-// inFront reports whether p has the session's terminal, as a program with no shell
-// above it is taken to, being all the session runs.
-func (l *look) inFront(p below) bool { return l.having[p.PID] || !p.Shell() && !p.Stopped }
+// add takes in p, which runs nothing that has the terminal.
+func (l *look) add(p below, is what, away bool) {
+	as, scripted := foreground.Running(is.name, p.PID, p.Started), p.script != (foreground.State{})
+	if scripted {
+		as = p.script
+	}
+	f := found{foreground.Job{Name: as.Program, PID: p.PID, Started: p.Started, Suspended: away}, as}
+	switch {
+	case !scripted && is.role == foreground.Prompt:
+		l.prompt = l.prompt || l.having[p.PID]
+	case !scripted && is.own:
+		l.own = true
+	case away:
+		l.suspended = append(l.suspended, f)
+	case scripted || is.role == foreground.Script:
+		l.front = append(l.front, f)
+	case l.having[p.PID]:
+		l.commands = append(l.commands, f)
+	}
+}
 
-// under is what the shell p, exec'd with argv for role, runs in the foreground of
-// the session's terminal or has suspended, the first started first.
-func (l *look) under(p below, argv []string, role foreground.Role) []below {
-	var under []below
-	for _, c := range l.children[p.PID] {
-		front := l.having[c.PID] && (role != foreground.Prompt || !startsWith(p, c, argv))
-		if !c.Gone && (front || c.Stopped && c.Terminal) {
-			under = append(under, below{c, argv, p.script})
+// what a process is: its name, a script's its file's, whether it is Portal's own, and
+// what a shell was started for and runs. Any other program has a script's role.
+type what struct {
+	name  string
+	own   bool
+	role  foreground.Role
+	under []proctable.Process
+}
+
+// read reads what p is. A shell given nothing to run is at a prompt only while it reads
+// the terminal, and in a process group it leads: any other is running what it reads, as
+// "curl … | bash" has it do, a line of which may read the terminal in its place. One
+// forked from another leads none, and runs nothing but what the shell does itself.
+func (l *look) read(ctx context.Context, p proctable.Process) (what, error) {
+	args, err := l.table.args(ctx, p.PID)
+	is := what{name: foreground.Program(args.Path, args.Argv), own: foreground.Own(args.Argv), role: foreground.Script}
+	if err != nil || !p.Shell() {
+		return is, err
+	}
+	role, script := foreground.Shell(p.Command, args.Argv)
+	is.role, is.name = role, cmp.Or(script, is.name)
+	if role == foreground.Prompt {
+		typed, err := l.table.readsTerminal(p.PID)
+		if err != nil {
+			return is, err
+		}
+		if !typed || !p.Forked && p.Group != p.PID {
+			is.role = foreground.Wrapper
 		}
 	}
-	slices.SortFunc(under, func(a, b below) int { return firstStarted(a.Process, b.Process) })
-	return under
+	is.under, err = l.under(p, is.role == foreground.Prompt && !p.Forked)
+	return is, err
 }
 
-// startsWith reports whether c is a helper the prompt's shell p, exec'd with argv,
-// began as it started, and not something typed there. Those of a bash's startup
-// files share its process group, so they seem to have the terminal for good, while
-// what is typed has a group to itself. A shell forked from the one above it is no
-// prompt's, whatever it was exec'd with: it is a job, and so is what it runs.
-func startsWith(p below, c proctable.Process, argv []string) bool {
-	forked := slices.Equal(argv, p.parent)
-	return !forked && c.Group == p.Group && c.Started.Sub(p.Started) < startingFor
+// under is what the shell p has in the foreground of the session's terminal, or
+// suspended there, the first started first. At its prompt it gives what is typed a
+// process group of its own, so what shares the shell's was begun by its startup files,
+// or for a substitution. Only what reads the terminal of those is there: bash, which
+// has no job control as it starts, gives what it puts in the background /dev/null to
+// read. A shell forked from another, as a subshell is, has no prompt.
+func (l *look) under(p proctable.Process, atPrompt bool) ([]proctable.Process, error) {
+	var under []proctable.Process
+	for _, c := range l.children[p.PID] {
+		if c.Gone || !l.having[c.PID] && !(c.Stopped && c.Terminal) {
+			continue
+		}
+		if atPrompt && c.Group == p.Group {
+			reads, err := l.table.readsTerminal(c.PID)
+			if err != nil && !errors.Is(err, proctable.ErrGone) {
+				return nil, err
+			}
+			if !reads || err != nil {
+				continue
+			}
+		}
+		under = append(under, c)
+	}
+	slices.SortFunc(under, firstStarted)
+	return under, nil
 }

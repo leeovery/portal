@@ -71,10 +71,11 @@ func Program(execPath string, argv []string) string {
 	return shown(strings.TrimSuffix(path.Base(words[0]), ":"))
 }
 
-// Own reports whether the program exec'd from the file at execPath with argv is
-// Portal's own, which has nothing of the user's in it.
-func Own(execPath string, argv []string) bool {
-	return path.Base(execPath) == ownName || len(argv) > 0 && path.Base(argv[0]) == ownName
+// Own reports whether argv is of a command of Portal's own that a session waits or is
+// brought back under, which has nothing of the user's in it. Portal itself, its picker
+// say, is a program like any other.
+func Own(argv []string) bool {
+	return len(argv) > 1 && path.Base(argv[0]) == ownName && argv[1] == "state"
 }
 
 // shown is name where it can be shown as a program's: empty for one that can't,

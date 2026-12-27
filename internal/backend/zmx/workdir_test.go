@@ -30,6 +30,8 @@ func leading(pid, foreground int, command, cwd string) zmx.Process {
 	return zmx.Process{
 		Process: proctable.Process{PID: pid, PPID: 1, Group: pid, Terminal: true, ForegroundGroup: foreground, Command: command},
 		Cwd:     cwd,
+		// As all but what is given other input does.
+		ReadsTerminal: true,
 	}
 }
 
@@ -39,6 +41,8 @@ func child(pid, parent, group int, command, cwd string) zmx.Process {
 	return zmx.Process{
 		Process: proctable.Process{PID: pid, PPID: parent, Group: group, Terminal: true, Command: command},
 		Cwd:     cwd,
+		// As all but what is given other input does.
+		ReadsTerminal: true,
 	}
 }
 

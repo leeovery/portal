@@ -3,6 +3,7 @@ package zmx_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +28,22 @@ func TestJobs(t *testing.T) {
 		p.Err = err
 		return p
 	}
+	forked := func(p zmx.Process) zmx.Process {
+		p.Forked = true
+		return p
+	}
+	elsewhere := func(p zmx.Process) zmx.Process {
+		p.ReadsTerminal = false
+		return p
+	}
+	detached := func(p zmx.Process) zmx.Process {
+		p.Terminal = false
+		return p
+	}
+	unseen := func(p zmx.Process, err error) zmx.Process {
+		p.InputErr = err
+		return p
+	}
 	job := func(name string, pid, seconds int) foreground.Job {
 		return foreground.Job{Name: name, PID: pid, Started: began.Add(time.Duration(seconds) * time.Second)}
 	}
@@ -46,16 +63,20 @@ func TestJobs(t *testing.T) {
 	}{
 		{"nothing of a shell at its prompt", []zmx.Process{prompt}, there()},
 		{"nor of a job in the background", []zmx.Process{prompt, run(child(agent, pid, agent, "make", ""), 60, "make")}, there()},
-		{"nor of another shell there, as a prompt's own helper is", []zmx.Process{prompt, run(child(inner, pid, pid, "zsh", ""), 60, "-zsh")}, there()},
-		{"nor of a helper left in a bash's own group by its startup files", []zmx.Process{
-			run(leading(pid, pid, "bash", ""), 0, "-bash"), run(child(inner, pid, pid, "statusd", ""), 1, "statusd"),
+		{"nor of another shell there, as a prompt's own helper is", []zmx.Process{prompt, forked(run(child(inner, pid, pid, "zsh", ""), 60, "-zsh"))}, there()},
+		{"nor of a helper its startup files left in a bash's own group, however long since the shell began", []zmx.Process{
+			run(leading(pid, pid, "bash", ""), 0, "bash"), elsewhere(run(child(inner, pid, pid, "statusd", ""), 600, "statusd")),
+			elsewhere(forked(run(child(agent, pid, pid, "bash", ""), 600, "bash"))), elsewhere(run(child(later, agent, pid, "tee", ""), 600, "tee")),
 		}, there()},
-		{"but a program in the shell's own group since, as a substitution's is", []zmx.Process{
+		{"but what the last line of its startup files runs", []zmx.Process{
+			run(leading(pid, pid, "bash", ""), 0, "-bash"), run(child(inner, pid, pid, "npm", ""), 1, "npm"),
+		}, there(job("npm", inner, 1))},
+		{"but a program in the shell's own group , as a substitution's is", []zmx.Process{
 			run(leading(pid, pid, "bash", ""), 0, "-bash"), run(child(inner, pid, pid, "make", ""), 60, "make"),
 		}, there(job("make", inner, 60))},
 		{"a program just started, in a session just made", []zmx.Process{behind(agent), run(child(agent, pid, agent, "node", ""), 1, "npm run dev --token=hunter2", "")}, there(job("npm", agent, 1))},
-		{"a program in a subshell just started", []zmx.Process{
-			behind(inner), run(child(inner, pid, inner, "zsh", ""), 60, "-zsh"), run(child(agent, inner, inner, "make", ""), 60, "make"),
+		{"a program in a subshell, whatever it reads", []zmx.Process{
+			behind(inner), forked(run(child(inner, pid, inner, "zsh", ""), 60, "-zsh")), elsewhere(run(child(agent, inner, inner, "make", ""), 60, "make")),
 		}, there(job("make", agent, 60))},
 		{"each of a pipeline, the first started first", []zmx.Process{
 			behind(agent), run(child(inner, pid, agent, "tee", ""), 2, "tee"), run(child(agent, pid, agent, "make", ""), 1, "make"),
@@ -64,6 +85,25 @@ func TestJobs(t *testing.T) {
 			behind(inner), run(child(inner, pid, inner, "bash", ""), 1, "bash", "./deploy.sh", "hunter2"), run(child(agent, inner, inner, "ssh", ""), 2, "ssh"),
 		}, there(job("deploy.sh", agent, 2))},
 		{"a script between its commands", []zmx.Process{behind(inner), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh")}, there(job("deploy.sh", inner, 1))},
+		{"a prompt a script opens, by the script's name", []zmx.Process{
+			behind(agent), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(agent, inner, agent, "bash", ""), 2, "bash"),
+		}, there(job("deploy.sh", agent, 2))},
+		{"a script, another user's program under it", []zmx.Process{run(leading(pid, agent, "bash", ""), 0, "bash", "deploy.sh")}, there(job("deploy.sh", pid, 0))},
+		{"what a script runs ahead of what it is piped to", []zmx.Process{
+			behind(inner), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(later, inner, inner, "ssh", ""), 3, "ssh"), run(child(agent, pid, inner, "tee", ""), 2, "tee"),
+		}, there(job("deploy.sh", later, 3), job("tee", agent, 2))},
+		{"a shell reading its commands from a file", []zmx.Process{behind(inner), elsewhere(run(child(inner, pid, inner, "bash", ""), 1, "bash"))}, there(job("bash", inner, 1))},
+		{"what one runs", []zmx.Process{
+			behind(inner), elsewhere(run(child(inner, pid, inner, "bash", ""), 1, "bash", "-s", "--", "hunter2")), elsewhere(run(child(agent, inner, inner, "make", ""), 2, "make")),
+		}, there(job("make", agent, 2))},
+		{"a shell reading its commands from a pipe, a line of it at the terminal", []zmx.Process{
+			behind(agent), exiting(child(agent, pid, agent, "curl", "")), run(child(inner, pid, agent, "bash", ""), 1, "bash"),
+		}, there(job("bash", inner, 1))},
+		{"a loop reading a pipe", []zmx.Process{behind(agent), elsewhere(forked(run(child(inner, pid, agent, "bash", ""), 1, "-bash")))}, there(job("bash", inner, 1))},
+		{"nothing of a subshell running none", []zmx.Process{behind(inner), forked(run(child(inner, pid, inner, "zsh", ""), 1, "-zsh"))}, there()},
+		{"a shell whose input can't be read", []zmx.Process{unseen(prompt, errors.New("EPERM"))}, untold},
+		{"what shares a prompt's group and can't be read", []zmx.Process{prompt, unseen(run(child(inner, pid, pid, "make", ""), 1, "make"), errors.New("EPERM"))}, untold},
+		{"nothing of one there that went meanwhile", []zmx.Process{prompt, unseen(run(child(inner, pid, pid, "make", ""), 1, "make"), proctable.ErrGone)}, there()},
 		{"the program under a shell given a command", []zmx.Process{
 			run(leading(pid, pid, "bash", ""), 0, "sh", "-c", "agent; exec zsh"), run(child(inner, pid, pid, "agent", ""), 1, "agent"),
 		}, there(job("agent", inner, 1))},
@@ -82,7 +122,11 @@ func TestJobs(t *testing.T) {
 		{"another user's program, which isn't listed", []zmx.Process{behind(agent)}, untold},
 		{"another user's, one of the user's suspended", []zmx.Process{behind(agent), stopped(run(child(inner, pid, inner, "vim", ""), 1, "vim"))}, foreground.Jobs{There: []foreground.Job{away(job("vim", inner, 1))}, Untold: true}},
 		{"a program of no name", []zmx.Process{behind(agent), run(child(agent, pid, agent, "agent", ""), 1)}, there(job("", agent, 1))},
-		{"nothing of Portal's own", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "open")}, there()},
+		{"nothing of what Portal has a session wait under", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "state", "await-terminal")}, there()},
+		{"but Portal's picker, which can't be named", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "open")}, there(job("", agent, 1))},
+		{"a session whose own process is ending, a program there yet", []zmx.Process{exiting(prompt), run(child(agent, pid, pid, "make", ""), 1, "make")}, untold},
+		{"nothing of one suspended that is exiting", []zmx.Process{prompt, exiting(stopped(run(child(agent, pid, agent, "vim", ""), 1, "vim")))}, there()},
+		{"nothing of one stopped on no terminal", []zmx.Process{prompt, detached(stopped(run(child(agent, pid, agent, "serve", ""), 1, "serve")))}, there()},
 		{"one whose arguments can't be read", []zmx.Process{behind(agent), failing(run(child(agent, pid, agent, "make", ""), 1), errors.New("EINVAL"))}, untold},
 		{"one suspended that can't be read", []zmx.Process{prompt, stopped(failing(run(child(agent, pid, agent, "vim", ""), 1), errors.New("EINVAL")))}, untold},
 		{"nothing of one suspended that went meanwhile", []zmx.Process{prompt, stopped(failing(run(child(agent, pid, agent, "vim", ""), 1), proctable.ErrGone))}, there()},
@@ -96,6 +140,7 @@ func TestJobs(t *testing.T) {
 			if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid, Created: began}); err != nil || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("Jobs = %+v, %v; want %+v", got, err, tt.want)
 			}
+			agree(t, b, tt.procs)
 		})
 	}
 
@@ -106,4 +151,23 @@ func TestJobs(t *testing.T) {
 			t.Errorf("Jobs = %+v, %v; want the listing's failure", got, err)
 		}
 	})
+}
+
+// agree holds what the row names, of a session of procs, to what a snooze of it asks
+// about: the same program, nothing at a prompt, and never nothing where the row can't
+// tell, but of a command of Portal's own.
+func agree(t *testing.T, b *zmx.Backend, procs []zmx.Process) {
+	t.Helper()
+	s := backend.Session{Name: "work", PID: 100}
+	found, err := b.FindWork(t.Context(), []backend.Work{{Session: s}})
+	jobs, jobsErr := b.Jobs(t.Context(), s)
+	if err != nil || jobsErr != nil {
+		t.Fatal(err, jobsErr)
+	}
+	row, front := found.Foregrounds["work"], slices.DeleteFunc(slices.Clone(jobs.There), func(j foreground.Job) bool { return j.Suspended })
+	waits := slices.ContainsFunc(procs, func(p zmx.Process) bool { return foreground.Own(p.Args.Argv) })
+	unasked := len(jobs.There) == 0 && !jobs.Untold
+	if unasked && !waits && !row.Prompt || row.Prompt && len(front) > 0 || row.Program != "" && (len(front) == 0 || front[0].Name != row.Program) {
+		t.Errorf("the row has %+v, a snooze asks about %+v", row, jobs)
+	}
 }

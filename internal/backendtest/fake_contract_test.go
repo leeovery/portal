@@ -64,6 +64,23 @@ func (s fakeSubject) HoldRunningTogether(t *testing.T, name string) {
 	}})
 }
 
+func (s fakeSubject) HoldShell(t *testing.T, name string, shape backendtest.ShellShape) {
+	held := s.Hold(t, name, backendtest.Answering)
+	job, row := foreground.Job{Name: "sleep", PID: 5004, Started: held.Created}, foreground.AtPrompt()
+	switch shape {
+	case backendtest.StartupHelper:
+		s.f.SetHasTerminal(name, row)
+		return
+	case backendtest.SuspendedJob:
+		job.Suspended = true
+	case backendtest.RunningScript:
+		job.Name = backendtest.ScriptName
+		row = foreground.Running(job.Name, job.PID, job.Started)
+	}
+	s.f.SetHasTerminal(name, row)
+	s.f.SetJobs(name, foreground.Jobs{There: []foreground.Job{job}})
+}
+
 // HoldRecordingNone replaces the session held with one of no Dir.
 func (s fakeSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	held := s.HoldWorkingIn(t, name, dir)
