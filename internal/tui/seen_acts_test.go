@@ -177,7 +177,7 @@ func (w *walk) with(did walkAct) []Session {
 		switch s := &sessions[i]; {
 		case s.Name != did.name:
 		case did.what == "snooze "+did.name:
-			s.Asleep, s.Slept = true, SleptSince
+			s.Asleep = true
 		default:
 			s.Label = "renamed " + did.name
 		}

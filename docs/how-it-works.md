@@ -81,11 +81,9 @@ Most programs report nothing. A session running one shows `›` and the program'
 - **[Snoozing](sessions.md#snoozing-a-session) it asks first**, by a look of its own as you press the key.
 - **An agent's own reports always win.** Once Portal has heard from it, its session shows what it says.
 
-After a restart a session says `was running` or `was a shell` by the same record. That comes before what its agent last said, unless what ran there had started before that, as the agent or its script had, or how its work ended is news to you. A program counts once it has been there for a few seconds, and until it has been gone for two minutes, since a shutdown ends programs before their sessions. So one you left suspended longer than that says `was a shell`. A session saved before Portal kept the record says neither.
-
 ## After a restart
 
-Whenever you run a command that needs your sessions, Portal checks that its save daemon is running, and starts it if it is not. After a reboot, or a logout or crash that ended the daemon too, your sessions are in the list, [asleep](sessions.md#sleeping-sessions), but for those that come back by themselves. The picker says when they stopped, and [which of them were running](picker.md#after-a-restart).
+Whenever you run a command that needs your sessions, Portal checks that its save daemon is running, and starts it if it is not. After a reboot, or a logout or crash that ended the daemon too, your sessions are in the list, [asleep](sessions.md#sleeping-sessions), but for those that come back by themselves. The picker [says when they stopped](picker.md#after-a-restart).
 
 - **Those come back in that same first step,** with nobody opening them: the ones whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
 - **Every other session comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.

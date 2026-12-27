@@ -5,9 +5,9 @@
 #
 # The loading page checks zmx, starts the saver and brings back the three
 # sessions whose resume commands are eager, then lands on the list at 1.8s:
-# every other session asleep, those that were running first. ␣ at 4.5s previews
-# what was saved of the first, and ⏎ at 7.5s opens it: its scrollback, and its
-# resume command run. It ends there, at 10.5s.
+# every other session asleep. ␣ at 4.5s previews what was saved of the one
+# highlighted, and ⏎ at 7.5s opens it: its scrollback, and its resume command
+# run. It ends there, at 10.5s.
 #
 # Record it, and make art/portal-cold.webp and art/portal-cold.mp4:
 #   demo/record.sh portal-cold

@@ -160,8 +160,8 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // included, until the helper of one restore makes finishes, or the saver finds
 // one live after all. Each it finds newly ended records one moment, this one,
 // as when it stopped; one asleep already keeps its own. With no session
-// running, the index records the stop that ended them, by which they are told
-// together; with one, only the saver ended, and each that went while none
+// running, the index records the stop that ended them; with one, only the saver
+// ended, and each that went while none
 // watched is asleep and no more. It fails, marking nothing,
 // when the index can't be read, wrapping ErrIndexUnread: a saver started over
 // entries it never marked would drop them once the file could be read again. It

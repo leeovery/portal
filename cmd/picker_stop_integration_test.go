@@ -33,8 +33,7 @@ func (w *bootWorld) awaitTold(t *testing.T) {
 }
 
 // A restart is told of, at the time the machine started, until a session is
-// opened: the picker the same terminal comes back to tells of it no more, and
-// says still which sessions ran until then.
+// opened: the picker the same terminal comes back to tells of it no more.
 func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.listBy(t, prefs.ModeByState)
@@ -49,7 +48,7 @@ func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 	p := w.terminal(t, "open")
 	p.awaitAfter(t, 0, " at "+booted.Format("15:04")+everythingAsleep)
 	p.awaitAfter(t, 0, "This Mac restarted")
-	p.awaitAfter(t, 0, "RUNNING BEFORE THE RESTART  2")
+	p.awaitAfter(t, 0, "ASLEEP  2")
 
 	p.find(t, "api-saved")
 	p.typeIn(t, "\r")
@@ -57,7 +56,7 @@ func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 
 	mark := p.mark()
 	p.typeIn(t, altD)
-	p.awaitAfter(t, mark, "RUNNING BEFORE THE RESTART  1")
+	p.awaitAfter(t, mark, "ASLEEP  1")
 	if shown := p.shownSince(mark); strings.Contains(shown, "This Mac restarted") {
 		t.Errorf("the picker tells of the restart again, a session opened since:\n%s", shown)
 	}
@@ -76,7 +75,7 @@ func TestThePickerTellsOfALogoutUntilEscAgainstZmx(t *testing.T) {
 	p := w.terminal(t, "open")
 	p.awaitAfter(t, 0, " at "+stop.At.Local().Format("15:04")+everythingAsleep)
 	p.awaitAfter(t, 0, "Your sessions stopped")
-	p.awaitAfter(t, 0, "RUNNING BEFORE THEY STOPPED  1")
+	p.awaitAfter(t, 0, "ASLEEP  1")
 
 	p.typeIn(t, "\x1b")
 	w.awaitTold(t)

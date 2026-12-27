@@ -31,7 +31,7 @@ func change(t *testing.T, dir string, fn func(*sessionindex.Index)) {
 	}
 }
 
-// A record of when sessions slept is worth a heading or a band, never the
+// A record of when sessions slept is worth a band, never the
 // sessions themselves: one that can't be read costs only itself, and what
 // wrote it, a newer Portal maybe, may read it yet.
 func TestARecordThatCannotBeReadReadsAsNone(t *testing.T) {
@@ -48,7 +48,7 @@ func TestARecordThatCannotBeReadReadsAsNone(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Read = %v, want the sessions read without it", err)
 			}
-			if stop := idx.Stop(); !stop.None() || stop.Took(idx.Entries()[0]) {
+			if stop := idx.Stop(); !stop.None() {
 				t.Errorf("the stop is %+v, want none", stop)
 			}
 			if e := idx.Entries()[0]; e.LeftAsleep() || e.Snoozed() || !e.Asleep.At.IsZero() || e.Label != "A" {

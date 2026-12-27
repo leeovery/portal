@@ -26,7 +26,7 @@
     z email templates                  api                         7d
     z opening hours                    web                         4d
 
-    ▼ ORCHARD  5                                             ▼ 19 more
+    ▼ ORCHARD  7                                             ▼ 19 more
     z checkout on small screens        shop                        1h
     z clean the import                 data                        9d
     z compare the two models           data                        2h

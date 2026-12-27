@@ -107,7 +107,7 @@ func TestPreview_EscClosesItBeforeWhatElseEscIsFor(t *testing.T) {
 			func(t *testing.T) Model {
 				t.Helper()
 				m := besideStage(t)
-				m.stop, m.sessions[3].Slept = restartedAt(testNow), SleptAtStop
+				m.stop = restartedAt(testNow)
 				m.rebuildSessionList()
 				return m
 			},

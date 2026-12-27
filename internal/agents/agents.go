@@ -52,27 +52,12 @@ var marks = [...]Mark{
 }
 
 // Doing is what a session's agent is doing, and since when, zero with no agent.
-// Of Shows and Showed, it is what the session shows as.
+// Of Shows, it is what the session shows as.
 type Doing struct {
 	Mark  Mark
 	Since time.Time
 	// Program is the name of an Unheard program.
 	Program string
-	// Untold is a Shell that nothing says is at its prompt.
-	Untold bool
-}
-
-// over is what a session shows as: d, what its agent says, wherever there is
-// that, and otherwise has, what has its terminal.
-func (d Doing) over(has foreground.State) Doing {
-	switch {
-	case d.Mark != Shell:
-	case has.Program != "":
-		d.Mark, d.Program = Unheard, has.Program
-	default:
-		d.Untold = !has.Prompt
-	}
-	return d
 }
 
 // or is what d and other come to: what presses the most, begun with the first of

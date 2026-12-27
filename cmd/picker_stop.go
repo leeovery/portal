@@ -67,24 +67,3 @@ func tellStop(dir, via string) error {
 		return nil
 	}, nil)
 }
-
-// sleptIn is when e's session went to sleep, by the sessions' last stop.
-func sleptIn(stop sessionindex.Stop, e sessionindex.Entry) tui.Slept {
-	switch {
-	case stop.Took(e):
-		return tui.SleptAtStop
-	case stop.None(), sleptAfter(e, stop.To):
-		return tui.SleptSince
-	}
-	return tui.SleptBefore
-}
-
-// sleptAfter reports whether e's session went to sleep after at. One that
-// nothing recorded, as an older build's or one whose restore came to nothing,
-// did if it was made since. A creation is kept to the second.
-func sleptAfter(e sessionindex.Entry, at time.Time) bool {
-	if e.LeftAsleep() {
-		return e.Asleep.At.After(at)
-	}
-	return !e.CreatedAt.Before(at.Truncate(time.Second))
-}

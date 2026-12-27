@@ -12,10 +12,8 @@ type Stop struct {
 	Restarted bool      `json:"restarted,omitempty"`
 	// Boot is the id of the boot it was recorded in, empty when nothing told.
 	Boot string `json:"boot,omitempty"`
-	// After and To bound when the entries of the sessions it stopped were
-	// marked so: after the one, and no later than the other.
-	After time.Time `json:"after,omitzero"`
-	To    time.Time `json:"to"`
+	// To is when the entries of the last sessions it stopped were marked so.
+	To time.Time `json:"to"`
 	// Told is whether the user needs telling of it no more.
 	Told bool `json:"told,omitempty"`
 
@@ -28,18 +26,12 @@ func (s Stop) None() bool {
 	return s == Stop{}
 }
 
-// Took reports whether e's session was running until s stopped it, and hasn't
-// been made again since. One already asleep keeps when it was left so.
-func (s Stop) Took(e Entry) bool {
-	return e.Asleep.By == AsleepByStop && e.Asleep.At.After(s.After) && !e.Asleep.At.After(s.To)
-}
-
 // Stop is the last stop recorded, zero for none.
 func (idx *Index) Stop() Stop { return idx.stop }
 
 // RecordStop records s as the last stop.
 func (idx *Index) RecordStop(s Stop) {
-	for _, at := range []*time.Time{&s.At, &s.After, &s.To} {
+	for _, at := range []*time.Time{&s.At, &s.To} {
 		*at = at.UTC().Round(0)
 	}
 	if s == idx.stop {

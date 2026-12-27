@@ -25,16 +25,20 @@ type ending struct {
 }
 
 // recordIn records in idx the stop that ended the sessions a bootstrap found
-// gone at now, marked reporting whether it marked any stopped just then, last
-// being the one recorded before it. One that stopped none leaves last as it
-// stands.
+// gone at now, marked reporting whether it marked any stopped just then. One
+// that stopped none leaves the last one recorded as it stands.
 func (e ending) recordIn(idx *sessionindex.Index, marked bool, now time.Time) {
 	last := idx.Stop()
-	stop := e.follows(last, now)
-	goneAlready := func(s sessionindex.Entry) bool { return stop.Took(s) && !last.Took(s) }
-	if marked || slices.ContainsFunc(idx.Entries(), goneAlready) {
-		idx.RecordStop(stop)
+	if marked || slices.ContainsFunc(idx.Entries(), func(s sessionindex.Entry) bool { return e.markedBySaver(s, last) }) {
+		idx.RecordStop(e.follows(last, now))
 	}
+}
+
+// markedBySaver reports whether s was running until the sessions stopped, though a
+// saver marked it so before its own end. One the last stop marked was not.
+func (e ending) markedBySaver(s sessionindex.Entry, last sessionindex.Stop) bool {
+	at := s.Asleep.At
+	return s.Asleep.By == sessionindex.AsleepByStop && at.After(last.To) && at.After(e.seen.At.Add(-stallWithin))
 }
 
 // follows is the stop that ended the sessions a bootstrap has marked at now,
@@ -46,12 +50,6 @@ func (e ending) follows(last sessionindex.Stop, now time.Time) sessionindex.Stop
 		return last
 	}
 	stop := sessionindex.Stop{Boot: e.boot, At: e.seen.At, To: now}
-	if !e.seen.At.IsZero() {
-		stop.After = e.seen.At.Add(-stallWithin)
-	}
-	if last.To.After(stop.After) && last.To.Before(now) {
-		stop.After = last.To
-	}
 	if e.restartedSince(last) {
 		stop.Restarted, stop.At = true, e.booted
 	}
@@ -82,7 +80,7 @@ func (e ending) restartedSince(last sessionindex.Stop) bool {
 func LeftOnPanel(idx *sessionindex.Index, at time.Time) {
 	last, boot := idx.Stop(), state.BootID()
 	if last.None() || last.Boot != boot {
-		last = sessionindex.Stop{Boot: boot, At: state.BootTime(), Restarted: true, After: at.Add(-time.Nanosecond), Told: true}
+		last = sessionindex.Stop{Boot: boot, At: state.BootTime(), Restarted: true, Told: true}
 	}
 	if at.After(last.To) {
 		last.To = at

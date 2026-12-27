@@ -134,7 +134,7 @@ import (
 //     header doesn't name the order as the finger lifts. Tab steps to the next order as s
 //     does, and Shift+Tab to the one before, as a tap on it would. With a filter applied
 //     none of the three does anything.
-//  21. A heading, of a group, of a state or of what a stop ended, is a line as any other
+//  21. A heading, of a group or of a state, is a line as any other
 //     is: the highlight goes to it, stays with it and is judged by it. Enter on it, or a
 //     tap, folds away the sessions under it, or opens it, and leaves the highlight on it.
 //     That gives the user another list, by 3. Nothing else folds one or opens one, but

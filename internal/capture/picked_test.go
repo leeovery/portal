@@ -24,7 +24,6 @@ var picked = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group", "sessions-most-recent", "sessions-snoozed",
 	"new-session", "new-session-typing", "project-card", "groups", "group-card",
 	"preview-beside", "preview-beside-tablet", "preview-phone",
-	"sessions-restarted",
 }
 
 // redrawn are the rows of each that a later decision changed, held by their golden frames
@@ -43,7 +42,6 @@ var redrawn = map[string][]int{
 	"preview-beside":          {2, 10, 16, 22, 28, 31, 53},
 	"preview-beside-tablet":   {2, 10, 16, 22, 28, 31, 44},
 	"preview-phone":           {36},
-	"sessions-restarted":      {2, 7, 25, 44},
 }
 
 // reframed are those with a preview, whose box has since gone back to 1.1.5's colour and
@@ -75,7 +73,7 @@ func ofANewColour(diff difference, th theme.Theme) bool {
 // left, for the dot of a session open in a terminal, two cells past them.
 var ages = map[string]int{
 	"sessions-by-state": 105, "sessions-by-state-phone": 70, "sessions-one-group": 105, "sessions-most-recent": 105, "sessions-snoozed": 105,
-	"preview-beside": 63, "preview-beside-tablet": 45, "sessions-restarted": 105,
+	"preview-beside": 63, "preview-beside-tablet": 45,
 }
 
 func ofTheAge(diff difference, ends int) bool { return diff.col > ends-4 && diff.col <= ends+1 }
@@ -83,7 +81,7 @@ func ofTheAge(diff difference, ends int) bool { return diff.col > ends-4 && diff
 // rebanded are those with a band that warns of nothing, whose colours have since gone back
 // to 1.1.5's, by the row it is on, from 1. Its text stays as it was, and its golden frame
 // alone holds its colours.
-var rebanded = map[string]int{"sessions-one-group": 5, "sessions-snoozed": 5, "sessions-restarted": 5}
+var rebanded = map[string]int{"sessions-one-group": 5, "sessions-snoozed": 5}
 
 func ofTheNewBand(diff difference, band int) bool {
 	return diff.row == band && diff.drawn.glyph == diff.frame.glyph
@@ -104,7 +102,7 @@ func ofTheNewBoxes(diff difference) bool {
 // picked, have since stood by name there.
 var byName = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group", "sessions-snoozed",
-	"preview-beside", "preview-beside-tablet", "sessions-restarted",
+	"preview-beside", "preview-beside-tablet",
 }
 
 // sessionLine is a row of the list that is a session's, no heading: its mark, then its name.

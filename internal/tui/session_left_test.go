@@ -82,7 +82,7 @@ func TestTheSessionLeftInAGroup(t *testing.T) {
 	t.Run("asleep, on the heading it is folded under", func(t *testing.T) {
 		folded := Deps{InitialMode: prefs.ModeByState, Folds: prefs.Folds{States: []string{"asleep"}}}
 		m := leftPicker(t, folded, []Session{rows[0], asleepFor(leftName, time.Hour)}, orderedCatalog())
-		if got := idOf(m.highlighted()); got != (section{state: stateAsleep}).line() {
+		if got := idOf(m.highlighted()); got != stateAsleep.line() {
 			t.Errorf("the highlight is on %v, want the heading over those asleep", got)
 		}
 	})

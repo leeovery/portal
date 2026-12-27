@@ -78,11 +78,11 @@ func drawnTexts(t *testing.T, drawn string) []drawnText {
 func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 	stopped := func(name string, mark agents.Mark) Session {
 		s := doing(name, mark, time.Hour)
-		s.Asleep, s.Slept = true, SleptAtStop
+		s.Asleep = true
 		return s
 	}
 	sessions := append(orderedSessions(), Session{Name: "mute", NotAnswering: true}, Session{Name: "gone", Doing: agents.Doing{Mark: agents.Idle, Since: testNow.Add(-time.Hour)}},
-		unheard("prog", "npm", time.Hour), stopped("halted", agents.Asking), stopped("rested", agents.Idle), Session{Name: "early", Asleep: true, Slept: SleptBefore})
+		unheard("prog", "npm", time.Hour), stopped("halted", agents.Asking), stopped("rested", agents.Idle), Session{Name: "early", Asleep: true})
 	for i := range sessions {
 		sessions[i].Attached = !sessions[i].Asleep
 	}
@@ -118,7 +118,7 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "was asking", "npm", "z", "●"} {
+	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "npm", "z", "●"} {
 		if !seen[want] {
 			t.Errorf("no row drawn said %q", want)
 		}

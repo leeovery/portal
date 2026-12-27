@@ -64,8 +64,6 @@ func folding(t *testing.T, m Model, heading lineID) Model {
 	return m
 }
 
-func stateLine(s sessionState) lineID { return section{state: s}.line() }
-
 // headingRow is the text of heading's row.
 func headingRow(t *testing.T, m Model, heading lineID) string {
 	t.Helper()
@@ -101,10 +99,10 @@ func TestAHeadingFoldsAndOpens(t *testing.T) {
 			prefs.ModeByGroup, groupLine(""), "NO GROUP", wholeByGroup, "[acme] banner dock hero ledger schema [Lumen] chart mast [ 3]", prefs.Folds{Folded: []string{""}},
 		},
 		"a state's": {
-			prefs.ModeByState, stateLine(stateWorking), "WORKING", byState, "banner draft schema [working 2] hero scratch dock mast wedge", prefs.Folds{States: []string{"working"}},
+			prefs.ModeByState, stateWorking.line(), "WORKING", byState, "banner draft schema [working 2] hero scratch dock mast wedge", prefs.Folds{States: []string{"working"}},
 		},
 		"those not answering": {
-			prefs.ModeByState, stateLine(stateNotAnswering), "NOT ANSWERING", byState, "banner draft schema chart ledger hero scratch dock mast [not answering 1]", prefs.Folds{States: []string{"not answering"}},
+			prefs.ModeByState, stateNotAnswering.line(), "NOT ANSWERING", byState, "banner draft schema chart ledger hero scratch dock mast [not answering 1]", prefs.Folds{States: []string{"not answering"}},
 		},
 	} {
 		for by, press := range map[string]func(*testing.T, Model) Model{
@@ -181,55 +179,10 @@ func TestInAPickEnterOpensAndATapFolds(t *testing.T) {
 	}
 }
 
-// The fold of what a restart ended is that restart's: the next opens it. Those asleep are
-// folded, or not, whether or not a restart has them asleep before it.
-func TestTheFoldOfWhatARestartEndedIsItsOwn(t *testing.T) {
-	was := func(name string, slept Slept) Session {
-		s := asleepFor(name, time.Hour)
-		s.Slept = slept
-		return s
-	}
-	sessions := []Session{was("ran", SleptAtStop), was("slept", SleptBefore)}
-	keeper := &foldKeeper{}
-	at := func(when time.Time) Model {
-		m := listModel(t, prefs.ModeByState, 100, 30, nil, project.Catalog{})
-		m.foldPersister, m.folds = keeper, foldsFrom(keeper.was)
-		return stood(asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions, Stop: restartedAt(when)}))))
-	}
-	stopped, before := section{state: stateAsleep, slept: SleptAtStop}.line(), section{state: stateAsleep, slept: SleptBefore}.line()
-	foldedIn := func(m Model) map[lineID]bool {
-		folded := map[lineID]bool{}
-		for _, item := range m.sessionList.Items() {
-			if h, ok := item.(HeadingItem); ok {
-				folded[h.id] = h.folded
-			}
-		}
-		return folded
-	}
-	first := testNow.Add(-48 * time.Hour)
-	folding(t, folding(t, at(first), stopped), before)
-
-	if got := foldedIn(at(first)); !got[stopped] || !got[before] {
-		t.Errorf("in the next picker folded are %v, want both", got)
-	}
-	again := at(testNow.Add(-time.Hour))
-	if got := foldedIn(again); got[stopped] || !got[before] {
-		t.Errorf("after another restart folded are %v, want what it ended open", got)
-	}
-	folding(t, again, stopped)
-	if states := keeper.was.States; len(states) != 2 {
-		t.Errorf("kept are %q, want the last restart's and the asleep ones' alone", states)
-	}
-	sessions = []Session{asleepFor("slept", time.Hour)}
-	if got := foldedIn(at(testNow.Add(-time.Hour))); !got[stateLine(stateAsleep)] {
-		t.Errorf("once none of the restart's is left folded are %v, want those asleep", got)
-	}
-}
-
 // Another order that hasn't the heading highlighted starts at its top.
 func TestAnotherOrderWithoutTheHeadingHighlightedStartsAtItsTop(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 100, 20, orderedSessions(), orderedCatalog())
-	m.highlight(stateLine(stateShell))
+	m.highlight(stateShell.line())
 	m, _ = pressKeys(m, keyS)
 	if got, want := selectedSessionName(t, m), "banner"; got != want || m.sessionList.offset != 0 {
 		t.Errorf("by group it is on %s, %d lines down; want %s at the top", got, m.sessionList.offset, want)
@@ -249,11 +202,8 @@ func TestAHeadingsText(t *testing.T) {
 		"a group's":          {prefs.ModeByGroup, groupLine("acme"), "  ▼ ACME  6", "  ► ACME  6   ? 2  ✓ 1"},
 		"with none waiting":  {prefs.ModeByGroup, groupLine("lumen"), "  ▼ LUMEN  2", "  ► LUMEN  2"},
 		"over those in none": {prefs.ModeByGroup, groupLine(""), "  ▼ NO GROUP  5", "  ► NO GROUP  5   ? 1"},
-		"a state's":          {prefs.ModeByState, stateLine(stateAsking), "  ▼ ASKING  3", "  ► ASKING  3"},
-		"asleep":             {prefs.ModeByState, stateLine(stateAsleep), "  ▼ ASLEEP  2", "  ► ASLEEP  2"},
-		"what a restart ended": {
-			prefs.ModeByState, section{state: stateAsleep, slept: SleptAtStop}.line(), "  ▼ RUNNING BEFORE THE RESTART  2", "  ► RUNNING BEFORE THE RESTART  2   ? 1  ✓ 1",
-		},
+		"a state's":          {prefs.ModeByState, stateAsking.line(), "  ▼ ASKING  3", "  ► ASKING  3"},
+		"asleep":             {prefs.ModeByState, stateAsleep.line(), "  ▼ ASLEEP  4", "  ► ASLEEP  4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := stoppedList(t, tt.order, 100, 60, restartedAt(testNow), sessions...)
@@ -290,7 +240,7 @@ func TestAHeadingsColours(t *testing.T) {
 		}{
 			"▼":      {drawn(prefs.ModeByGroup, groupLine("acme"), false), th.AccentPrimary},
 			"ACME":   {drawn(prefs.ModeByGroup, groupLine("acme"), false), th.AccentPrimary},
-			"ASKING": {drawn(prefs.ModeByState, stateLine(stateAsking), false), th.AccentAttention},
+			"ASKING": {drawn(prefs.ModeByState, stateAsking.line(), false), th.AccentAttention},
 			"►":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentPrimary},
 			"?":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentAttention},
 			"✓":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.StatePositive},
@@ -355,7 +305,7 @@ func TestAStatesFoldIsKeptWhileNothingIsInIt(t *testing.T) {
 	m, keeper, _ := byGroupModel(t)
 	m.sessionListMode = prefs.ModeByState
 	m.rebuildSessionList()
-	m = folding(t, m, stateLine(stateFinished))
+	m = folding(t, m, stateFinished.line())
 	m = listed(t, m, without(orderedSessions(), "schema"))
 	if got := listText(m); strings.Contains(got, "FINISHED") {
 		t.Fatalf("with none finished the list reads\n%s", got)
@@ -374,7 +324,7 @@ func TestTheCursorOfASessionThatFoldsAway(t *testing.T) {
 		into  lineID
 		gone  Session
 	}{
-		"its state's": {prefs.ModeByState, stateLine(stateFinished), in(acmeAPI, doing("ledger", agents.Finished, 0))},
+		"its state's": {prefs.ModeByState, stateFinished.line(), in(acmeAPI, doing("ledger", agents.Finished, 0))},
 		"its group's": {prefs.ModeByGroup, groupLine("lumen"), in(lumenApp, doing("ledger", agents.Working, 0))},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -542,7 +492,7 @@ func TestTwoPickersKeepEachOthersFolds(t *testing.T) {
 	one, two := open(orderedCatalog()), open(orderedCatalog())
 	one = press(one, lineID{lineGroup, "acme"})
 	two = press(two, lineID{lineGroup, "lumen"})
-	press(byState(two), stateLine(stateAsleep))
+	press(byState(two), stateAsleep.line())
 	requireKept(prefs.Folds{Folded: []string{"acme", "lumen"}, States: []string{"asleep"}})
 	one = press(one, lineID{lineGroup, "acme"})
 	requireKept(prefs.Folds{Folded: []string{"lumen"}, States: []string{"asleep"}})
@@ -612,7 +562,7 @@ func TestAGroupThatCantBeHiddenSaysWhy(t *testing.T) {
 // Nothing a session can have done to it can be done to a line that stands for
 // some.
 func TestAHeadingIsNoSession(t *testing.T) {
-	for on, order := range map[lineID]prefs.SessionListMode{groupLine("acme"): prefs.ModeByGroup, stateLine(stateAsking): prefs.ModeByState} {
+	for on, order := range map[lineID]prefs.SessionListMode{groupLine("acme"): prefs.ModeByGroup, stateAsking.line(): prefs.ModeByState} {
 		for _, press := range []tea.KeyPressMsg{keySpace, press('z'), press('k'), press('r'), press('e'), press('m')} {
 			m, _, _ := byGroupModel(t)
 			snoozer := &snoozerStub{}

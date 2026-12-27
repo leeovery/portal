@@ -32,11 +32,9 @@ type (
 	foregroundFields Foreground
 )
 
-func (s stopFields) times() []time.Time   { return []time.Time{s.At, s.After, s.To} }
-func (a asleepFields) times() []time.Time { return []time.Time{a.At} }
-func (f foregroundFields) times() []time.Time {
-	return []time.Time{f.Started, f.Settled.Started, f.CreatedAt}
-}
+func (s stopFields) times() []time.Time       { return []time.Time{s.At, s.To} }
+func (a asleepFields) times() []time.Time     { return []time.Time{a.At} }
+func (f foregroundFields) times() []time.Time { return []time.Time{f.Started, f.CreatedAt} }
 
 // readRecord decodes data into a T, whose json tags are the members this
 // version models, none of it where it can't be read, or holds a time that UTC

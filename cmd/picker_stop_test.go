@@ -36,51 +36,6 @@ func lastStop(t *testing.T, dir string) sessionindex.Stop {
 	return idx.Stop()
 }
 
-func TestPickerRowsSayWhenTheirSessionsWentToSleep(t *testing.T) {
-	asleep := func(name string, by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
-		made := testBoot.Add(-time.Hour)
-		return sessionindex.Entry{Name: name, CreatedAt: made, PID: 7, Owed: true, Asleep: sessionindex.Asleep{At: at, By: by, CreatedAt: made, PID: 7}}
-	}
-	entries := []sessionindex.Entry{
-		asleep("ran", sessionindex.AsleepByStop, restarted.To),
-		asleep("snoozed-before", sessionindex.AsleepBySnooze, testBoot.Add(-time.Minute)),
-		asleep("snoozed-since", sessionindex.AsleepBySnooze, restarted.To.Add(time.Hour)),
-		asleep("crashed-since", sessionindex.AsleepByStop, restarted.To.Add(time.Hour)),
-		{Name: "older-build", CreatedAt: testBoot.Add(-time.Hour), PID: 7, Owed: true},
-		{Name: "opened-since", CreatedAt: restarted.To.Truncate(time.Second), PID: 9, Owed: true},
-	}
-	slept := func(t *testing.T) map[string]tui.Slept {
-		t.Helper()
-		rows, err := pickerLister{ctx: t.Context(), b: backendtest.New()}.ListSessions()
-		if err != nil || len(rows) != len(entries) {
-			t.Fatalf("ListSessions = %+v, %v; want %d rows", rows, err, len(entries))
-		}
-		at := map[string]tui.Slept{}
-		for _, row := range rows {
-			at[row.Name] = row.Slept
-		}
-		return at
-	}
-	dir := seedIndex(t, entries...)
-
-	for name, got := range slept(t) {
-		if got != tui.SleptSince {
-			t.Errorf("with no stop recorded, %s slept %v, want no more than asleep", name, got)
-		}
-	}
-
-	recordStop(t, dir, restarted)
-	got := slept(t)
-	for name, want := range map[string]tui.Slept{
-		"ran": tui.SleptAtStop, "snoozed-before": tui.SleptBefore, "older-build": tui.SleptBefore,
-		"snoozed-since": tui.SleptSince, "crashed-since": tui.SleptSince, "opened-since": tui.SleptSince,
-	} {
-		if got[name] != want {
-			t.Errorf("%s slept %v, want %v", name, got[name], want)
-		}
-	}
-}
-
 func TestPickerStops(t *testing.T) {
 	dir := seedIndex(t, sessionindex.Entry{Name: "dock", CreatedAt: testBoot, PID: 7})
 	if got := (&pickerStops{}).LastStop(); got != (tui.Stop{}) {

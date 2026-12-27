@@ -30,7 +30,7 @@ type SessionsMsg struct {
 func (m Model) sessionRows() sessionRows {
 	return sessionRows{
 		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
-		picked: m.selectedSessions, gone: m.goneFlagged, stop: m.stop,
+		picked: m.selectedSessions, gone: m.goneFlagged,
 	}
 }
 
@@ -105,7 +105,7 @@ func (m *Model) rebuildSessionList() {
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds.at(m.stop), m.hiddenGroups(), m.alone), m.cursorHeld())
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups(), m.alone), m.cursorHeld())
 	m.applySessionListSize()
 }
 

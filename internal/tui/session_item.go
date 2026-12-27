@@ -24,15 +24,15 @@ type SessionItem struct {
 func (SessionItem) FilterValue() string { return "" }
 
 // HeadingItem is a heading, which the sessions under it can be folded away into: a
-// group's when the list goes by group, a section's when it goes by state.
+// group's when the list goes by group, a state's when it goes by state.
 type HeadingItem struct {
 	// id is the line it is, which its fold is remembered by.
 	id lineID
-	// Group is the name of a group's, empty over the sessions in none, and section
+	// Group is the name of a group's, empty over the sessions in none, and state
 	// what any other stands over.
-	Group   string
-	section section
-	folded  bool
+	Group  string
+	state  sessionState
+	folded bool
 	// sessions is how many are under it, folded away or not. asking and finished are
 	// how many of those a folded one says are.
 	sessions, asking, finished int
@@ -42,26 +42,24 @@ func (HeadingItem) FilterValue() string { return "" }
 
 func groupLine(group string) lineID { return lineID{lineGroup, foldKey(group)} }
 
-func (s section) line() lineID { return lineID{lineSection, s.key()} }
+func (s sessionState) line() lineID { return lineID{lineState, s.look().word} }
 
 func groupHeading(row SessionItem) HeadingItem {
 	return HeadingItem{id: groupLine(row.Place.Group), Group: row.Place.Group}
 }
 
-func sectionHeading(in section) HeadingItem { return HeadingItem{id: in.line(), section: in} }
+func stateHeading(row SessionItem) HeadingItem {
+	state := row.Session.state()
+	return HeadingItem{id: state.line(), state: state}
+}
 
 // holding is h with s under it too.
 func (h HeadingItem) holding(s Session) HeadingItem {
 	h.sessions++
-	state := s.state()
-	switch {
-	case h.id.kind == lineGroup:
-	case h.section.slept == SleptAtStop:
-		state = s.wasDoing()
-	default: // It says the state itself.
+	if h.id.kind != lineGroup { // It says the state itself.
 		return h
 	}
-	switch state {
+	switch s.state() {
 	case stateAsking:
 		h.asking++
 	case stateFinished:

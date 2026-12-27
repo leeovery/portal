@@ -8,7 +8,7 @@ import (
 )
 
 func restartedAt(at time.Time) sessionindex.Stop {
-	return sessionindex.Stop{At: at, Restarted: true, After: at.Add(-time.Hour), To: at.Add(time.Minute)}
+	return sessionindex.Stop{At: at, Restarted: true, To: at.Add(time.Minute)}
 }
 
 func TestStop_IsKeptUntilAnother(t *testing.T) {
@@ -60,26 +60,5 @@ func TestStop_IsKeptUntilAnother(t *testing.T) {
 func TestTellStop_WithNoneChangesNothing(t *testing.T) {
 	if idx := sessionindex.IndexOf(nil); idx.TellStop() {
 		t.Error("TellStop changed an index that records no stop")
-	}
-}
-
-func TestStop_TookThoseMarkedByIt(t *testing.T) {
-	stop := restartedAt(stoppedAt)
-	for name, tt := range map[string]struct {
-		entry sessionindex.Entry
-		want  bool
-	}{
-		"as it stopped":           {stopped(sessionindex.Entry{Name: "a"}), true},
-		"at its very end":         {asleepBy(sessionindex.Entry{Name: "a"}, sessionindex.AsleepByStop, stop.To), true},
-		"by the stop before":      {asleepBy(sessionindex.Entry{Name: "a"}, sessionindex.AsleepByStop, stop.After), false},
-		"since, by a later crash": {asleepBy(sessionindex.Entry{Name: "a"}, sessionindex.AsleepByStop, stop.To.Add(time.Second)), false},
-		"snoozed as it stopped":   {asleepBy(sessionindex.Entry{Name: "a"}, sessionindex.AsleepBySnooze, stoppedAt), false},
-		"running":                 {sessionindex.Entry{Name: "a"}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := stop.Took(tt.entry); got != tt.want {
-				t.Errorf("Took = %v, want %v", got, tt.want)
-			}
-		})
 	}
 }

@@ -127,7 +127,7 @@ func (w *walk) opensGroups() {
 	switch {
 	case w.only != nil:
 		on = groupKey(*w.only)
-	case w.highlighted() != nil && idOf(w.highlighted()).kind != lineSection:
+	case w.highlighted() != nil && idOf(w.highlighted()).kind != lineState:
 		on = groupKey(groupOf(w.highlighted()))
 	}
 	w.say("g")

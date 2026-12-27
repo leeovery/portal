@@ -90,7 +90,7 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		},
 		"asleep since a stop, which changed nothing of its age": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}),
-			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed}, time.Time{},
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: changed}, time.Time{},
 		},
 		"asleep since a stop with no agent, counted from when somebody was last there": {
 			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), asleep: true, looked: after, want: agents.Doing{Since: after},
@@ -147,7 +147,7 @@ func endedProgram(t *testing.T) backend.Process {
 
 // With no agent heard, a row says what the saver last found with its session's
 // terminal. While the session runs, that is only of its own creation and a
-// program that runs still. Once a stop has ended it, the program found stands.
+// program that runs still.
 func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 	made := testBoot.Add(time.Hour)
 	ended := endedProgram(t)
@@ -157,22 +157,15 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 	reused := here
 	reused.Started = reused.Started.Add(-time.Hour)
 	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
-	entry := func(has foreground.State, by sessionindex.AsleepBy) sessionindex.Entry {
-		e := sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid}.Having(has)
-		if by != "" {
-			e.Owed, e.Asleep = true, sessionindex.Asleep{At: made.Add(time.Hour), By: by, CreatedAt: made, PID: pid}
-		}
-		return e
+	entry := func(has foreground.State) sessionindex.Entry {
+		return sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid}.Having(has)
 	}
-	another := entry(here, "")
+	stopped := entry(here)
+	stopped.Owed, stopped.Asleep = true, sessionindex.Asleep{At: made.Add(time.Hour), By: sessionindex.AsleepByStop, CreatedAt: made, PID: pid}
+	another := entry(here)
 	another.CreatedAt, another.Owed = made.Add(-time.Minute), true
 	another = another.Having(foreground.State{}).Having(here)
-	leftLast := func(by sessionindex.AsleepBy) sessionindex.Entry {
-		e := entry(here, by)
-		e.Foreground.State = foreground.AtPrompt()
-		return e
-	}
-	running, shell, untold := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}, agents.Doing{Untold: true}
+	running, shell := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}
 
 	for name, tt := range map[string]struct {
 		live  []backend.Session
@@ -181,18 +174,14 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 		heard bool
 		want  agents.Doing
 	}{
-		"running a program":                            {live: live, entry: entry(here, ""), want: running},
-		"its program gone since it was found":          {live: live, entry: entry(gone, ""), want: shell},
-		"its program heard, and gone":                  {live: live, entry: entry(gone, ""), heard: true, want: shell},
-		"its program's pid another's since":            {live: live, entry: entry(reused, ""), want: shell},
-		"at its prompt":                                {live: live, entry: entry(foreground.AtPrompt(), ""), want: shell},
-		"running, never looked at":                     {live: live, entry: entry(foreground.State{}, ""), want: untold},
-		"running, its entry an earlier creation's":     {live: live, entry: another, want: untold},
-		"stopped running a program, which ended first": {entry: entry(gone, sessionindex.AsleepByStop), want: running},
-		"last found at a prompt, yet to settle":        {live: live, entry: leftLast(""), want: shell},
-		"stopped so, its program settled":              {entry: leftLast(sessionindex.AsleepByStop), want: running},
-		"stopped at its prompt":                        {entry: entry(foreground.AtPrompt(), sessionindex.AsleepByStop), want: shell},
-		"stopped, saved before Portal looked at it":    {entry: entry(foreground.State{}, sessionindex.AsleepByStop), want: untold},
+		"running a program":                        {live: live, entry: entry(here), want: running},
+		"its program gone since it was found":      {live: live, entry: entry(gone), want: shell},
+		"its program heard, and gone":              {live: live, entry: entry(gone), heard: true, want: shell},
+		"its program's pid another's since":        {live: live, entry: entry(reused), want: shell},
+		"at its prompt":                            {live: live, entry: entry(foreground.AtPrompt()), want: shell},
+		"running, never looked at":                 {live: live, entry: entry(foreground.State{}), want: shell},
+		"running, its entry an earlier creation's": {live: live, entry: another, want: shell},
+		"stopped running a program":                {entry: stopped, want: shell},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := backendtest.New(tt.live...)

@@ -114,7 +114,7 @@ func TestFinding_LooksThroughHiddenGroupsAndFolds(t *testing.T) {
 	for _, o := range orderNames {
 		m := listModel(t, o.order, 120, 40, orderedSessions(), orderedCatalog("Lumen"))
 		m.setFolded(groupLine("acme"), true)
-		m.setFolded(stateLine(stateAsleep), true)
+		m.setFolded(stateAsleep.line(), true)
 		m = finding(m, "/")
 		found := strings.Fields(matchesOf(m))
 		slices.Sort(found)

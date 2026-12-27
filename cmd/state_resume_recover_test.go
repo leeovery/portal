@@ -210,9 +210,8 @@ func TestStateResumeRecover_LeavesASessionThatRanBeforeTheRestart(t *testing.T) 
 	if !w.asleep(t) {
 		t.Fatal("setup: the session isn't asleep")
 	}
-	e, _ := w.entry(t)
-	if stop := lastStop(t, w.stateDir); !stop.Took(e) || !stop.Restarted || !stop.Told {
-		t.Errorf("the last stop is %+v, the entry %+v; want this boot's restart, told of, to have stopped it", stop, e)
+	if stop := lastStop(t, w.stateDir); !stop.Restarted || !stop.Told {
+		t.Errorf("the last stop is %+v, want this boot's restart, told of", stop)
 	}
 }
 

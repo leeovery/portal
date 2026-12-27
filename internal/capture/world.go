@@ -259,8 +259,8 @@ func sessionsOnTheAsleepFixture() *Fixture {
 
 // After a restart every session under every group sleeps.
 func sessionsRestartedByGroupPhoneFixture() *Fixture {
-	fx := sessionsRestartedPhoneFixture()
-	fx.name, fx.initialMode = "sessions-restarted-by-group-phone", prefs.ModeByGroup
+	fx := sessionsRestartedFixture()
+	fx.name, fx.initialMode, fx.frame = "sessions-restarted-by-group-phone", prefs.ModeByGroup, phoneSize
 	return fx
 }
 
@@ -361,34 +361,15 @@ func sessionsFoundLastKilledFixture() *Fixture {
 	return fx
 }
 
-// The first look at the list after a restart: every session asleep, those that
-// ran until then first. Its groups are those the picked frame has, drawn before
-// folders of one's own were a group.
+// The first look at the list after a restart: every session asleep.
 func sessionsRestartedFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name = "sessions-restarted"
-	fx.Lister = &fakeLister{sessions: stoppedSessions(designedSessions())}
-	fx.projectStore.groups = slices.DeleteFunc(fx.projectStore.groups, func(g project.Group) bool { return g.Name == "personal" })
-	fx.projectStore.projects = slices.DeleteFunc(fx.projectStore.projects, func(p project.Project) bool { return p.Name == "relay" })
+	for i := range fx.Lister.sessions {
+		s := &fx.Lister.sessions[i]
+		s.Asleep, s.Attached = true, false
+	}
 	fx.stop = tui.Stop{At: time.Date(2026, time.December, 24, 8, 12, 0, 0, time.UTC), Restarted: true, Untold: true}
-	return fx
-}
-
-func sessionsRestartedPhoneFixture() *Fixture {
-	fx := sessionsRestartedFixture()
-	fx.name, fx.frame = "sessions-restarted-phone", phoneSize
-	return fx
-}
-
-// A restart the day before, with a session whose resume command is eager
-// running since.
-func sessionsRestartedEagerFixture() *Fixture {
-	fx := sessionsRestartedFixture()
-	fx.name = "sessions-restarted-eager"
-	fx.stop.At = fx.stop.At.Add(-day)
-	fx.initialCursor = "new look for settings"
-	eager := &fx.Lister.sessions[0]
-	eager.Asleep, eager.Slept, eager.Doing = false, tui.SleptSince, being(agents.Working, 2*time.Minute)
 	return fx
 }
 
@@ -403,18 +384,6 @@ func sessionsRunningFixture() *Fixture {
 func sessionsRunningMostRecentFixture() *Fixture {
 	fx := sessionsRunningFixture()
 	fx.name, fx.initialMode = "sessions-running-most-recent", prefs.ModeMostRecent
-	return fx
-}
-
-// A restart that stopped programs, a shell at its prompt, and a session nothing
-// was known of, saved before Portal looked.
-func sessionsRestartedRunningFixture() *Fixture {
-	fx := sessionsRestartedFixture()
-	fx.name, fx.initialCursor = "sessions-restarted-running", "dev server"
-	sessions := programSessions()
-	old := designedSession("marlow", "reading list", being(agents.Shell, 6*day), false)
-	old.Doing.Untold = true
-	fx.Lister = &fakeLister{sessions: stoppedSessions(append(sessions, old))}
 	return fx
 }
 
@@ -435,25 +404,6 @@ func programSessions() []tui.Session {
 		designedSession("kiln", "tidy the shell setup", being(agents.Shell, 26*time.Minute), false),
 		designedSession("quill", "print styles", being(agents.Shell, 5*day), true),
 	}
-}
-
-// A logout or a crash, which no machine's start dates.
-func sessionsStoppedFixture() *Fixture {
-	fx := sessionsRestartedFixture()
-	fx.name, fx.stop.Restarted = "sessions-stopped", false
-	return fx
-}
-
-// stoppedSessions is sessions once a stop has ended each that was running.
-func stoppedSessions(sessions []tui.Session) []tui.Session {
-	for i := range sessions {
-		sessions[i].Slept = tui.SleptAtStop
-		if sessions[i].Asleep {
-			sessions[i].Slept = tui.SleptBefore
-		}
-		sessions[i].Asleep, sessions[i].Attached = true, false
-	}
-	return sessions
 }
 
 // finding is the keys that open the box and type text in it.

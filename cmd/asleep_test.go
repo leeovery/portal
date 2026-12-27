@@ -61,8 +61,8 @@ func TestAsleepSessionsAreListedAfterTheRunningOnes(t *testing.T) {
 
 		want := []tui.Session{
 			rowOf(tui.Session{Name: "api", Cwd: "/work/api", Created: joinCreated}),
-			{Name: "notes", Dir: "/work/notes", Cwd: "/work/notes/drafts", Asleep: true, Doing: agents.Doing{Since: savedBeforeBoot, Untold: true}},
-			{Name: "figures", Label: "Quarterly figures", Cwd: "/work/figures", Asleep: true, Doing: agents.Doing{Since: testBoot.Add(time.Hour), Untold: true}},
+			{Name: "notes", Dir: "/work/notes", Cwd: "/work/notes/drafts", Asleep: true, Doing: agents.Doing{Since: savedBeforeBoot}},
+			{Name: "figures", Label: "Quarterly figures", Cwd: "/work/figures", Asleep: true, Doing: agents.Doing{Since: testBoot.Add(time.Hour)}},
 		}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("ListSessions =\n%+v, %v\nwant\n%+v", got, err, want)
@@ -145,7 +145,7 @@ func TestAsleepSessionShowsNoLabelAHandEditLeftUnprintable(t *testing.T) {
 				t.Errorf("list --long = %q, want figures by its name", got)
 			}
 			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
-			if want := (tui.Session{Name: "figures", Dir: "/work/figures", Asleep: true, Doing: agents.Doing{Since: savedBeforeBoot, Untold: true}}); err != nil || rows[len(rows)-1] != want {
+			if want := (tui.Session{Name: "figures", Dir: "/work/figures", Asleep: true, Doing: agents.Doing{Since: savedBeforeBoot}}); err != nil || rows[len(rows)-1] != want {
 				t.Errorf("rows = %+v, %v; want figures with no label", rows, err)
 			}
 		})

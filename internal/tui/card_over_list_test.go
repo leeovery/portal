@@ -144,7 +144,6 @@ func TestTheCardsOverWhatIsFound(t *testing.T) {
 func TestAFailureIsSaidOverTheStopsBand(t *testing.T) {
 	p := watchedList(t, workingSessions(3)...)
 	asleep := asleepFor("dormant", time.Hour)
-	asleep.Slept = SleptAtStop
 	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: append(workingSessions(3), asleep), Stop: restartedAt(testNow.Add(-time.Hour))})))
 	stop := bandText(p.Model)
 	if !strings.Contains(stop, "This Mac restarted") {

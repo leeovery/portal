@@ -73,7 +73,7 @@ var held = map[string]holding{
 		plays: scenarioIn("portal-cold"),
 		checkpoints: []checkpoint{
 			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "3 running"}}},
-			{at: 3.5, shows: shows{says: []string{"3 running · 40 asleep", "This Mac restarted at 08:12", "RUNNING BEFORE THE RESTART  16", "▌ z duplicate invoices"}, not: []string{"Restoring sessions"}}},
+			{at: 3.5, shows: shows{says: []string{"3 running · 40 asleep", "This Mac restarted at 08:12", "ASLEEP  40", "▌ z duplicate invoices"}, not: []string{"Restoring sessions"}}},
 			{at: 5.5, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}, not: []string{"agent --resume"}}},
 		},
 		ends: shows{says: []string{"Which do you want?", "$ agent --resume invoices"}, not: []string{"P O R T A L"}},

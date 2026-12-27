@@ -117,21 +117,17 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `►` one folded. The highlight stops on headings as it does on sessions.
 
 - **`Enter`, or a tap,** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) only a tap does.
-- **A folded one** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`. By state only the headings [after a restart](#after-a-restart) need to.
+- **A folded group** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`.
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
-Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson). What a restart stopped is folded until the next restart.
+Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson).
 
 ### After a restart
 
 After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`, once the preview is closed.
 
-By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing, such as `was running`, where Portal knows. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
-
-Restart again, and the heading holds what that restart stopped. Any you still hadn't opened join those asleep before it. A restart that stopped nothing leaves the list as it was.
-
-After a logout or a crash that ended your sessions, the band says when they stopped, and the heading is **Running before they stopped**.
+After a logout or a crash that ended your sessions, the band says when they stopped.
 
 ### By group
 
