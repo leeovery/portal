@@ -3,7 +3,7 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  3
-  ▌●? orchard-pipeline-codify                     orchard-pipeline                                               10m
+  ● ? orchard-pipeline-codify                     orchard-pipeline                                               10m
     ? lumen-sync-engine                           lumen                                                           4h
     ? quill-Ue9fLr                                quill                                                          14h
 
@@ -13,11 +13,11 @@
 
     ▼ WORKING  3
     … orchard-pipeline-code-based                 orchard-pipeline                                                3m
-   ●… atelier-web-m4TzpD                          atelier                                                         2h
+  ● … atelier-web-m4TzpD                          atelier                                                         2h
     … loom-p84cXa                                 loom                                                           11h
 
     ▼ IDLE  2
-   ●· kiln-relayx-explore                         kiln                                                           31m
+  ● · kiln-relayx-explore                         kiln                                                           31m
     · kiln-aws-migration                          kiln                                                            5h
 
     ▼ SHELL  2

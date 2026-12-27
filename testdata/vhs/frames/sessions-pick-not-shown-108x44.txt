@@ -5,7 +5,7 @@
   ▌ Showing harbour only.
 
     ▼ ASKING  1
-  ▌●? duplicate invoices                     api                                                      4m
+  ● ? duplicate invoices                     api                                                      4m
 
     ▼ FINISHED  1
     ✓ move secrets out of the cluster        infra                                                   22m

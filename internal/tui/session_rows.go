@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/resolver"
@@ -15,9 +16,8 @@ import (
 
 // Where a row's cells start, from the list's left edge.
 const (
-	pickedColumn = 1
-	markColumn   = 2
-	nameColumn   = 4
+	markColumn = 2
+	nameColumn = 4
 	// The name keeps at least this many cells wherever the place is shown.
 	leastNameCells = 33
 	// leastCutName is what it keeps beside a word with no room for the place.
@@ -77,7 +77,7 @@ func (r sessionRows) draw(l sessionList) []string {
 	r.sought = l.sought()
 	for i := v.from; i < v.to; i++ {
 		line := lines[i]
-		row := r.row(l.width, line.item >= 0 && line.item == l.cursor)
+		row := r.markedRow(l.width, line.item >= 0 && line.item == l.cursor, line.lineKind == lineSession && r.hasPicked(items[line.item]))
 		switch line.lineKind {
 		case lineGroup, lineSection:
 			row.heading(items[line.item].(HeadingItem))
@@ -114,11 +114,25 @@ type rowCells struct {
 }
 
 func (r sessionRows) row(width int, chosen bool) *rowCells {
+	return r.markedRow(width, chosen, false)
+}
+
+// markedRow is row, a picked session's with its mark in the bar's place: its tint tells
+// the one under the cursor. With no colour there is none, so it has both.
+func (r sessionRows) markedRow(width int, chosen, picked bool) *rowCells {
 	row := &rowCells{sessionRows: r, chosen: chosen, width: width}
-	if chosen {
+	if chosen && (!picked || r.colourless) {
 		row.put(bold(accentPrimary), selectorBar)
 	}
+	if picked {
+		row.put(bold(accentPrimary), pickedGlyph)
+	}
 	return row
+}
+
+func (r sessionRows) hasPicked(item list.Item) bool {
+	s, ok := item.(SessionItem)
+	return ok && isSelected(r.picked, s.Session.Name)
 }
 
 func (r *rowCells) style(i ink) lipgloss.Style {
@@ -313,10 +327,6 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 		age, look.word, look.saysWord = inkedText{plain(stateDestructive), goneBadge}, inkedText{}, false
 	}
 
-	if isSelected(r.picked, s.Name) {
-		r.to(pickedColumn)
-		r.put(bold(accentPrimary), pickedGlyph)
-	}
 	r.to(markColumn)
 	r.put(look.mark.ink, look.mark.text)
 	r.to(nameColumn)

@@ -193,8 +193,38 @@ func TestTheRowsOfAPick(t *testing.T) {
 	m.multiSelectMode, m.selectedSessions = true, markedSet("draft", "chart")
 	m.goneFlagged = markedSet("chart")
 
-	if row := rowWith(t, m, "draft"); !strings.HasPrefix(row, " ● ?") && !strings.HasPrefix(row, " ●? draft") {
-		t.Errorf("a picked row is %q, want ● before its mark", row)
+	line := func(m Model, name string) string {
+		for line := range strings.SplitSeq(ansi.Strip(listView(m)), "\n") {
+			if strings.Contains(line, name) {
+				return line
+			}
+		}
+		t.Fatalf("no row has %s", name)
+		return ""
+	}
+	th := m.themeState.active
+	m.moveSessionCursor("ledger")
+	if got := line(m, "draft"); !strings.HasPrefix(got, "● ? draft") {
+		t.Errorf("a picked row is %q, want ● where the bar stands", got)
+	}
+	if got := line(m, "ledger"); !strings.HasPrefix(got, "▌ ") {
+		t.Errorf("an unpicked row under the cursor is %q, want its bar", got)
+	}
+	tint := func(m Model) bool { return strings.Contains(inkedRow(t, m, "draft"), tokenBgSeq(t, th.BgSelection)) }
+	if tint(m) {
+		t.Error("a picked row the cursor isn't on has its tint")
+	}
+	m.moveSessionCursor("draft")
+	if got := line(m, "draft"); !strings.HasPrefix(got, "● ? draft") || !tint(m) {
+		t.Errorf("a picked row under the cursor is %q, its tint %v; want ● in the bar's place, on the tint", got, tint(m))
+	}
+	if got := inkedAs(t, inkedRow(t, m, "draft"), th.AccentPrimary); got != pickedGlyph {
+		t.Errorf("%q is in the accent, want the mark of the pick alone", got)
+	}
+	plain := m
+	plain.colourless = true
+	if got := line(plain, "draft"); !strings.HasPrefix(got, "▌●? draft") {
+		t.Errorf("with no colour a picked row under the cursor is %q, want the bar too", got)
 	}
 	row := rowWith(t, m, "chart")
 	if !strings.Contains(row, flashWarningGlyph) || !strings.HasSuffix(row, goneBadge) || strings.Contains(row, "…") {
