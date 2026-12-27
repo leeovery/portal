@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-27
+
+Find your sessions more easily, in a list ordered by name that shows what each one is running and has fuzzy search.
+
+💥 Breaking
+- `Enter` while typing a search now moves to the results instead of opening one — press `Enter` again to open.
+- Snooze now protects running programs — `xctl snooze` leaves such a session alone unless you add `--force`, and the picker asks first.
+- `→` no longer folds groups — move to a heading and press `Enter`, or tap it.
+- If upgrading straight from 1.1.5, answer any session waiting on the old resume panel first, as it can otherwise end and not come back.
+- Files in 1.1.5's formats are no longer converted, including its tags and `appearance` setting — move an old `projects.json` aside so Portal can start a new one.
+
+✨ Added
+- An "all" order lists every session by name, and is now the default if you haven't chosen one.
+- Sessions running a program now show its name, including in a new last column of `xctl list --long`.
+- A green dot marks sessions that are open in a terminal.
+- `Alt+Shift+Z` snoozes the session you're in and returns you to the shell, and can be rebound as `snooze_to_shell`.
+- The by-state headings can now be folded, like groups.
+- Page the preview with `PgUp`/`PgDn` or `b`/`f`, and move half a page with `u`/`d`.
+- When run inside a session, the picker's header names the current one.
+
+🔧 Changed
+- Search is now fuzzy and highlights what matched, with whole matches listed first.
+- Sessions under state and group headings are sorted by name, and sleeping ones are no longer tucked into a separate fold in each group.
+- The picker opens with the session you just left highlighted, so `Enter` takes you back in.
+- A session snoozed from elsewhere now leaves you on a screen saying so instead of at the shell, and that screen and the taken-over one keep up with where the session goes.
+- `x /term` now attaches directly only on a single label, name or folder match, leaving project and group matches to the picker.
+- `Esc` now closes the preview beside the list instead of quitting.
+- On the new-session card, `Esc` first clears what you've typed, and on a card opened to run a command it then exits Portal.
+
+🗑️ Removed
+- The list no longer groups sleeping sessions by what was running before a restart or stop.
+
+🐛 Fixed
+- A key you bind yourself now wins over another action's default, instead of falling back to your action's default.
+- Quitting after snoozing from inside a session now leaves your shell in the folder the session was working in.
+- After a restart, sleeping sessions with no agent activity now show their age from when you were last in them.
+
 ## [2.1.0] - 2026-12-27
 
 ✨ Added
