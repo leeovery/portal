@@ -143,7 +143,7 @@ func TestShows_ASessionWithNoAgentHeard(t *testing.T) {
 		{"the program gone, while its session's own process can't be read", unread, npm, running},
 
 		{"a shell at its prompt", &processes{}, foreground.AtPrompt(), shell},
-		{"a shell, though nothing says so, with nothing known", &processes{}, foreground.State{}, agents.Doing{Untold: true}},
+		{"a shell, with nothing known", &processes{}, foreground.State{}, shell},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sessions := tt.procs.sessions(t, nil)
@@ -182,68 +182,6 @@ func TestShows_AnAgentHeard(t *testing.T) {
 			t.Errorf("it shows as %+v, want vim running", got)
 		}
 	})
-}
-
-// The session has ended, and its program with it, so nothing is asked.
-func TestShowed_IsWhatWasLastFound(t *testing.T) {
-	procs := &processes{}
-	sessions := procs.sessions(t, nil)
-	for has, want := range map[foreground.State]agents.Doing{
-		npm:                   {Mark: agents.Unheard, Program: "npm"},
-		foreground.AtPrompt(): {},
-		{}:                    {Untold: true},
-	} {
-		if got := sessions.Showed(session, created, sessionPID, has); got != want {
-			t.Errorf("Showed(%+v) = %+v, want %+v", has, got, want)
-		}
-	}
-	if len(procs.reads) != 0 {
-		t.Errorf("read %v, want no process", procs.reads)
-	}
-}
-
-// What an agent said last loses to what was found there since, but for how its
-// work ended.
-func TestShowed_AnAgentHeard(t *testing.T) {
-	since := func(name string, started time.Time) foreground.State {
-		return foreground.State{Program: name, PID: 5150, Started: started}
-	}
-	script, vim := since("work.sh", minute(-1)), since("vim", minute(0).Add(time.Second))
-	inParts := record(at(working, ""))
-	inParts.Said.Apply(at(working, "part"), minute(1))
-	behind := record(at(cleared, ""))
-	behind.Program = helper
-	behind.Behind = []agents.Record{record(at(working, ""))}
-	endedBehind := behind
-	endedBehind.Behind = []agents.Record{record(at(done, ""))}
-	word := func(mark agents.Mark) agents.Doing { return agents.Doing{Mark: mark, Since: minute(0)} }
-	for _, tt := range []struct {
-		name  string
-		heard agents.Record
-		has   foreground.State
-		want  agents.Doing
-	}{
-		{"its word, with the program that reported there", record(at(idle, "")), npm, word(agents.Idle)},
-		{"its word, with the script that ran it there", record(at(working, "")), script, word(agents.Working)},
-		{"its word, with a program that started before a part of it spoke", inParts, vim, word(agents.Working)},
-		{"its word, with nothing known", record(at(working, "")), foreground.State{}, word(agents.Working)},
-		{"its word, with one behind another there", behind, npm, word(agents.Working)},
-		{"a prompt", record(at(idle, "")), foreground.AtPrompt(), agents.Doing{}},
-		{"a program that started since", record(at(working, "")), vim, agents.Doing{Mark: agents.Unheard, Program: "vim"}},
-		{"its finish, whatever is there", record(at(done, "")), foreground.AtPrompt(), word(agents.Finished)},
-		{"its error, whatever is there", record(at(failed, "")), vim, word(agents.Asking)},
-		{"no finish of one behind another", endedBehind, foreground.AtPrompt(), agents.Doing{}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			got := (&processes{}).sessions(t, agents.Records{session: tt.heard}).Showed(session, created, sessionPID, tt.has)
-			if !got.Since.Equal(tt.want.Since) {
-				t.Errorf("Showed(%+v) = %+v, want %+v", tt.has, got, tt.want)
-			}
-			if got.Since = tt.want.Since; got != tt.want {
-				t.Errorf("Showed(%+v) = %+v, want %+v", tt.has, got, tt.want)
-			}
-		})
-	}
 }
 
 // An open list reads each second, so forty sessions cost forty reads, shared with

@@ -61,7 +61,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
 | A heading in the list | [Folds or opens](#headings) it, as `Enter` would |
-| The names of the columns, or the preview beside the list | Nothing |
+| The preview beside the list | Nothing |
 | A key named on the last line of a preview that has the whole screen | Presses it, `␣ back` among them |
 
 Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
@@ -73,10 +73,10 @@ One list, which scrolls. Each row is a session:
 - a mark for what it is doing;
 - its [label](sessions.md#labels);
 - the group and project it lives in;
-- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there;
+- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there. One you snoozed counts from the snooze, and one a restart or a crash ended counts as it did while it ran;
 - a green `●` at the far right while the session is open in a terminal, `A` without colour. It comes and goes within a couple of seconds, or within half a minute for a terminal on zmx itself.
 
-A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width. Where no heading stands over the rows, a dim line names their columns: `session`, `group/project`, `state` and `for`.
+A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width.
 
 The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions that leaves out too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`. Inside a session, the counts are the first thing to make room for that session's name.
 
@@ -117,21 +117,17 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `►` one folded. The highlight stops on headings as it does on sessions.
 
 - **`Enter`, or a tap,** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) only a tap does.
-- **A folded one** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`. By state only the headings [after a restart](#after-a-restart) need to.
+- **A folded group** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`.
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
-Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson). What a restart stopped is folded until the next restart.
+Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson).
 
 ### After a restart
 
 After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`, once the preview is closed.
 
-By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing, such as `was running`, where Portal knows. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
-
-Restart again, and the heading holds what that restart stopped. Any you still hadn't opened join those asleep before it. A restart that stopped nothing leaves the list as it was.
-
-After a logout or a crash that ended your sessions, the band says when they stopped, and the heading is **Running before they stopped**.
+After a logout or a crash that ended your sessions, the band says when they stopped.
 
 ### By group
 
@@ -146,7 +142,7 @@ Portal remembers what you hide. With no groups at all, everything is under `NO G
 
 `/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. It looks in a session's label, name, directory, group and project, together, so `fix portal` finds the session labelled `fix` in a `portal` directory.
 
-The matches are one list. Those that have what you typed whole come first, then those with its letters scattered, the best of each first, and the letters that matched stand out in each. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
+The matches are one list. Those that have what you typed whole come first: names that start with it, then names that have it, then sessions that have it anywhere else, each in name order. Those with its letters scattered come last, the best first. The letters that matched stand out. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
 
 While you type, no match is highlighted, and every key that types goes in the box, `?` included. An open preview beside the list shows the first match.
 
@@ -161,7 +157,7 @@ While nothing matches, the keys go on typing. They go back to the box when the l
 
 In [multi-select](#multi-select-and-new-windows) you can pick among the matches as you browse them. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it. With the preview open, one more comes first, to close it.
 
-[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, until you change it. A picker opened by a search shows each session's folder in place of its group and project for as long as it is open, whatever you type.
+[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, until you change it. A picker opened by a search shows each session's folder in place of its group and project for as long as it is open, whatever you type.
 
 ## Snoozing a session
 
@@ -245,13 +241,6 @@ xctl group add personal blog
 - A group's name is any printable text, with the spaces around it dropped. Names that differ only in case are one group: `Work` and `work` are the same.
 - A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
 - Deleting a group deletes no project and no session.
-
-**Groups took the place of tags.** Each tag you had in 1.1.5 is a group now, set on the projects that carried it. A project with several took the first. The log names the others, written with the first change to `projects.json` since then:
-
-```bash
-grep -h 'its other tags are' \
-  ~/.config/portal/state/portal.log.*
-```
 
 ### The groups card
 

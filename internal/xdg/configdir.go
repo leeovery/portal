@@ -8,10 +8,7 @@ const portalDirName = "portal"
 
 // ConfigDirID identifies one of Portal's directories under the config base: the
 // environment variable that overrides its location and the name it takes
-// otherwise. A directory is a `_DIR` where a config file is a `_FILE`, and it
-// has no predecessor under the old macOS config path — so unlike ConfigFileID it
-// carries no log component, because nothing about it is ever migrated or
-// announced.
+// otherwise. A directory is a `_DIR` where a config file is a `_FILE`.
 type ConfigDirID struct {
 	EnvVar  string
 	Dirname string
@@ -29,10 +26,7 @@ var (
 // Absolute, else <config base>/portal/<dirname>, resolved through the same
 // config base as a config file.
 //
-// It returns a bare path where ConfigFilePath returns a ConfigFile: there is no
-// old location for a directory to have come from, so no caller has a migration
-// to gate on where the path was resolved from. It resolves and nothing more —
-// creating nothing and stat-ing nothing.
+// It resolves and nothing more — creating nothing and stat-ing nothing.
 func ConfigDirPath(lookup Lookup, id ConfigDirID) (string, error) {
 	if dir, err := fromEnv(lookup, id.EnvVar); dir != "" || err != nil {
 		return dir, err

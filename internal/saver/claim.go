@@ -25,8 +25,7 @@ var confirmBudget = 500 * time.Millisecond
 func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, rule sessionindex.Rule) int {
 	ctx, cancel := context.WithTimeoutCause(ctx, confirmBudget, fmt.Errorf("the poll's %s to confirm claims ran out: %w", confirmBudget, backend.ErrTimeout))
 	defer cancel()
-	claimed, now := 0, s.now()
-	defer s.looks.landed()
+	claimed := 0
 	for _, live := range l.answered {
 		if !s.settleAsleep(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
 			continue
@@ -43,9 +42,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 			idx.RecordCwd(live.Name, dir)
 		}
 		if has, read := l.found.Foregrounds[live.Name]; read {
-			e, _ := idx.Lookup(live.Name)
-			last, settled := s.looks.settle(live.Name, e.Foreground.State, e.Foreground.Settled, has, now)
-			idx.RecordForeground(live.Name, last, settled)
+			idx.RecordForeground(live.Name, has)
 		}
 	}
 	return claimed
@@ -57,8 +54,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 // down, an entry recorded as left asleep is of a session that has ended, the
 // listing being stale, or of one that hasn't: its snooze was cut short, or the
 // kill never landed, or a listing missed it. One that still answers as listed
-// is such a one, so its mark goes, with the hydrating flag raised beside it, and
-// it is any other session again.
+// is such a one, so its mark goes, and it is any other session again.
 func (s *Saver) settleAsleep(ctx context.Context, idx *sessionindex.Index, live backend.Session, rule sessionindex.Rule) bool {
 	if state.Snoozing.Raised(s.dir, live.Name) {
 		claimSkipped(live.Name, "it is being snoozed", nil)
@@ -70,12 +66,6 @@ func (s *Saver) settleAsleep(ctx context.Context, idx *sessionindex.Index, live 
 	}
 	if !s.confirmed(ctx, live) {
 		return false
-	}
-	if e.Asleep.Flagged {
-		if _, err := state.Hydrating.Clear(s.dir, live.Name); err != nil {
-			claimSkipped(live.Name, "the hydrating flag its snooze raised can't be lowered", err)
-			return false
-		}
 	}
 	idx.Wake(live.Name, live.Created, live.PID, rule)
 	return true

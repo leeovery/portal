@@ -394,7 +394,7 @@ xctl theme export nord > mine.theme
 
 Prints the shell integration script, for `eval`: the `x` and `xctl` functions and their tab completions. It takes the shell, `zsh`, `bash` or `fish`. Your shell profile runs it; see [Shell integration](../README.md#shell-integration) for the file. It reads none of Portal's state, so a new shell always gets `x` and `xctl`. `portal completion <shell>` prints the completions of the `portal` command alone.
 
-After upgrading Portal, start a new shell to pick up a changed `x` and its completion.
+After upgrading Portal, start a new shell to pick up a changed `x` and its completion. A terminal that had Portal open keeps the old version until you leave it, so press `Alt+Shift+D` in each and run `x` again.
 
 ```bash
 portal init zsh

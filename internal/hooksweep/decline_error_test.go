@@ -43,8 +43,9 @@ func TestHookSweepDeclineReasonTravelsWithTheError(t *testing.T) {
 	t.Run("it carries an unusable index's reason inside the error the index read returns", func(t *testing.T) {
 		w := newWorld(t)
 		w.writeIndex(t, map[string]any{"version": 1, "sessions": []any{}})
-		if _, err := sessionindex.Read(w.dir); !errors.Is(err, sessionindex.ErrLegacyIndex) {
-			t.Fatalf("fixture: Read = %v, want a version 1 index", err)
+		_, err := sessionindex.Read(w.dir)
+		if _, ok := errors.AsType[*sessionindex.VersionError](err); !ok {
+			t.Fatalf("fixture: Read = %v, want an index of another version", err)
 		}
 
 		names, err := (&clean{src: w.sources(), listed: []string{hookstest.LiveSeedA}}).indexing()

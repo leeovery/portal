@@ -2,7 +2,6 @@ package snooze_test
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -62,9 +61,6 @@ func (s step) String() string {
 
 func (s step) marked() bool { return s >= asKilling }
 
-// leftBy is what a snooze can record as having left its session asleep.
-var leftBy = []sessionindex.AsleepBy{sessionindex.AsleepBySnooze, sessionindex.AsleepByStop}
-
 // world is a live session of this boot, saved once with a label, a resume
 // command and a transcript, beside another, and what snoozes it.
 type world struct {
@@ -111,7 +107,7 @@ func newWorld(t *testing.T) *world {
 	w.fake.SetHistory(work, []byte(last))
 	w.fake.SetWorkDir(work, shellDir)
 	w.cfg = snooze.Config{
-		Backend: w.points, StateDir: w.dir, Index: sessionindex.In(w.dir), Hooks: w.hooks, By: sessionindex.AsleepBySnooze, Via: "tui",
+		Backend: w.points, StateDir: w.dir, Index: sessionindex.In(w.dir), Hooks: w.hooks, Via: "tui",
 		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
 			return saver.CaptureLast(ctx, w.points, w.dir, live)
 		},
@@ -261,69 +257,6 @@ func (w *world) staleListing() staleListing {
 	return staleListing{Fake: w.fake, listed: listed}
 }
 
-// olderSaver is a saver from before sessions slept, 1.1.5's, still polling on
-// across an upgrade. Its commit repays the entry of a session its listing showed,
-// unless the session's hydrating flag is up as it commits, whatever the entry
-// says of sleep, which it keeps and can't read, and it drops an entry owed
-// nothing that has been missing for 2 minutes.
-type olderSaver struct {
-	w       *world
-	missing time.Time
-}
-
-// commit is the poll's, on a listing that showed the session or didn't.
-func (o *olderSaver) commit(listed bool) {
-	w := o.w
-	w.t.Helper()
-	var doc map[string]any
-	data, err := os.ReadFile(sessionindex.Path(w.dir))
-	if err == nil {
-		err = json.Unmarshal(data, &doc)
-	}
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	doc["sessions"] = slices.DeleteFunc(doc["sessions"].([]any), func(e any) bool {
-		saved := e.(map[string]any)
-		switch {
-		case saved["name"] != work:
-			return false
-		case listed:
-			o.missing = time.Time{}
-			if !w.hydrating() {
-				delete(saved, "owed")
-			}
-			return false
-		case o.missing.IsZero():
-			o.missing = w.clock
-		}
-		return saved["owed"] != true && w.clock.Sub(o.missing) >= dropAfter
-	})
-	if data, err = json.Marshal(doc); err == nil {
-		err = os.WriteFile(sessionindex.Path(w.dir), data, 0o600)
-	}
-	if err != nil {
-		w.t.Fatal(err)
-	}
-}
-
-// pollFor polls until d has passed, each listing as the sessions are then.
-func (o *olderSaver) pollFor(d time.Duration) {
-	o.w.t.Helper()
-	for range d / (5 * time.Second) {
-		o.w.clock = o.w.clock.Add(5 * time.Second)
-		o.commit(o.w.running())
-	}
-}
-
-// underOlderSaver has the snooze find an older saver in charge.
-func (w *world) underOlderSaver() *olderSaver {
-	w.cfg.OtherSaver = func() bool { return true }
-	return &olderSaver{w: w}
-}
-
-func (w *world) hydrating() bool { return state.Hydrating.Raised(w.dir, work) }
-
 func (w *world) update(fn func(*sessionindex.Index)) {
 	w.t.Helper()
 	if _, err := sessionindex.Update(w.dir, "cli", func(idx *sessionindex.Index) error {
@@ -375,10 +308,6 @@ func (w *world) resumeCommand() string {
 	return held[work][hooks.EventOnResume.String()].Command
 }
 
-// asleep reports whether e records its session as left asleep by what the
-// snooze says.
-func (w *world) asleep(e sessionindex.Entry) bool { return e.LeftAsleep() && e.Asleep.By == w.cfg.By }
-
 func (w *world) running() bool { _, held := w.fake.Held(work); return held }
 
 func (w *world) flagged() bool { return state.Snoozing.Raised(w.dir, work) }
@@ -417,8 +346,8 @@ func (w *world) assertAsleep(wantTranscript string) {
 	if !held {
 		w.t.Fatal("sessions.json holds no entry of the session, want it asleep")
 	}
-	if !e.Owed || !w.asleep(e) || e.Label != "api work" {
-		w.t.Errorf("entry = %+v, want it owed a restore, left asleep by a %s, and labelled as it was", e, w.cfg.By)
+	if !e.Owed || !e.Snoozed() || e.Label != "api work" {
+		w.t.Errorf("entry = %+v, want it owed a restore, snoozed, and labelled as it was", e)
 	}
 	keeping := restore.Keeping{Rule: state.ClaimRule(w.dir, w.fake.ValidateName), Names: w.fake}
 	if kept := restore.Kept(w.t.Context(), []sessionindex.Entry{e}, nil, keeping); len(kept) != 1 {

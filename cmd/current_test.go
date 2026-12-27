@@ -108,13 +108,13 @@ func TestCurrentCommand(t *testing.T) {
 	})
 
 	t.Run("it stays silent outside a session on a version 1 sessions.json", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
+		seedSessionsJSON(t, olderIndexBody)
 
 		assertSilentOutside(t)
 	})
 
 	t.Run("it prints the name inside a session on a version 1 sessions.json", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
+		seedSessionsJSON(t, olderIndexBody)
 		fake := backendtest.New(backend.Session{Name: currentSessionName, Created: joinCreated})
 		fake.SetCurrent(currentSessionName)
 		withBackendDeps(t, BackendDeps{Backend: fake})

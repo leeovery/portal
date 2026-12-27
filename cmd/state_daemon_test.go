@@ -193,18 +193,15 @@ func TestStateDaemon_StartsHoldingItsLockThenWritingItsPIDAndVersion(t *testing.
 }
 
 func TestStateDaemon_RefusesAnIndexItMustNotTouch(t *testing.T) {
-	for name, tc := range map[string]struct {
-		index string
-		is    error
-	}{
-		"version 1":      {`{"version": 1, "sessions": []}`, sessionindex.ErrLegacyIndex},
-		"corrupt":        {"not an index", nil},
-		"a newer schema": {`{"version": 3, "sessions": []}`, nil},
+	for name, index := range map[string]string{
+		"version 1":      `{"version": 1, "sessions": []}`,
+		"corrupt":        "not an index",
+		"a newer schema": `{"version": 3, "sessions": []}`,
 	} {
 		t.Run(name+", holding nothing", func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("PORTAL_STATE_DIR", dir)
-			if err := os.WriteFile(sessionindex.Path(dir), []byte(tc.index), 0o600); err != nil {
+			if err := os.WriteFile(sessionindex.Path(dir), []byte(index), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
@@ -216,7 +213,7 @@ func TestStateDaemon_RefusesAnIndexItMustNotTouch(t *testing.T) {
 
 			_, _, err := runRootCmd(t, "state", "daemon")
 
-			if err == nil || tc.is != nil && !errors.Is(err, tc.is) {
+			if err == nil {
 				t.Errorf("state daemon = %v, want a refusal", err)
 			}
 			for _, path := range []string{state.DaemonLock(dir), state.DaemonPID(dir), state.DaemonVersion(dir)} {

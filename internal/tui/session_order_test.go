@@ -71,7 +71,7 @@ func itemsOf(items []list.Item) string {
 			names = append(names, item.Session.Name)
 		case HeadingItem:
 			name := item.Group
-			if item.id.kind == lineSection {
+			if item.id.kind == lineState {
 				name = item.id.key
 			}
 			if item.folded {

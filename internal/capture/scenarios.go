@@ -41,7 +41,7 @@ func coldBoot() []bootCue {
 }
 
 // coldWorld is the designed world as a restart leaves it: every session asleep,
-// those that were running first, but for the three it brings back by itself.
+// but for the three it brings back by itself.
 func coldWorld() *Fixture {
 	fx := sessionsRestartedFixture()
 	fx.projectStore = designedProjects()

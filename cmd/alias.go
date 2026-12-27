@@ -99,7 +99,7 @@ func loadAliasStore() (*alias.Store, error) {
 }
 
 func aliasFilePath() (string, error) {
-	return configFilePath(xdg.AliasesFile)
+	return xdg.ConfigFilePath(xdg.OSEnv, xdg.AliasesFile)
 }
 
 func init() {

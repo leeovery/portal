@@ -161,7 +161,6 @@ func TestEscDoesOneThingAtATime(t *testing.T) {
 	m := groupsStage().alone(t, "queue", "harbour")
 	m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"the restore is unfinished"}}}
 	m.stop = restartedAt(testNow)
-	m.sessions[3].Slept = SleptAtStop
 	m.rebuildSessionList()
 	m.setFlash("nothing to kill")
 	for _, want := range []string{
@@ -430,7 +429,7 @@ func TestASecondEscOnAFailureDoesItsOwnJob(t *testing.T) {
 	t.Run("the list, over what is untold", func(t *testing.T) {
 		m := list(t)
 		m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"the restore is unfinished"}}}
-		m.stop, m.sessions[3].Slept = restartedAt(testNow), SleptAtStop
+		m.stop = restartedAt(testNow)
 		m.rebuildSessionList()
 		m, quit := esc(t, failing(m))
 		if !quit || len(m.bufferedWarnings) != 1 || !m.stop.Untold {
@@ -673,7 +672,7 @@ func TestABandLightsItsLabelAlone(t *testing.T) {
 func TestAGroupShownAloneKeepsTheHeadingHighlighted(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
 	m.moveSessionCursor("chart")
-	heading := section{state: stateWorking}.line()
+	heading := stateWorking.line()
 	m.setFolded(heading, true)
 	if idOf(m.highlighted()) != heading {
 		t.Fatalf("fixture: %v is highlighted", idOf(m.highlighted()))

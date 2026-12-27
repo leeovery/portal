@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/portalbintest"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
@@ -96,9 +95,6 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
-	// Neutralised package-wide: production dispatches this on its own goroutine, so
-	// a test reaching loadPrefsStore would leave a write racing its own teardown.
-	persistTranslation = func(*prefs.Store, string) {}
 	// Fixed package-wide, so what a fixture's dates make of an entry is the
 	// same on every machine, whenever it booted. It reads the flags and the
 	// names as state.ClaimRule does; that rule's own suite pins the adoption by
@@ -114,6 +110,10 @@ func TestMain(m *testing.M) {
 	signalProcess = func(pid int, sig syscall.Signal) error {
 		panic(fmt.Sprintf("cmd tests: signalProcess(%d, %v) reached without withFuncSeam", pid, sig))
 	}
+	// A picker's window is let go only as Portal goes, which a test that stops short
+	// of it never does: left to listen, it would take a SIGHUP another test sends the
+	// test binary for its own window closing.
+	catchHangups = func(chan<- os.Signal) (stop func()) { return func() {} }
 	// The saver and restore run what this resolves, and the test binary is
 	// no portal: a test reaching the real bootstrap panics here.
 	bootstrapExe = func() (string, error) {

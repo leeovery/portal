@@ -111,13 +111,10 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 			Logger:    bootstrapLogger,
 		},
 		FlagSweeper: &bootstrap.FlagSweepCore{
-			Dir:           p.dir,
-			List:          p.backend.List,
-			RunsHelper:    restorer.RunsHelper,
-			KeepsSaverOff: func(name string) bool { return keepsSaverOff(p.dir, name) },
-			OnPanel:       bootstrap.OnPanel,
-			Stop:          func(ctx context.Context, name string) error { return stopPanel(ctx, p.backend, p.dir, name) },
-			Logger:        bootstrapLogger,
+			Dir:        p.dir,
+			List:       p.backend.List,
+			RunsHelper: restorer.RunsHelper,
+			Logger:     bootstrapLogger,
 		},
 		Saver:    bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
 		Protocol: zmx.ProtocolVersion,
@@ -146,10 +143,9 @@ func bootstrapLock(dir string) func(ctx context.Context) (func(), error) {
 }
 
 // bootstrapLockWait is the run of a bootstrap restoring every entry dir's
-// sessions.json holds now, and ending every session flagged there as waiting on
-// an older build's resume panel.
+// sessions.json holds now.
 func bootstrapLockWait(dir string) time.Duration {
-	return bootstrap.LockWait(savedEntries(dir), waitingOnPanels(dir))
+	return bootstrap.LockWait(savedEntries(dir))
 }
 
 // savedEntries counts the entries in dir's sessions.json, none when it can't
@@ -160,17 +156,6 @@ func savedEntries(dir string) int {
 		return 0
 	}
 	return idx.Len()
-}
-
-// waitingOnPanels counts the sessions flagged in dir as waiting on an older
-// build's resume panel, none when that can't be read, as the sweep then ends
-// none.
-func waitingOnPanels(dir string) int {
-	names, err := state.ResumePending.List(dir)
-	if err != nil {
-		return 0
-	}
-	return len(names)
 }
 
 // zmxCheck is the bootstrap's first step over the zmx directory dir, and

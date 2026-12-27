@@ -1,13 +1,10 @@
 package cmd
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/leeovery/portal/internal/hookstest"
-	"github.com/leeovery/portal/internal/xdg"
 )
 
 // TestSeederResolvesTheProductionRule pins the delegation that makes a seeded
@@ -44,7 +41,7 @@ func TestSeederResolvesTheProductionRule(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				env := applyEnvCase(t, tc.env)
 
-				production, err := configFilePath(xdg.HooksFile)
+				production, err := hooksFilePath()
 				if err != nil {
 					t.Fatalf("production route: %v", err)
 				}
@@ -56,34 +53,13 @@ func TestSeederResolvesTheProductionRule(t *testing.T) {
 			})
 		}
 	})
-
-	t.Run("the migration stays on the production route", func(t *testing.T) {
-		home := t.TempDir()
-		env := applyEnvCase(t, [][2]string{{"HOME", home}, {"XDG_CONFIG_HOME", t.TempDir()}, {"PORTAL_HOOKS_FILE", ""}})
-		legacy := stageLegacyHooksFile(t, home)
-
-		if got := hookstest.ResolveHooksFilePathFromEnv(t, env); got == "" {
-			t.Fatal("the seeder resolved nothing")
-		}
-		if _, err := os.Stat(legacy); err != nil {
-			t.Errorf("the seeder route moved the legacy file (stat: %v) — the migration must stay on the production path", err)
-		}
-
-		if _, err := configFilePath(xdg.HooksFile); err != nil {
-			t.Fatalf("production route: %v", err)
-		}
-
-		if _, err := os.Stat(legacy); !os.IsNotExist(err) {
-			t.Errorf("stat the legacy file after the production read = %v, want it moved — the production route still owns the one-shot migration", err)
-		}
-	})
 }
 
 // applyEnvCase puts one env case on both routes at once: onto the process
 // environment the production rule reads, and into the slice the seeder reads,
 // so a case cannot describe two different environments. HOME is pinned to a
-// temp dir unless the case names its own, keeping the home fallback and the
-// migration's legacy path off the developer's real files.
+// temp dir unless the case names its own, keeping the home fallback off the
+// developer's real files.
 func applyEnvCase(t *testing.T, pairs [][2]string) []string {
 	t.Helper()
 	home := t.TempDir()
@@ -94,20 +70,4 @@ func applyEnvCase(t *testing.T, pairs [][2]string) []string {
 		env = append(env, pair[0]+"="+pair[1])
 	}
 	return env
-}
-
-// stageLegacyHooksFile plants a hooks.json at the old macOS config path under a
-// temp home, so a route that migrates is distinguishable from one that does not.
-func stageLegacyHooksFile(t *testing.T, home string) string {
-	t.Helper()
-	dir := filepath.Join(home, "Library", "Application Support", "portal")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatalf("stage the legacy config dir: %v", err)
-	}
-	path := filepath.Join(dir, "hooks.json")
-	body := fmt.Sprintf(`{%q:{"on-resume":"moved"}}`, hookstest.SubjectSeedA)
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatalf("stage the legacy hooks.json: %v", err)
-	}
-	return path
 }

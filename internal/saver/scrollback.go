@@ -86,13 +86,12 @@ type historian interface {
 // to leave alone, neither captured nor a capture of it named: one Portal is
 // restoring, whose screen may show a replay half done, and one being snoozed,
 // or left asleep already, whose snooze takes its last capture itself, into the
-// same files. A hydrating flag an earlier snooze raised is no restore's, so it
-// holds up no later one.
+// same files.
 func (sb *scrollback) withheld(session string, e sessionindex.Entry) bool {
-	if sb.forSnooze {
-		return !e.Asleep.Flagged && state.Hydrating.Raised(sb.dir, session)
+	if state.Hydrating.Raised(sb.dir, session) {
+		return true
 	}
-	return e.LeftAsleep() || state.Hydrating.Raised(sb.dir, session) || state.Snoozing.Raised(sb.dir, session)
+	return !sb.forSnooze && (e.LeftAsleep() || state.Snoozing.Raised(sb.dir, session))
 }
 
 // overtaken is why a capture of the session isn't to land, asked as the last
@@ -594,7 +593,7 @@ func abandoned(name string, age time.Duration) bool {
 
 // expired reports whether the file name in the scrollback directory, age old,
 // is one Portal names for a creation of a session, lostAfter old. Anything else
-// there, a legacy <name>.bin among it, is not Portal's to remove.
+// there, a bare <name>.bin among it, is not Portal's to remove.
 func expired(name string, age time.Duration) bool {
 	return state.IsSessionCaptureFile(name) && age >= lostAfter
 }

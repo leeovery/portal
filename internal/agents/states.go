@@ -247,46 +247,29 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 // was last known to be doing, all that can be said once it has gone or its
 // session has ended.
 func (s Sessions) Last(name string, created time.Time, pid int) Doing {
-	return s.last(name, created, pid, func(Record) bool { return true })
-}
-
-// last is Last with only the programs whose Record stands taken as running.
-func (s Sessions) last(name string, created time.Time, pid int, stands func(Record) bool) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok {
 		return Doing{}
 	}
-	last := s.judged(name, held, func(programstatus.Record) bool { return stands(held) })
-	for _, behind := range held.Behind {
-		// How its work ended went to the one that took its place.
-		if stands(behind) {
-			last = cmp.Or(last, s.judged(name, behind, func(programstatus.Record) bool { return true }))
-		}
+	var last Doing
+	for _, r := range append([]Record{held}, held.Behind...) {
+		last = cmp.Or(last, s.judged(name, r, func(programstatus.Record) bool { return true }))
 	}
 	return last
 }
 
 // Shows is what a live session shows as: Doing, or with no agent heard what has
-// its terminal, has being what was last found there. With Showed it is the one
-// rule of that, for every surface.
+// its terminal, has being what was last found there: the one rule of that, for
+// every surface.
 func (s Sessions) Shows(name string, created time.Time, pid int, has foreground.State) Doing {
 	doing := s.Doing(name, created, pid)
 	if doing.Mark != Shell {
 		return doing
 	}
-	return doing.over(s.Still(pid, has))
-}
-
-// Showed is what a session showed as until it ended: what its agent was last
-// known to be doing, as Last has it, or with none has, what had settled at its
-// terminal, the program there having ended with it. A prompt there is later than
-// what the agent said, and so is a program that started after the agent last
-// spoke, all but how its work ended. One that started before is the agent, or
-// what runs it, as a script does.
-func (s Sessions) Showed(name string, created time.Time, pid int, has foreground.State) Doing {
-	return s.last(name, created, pid, func(r Record) bool {
-		return !has.Prompt && slices.ContainsFunc(r.Said, func(said programstatus.Record) bool { return !has.Started.After(said.At) })
-	}).over(has)
+	if there := s.Still(pid, has); there.Program != "" {
+		doing.Mark, doing.Program = Unheard, there.Program
+	}
+	return doing
 }
 
 // Still is has, what was last found with the terminal of a live session running

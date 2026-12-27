@@ -119,11 +119,8 @@ func TestDoctorResumeMode(t *testing.T) {
 		}
 	})
 
-	t.Run("it dispatches no appearance translation", func(t *testing.T) {
-		// Without the synchronous persist, TestMain's no-op seam would leave the
-		// file byte-identical even under the migrating loader.
-		syncPersistTranslation(t)
-		const body = `{"session_list_mode":"by-group","appearance":"light","resume_mode":"eager"}`
+	t.Run("it leaves prefs.json as it was", func(t *testing.T) {
+		const body = `{"session_list_mode":"by-group","resume_mode":"eager"}`
 		path := setPrefsFile(t, body)
 
 		if got, want := doctorResumeModeLine(t, healthyDoctorDeps(t)), resumeModeLine("eager"); got != want {
@@ -215,7 +212,7 @@ func TestDoctorResumeMode(t *testing.T) {
 }
 
 // resolveDepsFor fills the seams a test left unset the way a doctor run does,
-// so a direct diagnosis reads prefs through the same non-migrating route.
+// so a direct diagnosis reads the prefs by the same route.
 func resolveDepsFor(t *testing.T, deps *DoctorDeps) *DoctorDeps {
 	t.Helper()
 	isolateTerminalsFile(t)

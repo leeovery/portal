@@ -291,16 +291,16 @@ func TestRenameCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("it stops on a version 1 index and leaves it as it was", func(t *testing.T) {
+	t.Run("it stops on an index of another version and leaves it as it was", func(t *testing.T) {
 		stageRename(t)
-		dir := seedSessionsJSON(t, legacyIndexBody)
+		dir := seedSessionsJSON(t, olderIndexBody)
 
 		_, _, err := runRootCmd(t, "rename", "api work")
 
-		if !errors.Is(err, sessionindex.ErrLegacyIndex) {
-			t.Errorf("error = %v, want the version 1 stop", err)
+		if _, ok := errors.AsType[*sessionindex.VersionError](err); !ok {
+			t.Errorf("error = %v, want the version refused", err)
 		}
-		if got := string(readFileBytes(t, sessionindex.Path(dir))); got != legacyIndexBody {
+		if got := string(readFileBytes(t, sessionindex.Path(dir))); got != olderIndexBody {
 			t.Errorf("sessions.json = %q, want it untouched", got)
 		}
 	})

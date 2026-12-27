@@ -140,7 +140,7 @@ func TestReadFileBytes(t *testing.T) {
 			t.Errorf("readFileBytes of an absent projects.json = %q, want nil", got)
 		}
 
-		body := []byte(`{"projects":[{"path":"/tmp/proj","name":"proj0"}]}`)
+		body := []byte(`{"version":2,"projects":{"/tmp/proj":{"name":"proj0"}}}`)
 		if err := os.WriteFile(path, body, 0o600); err != nil {
 			t.Fatalf("seed projects.json: %v", err)
 		}

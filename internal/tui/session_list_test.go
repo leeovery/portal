@@ -182,7 +182,7 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 	})
 	t.Run("a heading's folded sessions with it", func(t *testing.T) {
 		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
-		asleep := section{state: stateAsleep}.line()
+		asleep := stateAsleep.line()
 		m.setFolded(asleep, true)
 		lines := m.sessionList.lines()
 		v := m.sessionList.view(lines)

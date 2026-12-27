@@ -76,28 +76,6 @@ func TestLoad(t *testing.T) {
 }
 
 func TestRoundTrip(t *testing.T) {
-	for _, retired := range []string{"flat", "by-project"} {
-		t.Run("reads "+retired+", as an older Portal wrote it, as all", func(t *testing.T) {
-			filePath := filepath.Join(t.TempDir(), "prefs.json")
-			if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"`+retired+`"}`), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeAll {
-				t.Errorf("Load = %v, %v, want ModeAll", mode, err)
-			}
-		})
-	}
-
-	t.Run("reads by-tag, as an older Portal wrote it, as by-group", func(t *testing.T) {
-		filePath := filepath.Join(t.TempDir(), "prefs.json")
-		if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"by-tag"}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeByGroup {
-			t.Errorf("Load = %v, %v, want ModeByGroup", mode, err)
-		}
-	})
-
 	t.Run("round-trips every order", func(t *testing.T) {
 		store := prefs.NewStore(filepath.Join(t.TempDir(), "prefs.json"))
 		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {

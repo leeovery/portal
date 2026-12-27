@@ -306,7 +306,6 @@ func (w *bootWorld) snoozer(t *testing.T, sessions snooze.Sessions, saved func()
 		Hooks:    store,
 		Left:     owners.LeftIn(w.dir.Backend, store),
 		WorkDir:  owners.WorkDirIn(w.dir.Backend, store),
-		By:       sessionindex.AsleepBySnooze,
 		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
 			last := saver.CaptureLast(ctx, w.dir.Backend, w.dir.StateDir, live)
 			saved()

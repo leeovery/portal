@@ -373,7 +373,10 @@ func TestHookSetFromHookStoringNothing(t *testing.T) {
 			name:  "on an index this Portal can't use",
 			stage: func(t *testing.T, _ *handoverWorld) { unusableIndex(t) },
 			level: slog.LevelWarn,
-			want:  is(sessionindex.ErrLegacyIndex),
+			want: func(err error) bool {
+				_, ok := errors.AsType[*sessionindex.VersionError](err)
+				return ok
+			},
 		},
 		{
 			name:  "on a state directory of another zmx directory",

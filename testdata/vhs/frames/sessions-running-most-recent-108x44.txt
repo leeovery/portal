@@ -1,7 +1,7 @@
 
   P O R T A L ▌   all  by state  by group  most recent                                6 running · 1 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                                group/project                  state                    for
+
   ▌ › dev server                             sundial                        npm                       2m
     … duplicate invoices                     harbour/api                    working                   4m
     $ tidy the shell setup                   personal/kiln                  shell                    26m

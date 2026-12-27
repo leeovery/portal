@@ -35,9 +35,6 @@ const (
 	modeByStateString    = "by-state"
 	modeByGroupString    = "by-group"
 	modeMostRecentString = "most-recent"
-	// modeByTagString is what a prefs.json from before groups took tags' place
-	// calls by-group.
-	modeByTagString = "by-tag"
 )
 
 // String returns the canonical on-disk string; an out-of-range mode maps to the
@@ -55,13 +52,12 @@ func (m SessionListMode) String() string {
 	}
 }
 
-// parseMode reads any other string as the default, among them flat, as an older
-// Portal calls it, and the retired by-project.
+// parseMode reads any other string as the default.
 func parseMode(s string) SessionListMode {
 	switch s {
 	case modeByStateString:
 		return ModeByState
-	case modeByGroupString, modeByTagString:
+	case modeByGroupString:
 		return ModeByGroup
 	case modeMostRecentString:
 		return ModeMostRecent
@@ -70,8 +66,7 @@ func parseMode(s string) SessionListMode {
 	}
 }
 
-// Folds is what the picker has folded away. What an older Portal kept of a group's
-// asleep sessions beside it is dropped at the next change.
+// Folds is what the picker has folded away.
 type Folds struct {
 	// Folded are the groups, each by its name, and empty for the sessions in none.
 	Folded []string `json:"folded,omitempty"`
@@ -132,17 +127,11 @@ type prefsFile struct {
 	SessionListMode string     `json:"session_list_mode,omitempty"`
 	Folds           foldsValue `json:"folds,omitzero"`
 	// PreviewOpen is kept only while the preview is open beside the list.
-	PreviewOpen flag `json:"preview_open,omitempty"`
-	// Preserved verbatim, never parsed. Do not delete the field: an undeclared
-	// key is dropped on re-encode, erasing a downgraded binary's pin.
-	Appearance string `json:"appearance,omitempty"`
-	Theme      string `json:"theme,omitempty"`
-	ThemeLight string `json:"theme_light,omitempty"`
-	ThemeDark  string `json:"theme_dark,omitempty"`
-	// Must stay declared for the same re-encode reason as Appearance.
-	ThemeMigrated flag `json:"theme_migrated,omitempty"`
-	// Must stay declared for the same re-encode reason as Appearance.
-	ResumeMode resumeModeValue `json:"resume_mode,omitempty"`
+	PreviewOpen flag            `json:"preview_open,omitempty"`
+	Theme       string          `json:"theme,omitempty"`
+	ThemeLight  string          `json:"theme_light,omitempty"`
+	ThemeDark   string          `json:"theme_dark,omitempty"`
+	ResumeMode  resumeModeValue `json:"resume_mode,omitempty"`
 	// Kept raw, never decoded here, so a value the attach runner can't parse
 	// survives every other write: its entries, their order and every value as
 	// written. Only its whitespace is re-indented.
@@ -164,11 +153,6 @@ type ThemeKeys struct {
 	Theme string
 	Light string
 	Dark  string
-}
-
-type MigrationState struct {
-	Appearance string
-	Migrated   bool
 }
 
 // ThemeSlot names one half of the adaptive pair; the zero value is deliberately
@@ -202,33 +186,33 @@ func (s *Store) readBytes() (data []byte, present bool, err error) {
 
 // Tolerant load-path decode. Never route a writer through it: corrupt content
 // collapses to a zero record with no error, which a merge would then commit.
-func (s *Store) readFile() (prefsFile, bool, error) {
+func (s *Store) readFile() (prefsFile, error) {
 	data, present, err := s.readBytes()
 	if err != nil {
-		return prefsFile{}, false, err
+		return prefsFile{}, err
 	}
 	if !present {
-		return prefsFile{}, false, nil
+		return prefsFile{}, nil
 	}
 
 	var f prefsFile
 	if err := json.Unmarshal(data, &f); err != nil {
-		return prefsFile{}, false, nil
+		return prefsFile{}, nil
 	}
 
-	return f, true, nil
+	return f, nil
 }
 
 // Strict write-path decode: malformed content aborts rather than merges. The
 // Field != "" carve-out separates a wrong-typed declared field (rest of the
 // record still populated) from a top-level mismatch (wholly zero record).
-func (s *Store) readFileStrict() (prefsFile, bool, error) {
+func (s *Store) readFileStrict() (prefsFile, error) {
 	data, present, err := s.readBytes()
 	if err != nil {
-		return prefsFile{}, false, err
+		return prefsFile{}, err
 	}
 	if !present {
-		return prefsFile{}, false, nil
+		return prefsFile{}, nil
 	}
 
 	var f prefsFile
@@ -237,15 +221,15 @@ func (s *Store) readFileStrict() (prefsFile, bool, error) {
 		if !errors.As(err, &typeErr) {
 			// Named, not bare: this aborts a commit, and the raw decode error
 			// tells the user nothing about which file to open.
-			return prefsFile{}, false, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrInvalidJSON, err)
+			return prefsFile{}, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrInvalidJSON, err)
 		}
 		if typeErr.Field != "" {
-			return f, true, nil
+			return f, nil
 		}
-		return prefsFile{}, false, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrNotObject, err)
+		return prefsFile{}, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrNotObject, err)
 	}
 
-	return f, true, nil
+	return f, nil
 }
 
 // changing holds each change in this process to its own turn, from its read to its
@@ -254,14 +238,14 @@ var changing sync.Mutex
 
 // The strict re-read happens at write time, not load: a stale snapshot would
 // silently revert another instance's commit.
-func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
+func (s *Store) mutate(fn func(f *prefsFile) bool) error {
 	changing.Lock()
 	defer changing.Unlock()
-	f, existed, err := s.readFileStrict()
+	f, err := s.readFileStrict()
 	if err != nil {
 		return err
 	}
-	if !fn(&f, existed) {
+	if !fn(&f) {
 		return nil
 	}
 	return s.write(f)
@@ -270,7 +254,7 @@ func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
 // Load reads the persisted session list mode; every degenerate file yields
 // ModeAll with no error, and only a non-ErrNotExist read error propagates.
 func (s *Store) Load() (SessionListMode, error) {
-	f, _, err := s.readFile()
+	f, err := s.readFile()
 	if err != nil {
 		return ModeAll, err
 	}
@@ -282,7 +266,7 @@ func (s *Store) Load() (SessionListMode, error) {
 // and a non-ErrNotExist read error propagates alongside that default rather
 // than leaving the mode undecided.
 func (s *Store) LoadResumeMode() (resumemode.Mode, error) {
-	f, _, err := s.readFile()
+	f, err := s.readFile()
 	if err != nil {
 		return resumemode.Default, err
 	}
@@ -298,7 +282,7 @@ func (s *Store) LoadResumeMode() (resumemode.Mode, error) {
 // error wrapping ErrInvalidJSON or ErrNotObject. It writes nothing, so it is
 // safe on doctor's read-only path.
 func (s *Store) LoadKeys() (json.RawMessage, error) {
-	f, _, err := s.readFileStrict()
+	f, err := s.readFileStrict()
 	if err != nil {
 		return nil, err
 	}
@@ -308,32 +292,17 @@ func (s *Store) LoadKeys() (json.RawMessage, error) {
 // LoadThemeKeys reads the raw theme slugs verbatim, under the same tolerant
 // policy as Load.
 func (s *Store) LoadThemeKeys() (ThemeKeys, error) {
-	f, _, err := s.readFile()
+	f, err := s.readFile()
 	if err != nil {
 		return ThemeKeys{}, err
 	}
 	return ThemeKeys{Theme: f.Theme, Light: f.ThemeLight, Dark: f.ThemeDark}, nil
 }
 
-// LoadThemeState reads the theme keys and the migration state from one file
-// read, so the two cannot describe different moments: between two separate
-// reads another instance's translation can land, yielding empty keys beside a
-// set marker and a launch rendering the shipped pair instead of the pin just
-// written.
-func (s *Store) LoadThemeState() (ThemeKeys, MigrationState, error) {
-	f, _, err := s.readFile()
-	if err != nil {
-		return ThemeKeys{}, MigrationState{}, err
-	}
-	return ThemeKeys{Theme: f.Theme, Light: f.ThemeLight, Dark: f.ThemeDark},
-		MigrationState{Appearance: f.Appearance, Migrated: bool(f.ThemeMigrated)},
-		nil
-}
-
 // LoadFolds reads what the picker has folded, under the same tolerant
 // policy as Load.
 func (s *Store) LoadFolds() (Folds, error) {
-	f, _, err := s.readFile()
+	f, err := s.readFile()
 	return Folds(f.Folds), err
 }
 
@@ -341,7 +310,7 @@ func (s *Store) LoadFolds() (Folds, error) {
 // so what another picker folded stays. Every other key is left untouched, as
 // Save leaves it, and with nothing changed so is the file.
 func (s *Store) ChangeFolds(change func(Folds) Folds) error {
-	return s.mutate(func(f *prefsFile, _ bool) bool {
+	return s.mutate(func(f *prefsFile) bool {
 		kept := Folds(f.Folds)
 		folds := change(kept)
 		if folds.equal(kept) {
@@ -355,14 +324,14 @@ func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 // LoadPreviewOpen reads whether the preview was left open beside the list, under
 // the same tolerant policy as Load.
 func (s *Store) LoadPreviewOpen() (bool, error) {
-	f, _, err := s.readFile()
+	f, err := s.readFile()
 	return bool(f.PreviewOpen), err
 }
 
 // SavePreviewOpen keeps whether the preview is open beside the list. Every other
 // key is left untouched, as Save leaves it.
 func (s *Store) SavePreviewOpen(open bool) error {
-	return s.mutate(func(f *prefsFile, _ bool) bool {
+	return s.mutate(func(f *prefsFile) bool {
 		f.PreviewOpen = flag(open)
 		return true
 	})
@@ -371,7 +340,7 @@ func (s *Store) SavePreviewOpen(open bool) error {
 // Save persists the sessions' order, leaving every other key untouched; a
 // malformed prefs.json aborts the write rather than overwriting it.
 func (s *Store) Save(mode SessionListMode) error {
-	return s.mutate(func(f *prefsFile, _ bool) bool {
+	return s.mutate(func(f *prefsFile) bool {
 		f.SessionListMode = mode.String()
 		return true
 	})
@@ -380,7 +349,7 @@ func (s *Store) Save(mode SessionListMode) error {
 // SaveTheme persists slug verbatim as the constant theme, clearing the adaptive
 // slots in the same atomic write.
 func (s *Store) SaveTheme(slug string) error {
-	return s.mutate(func(f *prefsFile, _ bool) bool {
+	return s.mutate(func(f *prefsFile) bool {
 		f.Theme = slug
 		f.ThemeLight = ""
 		f.ThemeDark = ""
@@ -396,7 +365,7 @@ func (s *Store) SaveThemeSlot(slug string, slot ThemeSlot) error {
 		return fmt.Errorf("prefs: invalid theme slot %d", slot)
 	}
 
-	return s.mutate(func(f *prefsFile, _ bool) bool {
+	return s.mutate(func(f *prefsFile) bool {
 		switch slot {
 		case SlotLight:
 			f.ThemeLight = slug
@@ -406,41 +375,6 @@ func (s *Store) SaveThemeSlot(slug string, slot ThemeSlot) error {
 		f.Theme = ""
 		return true
 	})
-}
-
-// SaveTranslation records the translated theme key and the migration marker in
-// one write, not two: a failure between separate writes would persist the key
-// with the marker unset, and the next launch would then record the marker alone.
-// One write means either both land or neither does. An absent prefs.json is a
-// silent no-op.
-func (s *Store) SaveTranslation(slug string) (persisted bool, err error) {
-	err = s.mutate(func(f *prefsFile, existed bool) bool {
-		if !existed {
-			return false
-		}
-		if bool(f.ThemeMigrated) {
-			return false
-		}
-
-		f.ThemeMigrated = true
-
-		if slug == "" || f.Theme != "" || f.ThemeLight != "" || f.ThemeDark != "" {
-			return true
-		}
-
-		f.Theme = slug
-		// Already empty by construction; kept to state the mutual exclusion.
-		f.ThemeLight = ""
-		f.ThemeDark = ""
-		persisted = true
-		return true
-	})
-	if err != nil {
-		// A failed write persisted nothing, even if the mutator set persisted.
-		return false, err
-	}
-
-	return persisted, nil
 }
 
 // Substitutable so the write can be intercepted without a filesystem;

@@ -147,11 +147,10 @@ func joinedTexts(texts []foundIn) string {
 	return strings.Join(all, textGap)
 }
 
-// in is where i has what is sought, its texts joined, and how well. Whole text is held or
-// not, no better by one session than by another.
+// in is where i has what is sought, its texts joined, and how well.
 func (s sought) in(i SessionItem) (match, bool) {
 	if s.whole {
-		return match{}, len(s.together(i.texts(s.places))) > 0
+		return match{whole: true}, len(s.together(i.texts(s.places))) > 0
 	}
 	return among(i.texts(s.places), s.text)
 }
@@ -234,20 +233,42 @@ func (s sought) marks(texts, shown []foundIn, m match) []foundIn {
 	return lettered(texts, m)
 }
 
-// find is those of rows that s finds: the best found first, or for a whole text in the
-// order they are in, as are those found as well as each other.
+// find is those of rows that s finds. Those that have it whole come first: those whose name
+// starts with it, then has it, then those that have it elsewhere, each by name so that one
+// can be looked for. Then come those with its letters scattered, the best found first.
 func (s sought) find(rows []SessionItem) []SessionItem {
 	type ranked struct {
 		SessionItem
 		match
+		tier int
 	}
+	const (
+		startsName = iota
+		inName
+		elsewhere
+		scattered
+	)
 	var ranks []ranked
 	for _, row := range rows {
-		if m, ok := s.in(row); ok {
-			ranks = append(ranks, ranked{row, m})
+		m, ok := s.in(row)
+		if !ok {
+			continue
 		}
+		r := ranked{row, m, scattered}
+		if m.whole {
+			r.score, r.tier = 0, elsewhere
+			if at := resolver.FindTerm(s.text, row.Session.DisplayName()); len(at) > 0 {
+				r.tier = inName
+				if at[0].From == 0 {
+					r.tier = startsName
+				}
+			}
+		}
+		ranks = append(ranks, r)
 	}
-	slices.SortStableFunc(ranks, func(a, b ranked) int { return byBest(a.match, b.match) })
+	slices.SortFunc(ranks, func(a, b ranked) int {
+		return cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(b.score, a.score), byName(a.SessionItem, b.SessionItem))
+	})
 	items := make([]SessionItem, len(ranks))
 	for i, r := range ranks {
 		items[i] = r.SessionItem

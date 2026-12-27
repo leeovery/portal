@@ -183,11 +183,8 @@ func (w *walk) makes() Session {
 func (w *walk) remark(s *Session) {
 	marks := []agents.Mark{agents.Asking, agents.Finished, agents.Working, agents.Idle, agents.Unheard, agents.Shell}
 	s.Doing = agents.Doing{Mark: marks[w.IntN(len(marks))], Since: testNow.Add(-time.Duration(w.IntN(600)) * time.Minute)}
-	s.Asleep, s.Slept = w.IntN(4) == 0, SleptSince
+	s.Asleep = w.IntN(4) == 0
 	s.Snoozed = s.Asleep && w.IntN(2) == 0
-	if s.Asleep {
-		s.Slept = []Slept{SleptAtStop, SleptBefore, SleptSince}[w.IntN(3)]
-	}
 }
 
 func (w *walk) listing() SessionsMsg {
@@ -444,10 +441,7 @@ func (w *walk) headingOf(id lineID) lineID {
 	case prefs.ModeByGroup:
 		return groupLine(row.Place.Group)
 	case prefs.ModeByState:
-		since := slices.ContainsFunc(w.sessionList.all, func(row SessionItem) bool {
-			return row.Session.Asleep && row.Session.Slept == SleptAtStop && w.offered(row)
-		})
-		return sectionOf(row.Session, since).line()
+		return row.Session.state().line()
 	}
 	return lineID{}
 }
@@ -864,20 +858,15 @@ func (w *walk) probeFold(m Model, is frame) {
 // folded, the highlight on it, and no other fold changed.
 func (w *walk) requireFolded(m Model, heading lineID) {
 	w.Helper()
-	want := w.folds.at(w.stop)
+	want := w.folds
 	if heading != (lineID{}) {
-		folded := !want[heading]
-		want = want.with(heading, folded)
-		asleep, before := section{state: stateAsleep}.line(), section{state: stateAsleep, slept: SleptBefore}.line()
-		if heading == asleep || heading == before {
-			want = want.with(asleep, folded).with(before, folded) // One fold is both's.
-		}
+		want = want.with(heading, !want[heading])
 		if at := idOf(m.highlighted()); at != heading {
 			w.failf("%v folded or opened, the highlight is on %v", heading, at)
 		}
 		w.tally["headings folded"]++
 	}
-	if got := m.folds.at(m.stop); !maps.Equal(got, want) {
+	if got := m.folds; !maps.Equal(got, want) {
 		w.failf("the folds went from %v to %v, want %v", w.folds, got, want)
 	}
 }

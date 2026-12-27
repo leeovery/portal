@@ -77,9 +77,8 @@ type Config struct {
 }
 
 // Saver runs the saver's polls. Between them it remembers, for its own run
-// alone, when each entry went missing, since when each session has been
-// without the program it ran, and what each session's scrollback held when last
-// saved. It is not safe for concurrent use.
+// alone, when each entry went missing and what each session's scrollback held
+// when last saved. It is not safe for concurrent use.
 type Saver struct {
 	backend    backend.Backend
 	dir        string
@@ -88,7 +87,6 @@ type Saver struct {
 	now        func() time.Time
 	drops      *drops
 	leavers    *leavers
-	looks      *looks
 	scrollback *scrollback
 }
 
@@ -107,7 +105,6 @@ func New(cfg Config) *Saver {
 		owners:     cfg.Owners,
 		now:        now,
 		drops:      newDrops(),
-		looks:      newLooks(),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 	s.leavers = newLeavers(cfg.Hooks, cfg.Owners, s.entries)

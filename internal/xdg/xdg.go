@@ -58,7 +58,7 @@ func Places(lookup Lookup) ([]Place, error) {
 		if err != nil {
 			return nil, err
 		}
-		places = append(places, Place{Variable: id.EnvVar, Path: file.Path})
+		places = append(places, Place{Variable: id.EnvVar, Path: file})
 	}
 	for _, id := range Dirs() {
 		dir, err := ConfigDirPath(lookup, id)

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
@@ -28,106 +27,9 @@ type StopKeeper interface {
 	TellStop()
 }
 
-// Slept is when an asleep session went to sleep, by the sessions' last stop.
-type Slept int
-
-const (
-	// SleptSince is one that has gone to sleep since that stop, or that there was
-	// none.
-	SleptSince Slept = iota
-	// SleptAtStop is one that ran until the stop ended it.
-	SleptAtStop
-	// SleptBefore is one asleep already.
-	SleptBefore
-)
-
-// WithStopKeeper has the list say, through k, what ran until the sessions last
-// stopped. Without it, a session that sleeps is asleep and no more.
+// WithStopKeeper has the list say, through k, that the sessions stopped.
 func WithStopKeeper(k StopKeeper) Option {
 	return func(m *Model) { m.stopKeeper = k }
-}
-
-// section is what one heading stands over when the list goes by state: the
-// sessions in a state, or, of those asleep once some that a stop ended have yet
-// to be opened, the ones that went to sleep together.
-type section struct {
-	state sessionState
-	slept Slept
-}
-
-// key is what its heading is told by, the same whatever ended the sessions.
-func (s section) key() string {
-	switch s.slept {
-	case SleptAtStop:
-		return "stopped"
-	case SleptBefore:
-		return "asleep before"
-	}
-	return s.state.look().word
-}
-
-func (s Session) stopped() bool { return s.Asleep && !s.NotAnswering && s.Slept == SleptAtStop }
-
-func anyStopped(rows []SessionItem) bool {
-	return slices.ContainsFunc(rows, func(row SessionItem) bool { return row.Session.stopped() })
-}
-
-// sectionOf is the section s is in. since is whether any session a stop ended is
-// listed still: with none left, one asleep is asleep, however long it has been.
-func sectionOf(s Session, since bool) section {
-	at := section{state: s.state()}
-	if since && at.state == stateAsleep {
-		at.slept = s.Slept
-	}
-	return at
-}
-
-// compareSections puts first the sessions a stop ended, then the states in their own
-// order, those asleep before the stop after those that have gone to sleep since.
-func compareSections(a, b section) int {
-	if stopped := a.slept == SleptAtStop; stopped != (b.slept == SleptAtStop) {
-		if stopped {
-			return -1
-		}
-		return 1
-	}
-	return cmp.Or(cmp.Compare(a.state, b.state), cmp.Compare(a.slept, b.slept))
-}
-
-// wasDoing is the state a session a stop ended was in until then, or only asleep
-// where nothing tells.
-func (s Session) wasDoing() sessionState {
-	if s.Doing.Untold {
-		return stateAsleep
-	}
-	return markStates[s.Doing.Mark]
-}
-
-func (s sessionState) was() string {
-	if s == stateShell {
-		return "was a shell"
-	}
-	return "was " + s.look().word
-}
-
-const (
-	ranBeforeRestart = "RUNNING BEFORE THE RESTART"
-	ranBeforeStop    = "RUNNING BEFORE THEY STOPPED"
-	asleepBefore     = "ASLEEP BEFORE THAT"
-)
-
-// heading is what the section's heading says, stop being the sessions' last.
-func (s section) heading(stop Stop) inkedText {
-	look := s.state.look()
-	switch {
-	case s.slept == SleptAtStop && stop.Restarted:
-		return inkedText{plain(textTertiary), ranBeforeRestart}
-	case s.slept == SleptAtStop:
-		return inkedText{plain(textTertiary), ranBeforeStop}
-	case s.slept == SleptBefore:
-		return inkedText{look.headingInk, asleepBefore}
-	}
-	return inkedText{look.headingInk, look.heading}
 }
 
 func (m Model) readStop() Stop {
@@ -135,6 +37,12 @@ func (m Model) readStop() Stop {
 		return Stop{}
 	}
 	return m.stopKeeper.LastStop()
+}
+
+// asleepSince reports whether s has slept since stop, or from before it: no snooze has
+// put it to sleep since.
+func (s Session) asleepSince(stop Stop) bool {
+	return s.state() == stateAsleep && (!s.Snoozed || !s.Doing.Since.After(stop.At))
 }
 
 // takeInStop takes in the last stop as it was read. One the user has answered
@@ -153,7 +61,7 @@ func (m Model) tellsOfStop() bool {
 	return m.stop.Untold && m.activePage == PageSessions && !m.multiSelectMode &&
 		m.sessionList.FilterState() == list.Unfiltered &&
 		slices.ContainsFunc(m.sessionList.all, func(row SessionItem) bool {
-			return row.Session.state() == stateAsleep && row.Session.Slept != SleptSince
+			return row.Session.asleepSince(m.stop)
 		}) &&
 		m.stopBandRows() > 0
 }

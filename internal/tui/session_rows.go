@@ -56,8 +56,6 @@ type sessionRows struct {
 	// picked are the sessions marked to open together, and gone those a
 	// pre-flight found gone, by name.
 	picked, gone map[string]struct{}
-	// stop is the sessions' last stop.
-	stop Stop
 	// sought is what the rows were found by, which each marks.
 	sought sought
 }
@@ -79,7 +77,7 @@ func (r sessionRows) draw(l sessionList) []string {
 		line := lines[i]
 		row := r.markedRow(l.width, line.item >= 0 && line.item == l.cursor, line.lineKind == lineSession && r.hasPicked(items[line.item]))
 		switch line.lineKind {
-		case lineGroup, lineSection:
+		case lineGroup, lineState:
 			row.heading(items[line.item].(HeadingItem))
 		case lineHidden:
 			row.hiddenGroups(l.hidden)
@@ -275,23 +273,14 @@ const dotCells = 2
 type rowLook struct {
 	mark, word   inkedText
 	name, detail ink
-	// saysWord is that the word is said whatever the width, in place of where the
-	// session lives where there isn't room for both.
-	saysWord bool
 }
 
 // rowLookOf is how s's row is drawn. byState is under a heading that says its
-// state, so it says only what that doesn't: the name of the program it runs, or
-// what it was doing when a stop ended it.
+// state, so it says only what that doesn't: the name of the program it runs.
 func rowLookOf(s Session, byState bool) rowLook {
 	look := s.state().look()
 	row := rowLook{mark: inkedText{look.ink, look.glyph}, name: look.nameInk, detail: plain(textMuted)}
-	until := s.wasDoing()
-	switch {
-	case byState && s.stopped() && until != stateAsleep:
-		row.mark.ink, row.name = plain(textTertiary), until.look().nameInk
-		row.word, row.saysWord = inkedText{until.look().ink, until.was()}, true
-	case !byState || s.state() == stateRunning:
+	if !byState || s.state() == stateRunning {
 		row.word = inkedText{look.ink, s.word()}
 	}
 	return row
@@ -324,7 +313,7 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	if isSelected(r.gone, s.Name) {
 		ageEnd = r.width - edgeCells
 		look.mark = inkedText{bold(stateDestructive), flashWarningGlyph}
-		age, look.word, look.saysWord = inkedText{plain(stateDestructive), goneBadge}, inkedText{}, false
+		age, look.word = inkedText{plain(stateDestructive), goneBadge}, inkedText{}
 	} else if s.NotAnswering && look.word.text != "" && r.saysUnanswered(look.word.text) {
 		ageEnd = r.width - edgeCells
 		age, look.word = look.word, inkedText{}
@@ -405,25 +394,6 @@ func (r *rowCells) putFolder(column int, i ink, folder string, f foundIn) {
 	}
 }
 
-// columnNames draws what each column of the sessions' rows is, those a row this wide has
-// none of left out.
-func (r *rowCells) columnNames(places placeKind) {
-	ink := plain(textMuted)
-	at := r.columnsFor(rowLook{word: inkedText{ink, "state"}}, r.width-dotCells-ageCells-cellGap)
-	r.to(nameColumn)
-	r.putWithin(at.nameEnd, ink, "session")
-	for _, column := range []struct {
-		at, end int
-		name    string
-	}{{at.place, at.placeEnd, places.String()}, {at.word, at.end, "state"}} {
-		if column.at > 0 {
-			r.to(column.at)
-			r.putWithin(column.end, ink, column.name)
-		}
-	}
-	r.endBy(r.width-dotCells, inkedText{ink, "for"})
-}
-
 // rowColumns are where a row's cells start and end, zero for one it leaves out.
 type rowColumns struct {
 	nameEnd, place, placeEnd, word, end int
@@ -450,21 +420,16 @@ func (c rowColumns) pastName(cells int) rowColumns {
 	return c
 }
 
-// wasCells is the room the longest word on what a session was doing takes.
-const wasCells = len("was finished")
-
 // columnsFor is where a row drawn as look has its cells, all of them ending
 // before end.
 func (r *rowCells) columnsFor(look rowLook, end int) rowColumns {
 	at := rowColumns{nameEnd: end, end: end}
 	across := r.width + 2*Hinset
 	placed := nameColumn + max(leastNameCells, r.width*38/100)
-	switch beside := end - wasCells; {
+	switch {
 	case look.word.text != "" && across >= wordWidth:
 		at.word = r.width * 72 / 100
 		at.place, at.placeEnd = placed, at.word-cellGap
-	case look.saysWord && beside-cellGap-nameColumn >= leastCutName:
-		at.word = min(placed, beside)
 	case across >= placeWidth:
 		at.place, at.placeEnd = placed, end
 	}
@@ -482,7 +447,7 @@ const leastHeadingCells = 12
 // heading draws h: its arrow in the column of a session's mark, so its name lines up
 // with theirs.
 func (r *rowCells) heading(h HeadingItem) {
-	name, detail := h.name(r.stop), plain(textMuted)
+	name, detail := h.name(), plain(textMuted)
 	if r.chosen {
 		detail = plain(textTertiary)
 		if !name.ink.bold {
@@ -507,12 +472,13 @@ func (h HeadingItem) arrow() string {
 	return openGlyph
 }
 
-// name is what h says it is over, stop being the sessions' last. A group's is only
-// drawn in capitals: it is told apart, and named anywhere else, as it is spelled.
-func (h HeadingItem) name(stop Stop) inkedText {
+// name is what h says it is over. A group's is only drawn in capitals: it is told
+// apart, and named anywhere else, as it is spelled.
+func (h HeadingItem) name() inkedText {
 	switch {
-	case h.id.kind == lineSection:
-		return h.section.heading(stop)
+	case h.id.kind == lineState:
+		look := h.state.look()
+		return inkedText{look.headingInk, look.heading}
 	case h.Group == "":
 		return inkedText{plain(textMuted), strings.ToUpper(noGroup)}
 	}
@@ -534,10 +500,9 @@ func (h HeadingItem) waiting(ink ink) []inkedText {
 	return parts
 }
 
-// cells is the room h takes past the mark's column, a stop's said the longer of its two
-// ways.
+// cells is the room h takes past the mark's column.
 func (h HeadingItem) cells() int {
-	return nameColumn - markColumn + ansi.StringWidth(h.name(Stop{}).text+headingCount(h.sessions)) + cellsOf(h.waiting(ink{}))
+	return nameColumn - markColumn + ansi.StringWidth(h.name().text+headingCount(h.sessions)) + cellsOf(h.waiting(ink{}))
 }
 
 // stateCounts are the states counts holds any of, each by its mark, the rest in ink.

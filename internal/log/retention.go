@@ -141,7 +141,7 @@ func pruneLeakedSymlinkTmps(stateDir string) {
 }
 
 // sweptSentinelDate returns the date slot verbatim, with no strict YYYY-MM-DD
-// parse, so a malformed or legacy sentinel is still prunable.
+// parse, so a malformed sentinel is still prunable.
 func sweptSentinelDate(base string) (date string, ok bool) {
 	rest, found := strings.CutPrefix(base, sweptPrefix)
 	if !found || rest == "" {

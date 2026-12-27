@@ -140,8 +140,7 @@ func creationPath(dir, name, file, suffix string, foreign error) (string, error)
 
 // IsSessionCaptureFile reports whether base, a file name in the scrollback
 // directory, is one SessionScrollbackFile or SessionScreenFile names for some
-// creation of some session. A legacy <name>.bin is not one, nor is anything
-// else.
+// creation of some session. Nothing else is one, a bare <name>.bin included.
 func IsSessionCaptureFile(base string) bool {
 	for i := range len(base) {
 		if base[i] != '-' {

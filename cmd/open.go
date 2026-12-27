@@ -441,10 +441,9 @@ func buildThemeLoader() theme.Loader {
 	return newThemeLoader()
 }
 
-// themeResolution reads the keys as handed in — the post-translation in-memory
-// value rather than a second disk read, so a migrated user renders their pin on
-// the launch that translates it. A non-nil error means even the fallback theme
-// did not load: nothing is honest to paint, so the caller must construct nothing.
+// themeResolution resolves the theme keys name. A non-nil error means even the
+// fallback theme did not load: nothing is honest to paint, so the caller must
+// construct nothing.
 func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolution, theme.RawKeys, error) {
 	setting, raw := theme.ResolveSetting(themeRawKeys(keys))
 
@@ -562,21 +561,19 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 
 	// A prefs path-resolution failure must not block opening the picker: degrade to
 	// a nil persister, zero keys (the shipped pair) and the default order.
-	loadedPrefs, err := loadPrefsStore()
-	if err != nil {
-		loadedPrefs = prefsLoad{}
-	}
-	prefsStore := loadedPrefs.Store
+	prefsStore, _ := loadPrefsStore()
+	var savedTheme prefs.ThemeKeys
 	var initialMode prefs.SessionListMode
 	var folds prefs.Folds
 	var previewOpen bool
 	if prefsStore != nil {
+		savedTheme, _ = prefsStore.LoadThemeKeys()
 		initialMode, _ = prefsStore.Load()
 		folds, _ = prefsStore.LoadFolds()
 		previewOpen, _ = prefsStore.LoadPreviewOpen()
 	}
 	themeLoader := buildThemeLoader()
-	resolution, themeKeys, err := themeResolution(loadedPrefs.Keys, themeLoader)
+	resolution, themeKeys, err := themeResolution(savedTheme, themeLoader)
 	if err != nil {
 		return err
 	}

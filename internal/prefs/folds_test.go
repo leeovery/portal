@@ -56,29 +56,6 @@ func TestSavingNothingFoldedKeepsNoKey(t *testing.T) {
 	}
 }
 
-// What an older Portal kept of asleep sessions goes with the next write of anything,
-// the groups it had folded staying so.
-func TestWhatWasKeptOfAsleepSessionsIsDropped(t *testing.T) {
-	for content, want := range map[string]string{
-		`{"folds":{"folded":["harbour"],"asleep_open":["orchard"]}}`: `"harbour"`,
-		`{"folds":{"asleep_open":["orchard"]}}`:                      "",
-	} {
-		path := writtenPrefs(t, content)
-		store := prefs.NewStore(path)
-		if err := store.Save(prefs.ModeByGroup); err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if kept := string(data); strings.Contains(kept, "asleep") || strings.Contains(kept, "orchard") ||
-			strings.Contains(kept, "folds") != (want != "") || !strings.Contains(kept, want) {
-			t.Errorf("%s is kept as %s, want nothing of asleep sessions, and harbour folded where it was", content, kept)
-		}
-	}
-}
-
 func TestAChangeThatChangesNoFoldWritesNothing(t *testing.T) {
 	same := func(f prefs.Folds) prefs.Folds { return f }
 	const content = `{ "folds": {"folded":["harbour"]} }`

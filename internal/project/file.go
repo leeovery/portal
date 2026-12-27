@@ -1,7 +1,6 @@
 package project
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,14 +12,10 @@ import (
 	"github.com/leeovery/portal/internal/printable"
 )
 
-// fileVersion is the shape projects.json is written in. The one before it
-// carried no version, a list of projects and each one's tags.
+// fileVersion is the shape projects.json is written in, and the one it is read
+// in.
 const fileVersion = 2
 
-// currentFile keys the projects by path. A Portal from before groups reads a
-// list there, so it refuses the file rather than rewrite it without them:
-// one may still be running, on an attached terminal or as the daemon, for
-// days after an upgrade.
 type currentFile struct {
 	Version  int                      `json:"version"`
 	Projects map[string]projectRecord `json:"projects"`
@@ -39,44 +34,20 @@ type groupRecord struct {
 	Hidden  bool     `json:"hidden,omitempty"`
 }
 
-type taggedFile struct {
-	Projects []struct {
-		Path     string    `json:"path"`
-		Name     string    `json:"name"`
-		LastUsed time.Time `json:"last_used"`
-		Tags     []string  `json:"tags"`
-	} `json:"projects"`
-}
-
-// retiredTags is a project whose tags became groups, all but the first of
-// which it isn't in.
-type retiredTags struct {
-	Project Project
-	Others  []string
-}
-
-// decode reads either shape. The tags of the older become groups here, on
-// every read, so a file not yet rewritten answers as it will once it is; the
-// projects that carried any are returned beside the catalog.
-func decode(data []byte) (Catalog, []retiredTags, error) {
+func decode(data []byte) (Catalog, error) {
 	var head struct {
-		Version int `json:"version"`
+		Version *int `json:"version"`
 	}
 	if err := json.Unmarshal(data, &head); err != nil {
-		return Catalog{}, nil, malformed(err)
+		return Catalog{}, malformed(err)
 	}
-	switch head.Version {
-	case 0:
-		return decodeTagged(data)
-	case fileVersion:
-		c, err := decodeCurrent(data)
-		return c, nil, err
+	if head.Version == nil {
+		return Catalog{}, fmt.Errorf("%w: it has no version, and this Portal reads version %d", ErrMalformed, fileVersion)
 	}
-	why := "a version no Portal writes"
-	if head.Version > fileVersion {
-		why = "which this Portal is too old to read"
+	if *head.Version != fileVersion {
+		return Catalog{}, fmt.Errorf("%w: it is version %d, and this Portal reads version %d", ErrMalformed, *head.Version, fileVersion)
 	}
-	return Catalog{}, nil, fmt.Errorf("%w: it is version %d, %s", ErrMalformed, head.Version, why)
+	return decodeCurrent(data)
 }
 
 func decodeCurrent(data []byte) (Catalog, error) {
@@ -104,36 +75,6 @@ func decodeCurrent(data []byte) (Catalog, error) {
 	return c, nil
 }
 
-func decodeTagged(data []byte) (Catalog, []retiredTags, error) {
-	var f taggedFile
-	if err := json.Unmarshal(data, &f); err != nil {
-		return Catalog{}, nil, malformed(err)
-	}
-	var c Catalog
-	var retired []retiredTags
-	for _, r := range f.Projects {
-		p := Project{Path: r.Path, Name: r.Name, LastUsed: r.LastUsed}
-		if groups := c.groupsTagged(r.Tags); len(groups) > 0 {
-			p.Group = groups[0]
-			retired = append(retired, retiredTags{Project: p, Others: groups[1:]})
-		}
-		c.fold(p)
-	}
-	c.sort()
-	return c, retired, nil
-}
-
-// groupsTagged is the groups tags name, each once, in their order.
-func (c *Catalog) groupsTagged(tags []string) []string {
-	var names []string
-	for _, tag := range tags {
-		if i, ok := c.namedGroup(tag); ok && !slices.Contains(names, c.Groups[i].Name) {
-			names = append(names, c.Groups[i].Name)
-		}
-	}
-	return names
-}
-
 // namedGroup is the position of the group the file names raw, made when there
 // is none. A name typed into the file by hand may be one no command would
 // take: what is unprintable in it reads as spaces, and one left empty names no
@@ -145,22 +86,6 @@ func (c *Catalog) namedGroup(raw string) (int, bool) {
 	}
 	i, _ := c.ensureGroup(name)
 	return i, true
-}
-
-// fold adds p, or, for a path listed twice, which keying by path can't hold,
-// fills in what the first one lacks.
-func (c *Catalog) fold(p Project) {
-	i := c.projectAt(p.Path)
-	if i < 0 {
-		c.Projects = append(c.Projects, p)
-		return
-	}
-	first := &c.Projects[i]
-	first.Name = cmp.Or(first.Name, p.Name)
-	first.Group = cmp.Or(first.Group, p.Group)
-	if p.LastUsed.After(first.LastUsed) {
-		first.LastUsed = p.LastUsed
-	}
 }
 
 func encode(c Catalog) ([]byte, error) {

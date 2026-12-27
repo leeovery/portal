@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,31 +28,15 @@ func (k *stopKept) TellStop() {
 // restartedAt is a restart nobody has been told of.
 func restartedAt(at time.Time) Stop { return Stop{At: at, Restarted: true, Untold: true} }
 
-// ran is a session a stop ended, its agent as it was then.
+// ran is a session a stop ended.
 func ran(name string, mark agents.Mark, ago time.Duration) Session {
 	s := doing(name, mark, ago)
-	s.Asleep, s.Slept = true, SleptAtStop
+	s.Asleep = true
 	return s
 }
 
-// ranProgram is a session a stop ended while program had its terminal.
-func ranProgram(name, program string, ago time.Duration) Session {
-	s := ran(name, agents.Unheard, ago)
-	s.Doing.Program = program
-	return s
-}
-
-// untold is a session a stop ended with nothing known of what it ran.
-func untold(name string, ago time.Duration) Session {
-	s := ran(name, agents.Shell, ago)
-	s.Doing.Untold = true
-	return s
-}
-
-func sleptBefore(name string, ago time.Duration) Session {
-	s := asleepFor(name, ago)
-	s.Slept = SleptBefore
-	return s
+func napSince(at time.Time) Session {
+	return Session{Name: "nap", Asleep: true, Snoozed: true, Doing: agents.Doing{Since: at}}
 }
 
 // stoppedList is a settled picker w by h on the sessions given, once they
@@ -88,92 +71,23 @@ func headingsOf(m Model) string {
 	return strings.Join(parts, " ")
 }
 
-func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
+// Running or asleep until then, each a stop has asleep is asleep and no more, among
+// those snoozed since, whatever the order.
+func TestAfterAStop_ASessionIsAsleepAndNoMore(t *testing.T) {
 	sessions := []Session{
-		sleptBefore("elder", 50*time.Hour), ran("idler", agents.Idle, time.Hour), ran("worker", agents.Working, time.Hour),
-		ran("asker", agents.Asking, time.Hour), ran("done", agents.Finished, time.Hour), ran("shell", agents.Shell, time.Hour),
-		untold("old", time.Hour), ranProgram("runner", "npm", time.Hour),
-		doing("eager", agents.Working, time.Minute), asleepFor("nap", time.Minute), {Name: "wedge", NotAnswering: true},
+		asleepFor("nap", time.Minute), ran("worker", agents.Working, time.Hour), ran("asker", agents.Asking, 40*time.Minute), ran("shell", agents.Shell, time.Hour),
+		doing("eager", agents.Working, time.Minute), {Name: "wedge", NotAnswering: true, Asleep: true},
 	}
-	for name, tt := range map[string]struct {
-		stop     Stop
-		sessions []Session
-		want     string
-	}{
-		"a restart": {
-			restartedAt(testNow), sessions,
-			"RUNNING BEFORE THE RESTART: asker done idler old runner shell worker WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: elder NOT ANSWERING: wedge",
-		},
-		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: idler worker ASLEEP BEFORE THAT: elder"},
-		"once each it stopped has been opened": {
-			restartedAt(testNow), []Session{sessions[0], sessions[8], sessions[9]}, "WORKING: eager ASLEEP: elder nap",
-		},
-		"one that stopped and doesn't answer is not answering": {
-			restartedAt(testNow), []Session{{Name: "wedge", NotAnswering: true, Asleep: true, Slept: SleptAtStop}}, "NOT ANSWERING: wedge",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m, _ := stoppedList(t, prefs.ModeByState, 120, 50, tt.stop, tt.sessions...)
-			if got := headingsOf(m); got != tt.want {
-				t.Errorf("the list is\n%s\nwant\n%s", got, tt.want)
-			}
-		})
-	}
-}
-
-// Each says what it was doing, in place of where it lives where there isn't room
-// for both, and gives way only to its own name.
-func TestAfterAStop_ARowSaysWhatItWasDoing(t *testing.T) {
-	// The longest it was doing says whether any is cut, at every width: those
-	// either side of each at which a row starts to say something else among them.
-	session := in(acmeAPI, ran("ledger", agents.Finished, 40*time.Minute))
-	const leastWas, leastWasAndPlace = 45, 100
-	for w := 30; w <= 160; w++ {
-		m, _ := stoppedList(t, prefs.ModeByState, w, 30, restartedAt(testNow), session)
-		row := rowWith(t, m, "ledger")
-		was, place := w >= leastWas, w >= leastWasAndPlace
-		if !strings.Contains(row, "z ledger") || !strings.HasSuffix(row, "40m") ||
-			strings.Contains(row, "was finished") != was || strings.Contains(row, "acme/api") != place || strings.Contains(row, "…") {
-			t.Errorf("at %d cells the row reads %q; want it asleep for 40m, was finished %v, where it lives %v, neither cut", w, row, was, place)
+	for _, o := range orderNames {
+		m, _ := stoppedList(t, o.order, 120, 50, restartedAt(testNow), sessions...)
+		if text := listText(m); strings.Contains(text, "was ") || strings.Contains(text, "BEFORE") {
+			t.Errorf("%s: the list is\n%s\nwant nothing said of before the stop", o.name, text)
 		}
-	}
-	for mark, want := range map[agents.Mark]string{
-		agents.Asking: "was asking", agents.Finished: "was finished", agents.Working: "was working", agents.Idle: "was idle", agents.Unheard: "was running", agents.Shell: "was a shell",
-	} {
-		m, _ := stoppedList(t, prefs.ModeByState, 50, 30, restartedAt(testNow), ran("ledger", mark, time.Hour))
-		if row := rowWith(t, m, "ledger"); !strings.Contains(row, want) {
-			t.Errorf("the row reads %q, want %q", row, want)
+		if row := rowWith(t, m, "asker"); o.order != prefs.ModeByState && !strings.Contains(row, "asleep") {
+			t.Errorf("%s: the row reads %q, want it asleep", o.name, row)
 		}
-	}
-}
-
-// One nothing was known of says only how long, and where it lives where there is
-// room, as an asleep one does.
-func TestAfterAStop_ARowNothingWasKnownOfSaysNothingOfIt(t *testing.T) {
-	session := in(acmeAPI, untold("ledger", 4*day))
-	for w := 30; w <= 160; w++ {
-		m, _ := stoppedList(t, prefs.ModeByState, w, 30, restartedAt(testNow), session)
-		row := rowWith(t, m, "ledger")
-		want := []string{"z", "ledger", "4d"}
-		if w >= placeWidth {
-			want = []string{"z", "ledger", "acme/api", "4d"}
-		}
-		if got := strings.Fields(row); !slices.Equal(got, want) {
-			t.Errorf("at %d cells the row reads %q, want %q", w, row, want)
-		}
-	}
-}
-
-// The other orders say asleep of it, as of any other, and so does a match.
-func TestAfterAStop_ElsewhereItIsAsleep(t *testing.T) {
-	session := in(acmeAPI, ran("ledger", agents.Asking, 40*time.Minute))
-	for name, order := range map[string]prefs.SessionListMode{"most recent": prefs.ModeMostRecent, "finding": prefs.ModeByState} {
-		m, _ := stoppedList(t, order, 120, 30, restartedAt(testNow), session)
-		if name == "finding" {
-			m, _ = pressKeys(m, keySlash, press('l'))
-		}
-		if row := rowWith(t, m, "ledger"); !strings.Contains(row, "asleep") || strings.Contains(row, "was") {
-			t.Errorf("%s: the row reads %q, want it asleep", name, row)
+		if got, want := headingsOf(m), "WORKING: eager ASLEEP: asker nap shell worker NOT ANSWERING: wedge"; o.order == prefs.ModeByState && got != want {
+			t.Errorf("the list is\n%s\nwant\n%s", got, want)
 		}
 	}
 }
@@ -202,12 +116,12 @@ func TestTheStopBand_SaysWhatStoppedAndWhen(t *testing.T) {
 		"a logout":                    {Stop{At: at(0, "00:12"), Untold: true}, []Session{slept}, "Your sessions stopped at 00:12. Everything is asleep until you open it."},
 		"nothing tells when":          {Stop{Untold: true}, []Session{slept}, "Your sessions stopped. Everything is asleep until you open it."},
 		"with one running":            {restartedAt(at(0, "00:12")), []Session{slept, doing("eager", agents.Working, 0)}, "This Mac restarted at 00:12. Everything else is asleep until you open it."},
-		"with all asleep before":      {restartedAt(at(0, "00:12")), []Session{sleptBefore("nap", time.Hour)}, "This Mac restarted at 00:12. Everything is asleep until you open it."},
+		"with all asleep before":      {restartedAt(at(0, "00:12")), []Session{napSince(at(-1, "12:00"))}, "This Mac restarted at 00:12. Everything is asleep until you open it."},
 		"once told of":                {Stop{At: testNow, Restarted: true}, []Session{slept}, ""},
 		"with none asleep":            {restartedAt(testNow), []Session{doing("eager", agents.Working, 0)}, ""},
-		"with one snoozed since":      {restartedAt(testNow), []Session{asleepFor("nap", time.Minute)}, ""},
+		"with one snoozed since":      {restartedAt(at(0, "00:12")), []Session{napSince(testNow)}, ""},
 		"with no session":             {restartedAt(testNow), nil, ""},
-		"with one not answering":      {restartedAt(testNow), []Session{{Name: "wedge", NotAnswering: true, Asleep: true, Slept: SleptAtStop}}, ""},
+		"with one not answering":      {restartedAt(testNow), []Session{{Name: "wedge", NotAnswering: true, Asleep: true}}, ""},
 		"with no stop there ever was": {Stop{}, []Session{asleepFor("nap", time.Minute)}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -249,9 +163,6 @@ func TestEscTakesTheStopBandDownForGood(t *testing.T) {
 	m = asModel(t, dropCmd(m.Update(listed)))
 	if got := bandText(m); got != "" {
 		t.Errorf("a listing read before that was kept brings back %q", got)
-	}
-	if got := headingsOf(m); !strings.HasPrefix(got, "RUNNING BEFORE THE RESTART") {
-		t.Errorf("the list is %q, want what the restart stopped said still", got)
 	}
 	if _, cmd = pressKeys(m, keyEsc); !quits(cmd) {
 		t.Error("with the band down, Esc doesn't leave")

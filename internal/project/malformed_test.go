@@ -14,10 +14,13 @@ import (
 )
 
 // trailingComma is a projects.json one keystroke from valid.
-const trailingComma = `{"projects":[{"path":"/code/portal","name":"Portal","last_used":"2026-01-22T10:30:00Z","tags":["work"]},]}`
+const trailingComma = `{"version":2,"projects":{"/code/portal":{"name":"Portal","last_used":"2026-01-22T10:30:00Z"},}}`
 
-// fromANewerPortal is a projects.json whose version this Portal doesn't know.
-const fromANewerPortal = `{"version":3,"projects":{"/code/portal":{"name":"Portal"}},"clients":["Harbour"]}`
+// unversioned is a projects.json that says no version.
+const unversioned = `{"projects":[{"path":"/code/portal","name":"Portal"}]}`
+
+// anotherVersions is a projects.json of a version this Portal doesn't read.
+const anotherVersions = `{"version":3,"projects":{"/code/portal":{"name":"Portal"}},"clients":["Harbour"]}`
 
 func stageProjects(t *testing.T, content string) (*project.Store, string) {
 	t.Helper()
@@ -60,7 +63,7 @@ func TestMutationsRefuseAFileThatDoesNotParse(t *testing.T) {
 		{"ShowEveryGroup", "show-group", func(s *project.Store) error { return s.ShowEveryGroup("tui") }},
 		{"DeleteGroup", "rm-group", func(s *project.Store) error { _, err := s.DeleteGroup("work", "cli"); return err }},
 	}
-	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`, fromANewerPortal, `{"version":2,"projects":[]}`} {
+	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`, unversioned, anotherVersions, `{"version":2,"projects":[]}`} {
 		for _, tc := range cases {
 			t.Run(tc.name+" over "+content, func(t *testing.T) {
 				store, path := stageProjects(t, content)
@@ -106,7 +109,7 @@ func TestReadsReportAFileThatDoesNotParse(t *testing.T) {
 }
 
 func TestUpsertNamesTheProject(t *testing.T) {
-	const stored = `{"projects":[{"path":"/code/portal","name":"Portal","last_used":"2026-01-22T10:30:00Z"}]}`
+	const stored = `{"version":2,"projects":{"/code/portal":{"name":"Portal","last_used":"2026-01-22T10:30:00Z"}}}`
 
 	t.Run("a new project goes by the name given", func(t *testing.T) {
 		store, _ := stageProjects(t, stored)
@@ -116,7 +119,7 @@ func TestUpsertNamesTheProject(t *testing.T) {
 	})
 
 	t.Run("a project stored with no name takes the one given", func(t *testing.T) {
-		store, _ := stageProjects(t, `{"projects":[{"path":"/code/portal"}]}`)
+		store, _ := stageProjects(t, `{"version":2,"projects":{"/code/portal":{}}}`)
 		if name, err := store.Upsert("/code/portal", "portal", "internal"); name != "portal" || err != nil {
 			t.Errorf("Upsert = %q, %v, want portal", name, err)
 		}
@@ -150,9 +153,9 @@ func TestUpsertNamesTheProject(t *testing.T) {
 
 func TestLoad_SaysWhyItRefusesAVersion(t *testing.T) {
 	for content, want := range map[string]string{
-		fromANewerPortal:               "it is version 3, which this Portal is too old to read",
-		`{"version":1,"projects":[]}`:  "it is version 1, a version no Portal writes",
-		`{"version":-1,"projects":[]}`: "it is version -1, a version no Portal writes",
+		unversioned:                   "it has no version, and this Portal reads version 2",
+		anotherVersions:               "it is version 3, and this Portal reads version 2",
+		`{"version":1,"projects":{}}`: "it is version 1, and this Portal reads version 2",
 	} {
 		store, _ := stageProjects(t, content)
 		if _, err := store.Load(); !errors.Is(err, project.ErrMalformed) || !strings.HasSuffix(err.Error(), want) {

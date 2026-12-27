@@ -235,7 +235,7 @@ against the selection tint.
 | `text.primary` | The brightest text. The names of sessions asking, finished or working, the `PORTAL` wordmark, card titles. |
 | `text.secondary` | One step down. What each key does, in the help. |
 | `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the mark, place and age on the selected row, a card's values while you're elsewhere in it, completed loading steps. |
-| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session, a hidden group, the names of the columns, `▼ 14 more`. |
+| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session, a hidden group, `▼ 14 more`. |
 | `text.subtle` | De-emphasised but still readable. `+ add`, what a box to type in says while it's empty, loading steps not yet reached. |
 | `text.faint` | Decorative only. Inactive page dots, a loading step's glyph before its turn. |
 | `text.on-selection` | The name on the selected row, in the list, the cards and the theme picker, the order in use, and the notices drawn on the same tint. Choose it to read against `bg.selection`. |
@@ -366,7 +366,7 @@ Hex alone means a theme looks the same on every machine. An ANSI number such as
 Two rules pulling in opposite directions, deliberately:
 
 - **An unknown key is ignored** — key and value alike, so its value is not even
-  checked. A line left over from an older Portal costs nothing.
+  checked. An unknown line costs nothing.
 - **A missing key rejects the whole theme.** It is not selectable, Portal renders
   a built-in in its place, and the message names what is missing:
 

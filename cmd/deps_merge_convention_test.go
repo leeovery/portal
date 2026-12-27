@@ -68,6 +68,9 @@ func TestResolveDoctorDepsMergeConvention(t *testing.T) {
 		if deps.Saver == nil {
 			t.Error("Saver = nil; an unset seam must fall through to its production default")
 		}
+		if deps.HookStore == nil || deps.ProjectStore == nil || deps.PrefsStore == nil {
+			t.Errorf("HookStore = %v, ProjectStore = %v, PrefsStore = %v; an unset store must be loaded", deps.HookStore, deps.ProjectStore, deps.PrefsStore)
+		}
 		if deps.Version != Version() {
 			t.Errorf("Version = %q; want this binary's %q", deps.Version, Version())
 		}
@@ -108,34 +111,6 @@ func TestResolveDoctorDepsMergeConvention(t *testing.T) {
 		}
 		if _, err := deps.ProtocolVersion(t.Context(), "probe"); !errors.Is(err, backend.ErrTimeout) || errors.Is(err, backend.ErrNoSuchSession) {
 			t.Errorf("ProtocolVersion(probe) = %v; want the session in %s found and not answering", err, dir)
-		}
-	})
-
-	t.Run("it loads no hook, project or prefs store when one is injected", func(t *testing.T) {
-		staged := stageApplicationSupportConfig(t)
-
-		withDoctorDeps(t, DoctorDeps{
-			HookStore:    hooks.NewStore(filepath.Join(t.TempDir(), "hooks.json")),
-			ProjectStore: project.NewStore(filepath.Join(t.TempDir(), "projects.json")),
-			PrefsStore:   prefs.NewStore(filepath.Join(t.TempDir(), "prefs.json")),
-		})
-
-		resolveDoctorDeps()
-
-		for _, file := range staged.files {
-			assertMigrated(t, staged, file, false)
-		}
-	})
-
-	t.Run("it loads each store the injection left unset", func(t *testing.T) {
-		staged := stageApplicationSupportConfig(t)
-
-		withDoctorDeps(t, DoctorDeps{})
-
-		resolveDoctorDeps()
-
-		for _, file := range staged.files {
-			assertMigrated(t, staged, file, true)
 		}
 	})
 }
@@ -322,54 +297,5 @@ func assertSeamCasesCoverFields(t *testing.T, depsType reflect.Type, cases []sea
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Errorf("%s seam cases cover %v; want one case per exported field %v", depsType.Name(), got, want)
-	}
-}
-
-// stagedConfig is an Application Support config layout whose one-shot migration
-// is the observable that a config load ran: the file moves only when production
-// resolves that file's path for itself.
-type stagedConfig struct {
-	oldDir string
-	newDir string
-	files  []string
-}
-
-func stageApplicationSupportConfig(t *testing.T) stagedConfig {
-	t.Helper()
-
-	home := t.TempDir()
-	configHome := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", configHome)
-	for _, envVar := range []string{"PORTAL_HOOKS_FILE", "PORTAL_PROJECTS_FILE", "PORTAL_PREFS_FILE"} {
-		t.Setenv(envVar, "")
-	}
-
-	staged := stagedConfig{
-		oldDir: filepath.Join(home, "Library", "Application Support", "portal"),
-		newDir: filepath.Join(configHome, "portal"),
-		files:  []string{"hooks.json", "projects.json", "prefs.json"},
-	}
-	if err := os.MkdirAll(staged.oldDir, 0o755); err != nil {
-		t.Fatalf("stage Application Support dir: %v", err)
-	}
-	for _, file := range staged.files {
-		if err := os.WriteFile(filepath.Join(staged.oldDir, file), []byte("{}"), 0o644); err != nil {
-			t.Fatalf("stage %s: %v", file, err)
-		}
-	}
-	return staged
-}
-
-func assertMigrated(t *testing.T, staged stagedConfig, file string, want bool) {
-	t.Helper()
-
-	_, err := os.Stat(filepath.Join(staged.newDir, file))
-	if got := err == nil; got != want {
-		if want {
-			t.Errorf("%s was not migrated; resolving an unset field must load that store", file)
-		} else {
-			t.Errorf("%s was migrated; resolving an injected field must read no config", file)
-		}
 	}
 }

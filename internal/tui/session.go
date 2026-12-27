@@ -45,8 +45,6 @@ type Session struct {
 	Asleep bool
 	// Snoozed is whether a snooze put one asleep to sleep.
 	Snoozed bool
-	// Slept is when one asleep went to sleep, by the sessions' last stop.
-	Slept Slept
 	// NotAnswering marks a session that is listed but did not answer. It shows what
 	// was last recorded under its name, and neither its Created nor its PID is known.
 	NotAnswering bool

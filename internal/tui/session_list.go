@@ -137,9 +137,6 @@ func (l sessionList) byGroup() bool { return l.order == prefs.ModeByGroup && !l.
 
 func (l sessionList) byState() bool { return l.order == prefs.ModeByState && !l.searching() }
 
-// headed is whether the sessions are under headings.
-func (l sessionList) headed() bool { return l.byGroup() || l.byState() }
-
 // placeKind is what the rows say of where their sessions live.
 type placeKind int
 
@@ -150,10 +147,6 @@ const (
 	// folderMade is that of a picker a session search opened, for as long as it is open.
 	folderMade
 )
-
-func (k placeKind) String() string {
-	return [...]string{groupAndProject: "group/project", projectAlone: "project", folderMade: "folder"}[k]
-}
 
 func (l sessionList) places() placeKind {
 	switch {

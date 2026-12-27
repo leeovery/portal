@@ -108,16 +108,15 @@ func TestSearchContainmentNarrowsTheList(t *testing.T) {
 	})
 }
 
-// The search form keeps the list's own order, and needs its term whole. -f and what is
-// typed take scattered letters, the best match first.
-func TestSearchContainmentPreservesListOrder(t *testing.T) {
+// The search form needs its term whole. -f and what is typed take scattered letters too.
+func TestSearchContainment_WholeOrScattered(t *testing.T) {
 	sessions := []tui.Session{{Name: "app-port"}, {Name: "portal-a1b2"}, {Name: "pro-tools"}}
 
 	t.Run("the search form's", func(t *testing.T) {
 		m := containmentPicker(t, tui.Deps{Search: &tui.SearchForm{Term: "prt"}}, sessions, nil)
 		assertVisible(t, m, nil, "search-opened picker")
 		m = containmentPicker(t, tui.Deps{Search: &tui.SearchForm{Term: "port"}}, sessions, nil)
-		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "search-opened picker")
+		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "search-opened picker")
 	})
 
 	t.Run("-f's", func(t *testing.T) {
@@ -215,12 +214,8 @@ func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
 	modes := []struct {
 		label string
 		mode  prefs.SessionListMode
-		want  []string
 	}{
-		{"all", prefs.ModeAll, []string{"app-port", "portal-a1b2"}},
-		{"by state", prefs.ModeByState, []string{"app-port", "portal-a1b2"}},
-		{"by group", prefs.ModeByGroup, []string{"portal-a1b2", "app-port"}}, // play, then work
-		{"most recent", prefs.ModeMostRecent, []string{"app-port", "portal-a1b2"}},
+		{"all", prefs.ModeAll}, {"by state", prefs.ModeByState}, {"by group", prefs.ModeByGroup}, {"most recent", prefs.ModeMostRecent},
 	}
 
 	for _, mode := range modes {
@@ -232,7 +227,7 @@ func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
 				Search:      &tui.SearchForm{Term: "port"},
 			}, sessions, projects)
 
-			assertVisible(t, m, mode.want, mode.label)
+			assertVisible(t, m, []string{"portal-a1b2", "app-port"}, mode.label)
 			assertNoHeadings(t, m, mode.label)
 		})
 	}
@@ -250,7 +245,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 		for _, order := range []string{"after one s", "after two"} {
 			updated, cmd := m.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
 			m = containmentDrain(t, updated, cmd).(tui.Model)
-			assertVisible(t, m, []string{"app-port", "portal-a1b2"}, order)
+			assertVisible(t, m, []string{"portal-a1b2", "app-port"}, order)
 			assertNoHeadings(t, m, order)
 		}
 	})
@@ -273,7 +268,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 		updated2, cmd2 := previewed.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		back := containmentDrain(t, updated2, cmd2).(tui.Model)
 
-		assertVisible(t, back, []string{"app-port", "portal-a1b2"}, "after preview and back")
+		assertVisible(t, back, []string{"portal-a1b2", "app-port"}, "after preview and back")
 	})
 
 	t.Run("it reproduces the containment set after a refresh that drops a killed session", func(t *testing.T) {
@@ -286,7 +281,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 			InitialMode: prefs.ModeByState,
 			Search:      &tui.SearchForm{Term: "port"},
 		}, sessions, projects)
-		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "before the external kill")
+		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "before the external kill")
 
 		updated, cmd := m.Update(tui.SessionsMsg{Sessions: sessions[1:]})
 		refreshed := containmentDrain(t, updated, cmd).(tui.Model)
@@ -323,7 +318,7 @@ func TestSearchContainmentHoldsOnTheFilterText(t *testing.T) {
 		m.SetSessionListFilter("prt")
 		m.SetSessionListFilter("port")
 
-		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "term restored")
+		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "term restored")
 	})
 
 	t.Run("it shows every session when the filter is cleared", func(t *testing.T) {

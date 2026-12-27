@@ -711,7 +711,7 @@ func TestResolveNomination_NeverOverwritesPrefs(t *testing.T) {
 	}
 
 	t.Run("a persisted name survives the fallback byte for byte", func(t *testing.T) {
-		const persisted = `{"session_list_mode":"by-project","appearance":"dark","theme_light":"gone-light","theme_dark":"gone-dark"}`
+		const persisted = `{"session_list_mode":"by-group","theme_light":"gone-light","theme_dark":"gone-dark"}`
 		path := writeFile(t, t.TempDir(), "prefs.json", persisted)
 
 		got := resolveThrough(t, path)

@@ -128,7 +128,7 @@ func TestSessionsFooter_NamesWhatWorksOnTheLine(t *testing.T) {
 		}
 		return press([]rune(key)[0])
 	}
-	acme, asleep := groupLine("acme"), stateLine(stateAsleep)
+	acme, asleep := groupLine("acme"), stateAsleep.line()
 	for name, tt := range map[string]struct {
 		order  prefs.SessionListMode
 		line   lineID
@@ -201,7 +201,7 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 		{"on a phone", 73, groupLine("acme"), func(*Model) {}, "⏎ fold · / filter · s switch view · n new · t theme · …"},
 		{"no group's", 108, groupLine(""), func(*Model) {}, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
 		{"folded", 108, groupLine("acme"), func(m *Model) { m.setFolded(groupLine("acme"), true) }, "⏎ unfold · / filter · s switch view · n new · t theme · g groups · h hide"},
-		{"a state's", 108, stateLine(stateAsleep), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
+		{"a state's", 108, stateAsleep.line(), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
 		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · ␣ close preview · s switch view · n new · t theme · g groups · h hide"},
 		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · ⏎ open · esc cancel"},
 	} {

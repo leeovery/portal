@@ -26,7 +26,6 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 - Two of those overrides end in `_DIR` rather than `_FILE`: `themes/` and `state/` resolve a directory, not a single file.
 - A relative path in any of these variables, `XDG_CONFIG_HOME` included, is read against the directory Portal was run from.
 - Any of the files may be a symlink, such as one into a dotfiles repository. Portal writes through the link to the file it names, so the link survives Portal's own writes.
-- An older Portal kept these files in `~/Library/Application Support/portal/`. The first command to read one, `xctl doctor` included, moves it here. It never replaces a file already here, and a file whose own variable is set isn't moved.
 
 ## The files
 
@@ -41,8 +40,7 @@ Remembered project directories, with their names, and your [groups](picker.md#gr
 - **A project is added** the first time you start a session in it. A session there is named from the project's name, and never changes it.
 - **A project whose directory is gone is dropped** hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. Its group and the folders linked to it stay.
 - **A project on a disk that isn't connected is kept,** if the disk belongs under `/Volumes`. Portal can't tell a disk mounted anywhere else from a directory that's gone.
-- **A file Portal can't make sense of is left alone.** Sessions still open, the picker's new-session card says so, and [`xctl doctor`](troubleshooting.md#stale-projects) says why. Until you mend it, no project is remembered.
-- **Tags from Portal 1.1.5 read as groups,** a project's first tag being its group. The first change to the file writes them so, and 1.1.5 can't read it after that.
+- **A file Portal can't make sense of is left alone.** Sessions still open, the picker's new-session card says so, and [`xctl doctor`](troubleshooting.md#stale-projects) says why. Until you mend it, no project is remembered. That goes for 1.1.5's file too, which says no version: move it aside, and Portal starts a new one.
 - **`projects.json.lock`** appears beside it on the first change, empty, and stays. Portal locks it so two writers can't overwrite each other.
 
 ### `hooks.json`
@@ -60,13 +58,12 @@ Your settings, and what the picker remembers between one opening and the next:
 
 | Key | What it holds |
 |---|---|
-| `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `all`, `by-state`, `by-group` or `most-recent`. The `by-tag` of 1.1.5 reads as `by-group`, and anything else as `all` |
+| `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `all`, `by-state`, `by-group` or `most-recent`. Anything else reads as `all` |
 | `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
 | `folds` | the [headings](picker.md#headings) you have folded: `folded` for groups and `states` for states |
 | `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
 | `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
-| `appearance`, `theme_migrated` | Portal's own: an older version's theme setting, and whether it has been carried over. Leave them be |
 
 ### `terminals.json`
 
@@ -82,7 +79,7 @@ Saved sessions and their scrollback, which [sleeping sessions](sessions.md#sleep
 
 | Entry | What it is |
 |---|---|
-| `sessions.json` | the session index: each session's label, directories and project, when it was made, and when a restart or a crash last stopped them |
+| `sessions.json` | the session index: each session's label, directories and project, the program it runs, when it was made, and when a restart or a crash last stopped them |
 | `scrollback/*.bin` | each session's saved scrollback, a new file each time it is made again |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), kept the same way |
 | `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |

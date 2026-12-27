@@ -6,15 +6,15 @@ type lineKind int
 const (
 	lineBlank lineKind = iota
 	lineSession
-	// lineGroup is a group's heading, and lineSection a section's.
+	// lineGroup is a group's heading, and lineState a state's.
 	lineGroup
-	lineSection
+	lineState
 	// lineHidden is what is said of the groups left off. The cursor doesn't rest on it,
 	// nor on a blank.
 	lineHidden
 )
 
-func (k lineKind) heading() bool { return k == lineGroup || k == lineSection }
+func (k lineKind) heading() bool { return k == lineGroup || k == lineState }
 
 type listLine struct {
 	lineKind

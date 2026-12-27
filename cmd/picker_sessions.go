@@ -69,14 +69,14 @@ func readAgents() agents.Sessions {
 }
 
 // doing is sessions, each with what its agent is doing, since when it has been
-// in the state its row shows and, asleep, when it went to sleep.
+// in the state its row shows.
 func (s shownIndex) doing(heard agents.Sessions, sessions []tui.Session) []tui.Session {
 	for i := range sessions {
 		row := &sessions[i]
 		if !row.Asleep {
 			row.Doing = runningDoing(heard, *row)
 		} else if entry, ok := s.idx.Lookup(row.Name); ok {
-			row.Doing, row.Slept = asleepDoing(heard, entry), sleptIn(s.idx.Stop(), entry)
+			row.Doing = asleepDoing(heard, entry)
 		}
 	}
 	return sessions
@@ -107,19 +107,18 @@ func lastIn(heard agents.Sessions, name string, created time.Time, pid int) time
 	return slices.MaxFunc(times, time.Time.Compare)
 }
 
-// asleepDoing is what an asleep session showed as before it went to sleep, and
-// since when it has been as it is. A snooze put it in another state, of which
-// there is only when. A restart, a logout or a crash didn't, so it counts from
-// the last change before that.
+// asleepDoing is since when an asleep session has been as it is. A snooze put it
+// in another state. A restart, a logout or a crash didn't, so it counts from its
+// agent's last change before it, or, with none heard or a shell last found at its
+// prompt there, from when somebody was last in it, as it did while it ran.
 func asleepDoing(heard agents.Sessions, e sessionindex.Entry) agents.Doing {
 	if e.Snoozed() {
 		return agents.Doing{Since: e.Asleep.At}
 	}
-	last := heard.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground.Settled)
-	if last.Since.IsZero() {
-		last.Since = cmp.Or(lastIn(heard, e.Name, e.CreatedAt, e.PID), e.Asleep.At)
+	if last := heard.Last(e.Name, e.CreatedAt, e.PID).Since; !last.IsZero() && !e.Foreground.Prompt {
+		return agents.Doing{Since: last}
 	}
-	return last
+	return agents.Doing{Since: cmp.Or(lastIn(heard, e.Name, e.CreatedAt, e.PID), e.Asleep.At)}
 }
 
 // pickerWatcher tells an open picker what may have changed under it. It reads

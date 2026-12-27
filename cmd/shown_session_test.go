@@ -131,7 +131,7 @@ func wantRows() []tui.Session {
 }
 
 func rowOf(s tui.Session) tui.Session {
-	s.Doing.Since, s.Doing.Untold = s.Created, true
+	s.Doing.Since = s.Created
 	return s
 }
 

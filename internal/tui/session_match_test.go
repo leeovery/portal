@@ -28,9 +28,8 @@ func inkedRow(t *testing.T, m Model, text string) string {
 }
 
 // What 1.1.5's box found is found, wherever a session lives: its own ranking, over the
-// label, the name and the folder, is what these are held to. Its order is kept among
-// those that have the text whole, and among those that only have its letters, but the
-// first now come before the others. That is the one place the two differ.
+// label, the name and the folder, is what these are held to. Those that have the text whole
+// now come first, by name, and its order is kept among those that only have its letters.
 func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
 	const code = "/home/user/Code/"
 	sessions := []Session{
@@ -66,11 +65,16 @@ func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
 				scattered = append(scattered, names[rank.Index])
 			}
 		}
-		want = append(want, scattered...)
 		got := strings.Fields(matchesOf(finding(m, text)))
-		among := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !slices.Contains(want, name) })
-		if !slices.Equal(among, want) {
-			t.Errorf("%q finds %q, want %q in that order", text, got, want)
+		among := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !slices.Contains(slices.Concat(want, scattered), name) })
+		if len(among) != len(want)+len(scattered) {
+			t.Errorf("%q finds %q, want %q and %q among them", text, got, want, scattered)
+			continue
+		}
+		slices.Sort(among[:len(want)])
+		slices.Sort(want)
+		if !slices.Equal(among, append(want, scattered...)) {
+			t.Errorf("%q finds %q, want %q first and then %q in that order", text, got, want, scattered)
 		}
 	}
 }
@@ -262,71 +266,27 @@ func TestFinding_MarksWithoutColour(t *testing.T) {
 	}
 }
 
-// The columns are named over the rows where no heading stands over them, on a line no
-// key or tap reaches, and what each says is what stands under it.
-func TestTheColumnsAreNamedWhereNoHeadingIs(t *testing.T) {
-	names := func(m Model) string {
-		rows := strings.Split(ansi.Strip(m.View().Content), "\n")
-		return strings.Join(strings.Fields(rows[m.firstListRow()-1]), " ")
-	}
-	const wide = "session group/project state for"
-	for name, tt := range map[string]struct {
-		order prefs.SessionListMode
-		width int
-		keys  []string
-		want  string
-	}{
-		"all":                        {prefs.ModeAll, 120, nil, wide},
-		"most recent":                {prefs.ModeMostRecent, 120, nil, wide},
-		"by state":                   {prefs.ModeByState, 120, nil, ""},
-		"by group":                   {prefs.ModeByGroup, 120, nil, ""},
-		"by state, finding":          {prefs.ModeByState, 120, []string{"/", "a"}, wide},
-		"by group, finding":          {prefs.ModeByGroup, 120, []string{"/", "a"}, wide},
-		"by state, nothing typed":    {prefs.ModeByState, 120, []string{"/"}, ""},
-		"nothing found":              {prefs.ModeAll, 120, []string{"/", "zzz"}, ""},
-		"with no room for a word":    {prefs.ModeAll, 90, nil, "session group/project for"},
-		"with none for where either": {prefs.ModeAll, 50, nil, "session for"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := listModel(t, tt.order, tt.width, 30, orderedSessions(), orderedCatalog())
-			for _, keys := range tt.keys {
-				m = typeKeys(t, m, keys)
-			}
-			if got := names(m); got != tt.want {
-				t.Errorf("over the rows it says %q, want %q", got, tt.want)
-			}
-			if up, cmd := tapAt(t, m, m.firstListRow()-1); cmd != nil || up.Selected() != "" {
-				t.Error("a tap on the names did something")
-			}
-		})
-	}
-	if got := names(listModel(t, prefs.ModeAll, 120, 30, nil, project.Catalog{})); got != "" {
-		t.Errorf("over no sessions it says %q", got)
-	}
-	if got := names(groupsStageAll(t)); got != "session project state for" {
-		t.Errorf("over one group it says %q, want the project alone", got)
-	}
-
-	for width := 24; width <= 160; width++ {
-		m := listModel(t, prefs.ModeAll, width, 30, orderedSessions(), orderedCatalog())
-		header, row := []rune(ansi.Strip(m.columnNamesRow())), []rune(ansi.Strip(inkedRow(t, m, "chart")))
-		for column, at := range map[string]string{"group/project": "Lumen/app", "state": "working"} {
-			named, said := strings.Index(string(header), column), strings.Index(strings.Replace(string(row), "…", "~", 1), at)
-			if named >= 0 && said >= 0 && named != said {
-				t.Errorf("at %d cells %s is named from %d, and stands from %d", width, column, named, said)
+// A blank stands between the header and the rows whatever the order, finding or not, and a
+// tap on it does nothing.
+func TestABlankStandsOverTheRows(t *testing.T) {
+	for _, o := range orderNames {
+		for _, width := range []int{50, 90, 120} {
+			for _, typed := range []string{"", "a"} {
+				m := listModel(t, o.order, width, 30, orderedSessions(), orderedCatalog())
+				if typed != "" {
+					m = typeKeys(t, m, "/")
+					m = typeKeys(t, m, typed)
+				}
+				over := m.firstListRow() - 1
+				if got := strings.TrimSpace(strings.Split(ansi.Strip(m.View().Content), "\n")[over]); got != "" {
+					t.Errorf("%s at %d cells, finding %q: over the rows it says %q", o.name, width, typed, got)
+				}
+				if up, cmd := tapAt(t, m, over); cmd != nil || up.Selected() != "" {
+					t.Errorf("%s at %d cells, finding %q: a tap over the rows did something", o.name, width, typed)
+				}
 			}
 		}
 	}
-}
-
-// groupsStageAll is every session by name with harbour alone.
-func groupsStageAll(t *testing.T) Model {
-	t.Helper()
-	m, _ := pressKeys(groupsStage().alone(t, "queue", "harbour"), keyShiftTab)
-	if m.sessionListMode != prefs.ModeAll {
-		t.Fatalf("setup: it is %s", m.sessionListMode)
-	}
-	return m
 }
 
 // Hidden groups' sessions are counted at the top, in neither of the other two counts, in

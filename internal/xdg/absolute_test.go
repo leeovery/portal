@@ -29,7 +29,7 @@ func TestRelativePathsResolveAgainstTheWorkingDirectory(t *testing.T) {
 
 		got, err := xdg.ConfigFilePath(xdg.EnvSlice([]string{"PORTAL_HOOKS_FILE=rel/hooks.json"}), xdg.HooksFile)
 
-		if err != nil || got.Path != filepath.Join(dir, "rel/hooks.json") || !got.Overridden {
+		if err != nil || got != filepath.Join(dir, "rel/hooks.json") {
 			t.Errorf("ConfigFilePath = %+v, %v; want %s, overridden", got, err, filepath.Join(dir, "rel/hooks.json"))
 		}
 	})
@@ -53,7 +53,7 @@ func TestRelativePathsResolveAgainstTheWorkingDirectory(t *testing.T) {
 			t.Errorf("ConfigBaseFrom = %q, %v; want %q", base, err, want)
 		}
 		got, err := xdg.ConfigFilePath(lookup, xdg.PrefsFile)
-		if want := filepath.Join(dir, "cfg", "portal", "prefs.json"); err != nil || got.Path != want {
+		if want := filepath.Join(dir, "cfg", "portal", "prefs.json"); err != nil || got != want {
 			t.Errorf("ConfigFilePath = %+v, %v; want %q", got, err, want)
 		}
 	})

@@ -503,7 +503,7 @@ func TestDoctorSessionsJSONStates(t *testing.T) {
 		{"an absent file passes", func(*testing.T, string) {}, checkPass, "no sessions indexed yet"},
 		{"a corrupt file fails", func(t *testing.T, dir string) { writeSessionsJSON(t, dir, []byte("{not json")) }, checkFail, "corrupt"},
 		{"a newer version fails", func(t *testing.T, dir string) { writeSessionsJSON(t, dir, []byte(`{"version": 3}`)) }, checkFail, newerIndexDetail},
-		{"a version 1 file fails", func(t *testing.T, dir string) { writeSessionsJSON(t, dir, []byte(`{"version": 1}`)) }, checkFail, legacyIndexDetail},
+		{"a version 1 file fails", func(t *testing.T, dir string) { writeSessionsJSON(t, dir, []byte(`{"version": 1}`)) }, checkFail, olderIndexDetail},
 		{"an unreadable file fails", func(t *testing.T, dir string) {
 			writeSessionsJSON(t, dir, []byte(`{"version": 2}`))
 			if err := os.Chmod(sessionindex.Path(dir), 0o000); err != nil {
@@ -522,15 +522,15 @@ func TestDoctorSessionsJSONStates(t *testing.T) {
 }
 
 const (
-	legacyIndexDetail = `from the tmux version of Portal, which this version can't use; see "Coming from the tmux version" in Portal's README`
-	newerIndexDetail  = "version 3, from a newer Portal; this one reads version 2"
+	olderIndexDetail = "version 1, from another version of Portal; this one reads version 2"
+	newerIndexDetail = "version 3, from another version of Portal; this one reads version 2"
 )
 
 // Doctor runs past the root's stop on an unusable sessions.json, so it can
 // report the index itself.
 func TestDoctorReportsAnUnusableIndexThroughTheRoot(t *testing.T) {
 	for name, tc := range map[string]struct{ body, detail string }{
-		"version 1": {legacyIndexBody, legacyIndexDetail},
+		"version 1": {olderIndexBody, olderIndexDetail},
 		"corrupt":   {`{"version": 2,`, "corrupt"},
 		"newer":     {`{"version": 3, "sessions": []}`, newerIndexDetail},
 	} {
@@ -902,14 +902,11 @@ func TestDoctorCheckOrder(t *testing.T) {
 func seedProjectsJSON(t *testing.T, paths ...string) (*project.Store, string) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "projects.json")
-	ps := []project.Project{}
+	projects := map[string]map[string]string{}
 	for i, p := range paths {
-		ps = append(ps, project.Project{Path: p, Name: "proj" + strconv.Itoa(i)})
+		projects[p] = map[string]string{"name": "proj" + strconv.Itoa(i)}
 	}
-	payload := struct {
-		Projects []project.Project `json:"projects"`
-	}{Projects: ps}
-	data, err := json.MarshalIndent(payload, "", "  ")
+	data, err := json.MarshalIndent(map[string]any{"version": 2, "projects": projects}, "", "  ")
 	if err != nil {
 		t.Fatalf("marshal projects.json: %v", err)
 	}

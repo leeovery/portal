@@ -4,41 +4,41 @@
 
   ▌ This Mac restarted at 08:12. Everything is asleep until you open it.
 
-    ▼ RUNNING BEFORE THE RESTART  16
-    z booking calendar                       lumen/web                      was idle                  5h
-    z checkout on small screens              orchard/shop                   was asking                1h
-    z compare the two models                 orchard/data                   was finished              2h
-    z cut the start-up time                  quill                          was finished             35m
-    z dev server                             sundial                        was a shell               2m
-  ▌ z duplicate invoices                     harbour/api                    was asking                4m
-    z move secrets out of the cluster        harbour/infra                  was finished             22m
-    z new look for settings                  atelier                        was asking               12m
-    z pick the icons                         loom                           was idle                  4h
-    z reading list                           marlow                         was idle                  6h
-    z shape the importer                     tessera                        was working               1m
-    z sign-in redirects twice                harbour/web                    was working              11m
-    z tidy the shell setup                   kiln                           was working              26m
-    z upgrade the engine                     harbour/workflows              was idle                  2h
-    z why messages arrive twice              relay                          was finished              3h
-    z worker shutdown breaks jobs            harbour/api                    was working               3m
-
-    ▼ ASLEEP BEFORE THAT  24                                                                     ▼ 8 more
+    ▼ ASLEEP  40                                                                                 ▼ 6 more
+    z booking calendar                       lumen/web                                                5h
+    z checkout on small screens              orchard/shop                                             1h
     z clean the import                       orchard/data                                             9d
+    z compare the two models                 orchard/data                                             2h
     z cost alert overnight                   harbour/infra                                            1d
+    z cut the start-up time                  personal/quill                                          35m
     z dark mode                              harbour/web                                             12d
+    z dev server                             sundial                                                  2m
+  ▌ z duplicate invoices                     harbour/api                                              4m
     z email templates                        lumen/api                                                7d
-    z fix the feed                           pebble                                                   1d
-    z keyboard shortcuts                     atelier                                                  6d
+    z fix the feed                           personal/pebble                                          1d
+    z keyboard shortcuts                     personal/atelier                                         6d
+    z move secrets out of the cluster        harbour/infra                                           22m
     z new billing page                       harbour/web                                              3d
-    z new laptop                             kiln                                                    11d
+    z new laptop                             personal/kiln                                           11d
+    z new look for settings                  personal/atelier                                        12m
     z nightly export                         harbour/workflows                                        8d
-    z old exports                            loom                                                     9d
+    z old exports                            personal/loom                                            9d
     z on-call runbook                        harbour/docs                                             4d
     z opening hours                          lumen/web                                                4d
     z photo uploads                          orchard/shop                                             2d
-    z print styles                           quill                                                    5d
+    z pick the icons                         personal/loom                                            4h
+    z print styles                           personal/quill                                           5d
     z rate limits per key                    harbour/api                                              5d
-    z release notes                          foxglove                                                 2d
+    z reading list                           personal/marlow                                          6h
+    z release notes                          personal/foxglove                                        2d
+    z resize the node pool                   harbour/k8s                                              2d
+    z restore drill                          harbour/infra                                            6d
+    z retry failed webhooks                  harbour/api                                              3d
+    z search                                 personal/marlow                                         14d
+    z search ranking                         orchard/lab                                              5d
+    z shape the importer                     personal/tessera                                         1m
+    z sign-in redirects twice                harbour/web                                             11m
+    z sync conflicts                         personal/tessera                                         2d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups            ? help

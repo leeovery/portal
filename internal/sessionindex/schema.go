@@ -17,25 +17,14 @@ import (
 // SchemaVersion is bumped on any schema-breaking change.
 const SchemaVersion = 2
 
-// ErrLegacyIndex marks a sessions.json written by the tmux version of Portal,
-// which this version neither reads nor overwrites.
-var ErrLegacyIndex = errors.New("sessions.json is a version 1 index")
-
-// VersionError is a sessions.json whose version is not SchemaVersion. A
-// version 1 file unwraps to ErrLegacyIndex.
+// VersionError is a sessions.json whose version is not SchemaVersion, which this
+// version neither reads nor overwrites.
 type VersionError struct {
 	Found int
 }
 
 func (e *VersionError) Error() string {
 	return fmt.Sprintf("unsupported sessions.json version: %d (current: %d)", e.Found, SchemaVersion)
-}
-
-func (e *VersionError) Unwrap() error {
-	if e.Found == 1 {
-		return ErrLegacyIndex
-	}
-	return nil
 }
 
 // Index is the root document persisted to sessions.json. Its entries change
@@ -79,10 +68,9 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 // every restore brings back and no saver drops until the helper of a restore
 // that made it has finished, or it has been found live once no restore or
 // snooze of it is unfinished, by the saver where Asleep says it was left so,
-// and by any claim where it doesn't; an index written before the mark reads
-// with none owed. Asleep is when that session was left asleep and by what, zero
-// for one that has been made again since. Foreground is what was last found with
-// its terminal.
+// and by any claim where it doesn't. Asleep is when that session was left
+// asleep and by what, zero for one that has been made again since. Foreground
+// is what was last found with its terminal.
 type Entry struct {
 	Name           string     `json:"name"`
 	Label          string     `json:"label,omitempty"`
@@ -276,9 +264,7 @@ func Encode(idx Index) ([]byte, error) {
 // other version may not share), and an entry with an empty or repeated name.
 // Members this version does not model are kept, for Encode to write again,
 // but for one spelling a known key in another case. A known key given twice,
-// on the root or an entry, in one spelling or two, is an error too. An entry
-// recording its session as left asleep is owed, whatever its owed member says,
-// and a record of another creation than the entry's is none.
+// on the root or an entry, in one spelling or two, is an error too.
 func Decode(data []byte) (Index, error) {
 	var head struct {
 		Version *int `json:"version"`
@@ -310,9 +296,6 @@ func Decode(data []byte) (Index, error) {
 	if idx.sessions == nil {
 		idx.sessions = []Entry{}
 	}
-	idx.forgetRemade()
-	idx.forgetForeground()
-	idx.oweAsleep()
 	return idx, nil
 }
 

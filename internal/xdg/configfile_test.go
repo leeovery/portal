@@ -51,11 +51,8 @@ func TestConfigFilePath(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if got.Path != "/explicit/hooks.json" {
-			t.Errorf("Path = %q, want %q", got.Path, "/explicit/hooks.json")
-		}
-		if !got.Overridden {
-			t.Error("Overridden = false, want true — the path came from the per-file variable")
+		if got != "/explicit/hooks.json" {
+			t.Errorf("Path = %q, want %q", got, "/explicit/hooks.json")
 		}
 	})
 
@@ -68,11 +65,8 @@ func TestConfigFilePath(t *testing.T) {
 		}
 
 		want := filepath.Join("/cfg", "portal", "hooks.json")
-		if got.Path != want {
-			t.Errorf("Path = %q, want %q", got.Path, want)
-		}
-		if got.Overridden {
-			t.Error("Overridden = true, want false — the path came from the config base")
+		if got != want {
+			t.Errorf("Path = %q, want %q", got, want)
 		}
 	})
 
@@ -84,8 +78,8 @@ func TestConfigFilePath(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if want := filepath.Join("/cfg", "portal", "hooks.json"); got.Path != want {
-			t.Errorf("Path = %q, want %q", got.Path, want)
+		if want := filepath.Join("/cfg", "portal", "hooks.json"); got != want {
+			t.Errorf("Path = %q, want %q", got, want)
 		}
 	})
 
@@ -98,8 +92,8 @@ func TestConfigFilePath(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if want := filepath.Join(home, ".config", "portal", "hooks.json"); got.Path != want {
-			t.Errorf("Path = %q, want %q", got.Path, want)
+		if want := filepath.Join(home, ".config", "portal", "hooks.json"); got != want {
+			t.Errorf("Path = %q, want %q", got, want)
 		}
 	})
 
@@ -111,8 +105,8 @@ func TestConfigFilePath(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if want := filepath.Join("/cfg-from-process", "portal", "hooks.json"); got.Path != want {
-			t.Errorf("Path = %q, want %q", got.Path, want)
+		if want := filepath.Join("/cfg-from-process", "portal", "hooks.json"); got != want {
+			t.Errorf("Path = %q, want %q", got, want)
 		}
 	})
 
@@ -125,8 +119,8 @@ func TestConfigFilePath(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if _, err := os.Stat(filepath.Dir(got.Path)); !os.IsNotExist(err) {
-			t.Errorf("resolving created %s (stat err = %v), want a resolver that touches the filesystem not at all", filepath.Dir(got.Path), err)
+		if _, err := os.Stat(filepath.Dir(got)); !os.IsNotExist(err) {
+			t.Errorf("resolving created %s (stat err = %v), want a resolver that touches the filesystem not at all", filepath.Dir(got), err)
 		}
 	})
 }

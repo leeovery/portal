@@ -39,34 +39,17 @@ func TestResolveHooksFilePathFromEnv(t *testing.T) {
 		}
 	})
 
-	t.Run("it triggers no config migration on the seeder path", func(t *testing.T) {
-		home := t.TempDir()
-		t.Setenv("HOME", home)
-		legacyDir := filepath.Join(home, "Library", "Application Support", "portal")
-		if err := os.MkdirAll(legacyDir, 0o700); err != nil {
-			t.Fatalf("stage the legacy config dir: %v", err)
-		}
-		legacy := filepath.Join(legacyDir, "hooks.json")
-		if err := os.WriteFile(legacy, []byte(`{"legacy":{"on-resume":"untouched"}}`), 0o600); err != nil {
-			t.Fatalf("stage the legacy hooks.json: %v", err)
-		}
-		base := t.TempDir()
-		env := []string{"HOME=" + home, "XDG_CONFIG_HOME=" + base}
+	t.Run("it creates nothing as it resolves, and the seeder writes where it resolved", func(t *testing.T) {
+		env := []string{"HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
 
 		path := hookstest.ResolveHooksFilePathFromEnv(t, env)
 
-		if _, err := os.Stat(legacy); err != nil {
-			t.Errorf("stat the legacy hooks.json after resolving: %v — resolving moved a real config file", err)
-		}
 		if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 			t.Errorf("resolving created %s (stat err = %v), want a resolver that creates nothing the production read would not", filepath.Dir(path), err)
 		}
 
 		hookstest.SeedHooksJSON(t, env, map[string]string{hookstest.ReapableSeedA: "seeded"})
 
-		if _, err := os.Stat(legacy); err != nil {
-			t.Errorf("stat the legacy hooks.json after seeding: %v — seeding moved a real config file", err)
-		}
 		if got := hookstest.HooksJSONBytes(t, env); !strings.Contains(string(got), "seeded") {
 			t.Errorf("seeded hooks.json = %s, want the seeded entry at the resolved path", got)
 		}

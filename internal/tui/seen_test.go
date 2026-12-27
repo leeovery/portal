@@ -340,7 +340,7 @@ func TestAFilterWhoseFirstMatchHasJustCome(t *testing.T) {
 // itself is a change like any other, and an arrow goes by what was there.
 func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
 	sessions := workingSessions(5)
-	between, first := at(sessions, "s04", agents.Working, 150*time.Second), at(sessions, "s04", agents.Asking, 0)
+	between, first := at(sessions, "s04", agents.Working, 150*time.Second), append(slices.Clone(sessions), doing("s0-new", agents.Asking, 0))
 	for name, tt := range map[string]struct {
 		before []tea.KeyPressMsg
 		now    []Session
@@ -348,7 +348,7 @@ func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
 		to     string
 	}{
 		"typed, nothing pressed since": {[]tea.KeyPressMsg{keySlash, press('s')}, first, nil, "s00"},
-		"another letter":               {[]tea.KeyPressMsg{keySlash, press('s')}, first, []tea.KeyPressMsg{press('0')}, "s04"},
+		"another letter":               {[]tea.KeyPressMsg{keySlash, press('s')}, first, []tea.KeyPressMsg{press('0')}, "s0-new"},
 		"esc out of an empty box":      {[]tea.KeyPressMsg{keySlash}, between, []tea.KeyPressMsg{keyEsc}, "s04"},
 		"the band's esc":               {nil, between, []tea.KeyPressMsg{keyEsc}, "s04"},
 		"the band standing, no press":  {nil, between, nil, "s02"},

@@ -124,7 +124,7 @@ func verbatim(value string) (string, error) { return value, nil }
 // native-only resolution — rather than disabling the feature outright.
 func buildResolver() *spawn.Resolver {
 	cfg := spawn.TerminalsConfig{}
-	if path, err := configFilePath(xdg.TerminalsFile); err == nil {
+	if path, err := xdg.ConfigFilePath(xdg.OSEnv, xdg.TerminalsFile); err == nil {
 		cfg = spawn.NewTerminalsStore(path).Load()
 	}
 	return spawn.NewResolver(cfg)

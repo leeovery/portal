@@ -174,8 +174,7 @@ func TestSaveTheme_SingleAtomicWrite(t *testing.T) {
 }
 
 func TestThemeSavers_PreserveUnrelatedFields(t *testing.T) {
-	// The seeded appearance is deliberately unrecognised: never parsed.
-	const seeded = `{"session_list_mode":"by-group","appearance":"sepia","theme_light":"tokyo-night-day"}`
+	const seeded = `{"session_list_mode":"by-group","theme_light":"tokyo-night-day"}`
 
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
@@ -187,8 +186,6 @@ func TestThemeSavers_PreserveUnrelatedFields(t *testing.T) {
 
 			decoded := decodeWritten(t, path)
 			assertWrittenValue(t, decoded, "session_list_mode", "by-group")
-			assertWrittenValue(t, decoded, "appearance", "sepia")
-			assertKeysAbsent(t, decoded, "theme_migrated")
 		})
 	}
 }
@@ -252,7 +249,7 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 func TestThemeSavers_RepeatedCommitIsByteIdentical(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark","theme":"gruvbox","theme_light":"tokyo-night-day"}`)
+			path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox","theme_light":"tokyo-night-day"}`)
 			store := NewStore(path)
 
 			var first []byte

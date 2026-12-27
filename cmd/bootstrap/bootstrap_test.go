@@ -112,8 +112,6 @@ func (r *stepRecorder) SweepStaleFlags(context.Context) error {
 	return r.FlagsErr
 }
 
-func (r *stepRecorder) LowerShields() { r.record("LowerShields") }
-
 func (r *stepRecorder) Present(context.Context) (bool, error) {
 	r.record("Present")
 	return r.SaverUp, r.PresentErr
@@ -214,7 +212,7 @@ func newOrchestrator(r *stepRecorder, logger *slog.Logger) *Orchestrator {
 // makes, in the order Run makes them.
 var wantAllCalls = []string{
 	"CheckZmx", "CheckStateDir", "ClaimZmxDir", "RemoveLatch", "Lower", "SweepOrphanDaemons", "SweepStaleFlags",
-	"Present", "Protocol", "EnsureSaver", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch",
+	"Present", "Protocol", "EnsureSaver", "Raise", "Restore", "Lower", "WriteLatch",
 }
 
 // stepNames is the six steps, in order.
@@ -267,7 +265,7 @@ func TestOrchestratorRun_RunsTheSixStepsInOrder(t *testing.T) {
 
 		want := []string{
 			"CheckZmx", "CheckStateDir", "ClaimZmxDir", "RemoveLatch", "Lower", "SweepOrphanDaemons", "SweepStaleFlags",
-			"Present", "MarkOwed", "EnsureSaver", "Create", "Protocol", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch",
+			"Present", "MarkOwed", "EnsureSaver", "Create", "Protocol", "Raise", "Restore", "Lower", "WriteLatch",
 		}
 		if !slices.Equal(r.calls, want) {
 			t.Errorf("calls = %v, want %v", r.calls, want)
@@ -444,14 +442,14 @@ func TestOrchestratorRun_FatalSteps(t *testing.T) {
 			stage:   func(r *stepRecorder) { r.RaiseErr = errBoom },
 			step:    indexRestore,
 			message: "Portal failed to raise the restoring flag: boom",
-			calls:   wantAllCalls[:12],
+			calls:   wantAllCalls[:11],
 		},
 		{
 			name:    "lowering the restoring flag after restore",
 			stage:   func(r *stepRecorder) { r.LowerErrs = []error{nil, errBoom} },
 			step:    indexRestore,
 			message: "Portal failed to lower the restoring flag: boom",
-			calls:   wantAllCalls[:14],
+			calls:   wantAllCalls[:13],
 		},
 	} {
 		t.Run(tc.name+" is fatal, and nothing runs after it, the latch least of all", func(t *testing.T) {
@@ -511,7 +509,7 @@ func TestOrchestratorRun_EndsASaverFoundThatPortalCantUse(t *testing.T) {
 
 		want := []string{
 			"CheckZmx", "CheckStateDir", "ClaimZmxDir", "RemoveLatch", "Lower", "SweepOrphanDaemons", "SweepStaleFlags",
-			"Present", "Protocol", "End", "MarkOwed", "EnsureSaver", "Create", "Protocol", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch",
+			"Present", "Protocol", "End", "MarkOwed", "EnsureSaver", "Create", "Protocol", "Raise", "Restore", "Lower", "WriteLatch",
 		}
 		if !slices.Equal(r.calls, want) {
 			t.Errorf("calls = %v, want %v", r.calls, want)
@@ -726,7 +724,7 @@ func TestOrchestratorRun_LeavesASaverItCantJudgeBe(t *testing.T) {
 // as it closes turns away whoever asks. Leaving the pass unfinished would only
 // have the next command find no saver.
 func TestOrchestratorRun_ASaverFoundAsItGoesIsNone(t *testing.T) {
-	asNoneRan := []string{"MarkOwed", "EnsureSaver", "Create", "Protocol", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch"}
+	asNoneRan := []string{"MarkOwed", "EnsureSaver", "Create", "Protocol", "Raise", "Restore", "Lower", "WriteLatch"}
 	for name, tc := range map[string]struct {
 		stage func(r *stepRecorder)
 		asked []string

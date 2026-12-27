@@ -504,10 +504,9 @@ func TestRestore_ListingFails(t *testing.T) {
 func TestRestore_IndexUnusable(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
-		is         error
 	}{
 		{name: "corrupt", body: `{"version": 2, "sessions": [`},
-		{name: "version 1", body: `{"version": 1, "sessions": []}`, is: sessionindex.ErrLegacyIndex},
+		{name: "version 1", body: `{"version": 1, "sessions": []}`},
 		{name: "newer", body: `{"version": 3, "sessions": [{"name": "work"}]}`},
 	} {
 		t.Run("a "+tc.name+" index restores nothing", func(t *testing.T) {
@@ -518,9 +517,6 @@ func TestRestore_IndexUnusable(t *testing.T) {
 
 			if res.IndexErr == nil || res.Restored != 0 || res.Failed != 0 {
 				t.Errorf("Restore = %+v, want the index's error and nothing else", res)
-			}
-			if tc.is != nil && !errors.Is(res.IndexErr, tc.is) {
-				t.Errorf("IndexErr = %v, want %v", res.IndexErr, tc.is)
 			}
 			if calls := w.fake.Calls(); len(calls) > 0 {
 				t.Errorf("backend calls %+v, want none", calls)
@@ -1246,7 +1242,7 @@ func TestRunsHelper(t *testing.T) {
 		{"the helper for another name", []string{exe, "state", "hydrate", "--session", "work-2"}},
 		{"a binary not named portal", []string{"/usr/local/bin/portal-dev", "state", "hydrate", "--session", "work"}},
 		{"another program, given the helper's arguments", []string{"/bin/echo", "state", "hydrate", "--session", "work"}},
-		{"another of portal's commands", []string{exe, "state", "resume-wait", "--session", "work"}},
+		{"another of portal's commands", []string{exe, "state", "await-terminal", "--session", "work"}},
 		{"another program, running a portal it names", []string{"env", "X=1", "/x/portal", "state", "hydrate", "--session", "work"}},
 		{"another program, reading as the helper cut short, then going on", []string{portalPathOf(237), "state", "hydrate...", "x"}},
 		{"another program", []string{"vim", "notes.md"}},
@@ -1286,7 +1282,7 @@ func TestRunsHelper(t *testing.T) {
 		{"the helper for another name, its transcript's flag cut", slices.Concat(helperAt(portalPathOf(221), "work-2"), transcript), false},
 		{"the helper for a name its session's begins, cut within that name", slices.Concat(helperAt(portalPathOf(226), "work-2"), transcript), false},
 		{"a binary not named portal, cut", slices.Concat(helperAt(portalPathOf(237)+"-dev", "work"), transcript), false},
-		{"another of portal's commands, cut", []string{portalPathOf(237), "state", "resume-wait", "--session", "work"}, false},
+		{"another of portal's commands, cut", []string{portalPathOf(237), "state", "await-terminal", "--session", "work"}, false},
 	} {
 		t.Run(fmt.Sprintf("it counts %s: %v", tc.name, tc.counted), func(t *testing.T) {
 			w := newWorld(t)

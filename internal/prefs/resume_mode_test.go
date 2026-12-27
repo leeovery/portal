@@ -182,7 +182,7 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 	})
 
 	t.Run("it omits resume_mode from a file that never set it", func(t *testing.T) {
-		for _, c := range markerWriterCases() {
+		for _, c := range writerCases() {
 			t.Run(c.name, func(t *testing.T) {
 				path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
 

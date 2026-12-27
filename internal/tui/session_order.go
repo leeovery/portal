@@ -34,24 +34,22 @@ func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidde
 		}
 		return a.hides(row)
 	}
-	since := anyStopped(slices.DeleteFunc(slices.Clone(rows), off))
-	a.all = slices.SortedFunc(slices.Values(rows), comparing(order, since))
+	a.all = slices.SortedFunc(slices.Values(rows), comparing(order))
 	shown := slices.DeleteFunc(slices.Clone(a.all), off)
 	switch order {
 	case prefs.ModeByGroup:
 		a.putUnderHeadings(shown, groupHeading, folds)
 	case prefs.ModeByState:
-		a.putUnderHeadings(shown, func(row SessionItem) HeadingItem { return sectionHeading(sectionOf(row.Session, since)) }, folds)
+		a.putUnderHeadings(shown, stateHeading, folds)
 	default:
 		a.items = sessionItems(shown)
 	}
 	return a
 }
 
-// comparing is how two sessions stand in order. since is whether any listed was ended by
-// a stop and sleeps still. Under a heading they stand by name, as with none, so one is
-// where somebody looks for it whatever becomes of its state.
-func comparing(order prefs.SessionListMode, since bool) func(a, b SessionItem) int {
+// comparing is how two sessions stand in order. Under a heading they stand by name, as
+// with none, so one is where somebody looks for it whatever becomes of its state.
+func comparing(order prefs.SessionListMode) func(a, b SessionItem) int {
 	switch order {
 	case prefs.ModeByGroup:
 		return func(a, b SessionItem) int {
@@ -59,7 +57,7 @@ func comparing(order prefs.SessionListMode, since bool) func(a, b SessionItem) i
 		}
 	case prefs.ModeByState:
 		return func(a, b SessionItem) int {
-			return cmp.Or(compareSections(sectionOf(a.Session, since), sectionOf(b.Session, since)), byName(a, b))
+			return cmp.Or(cmp.Compare(a.Session.state(), b.Session.state()), byName(a, b))
 		}
 	case prefs.ModeMostRecent:
 		return byRecency

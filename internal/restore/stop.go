@@ -25,16 +25,20 @@ type ending struct {
 }
 
 // recordIn records in idx the stop that ended the sessions a bootstrap found
-// gone at now, marked reporting whether it marked any stopped just then, last
-// being the one recorded before it. One that stopped none leaves last as it
-// stands.
+// gone at now, marked reporting whether it marked any stopped just then. One
+// that stopped none leaves the last one recorded as it stands.
 func (e ending) recordIn(idx *sessionindex.Index, marked bool, now time.Time) {
 	last := idx.Stop()
-	stop := e.follows(last, now)
-	goneAlready := func(s sessionindex.Entry) bool { return stop.Took(s) && !last.Took(s) }
-	if marked || slices.ContainsFunc(idx.Entries(), goneAlready) {
-		idx.RecordStop(stop)
+	if marked || slices.ContainsFunc(idx.Entries(), func(s sessionindex.Entry) bool { return e.markedBySaver(s, last) }) {
+		idx.RecordStop(e.follows(last, now))
 	}
+}
+
+// markedBySaver reports whether s was running until the sessions stopped, though a
+// saver marked it so before its own end. One the last stop marked was not.
+func (e ending) markedBySaver(s sessionindex.Entry, last sessionindex.Stop) bool {
+	at := s.Asleep.At
+	return s.Asleep.By == sessionindex.AsleepByStop && at.After(last.To) && at.After(e.seen.At.Add(-stallWithin))
 }
 
 // follows is the stop that ended the sessions a bootstrap has marked at now,
@@ -46,12 +50,6 @@ func (e ending) follows(last sessionindex.Stop, now time.Time) sessionindex.Stop
 		return last
 	}
 	stop := sessionindex.Stop{Boot: e.boot, At: e.seen.At, To: now}
-	if !e.seen.At.IsZero() {
-		stop.After = e.seen.At.Add(-stallWithin)
-	}
-	if last.To.After(stop.After) && last.To.Before(now) {
-		stop.After = last.To
-	}
 	if e.restartedSince(last) {
 		stop.Restarted, stop.At = true, e.booted
 	}
@@ -72,20 +70,4 @@ func (e ending) finishes(last sessionindex.Stop, now time.Time) bool {
 func (e ending) restartedSince(last sessionindex.Stop) bool {
 	ran := cmp.Or(e.seen.Boot, last.Boot)
 	return ran != "" && e.boot != "" && ran != e.boot
-}
-
-// LeftOnPanel records in idx the stop that left a session waiting on an older
-// build's resume panel, once that session was put to sleep at at: that build
-// brought the session back after the stop, and kept no record of it. The stop
-// is taken for a restart into this boot, which is what brings every session
-// back at once, and for one the user was told of, having used Portal since.
-func LeftOnPanel(idx *sessionindex.Index, at time.Time) {
-	last, boot := idx.Stop(), state.BootID()
-	if last.None() || last.Boot != boot {
-		last = sessionindex.Stop{Boot: boot, At: state.BootTime(), Restarted: true, After: at.Add(-time.Nanosecond), Told: true}
-	}
-	if at.After(last.To) {
-		last.To = at
-	}
-	idx.RecordStop(last)
 }
