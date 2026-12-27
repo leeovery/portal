@@ -667,3 +667,23 @@ func TestABandLightsItsLabelAlone(t *testing.T) {
 		t.Errorf("flashed, %+v is %+v", said, flashed)
 	}
 }
+
+// Folded away with its session under a heading, the highlight stays on that where the
+// group shown has one, though the session isn't in it.
+func TestAGroupShownAloneKeepsTheHeadingHighlighted(t *testing.T) {
+	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
+	m.moveSessionCursor("chart")
+	heading := section{state: stateWorking}.line()
+	m.setFolded(heading, true)
+	if idOf(m.highlighted()) != heading {
+		t.Fatalf("fixture: %v is highlighted", idOf(m.highlighted()))
+	}
+	m.showAlone(groupAlone{on: true, name: "acme"})
+	if got := idOf(m.highlighted()); got != heading {
+		t.Errorf("with the heading still there the highlight went to %v", got)
+	}
+	m.showAlone(groupAlone{on: true})
+	if got := idOf(m.highlighted()); got != (lineID{lineSession, "draft"}) {
+		t.Errorf("with neither there the highlight went to %v, want the first session", got)
+	}
+}

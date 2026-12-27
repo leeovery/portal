@@ -41,13 +41,13 @@ func (g groupAlone) within(c project.Catalog) groupAlone {
 }
 
 // showAlone has the list show g, the cursor staying on its line where that is shown
-// still.
+// still, or on the heading it was folded away under.
 func (m *Model) showAlone(g groupAlone) {
-	on := m.sessionList.held()
+	on, line := m.sessionList.held(), idOf(m.sessionList.SelectedItem())
 	m.alone = g
 	m.failures.dropAloneGone()
 	m.rebuildSessionList()
-	if m.sessionList.find(on) < 0 {
+	if m.sessionList.find(on) < 0 && m.sessionList.find(line) < 0 {
 		m.sessionList.selectFirst()
 	}
 }

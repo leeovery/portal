@@ -88,10 +88,11 @@ func (w *walk) hidesOne(group string) {
 }
 
 // goesOver holds the highlight, the user having had other groups shown, to its line held
-// where that is on the list is, and to the first session where it isn't.
-func (w *walk) goesOver(held lineID, is frame) {
+// where that is on the list is, else to the heading on it had folded into, and to the
+// first session where neither is there.
+func (w *walk) goesOver(held, on lineID, is frame) {
 	w.Helper()
-	want, stops := w.lineOf(is, held), is.stops()
+	want, stops := cmp.Or(w.lineOf(is, held), w.lineOf(is, on)), is.stops()
 	if want == (lineID{}) && len(stops) > 0 {
 		want = stops[max(slices.IndexFunc(stops, func(id lineID) bool { return id.kind == lineSession }), 0)]
 	}
@@ -113,7 +114,7 @@ func (w *walk) showsEvery() {
 	now := w.frame()
 	if !over {
 		w.only = nil
-		w.goesOver(held, now)
+		w.goesOver(held, is.cursor, now)
 		w.tally["every group shown"]++
 	}
 	w.chose(is, now, lineID{})
@@ -201,14 +202,15 @@ func (w *walk) showsAlone() bool {
 		w.keyed(keyEnter, 0)
 		return false
 	}
-	held := cmp.Or(w.foldedIn, w.frame().cursor)
+	on := w.frame().cursor
+	held := cmp.Or(w.foldedIn, on)
 	if w.only = &row.name; row.every {
 		w.only = nil
 	}
 	was := w.frame()
 	w.keyed(keyEnter, 1)
 	is := w.frame()
-	w.goesOver(held, is)
+	w.goesOver(held, on, is)
 	if !row.every && w.folds[groupLine(row.name)] {
 		w.failf("%q is folded, though asked for", row.name)
 	}
