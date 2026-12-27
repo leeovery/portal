@@ -53,6 +53,8 @@ func (m Model) look() look {
 		l.cursor, l.form = idOf(m.sessionList.SelectedItem()), m.previewForm()
 		if l.form == previewWhole {
 			l.shown, l.foot = l.highlighted, m.placedPreviewKeys()
+		} else {
+			l.orders, l.head = m.placedOrders(), m.headerRowAt()
 		}
 	}
 	l.width, l.height = m.termDims()
@@ -99,11 +101,12 @@ func (l look) cameUp(was look) bool {
 
 // noteOwn notes what the user's own key or tap changed. One that gives them another
 // list, or opens or closes the preview, forgets every picture, and one that moves what
-// is in view leaves no picture's rows to be tapped. Typing that leaves text in the
-// filter's box puts the highlight on a match, which ends a rest. Taking the filter away
-// ends none, and begins one where the highlight isn't on the match the user left it on
-// or, that being none, on what the filter began on. An arrow or a tap has seen to the
-// rest itself, and any other key leaves it.
+// is in view leaves no picture's rows to be tapped. One that changes what the header
+// names, as a pick begun does, has a tap there go by what it then names. Typing that
+// leaves text in the filter's box puts the highlight on a match, which ends a rest.
+// Taking the filter away ends none, and begins one where the highlight isn't on the
+// match the user left it on or, that being none, on what the filter began on. An arrow
+// or a tap has seen to the rest itself, and any other key leaves it.
 func (m *Model) noteOwn(was, now look) {
 	typed := was.filter != now.filter
 	switch {
@@ -113,6 +116,12 @@ func (m *Model) noteOwn(was, now look) {
 		m.pictures = m.lately()
 		for i := range m.pictures {
 			m.pictures[i].scrolled = true
+		}
+	}
+	if !slices.Equal(was.orders, now.orders) {
+		m.pictures = m.lately()
+		for i := range m.pictures {
+			m.pictures[i].orders = now.orders
 		}
 	}
 	emptied := now.filter == "" && (typed || was.typing && !now.typing && was.highlighted != now.highlighted)

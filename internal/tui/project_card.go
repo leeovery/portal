@@ -114,7 +114,7 @@ func (m Model) moveInProjectCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.closeProjectCard()
 	case keyIsCode(pressed, tea.KeyTab), keyIsCode(pressed, tea.KeyDown):
 		return m.focusField((m.edit.focus + 1) % editFields)
-	case pressed.Code == tea.KeyTab && pressed.Mod == tea.ModShift, keyIsCode(pressed, tea.KeyUp):
+	case keyIsShiftTab(pressed), keyIsCode(pressed, tea.KeyUp):
 		return m.focusField((m.edit.focus + editFields - 1) % editFields)
 	case keyIsCode(pressed, tea.KeyLeft):
 		m.moveElement(-1)

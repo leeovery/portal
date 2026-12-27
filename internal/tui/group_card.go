@@ -103,7 +103,7 @@ func (m Model) moveInGroupCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.refusedForName()
 	case keyIsCode(pressed, tea.KeyTab), keyIsCode(pressed, tea.KeyDown):
 		m.focusGroupField((m.group.focus + 1) % groupFields)
-	case pressed.Code == tea.KeyTab && pressed.Mod == tea.ModShift, keyIsCode(pressed, tea.KeyUp):
+	case keyIsShiftTab(pressed), keyIsCode(pressed, tea.KeyUp):
 		m.focusGroupField((m.group.focus + groupFields - 1) % groupFields)
 	case keyIsCode(pressed, tea.KeyLeft) && m.group.focus == groupFieldFolders:
 		m.group.folders.move(-1)

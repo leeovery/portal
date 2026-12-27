@@ -9,6 +9,10 @@ func keyIsCode(msg tea.KeyPressMsg, code rune) bool {
 	return msg.Code == code && msg.Mod == 0
 }
 
+func keyIsShiftTab(msg tea.KeyPressMsg) bool {
+	return msg.Code == tea.KeyTab && msg.Mod == tea.ModShift
+}
+
 func isRuneKey(msg tea.KeyPressMsg, ch string) bool {
 	return msg.Mod == 0 && msg.Text == ch
 }

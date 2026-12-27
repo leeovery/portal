@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -198,16 +199,28 @@ func TestEveryMarkShowsAsAStateOfItsOwn(t *testing.T) {
 	}
 }
 
-func TestTheOrderKeyStepsThroughTheThree(t *testing.T) {
+func TestTheOrderKeysStepThroughTheThree(t *testing.T) {
+	forward := []prefs.SessionListMode{prefs.ModeByGroup, prefs.ModeMostRecent, prefs.ModeByState}
+	back := []prefs.SessionListMode{prefs.ModeMostRecent, prefs.ModeByGroup, prefs.ModeByState}
+	for name, tt := range map[string]struct {
+		key   tea.KeyPressMsg
+		steps []prefs.SessionListMode
+	}{"s": {keyS, forward}, "tab": {keyTab, forward}, "shift+tab": {keyShiftTab, back}} {
+		t.Run(name, func(t *testing.T) { requireSteps(t, tt.key, tt.steps) })
+	}
+}
+
+func requireSteps(t *testing.T, key tea.KeyPressMsg, steps []prefs.SessionListMode) {
+	t.Helper()
 	saver := &fakeModePersister{}
 	m := listModel(t, prefs.ModeByState, 120, 40, orderedSessions(), orderedCatalog())
 	m.modePersister = saver
 	m.moveSessionCursor("hero")
-	for i, want := range []prefs.SessionListMode{prefs.ModeByGroup, prefs.ModeMostRecent, prefs.ModeByState} {
+	for i, want := range steps {
 		if i == 1 {
 			saver.saveErr = fmt.Errorf("disk full")
 		}
-		m, _ = pressKeys(m, keyS)
+		m, _ = pressKeys(m, key)
 		if m.sessionListMode != want || saver.last != want || saver.calls != i+1 {
 			t.Errorf("press %d: the order is %q and %q kept over %d writes, want %q", i+1, m.sessionListMode, saver.last, saver.calls, want)
 		}
@@ -216,13 +229,13 @@ func TestTheOrderKeyStepsThroughTheThree(t *testing.T) {
 		}
 	}
 	m.modePersister = nil
-	if m, _ = pressKeys(m, keyS); m.sessionListMode != prefs.ModeByGroup {
+	if m, _ = pressKeys(m, key); m.sessionListMode != steps[0] {
 		t.Error("with nowhere to keep the order, the key still steps it")
 	}
 }
 
 // Behind a filter no order shows, so the key would change what nobody sees.
-func TestTheOrderKeyDoesNothingBehindAFilter(t *testing.T) {
+func TestTheOrderKeysDoNothingBehindAFilter(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
 	kept := &fakeModePersister{}
 	m.modePersister = kept
@@ -230,7 +243,43 @@ func TestTheOrderKeyDoesNothingBehindAFilter(t *testing.T) {
 	if m.sessionList.FilterState() != list.FilterApplied {
 		t.Fatal("no filter is applied, so this proves nothing")
 	}
-	if m, _ = pressKeys(m, press('s')); m.sessionListMode != prefs.ModeByState || kept.calls != 0 {
-		t.Errorf("the order became %s, kept %d times; want neither", m.sessionListMode, kept.calls)
+	for _, key := range []tea.KeyPressMsg{keyS, keyTab, keyShiftTab} {
+		after, _ := pressKeys(m, key)
+		if after.sessionListMode != prefs.ModeByState || kept.calls != 0 || after.sessionList.FilterState() != list.FilterApplied {
+			t.Errorf("%s: the order became %s, kept %d times, the filter %v; want none of it", key, after.sessionListMode, kept.calls, after.sessionList.FilterState())
+		}
+	}
+}
+
+// Tab and Shift+Tab step the order where s does, a pick among them, and nowhere else.
+func TestTabStepsTheOrderWhereTheOrderKeyDoes(t *testing.T) {
+	type steps struct{ s, tab, shiftTab prefs.SessionListMode }
+	every := steps{prefs.ModeByGroup, prefs.ModeByGroup, prefs.ModeMostRecent}
+	for name, tt := range map[string]struct {
+		width int
+		opens []tea.KeyPressMsg
+		want  steps
+	}{
+		"the list":                          {120, nil, every},
+		"a pick":                            {120, []tea.KeyPressMsg{press('m')}, every},
+		"the preview beside the list":       {120, []tea.KeyPressMsg{keySpace}, every},
+		"the find box":                      {120, []tea.KeyPressMsg{keySlash, press('e')}, steps{}},
+		"the help":                          {120, []tea.KeyPressMsg{press('?')}, steps{}},
+		"the new-session card":              {120, []tea.KeyPressMsg{press('n')}, steps{}},
+		"the preview over the whole screen": {73, []tea.KeyPressMsg{keySpace}, steps{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := inOrder(t, prefs.ModeByState, tt.width)
+			m.sessionCreator, m.projectStore = quietCreator{}, stubProjectStore{}
+			m.moveSessionCursor("hero")
+			m, _ = pressKeys(m, tt.opens...)
+			after := func(key tea.KeyPressMsg) prefs.SessionListMode {
+				pressed, _ := pressKeys(m, key)
+				return pressed.sessionListMode
+			}
+			if got := (steps{after(keyS), after(keyTab), after(keyShiftTab)}); got != tt.want {
+				t.Errorf("s, tab and shift+tab go to %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

@@ -45,6 +45,7 @@ type walk struct {
 	snoozer  *snoozerStub
 	restorer *restorerStub
 	foots    map[string][]footKey
+	headers  map[string]header
 	trace    []string
 	tally    map[string]int
 }
@@ -70,7 +71,7 @@ type sitting struct {
 }
 
 func newWalk(t *testing.T, seed uint64) *walk {
-	w := &walk{snoozer: &snoozerStub{}, restorer: &restorerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
+	w := &walk{snoozer: &snoozerStub{}, restorer: &restorerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, headers: map[string]header{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
 	w.stored = &memoryProjects{catalog: orderedCatalog()}
 	w.dirs = []string{acmeAPI, acmeSite, lumenApp, notes, ""}
 	if w.IntN(2) == 0 { // Each in a project, one group can hold them all.
@@ -216,7 +217,43 @@ func (w *walk) frame() frame {
 			f.high = lineID{lineSession, w.preview.session}
 		}
 	}
+	if f.form != previewWhole {
+		h := w.headerOf()
+		f.orders, f.head = h.orders, h.row
+	}
 	return f
+}
+
+// header is the orders the list's header names, and the row it is on.
+type header struct {
+	orders []footKey
+	row    int
+}
+
+var walkOrders = map[string]prefs.SessionListMode{"by state": prefs.ModeByState, "by group": prefs.ModeByGroup, "most recent": prefs.ModeMostRecent}
+
+// headerOf reads the orders off the row that draws them, once for each it can be.
+func (w *walk) headerOf() header {
+	is := fmt.Sprint(w.termWidth, w.multiSelectMode, w.sessionList.FilterState())
+	if _, read := w.headers[is]; !read {
+		w.headers[is] = w.readHeader()
+	}
+	return w.headers[is]
+}
+
+func (w *walk) readHeader() header {
+	bare := w.Model
+	bare.modal, bare.themePanel.open = modalNone, false
+	y, text := headerOn(w.T, bare)
+	h := header{row: y}
+	for name := range walkOrders {
+		if before, _, on := strings.Cut(string(text), " "+name+" "); on {
+			from := len([]rune(before))
+			h.orders = append(h.orders, footKey{name, from, from + len(name) + 2})
+		}
+	}
+	slices.SortFunc(h.orders, func(a, b footKey) int { return a.from - b.from })
+	return h
 }
 
 // footOf reads the whole-screen preview's keys off the row that draws them, once for
@@ -581,6 +618,9 @@ func (w *walk) aimed(is frame) lineID {
 // probe presses the acting keys and taps a place, each on a copy.
 func (w *walk) probe() {
 	is := w.frame()
+	if w.IntN(4) == 0 {
+		w.probeOrder(is)
+	}
 	switch {
 	case !w.heard():
 		w.probeDeaf(is)
@@ -777,6 +817,106 @@ func (w *walk) probeTap(is frame) {
 func (w *walk) tap(x, y int) (Model, tea.Cmd) {
 	m, _ := pointerUpdate(w.T, w.Model, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	return pointerUpdate(w.T, m, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+// alongHeader is a place on the header, or a row either side of it.
+func (w *walk) alongHeader() (x, y int) {
+	return w.IntN(60), max(w.headerRowAt()+[]int{-1, 0, 0, 0, 0, 1}[w.IntN(6)], 0)
+}
+
+// probeOrder taps along the header on a copy, whatever is up, and holds it to what s
+// would have done.
+func (w *walk) probeOrder(is frame) {
+	x, y := w.alongHeader()
+	meant := spot{}
+	if !w.covered() {
+		meant, _ = w.tapped(is, x, y)
+	}
+	m, cmd := w.tap(x, y)
+	w.requireOrdered(w.Model, m, cmd, w.ordered(is, meant))
+}
+
+// ordered is the order a tap meant for at puts the list in as the finger lifts from is,
+// none for none.
+func (w *walk) ordered(is frame, at spot) string {
+	names := func(o footKey) bool { return o.name == at.order }
+	if at.order == "" || w.covered() || walkOrders[at.order] == w.sessionListMode || !slices.ContainsFunc(is.orders, names) {
+		return ""
+	}
+	return at.order
+}
+
+// requireOrdered holds a tap along the header, which made was into is, to have put the
+// list in want, or left its order as it was for none.
+func (w *walk) requireOrdered(was, is Model, cmd tea.Cmd, want string) {
+	w.Helper()
+	if want == "" {
+		if is.sessionListMode != was.sessionListMode {
+			w.failf("a tap put the list in %s from %s, want it left", is.sessionListMode, was.sessionListMode)
+		}
+		return
+	}
+	stepped := was
+	for range walkOrders {
+		if stepped.sessionListMode != walkOrders[want] {
+			stepped, _ = pressKeys(stepped, press('s'))
+		}
+	}
+	on, as := idOf(is.highlighted()), idOf(stepped.highlighted())
+	if is.sessionListMode != walkOrders[want] || on != as || is.keysRest() != stepped.keysRest() || is.Selected() != "" || quits(cmd) {
+		w.failf("a tap on %q put the list in %s, on %v, resting %v; want it on %v, resting %v, as after s", want, is.sessionListMode, on, is.keysRest(), as, stepped.keysRest())
+	}
+	w.tally["orders tapped"]++
+}
+
+// steps presses a key that steps the order, which with a filter applied does nothing.
+func (w *walk) steps() {
+	key := []tea.KeyPressMsg{press('s'), keyTab, keyShiftTab}[w.IntN(3)]
+	round := []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}
+	was, by := w.sessionListMode, 1
+	if key == keyShiftTab {
+		by = 2
+	}
+	want := round[(slices.Index(round, was)+by)%len(round)]
+	if w.filtered() {
+		want = was
+		w.tally["order keys behind a filter"]++
+	}
+	w.chooses(key.String(), key)
+	if w.sessionListMode != want {
+		w.failf("%s went from %s to %s, want %s", key, was, w.sessionListMode, want)
+	}
+	w.tally["order "+key.String()]++
+}
+
+// order taps an order the header names, the list free to change while the finger is
+// down.
+func (w *walk) order() {
+	x, y := w.alongHeader()
+	meant, _ := w.tapped(w.frame(), x, y)
+	w.say("a finger down at %d, %d, for %q", x, y, meant.order)
+	w.presses(x, y)
+	if w.IntN(2) == 0 {
+		w.pass([]time.Duration{0, 100, 1000}[w.IntN(3)] * time.Millisecond)
+		*w.watchedPicker.now = w.hand.now
+		if w.IntN(3) == 0 {
+			w.say("resized under it")
+			w.lands(tea.WindowSizeMsg{Width: w.width(), Height: 14 + w.IntN(26)})
+		} else {
+			w.change()
+		}
+	}
+	was, before := w.frame(), w.Model
+	want := w.ordered(was, meant)
+	cmd := w.send(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	w.requireOrdered(before, w.Model, cmd, want)
+	is := w.frame()
+	w.say("and up, in %s, on %v", w.sessionListMode, is.high)
+	w.chose(was, is, is.high)
+	w.noteFold(was, is)
+	if want != "" {
+		w.tally["orders chosen"]++
+	}
 }
 
 // presses is the finger down at x, y, which may answer a failure, and that then goes
@@ -1197,6 +1337,8 @@ func (w *walk) act() {
 		w.arrow()
 	case n < 66:
 		w.chooses("/", keySlash)
+	case w.filtered() && n < 68:
+		w.steps()
 	case w.filtered() && n < 72:
 		w.chooses("esc, the filter cleared", keyEsc)
 	case w.multiSelectMode && n < 90:
@@ -1205,8 +1347,10 @@ func (w *walk) act() {
 		w.toggles()
 	case w.multiSelectMode:
 		w.chooses("esc, picking no more", keyEsc)
-	case n < 68:
-		w.chooses("s", press('s'))
+	case n < 67:
+		w.steps()
+	case n < 69:
+		w.order()
 	case n < 70:
 		w.chooses("right", keyRight)
 	case n < 73:
@@ -1254,7 +1398,7 @@ func (w *walk) types() {
 
 // mustCover is what the walks must have done, or the rules went untried.
 var mustCover = []string{
-	"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames",
+	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "asked", "renames",
 	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",

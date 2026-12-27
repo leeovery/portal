@@ -83,7 +83,8 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 		"⇥": {press: keyTab, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
 			m.sessionList.filterTo("a", list.Filtering)
-			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied
+			stepped := pressSession(t, sessionsGuardModel(t), keyTab).sessionListMode
+			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied && stepped == prefs.ModeByGroup
 		}},
 		"␣": {press: tea.KeyPressMsg{Code: tea.KeySpace}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)

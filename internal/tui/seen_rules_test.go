@@ -20,8 +20,8 @@ import (
 //     judged before the closing key does anything more. What the picker opens on
 //     covers a list nobody has seen, so it leaves no picture, only the line that was
 //     highlighted as it opened.
-//  3. A key of the user's that gives them another list, a filter, an order, a
-//     fold, a group hidden, shown or shown alone, or a rename, forgets every picture
+//  3. A key of the user's that gives them another list, a filter, an order (by s, or
+//     Tab on the list, or back by Shift+Tab), a fold, a group hidden, shown or shown alone, or a rename, forgets every picture
 //     there is. So does closing the find box, by Tab, by Esc or by Enter in a pick, and
 //     Esc taking down the band that tells of a stop. The first Esc over the list
 //     on a failure still being told does none of what it is for otherwise, and any
@@ -118,6 +118,15 @@ import (
 //     told as a failure is. The prompt that
 //     asks before one is deleted is of that very group: one that has come since by its
 //     name is another.
+//  20. A tap on an order the header names, on the cells of its chip and no others, puts
+//     the list in it. By 3 that gives the user another list, whose highlight is where s,
+//     pressed until that order came round, would have it, and like s it ends no rest. It
+//     means what the picture had there, as in 8, but what the header names is the user's
+//     own making: once a key of theirs has changed that, in a pick begun or over, every
+//     picture has it as it then is. It does nothing on the order in use, nor where the
+//     header doesn't name the order as the finger lifts. Tab steps to the next order as s
+//     does, and Shift+Tab to the one before, as a tap on it would. With a filter applied
+//     none of the three does anything.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
@@ -135,23 +144,32 @@ type frame struct {
 	form         previewForm
 	// foot is the keys the last row of a preview over the whole screen draws.
 	foot []footKey
+	// orders are those the header draws on the row head.
+	orders []footKey
+	head   int
 }
 
-// footKey is a key drawn from the column from up to to.
+// footKey is a key, or an order, drawn from the column from up to to.
 type footKey struct {
 	name     string
 	from, to int
 }
 
-// spot is what a place on the screen is of: a line, or a key beside the session that
-// shows.
+// spot is what a place on the screen is of: a line, an order, or a key beside the
+// session that shows.
 type spot struct {
-	id  lineID
-	key string
+	id    lineID
+	key   string
+	order string
 }
 
 func (f frame) on(x, y int) spot {
 	if f.form != previewWhole {
+		for _, o := range f.orders {
+			if y == f.head && o.from <= x && x < o.to {
+				return spot{order: o.name}
+			}
+		}
 		if x >= f.edge {
 			return spot{}
 		}
@@ -159,7 +177,7 @@ func (f frame) on(x, y int) spot {
 	}
 	for _, k := range f.foot { // A finger is no finer than a cell each way.
 		if x >= k.from-1 && x <= k.to && (y == f.height-1 || y == f.height-2) {
-			return spot{f.high, k.name}
+			return spot{id: f.high, key: k.name}
 		}
 	}
 	return spot{}
@@ -393,8 +411,14 @@ func takenAway(was, is frame) bool {
 	return is.filter == "" && (typed || was.typing && !is.typing && was.high != is.high)
 }
 
-// viewed notes whether a key or a tap of the user's moved what is in view.
+// viewed notes whether a key or a tap of the user's moved what is in view, or changed
+// what the header names.
 func (h *hand) viewed(was, is frame) {
+	if !slices.Equal(was.orders, is.orders) {
+		for i := range h.frames {
+			h.frames[i].orders = is.orders
+		}
+	}
 	if was.samePlaces(is) {
 		return
 	}
@@ -501,7 +525,7 @@ func (h *hand) tapped(is frame, x, y int) (at spot, agreed bool) {
 		agreed = agreed && f.on(x, y) == is.on(x, y)
 		resized = resized || f.height != is.height || f.width != is.width
 	}
-	if resized && !agreed || at.id.kind != lineSession {
+	if resized && !agreed || at.id.kind != lineSession && at.order == "" {
 		return spot{}, agreed
 	}
 	return at, agreed
