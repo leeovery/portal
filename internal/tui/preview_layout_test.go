@@ -198,8 +198,11 @@ func TestPreview_GivesWayToTheListAUserIsBusyWith(t *testing.T) {
 		if m = resizedTo(t, m, 73, 36); previewing(m) {
 			t.Error("it hides the filter being typed")
 		}
-		if m = resizedTo(t, m, 120, 30); !previewing(m) || m.preview.session != "bravo" {
-			t.Errorf("with room again, previewing %v, of %q; want bravo's back", previewing(m), m.preview.session)
+		if m = resizedTo(t, m, 120, 30); !previewing(m) {
+			t.Error("with room again, it isn't back")
+		}
+		if m, _ = pressKeys(m, keyEnter); m.preview.session != "bravo" {
+			t.Errorf("gone to the match, it is of %q, want bravo", m.preview.session)
 		}
 	})
 

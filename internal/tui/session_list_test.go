@@ -73,7 +73,7 @@ func requireCursorRow(t *testing.T, m Model, want string) {
 // screen, wherever a change of state puts its row.
 func TestTheCursorStaysOnItsSession(t *testing.T) {
 	const h = 16
-	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
 		sessions := workingSessions(40)
 		for i := range sessions {
 			sessions[i].Project = []string{acmeAPI, lumenApp, notes}[i%3]
@@ -160,7 +160,7 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
 		lines := strings.Split(listText(m), "\n")
 		shown := strings.Count(listText(m), "s0") + strings.Count(listText(m), "s1")
-		if want := fmt.Sprintf("▼ %d more", len(sessions)-shown); !strings.HasPrefix(lines[0], "  WORKING  12") || !strings.HasSuffix(lines[0], want) {
+		if want := fmt.Sprintf("▼ %d more", len(sessions)-shown); !strings.HasPrefix(lines[0], "  ▼ WORKING  12") || !strings.HasSuffix(lines[0], want) {
 			t.Errorf("the heading is %q, want it to say %q of those out of view", lines[0], want)
 		}
 	})
@@ -174,16 +174,16 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 			t.Errorf("the last line is %q, want %q", lines[len(lines)-1], want)
 		}
 	})
-	t.Run("folded sessions counted in the line they fold into", func(t *testing.T) {
+	t.Run("on the one heading by group", func(t *testing.T) {
 		m := listModel(t, prefs.ModeByGroup, 100, 12, sessions, project.Catalog{})
-		if below := m.sessionList.view(m.sessionList.lines()).below; below != len(sessions)-(m.sessionList.Height()-2) {
+		if below := m.sessionList.view(m.sessionList.lines()).below; below != len(sessions)-(m.sessionList.Height()-1) {
 			t.Errorf("%d are said to be below, want every session not drawn", below)
 		}
 	})
 	t.Run("nothing at the end of the list", func(t *testing.T) {
 		m := listModel(t, prefs.ModeByState, 100, 16, sessions, project.Catalog{})
-		m, _ = pressKeys(m, keyUp)
-		if got := listText(m); selectedSessionName(t, m) != "z1" || strings.Contains(got, "▼") {
+		m, _ = pressKeys(m, keyUp, keyUp)
+		if got := listText(m); selectedSessionName(t, m) != "z1" || strings.Contains(got, " more") {
 			t.Errorf("at the last session the list reads\n%s\nwant nothing below it", got)
 		}
 	})
@@ -192,7 +192,7 @@ func TestALongListSaysWhatIsBelow(t *testing.T) {
 // Every session can be reached, and is on screen when it is, at any height.
 func TestEverySessionScrollsIntoView(t *testing.T) {
 	sessions := append(orderedSessions(), workingSessions(20)...)
-	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
 		for _, h := range []int{9, 10, 12, 17, 24, 40} {
 			m := listModel(t, order, 100, h, sessions, orderedCatalog("Lumen"))
 			for _, arrow := range []tea.KeyPressMsg{keyDown, keyUp} {
@@ -220,7 +220,7 @@ func TestTheFirstOfAStateScrollsInWithItsHeading(t *testing.T) {
 	for selectedSessionName(t, m) != "s05" {
 		m, _ = pressKeys(m, keyUp)
 	}
-	if !strings.Contains(listText(m), "  IDLE  15") {
+	if !strings.Contains(listText(m), "  ▼ IDLE  15") {
 		t.Errorf("on the first idle one the list reads\n%s\nwant the heading over it", listText(m))
 	}
 }
@@ -252,18 +252,19 @@ func TestCtrlArrowsMoveAScreenful(t *testing.T) {
 // shows them in one list, each saying its state and its group.
 func TestAFilterFindsWhatIsFoldedOrHidden(t *testing.T) {
 	m := listModel(t, prefs.ModeByGroup, 120, 30, orderedSessions(), orderedCatalog("Lumen"))
-	m.sessionList.moveTo(lineID{lineGroup, "acme"})
-	m, _ = pressKeys(m, keyRight)
+	m = folding(t, m, groupLine("acme"))
 	m.SetSessionListFilter("a")
-	if got, want := itemsOf(m.sessionList.VisibleItems()), "banner draft schema chart ledger hero scratch mast dock"; got != want {
-		t.Errorf("the filter finds %q, want %q", got, want)
+	found := strings.Fields(itemsOf(m.sessionList.VisibleItems()))
+	slices.Sort(found)
+	if want := strings.Fields("banner chart dock draft hero ledger mast schema scratch"); !slices.Equal(found, want) {
+		t.Errorf("the filter finds %q, want %q", found, want)
 	}
 	if row := rowWith(t, m, "chart"); !strings.Contains(row, "Lumen/app") || !strings.Contains(row, "working") {
 		t.Errorf("a match reads %q, want its group and its state on its own row", row)
 	}
 	m.moveSessionCursor("schema")
 	m, _ = pressKeys(m, keyEsc)
-	requireCursorRow(t, m, "acme")
+	requireCursorRow(t, m, "ACME")
 }
 
 func TestNoSessions(t *testing.T) {

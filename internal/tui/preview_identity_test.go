@@ -216,8 +216,7 @@ func watchOfFolded(t *testing.T) *watchedPicker {
 	p, _ := wholeList(t, append(workingSessions(3), taken)...)
 	p.sessionListMode = prefs.ModeByGroup
 	p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: orderedCatalog().Projects, Groups: orderedCatalog().Groups})))
-	p.moveSessionCursor("taken")
-	p.Model, _ = pressKeys(p.Model, keyRight)
+	p.Model = folding(t, p.Model, groupLine("acme"))
 	p.takenAsk = Taken{Session: "taken"}
 	p.Model = stood(listed(t, p.Model, p.sessions))
 	requireOn(t, p.Model, lineID{lineGroup, "acme"})

@@ -84,7 +84,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
 
-		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
 	})
 
 	t.Run("one whose row has gone by then is told of by its name", func(t *testing.T) {
@@ -103,7 +103,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
 
-		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
 	})
 
 	t.Run("a session read gone is opened, for the attach to say so as it does of any ended row", func(t *testing.T) {

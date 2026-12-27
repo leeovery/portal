@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   / srt█                                                                           7 of 40
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+      session                                group/project                  state                     for
+    … sign-in redirects twice                harbour/web                    working                   11m
+    ✓ cut the start-up time                  personal/quill                 finished                  35m
+    … shape the importer                     personal/tessera               working                    1m
+    ✓ move secrets out of the cluster        harbour/infra                  finished                  22m
+    z keyboard shortcuts                     personal/atelier               asleep                     6d
+    ✓ why messages arrive twice              orchard/relay                  finished                   3h
+    z cost alert overnight                   harbour/infra                  asleep                     1d
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  type to filter · ↵ / ↓ browse results · esc clear

@@ -302,7 +302,7 @@ func groupedWorld(names ...string) ([]Session, []project.Project) {
 	return sessions, projects
 }
 
-var allModes = map[string]prefs.SessionListMode{"by state": prefs.ModeByState, "by group": prefs.ModeByGroup, "most recent": prefs.ModeMostRecent}
+var allModes = map[string]prefs.SessionListMode{"all": prefs.ModeAll, "by state": prefs.ModeByState, "by group": prefs.ModeByGroup, "most recent": prefs.ModeMostRecent}
 
 func (p *runningPicker) relisted(sessions []Session) {
 	p.sessions = sessions
@@ -310,9 +310,8 @@ func (p *runningPicker) relisted(sessions []Session) {
 	p.settle()
 }
 
-// A letter typed goes to the first match, whatever came before it, and a match
-// that comes above it by itself moves the cursor off nothing.
-func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
+// Enter goes from the box to the first match, whatever came before it.
+func TestFilter_EnterGoesToTheFirstMatch(t *testing.T) {
 	all, projects := groupedWorld("app", "beta", "login", "logout")
 	later := all[1:]
 	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
@@ -346,7 +345,7 @@ func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 			"a listing mid-word": {later[2:], func(p *runningPicker) {
 				p.press(keyRune('/'), keyRune('l'))
 				p.relisted(all)
-			}, "logout"},
+			}, "login"},
 			"a listing mid-word, then more of it": {later[2:], func(p *runningPicker) {
 				p.press(keyRune('/'), keyRune('l'))
 				p.relisted(all)
@@ -356,12 +355,13 @@ func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 				p.press(keyRune('/'), keyRune('l'), keyRune('z'))
 				p.press(backspace)
 				p.relisted(all)
-			}, "logout"},
+			}, "login"},
 		} {
 			t.Run(mode+"/"+name, func(t *testing.T) {
 				running(t, m, tt.listed, projects, func(t *testing.T, p *runningPicker) {
 					tt.run(p)
 					p.settle()
+					p.press(keyEnter)
 					if got := p.cursorOn(); got != tt.want {
 						t.Errorf("the cursor is on %q of %q, want %q", got, visibleSessionNames(p.Model), tt.want)
 					}
@@ -375,7 +375,7 @@ func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 	}
 }
 
-func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
+func TestFilter_ASearchLandsOnTheFirstMatch(t *testing.T) {
 	all, projects := groupedWorld("app", "beta", "login", "logout")
 	for mode, m := range allModes {
 		for name, tt := range map[string]struct {
@@ -385,9 +385,9 @@ func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
 		}{
 			"x /log":                               {"log", nil, "login"},
 			"x /beta, one match":                   {"beta", nil, "beta"},
-			"x /, then a letter":                   {"", []tea.KeyPressMsg{keyRune('l')}, "login"},
-			"x /, then a letter with one match":    {"", []tea.KeyPressMsg{keyRune('b')}, "beta"},
-			"x /logoz, widened by ⌫ to the others": {"logoz", []tea.KeyPressMsg{{Code: tea.KeyBackspace}, {Code: tea.KeyBackspace}}, "login"},
+			"x /, then a letter":                   {"", []tea.KeyPressMsg{keyRune('l'), keyEnter}, "login"},
+			"x /, then a letter with one match":    {"", []tea.KeyPressMsg{keyRune('b'), keyEnter}, "beta"},
+			"x /logoz, widened by ⌫ to the others": {"logoz", []tea.KeyPressMsg{{Code: tea.KeyBackspace}, {Code: tea.KeyBackspace}, keyEnter}, "login"},
 		} {
 			t.Run(mode+"/"+name, func(t *testing.T) {
 				picker := Build(Deps{Lister: fakeLister{}, ProjectStore: stubProjectStore{}, InitialMode: m, Search: &SearchForm{Term: tt.term}, DirKey: func(dir string) string { return dir }})

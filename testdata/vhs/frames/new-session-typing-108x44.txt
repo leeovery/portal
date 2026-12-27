@@ -19,7 +19,7 @@
               │   workflows     harbour     ~/Code/harbour/workflows                    2h   │
               │   k8s           harbour     ~/Code/harbour/k8s                          2d   │
               │   docs          harbour     ~/Code/harbour/docs                         4d   │
-              │                                                                              │
+              │   lab           orchard     ~/Code/orchard/lab                          5d   │
               │                                                                              │
               │                                                                              │
               │                                                                              │

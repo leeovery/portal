@@ -351,6 +351,7 @@ func (p *playedPicker) awaitFrame(t *testing.T, until string) {
 func TestPicker_KeepsItsListAsItsSessionsAre(t *testing.T) {
 	fake, dir, _ := stageSnoozable(t)
 	stageRealPickers(t, fake)
+	setPrefsFile(t, `{"session_list_mode":"by-state"}`)
 	picker := playPicker(t)
 	withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 		picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})

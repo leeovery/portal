@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -98,7 +99,7 @@ func newCardStage() cardStage {
 func (s cardStage) deps() Deps {
 	return Deps{
 		Lister: fakeLister{}, Creator: s.creator, ProjectStore: s.store, ProjectEditor: s.store, GroupEditor: s.store, AliasEditor: s.aliases,
-		Folders: s.folders, DirKey: func(dir string) string { return dir }, Home: cardHome, CWD: "/home/user/code/tessera",
+		InitialMode: prefs.ModeByState, Folders: s.folders, DirKey: func(dir string) string { return dir }, Home: cardHome, CWD: "/home/user/code/tessera",
 	}
 }
 
@@ -193,10 +194,11 @@ func TestTypingInTheNewSessionCardMatches(t *testing.T) {
 		"a group":                       {"harbo", []string{"code/harbour/api", "code/harbour/web"}},
 		"a folder":                      {"code/l", []string{"code/loom", "code/lumen"}},
 		"a hidden group's, typed for":   {"candle", []string{"code/lumen"}},
-		"an alias of no project":        {"dl", []string{"downloads", "code/lumen"}},
-		"not an alias of a folder gone": {"old", nil},
+		"an alias of no project":        {"dl", []string{"downloads", "code/loom", "code/lumen"}},
+		"not an alias of a folder gone": {"olda", nil},
 		"a name whole before a part":    {"web", []string{"code/harbour/web"}},
 		"nothing":                       {"zzz", nil},
+		"letters with others between":   {"tsra", []string{"code/tessera"}},
 		"a path that is a folder":       {"~/code/tessera", []string{"code/tessera"}},
 		"what a path may go on to":      {"~/code/t", []string{"code/tessera"}},
 		"the folders in one":            {"~/code/harbour/", []string{"code/harbour", "code/harbour/api", "code/harbour/web"}},

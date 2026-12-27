@@ -1,10 +1,10 @@
 
-  P O R T A L ▌   by state  by group  most recent                                                 4 running · 0 asleep
+  P O R T A L ▌   all  by state  by group  most recent                                            4 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ No groups yet. Press g, then n, to make one.
 
-    ▾ no group                                                                                     ? 1  ✓ 1  … 1  · 1
+    ▼ NO GROUP  4
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                   asking                       10m
     ✓ tessera-proxy-Vb3kQw                        tessera                            finished                      1h
     … kiln-relayx-explore                         kiln                               working                       3m
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   → fold   g groups   e edit project   n new   / find                            ? help
+  ⏎ open   ␣ preview   s order   g groups   e edit project   n new   / find                                     ? help

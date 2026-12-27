@@ -36,6 +36,7 @@ var ownersSizes = []Size{
 // of page the picker draws, by the kind each stands for. Every other drawing is
 // swept at the owner's sizes alone.
 var sweptFully = map[string]string{
+	"sessions-all":              "the list of every session",
 	"sessions-by-state":         "the list by state",
 	"sessions-by-group":         "the list by group",
 	"sessions-most-recent":      "the list by most recent",
@@ -498,7 +499,10 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 // list, as the tall draw has it, but for what it says of those below; false with
 // the theme panel over its end.
 func atItsTop(row, first string) bool {
-	said, _, _ := strings.Cut(row, "▼")
+	said := row
+	if saysMore(row) {
+		said = row[:strings.LastIndex(row, "▼")]
+	}
 	return !strings.Contains(row, "│") && strings.HasPrefix(first, strings.TrimRight(said, " "))
 }
 
@@ -524,13 +528,19 @@ const headerRows = 3
 func bandRows(rows []string) int {
 	under := rows[tui.Vinset+headerRows:]
 	band := 0
-	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") {
+	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") && !isHeading(pageOf(under[band])) {
 		band++
 	}
 	if band == 0 {
 		return 0
 	}
 	return band + 1
+}
+
+// isHeading reports whether text is a heading's row, the cursor on it or not.
+func isHeading(text string) bool {
+	text = strings.TrimPrefix(text, "▌ ")
+	return strings.HasPrefix(text, "▼ ") || strings.HasPrefix(text, "► ")
 }
 
 // lastItem is the last of the rows that isn't blank, where the run of them it ends

@@ -10,14 +10,14 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-func TestTheHeaderNamesTheThreeOrders(t *testing.T) {
+func TestTheHeaderNamesTheFourOrders(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
 		for _, o := range orderNames {
 			m := listModel(t, o.order, 120, 30, orderedSessions(), orderedCatalog())
 			m.themeState.active = th
 			header := m.sessionsHeader()
-			if !strings.Contains(headerText(m), " by state  by group  most recent ") {
-				t.Errorf("the header is %q, want all three orders", headerText(m))
+			if !strings.Contains(headerText(m), " all  by state  by group  most recent ") {
+				t.Errorf("the header is %q, want all four orders", headerText(m))
 			}
 			before, _, _ := strings.Cut(header, " "+o.name+" ")
 			chip := before[strings.LastIndex(before, "\x1b["):]
@@ -32,7 +32,7 @@ func TestTheHeaderNamesTheThreeOrders(t *testing.T) {
 }
 
 // A header row is the page's width at every width, and keeps the order in use
-// where the three don't fit.
+// where the four don't fit.
 func TestTheHeaderAtEveryWidth(t *testing.T) {
 	for width := 24; width <= 180; width++ {
 		m := listModel(t, prefs.ModeMostRecent, width, 30, orderedSessions(), orderedCatalog())

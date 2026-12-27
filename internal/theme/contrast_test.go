@@ -201,6 +201,7 @@ func TestForegroundOnTintPairingFloors(t *testing.T) {
 		"text.on-selection on bg.selection": floorNormal,
 		"text.secondary on bg.selection":    floorNormal,
 		"text.tertiary on bg.selection":     floorNormal,
+		"accent.attention on bg.selection":  floorLargeUI,
 		"state.positive on bg.selection":    floorNormal,
 		"text.on-attention on bg.attention": floorNormal,
 	}
@@ -226,6 +227,7 @@ func foregroundOnTintPairings(th theme.Theme) []tintPairing {
 		{"text.on-selection", "bg.selection", th.TextOnSelection.Value, th.BgSelection.Value, floorNormal},
 		{"text.secondary", "bg.selection", th.TextSecondary.Value, th.BgSelection.Value, floorNormal},
 		{"text.tertiary", "bg.selection", th.TextTertiary.Value, th.BgSelection.Value, floorNormal},
+		{"accent.attention", "bg.selection", th.AccentAttention.Value, th.BgSelection.Value, floorLargeUI}, // Bold, on what a find matched.
 		{"state.positive", "bg.selection", th.StatePositive.Value, th.BgSelection.Value, floorNormal},
 		{"text.on-attention", "bg.attention", th.TextOnAttention.Value, th.BgAttention.Value, floorNormal},
 	}

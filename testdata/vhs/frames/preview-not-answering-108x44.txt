@@ -1,17 +1,17 @@
 
-  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    IDLE  4                                    ╭─ preview duplicate invoices ────────── ! not answering ─╮
+    ▼ IDLE  4                                  ╭─ preview duplicate invoices ────────── ! not answering ─╮
     · upgrade the engine                   2h  │ (session not answering)                                 │
     · pick the icons                       4h  │                                                         │
     · booking calendar                     5h  │                                                         │
     · reading list                         6h  │                                                         │
                                                │                                                         │
-    SHELL  1                                   │                                                         │
+    ▼ SHELL  1                                 │                                                         │
     $ dev server                           2m  │                                                         │
                                                │                                                         │
-    ASLEEP  24                                 │                                                         │
+    ▼ ASLEEP  24                               │                                                         │
     z cost alert overnight                 1d  │                                                         │
     z fix the feed                         1d  │                                                         │
     z resize the node pool                 2d  │                                                         │
@@ -37,7 +37,7 @@
     z dark mode                           12d  │                                                         │
     z search                              14d  │                                                         │
                                                │                                                         │
-    NOT ANSWERING  1                           │                                                         │
+    ▼ NOT ANSWERING  1                         │                                                         │
   ▌ ! duplicate invoices                       ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔

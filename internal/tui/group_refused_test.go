@@ -1043,7 +1043,7 @@ func (c *contested) byGroup(group string, folders ...string) {
 
 func (c *contested) wantHeading(group string) {
 	c.Helper()
-	if got, heading := c.sessionList.SelectedItem().(GroupItem); !heading || got.Group != group {
+	if got, heading := c.sessionList.SelectedItem().(HeadingItem); !heading || got.Group != group {
 		c.Errorf("the cursor is on %+v, want the heading of %s", c.sessionList.SelectedItem(), group)
 	}
 }

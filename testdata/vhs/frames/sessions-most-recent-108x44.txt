@@ -1,7 +1,7 @@
 
-  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
+      session                                group/project                  state                     for
     … shape the importer                     personal/tessera               working                    1m
     $ dev server                             sundial                        shell                      2m
     … worker shutdown breaks jobs            harbour/api                    working                    3m

@@ -244,11 +244,11 @@ func TestWholePreview_ArrowsStepToTheNextSessionOverWhatIsNone(t *testing.T) {
 	m.moveSessionCursor("chart")
 	m, _ = pressKeys(m, keySpaceMsg())
 
-	// Under chart is Lumen's line of the asleep, then the heading of no group.
+	// Under chart is mast, then the heading of no group.
 	for _, want := range []struct {
 		key     tea.KeyPressMsg
 		session string
-	}{{keyDown, "draft"}, {keyUp, "chart"}, {keyUp, "hero"}, {keyDown, "chart"}} {
+	}{{keyDown, "mast"}, {keyDown, "draft"}, {keyUp, "mast"}, {keyUp, "chart"}, {keyUp, "dock"}, {keyDown, "chart"}} {
 		if m, _ = pressKeys(m, want.key); m.preview.session != want.session || !previewing(m) {
 			t.Fatalf("%s previews %q, want %q", want.key, m.preview.session, want.session)
 		}

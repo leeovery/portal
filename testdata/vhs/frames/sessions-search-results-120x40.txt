@@ -1,7 +1,7 @@
 
   P O R T A L ▌   / port                                                                                        5 of 6
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
+      session                                     group/project                      state                        for
   ▌ ? api-work                                    work/portal-gateway                asking                       10m
     ✓ portal-design-exports-review                2026-q3                            finished                      1h
     … portal-a1b2                                 work/portal                        working                       3m

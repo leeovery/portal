@@ -38,20 +38,26 @@ func (c cell) String() string {
 	if c.reversed {
 		reversed = " reversed"
 	}
+	underlined := ""
+	if c.underlined {
+		underlined = " underlined"
+	}
 	link := ""
 	if c.link != "" {
 		link = " linked to " + c.link
 	}
-	return fmt.Sprintf("'%s' %s on %s%s%s%s", c.glyph, c.fg, c.bg, weight, reversed, link)
+	return fmt.Sprintf("'%s' %s on %s%s%s%s%s", c.glyph, c.fg, c.bg, weight, reversed, underlined, link)
 }
 
 // pen is what a glyph is drawn in: its colours, whether it's bold, whether
-// its colours are reversed, and the hyperlink it opens, if any.
+// its colours are reversed, whether it's underlined, and the hyperlink it opens,
+// if any.
 type pen struct {
-	fg, bg   colour
-	bold     bool
-	reversed bool
-	link     string
+	fg, bg     colour
+	bold       bool
+	reversed   bool
+	underlined bool
+	link       string
 }
 
 // colour is a cell's 24-bit colour, or its palette index, or none where the
@@ -126,7 +132,7 @@ func (g grid) text() []string {
 // closed. A glyph two cells wide, by the width rule frames are drawn with,
 // covers the cell after it too. A newline ends a row, and the frame's last may
 // end in one or not. Anything else, an escape that is neither SGR nor a
-// hyperlink, an SGR attribute but bold or reversed, a colour neither 24-bit nor a palette
+// hyperlink, an SGR attribute but bold, reversed or underlined, a colour neither 24-bit nor a palette
 // index, a control character, a glyph neither one cell wide nor two, or one of
 // a cluster of code points but a keycap's, whose width a terminal takes from the
 // cluster rather than from each, is an error, rather than read otherwise than a
@@ -248,6 +254,10 @@ func (p *pen) set(params string) error {
 			p.reversed = true
 		case 27:
 			p.reversed = false
+		case 4:
+			p.underlined = true
+		case 24:
+			p.underlined = false
 		case 39:
 			p.fg = colour{}
 		case 49:
@@ -363,7 +373,7 @@ func filled(row []cell, width int) []cell {
 // whose background is canvas: a cell's link, blank or not, opens on a click,
 // and a reversed blank shows its foreground as a block.
 func alike(a, b cell, canvas colour) bool {
-	if a.glyph != b.glyph || a.bg.or(canvas) != b.bg.or(canvas) || a.link != b.link || a.reversed != b.reversed {
+	if a.glyph != b.glyph || a.bg.or(canvas) != b.bg.or(canvas) || a.link != b.link || a.reversed != b.reversed || a.underlined != b.underlined {
 		return false
 	}
 	inked := a.glyph != " "
@@ -452,6 +462,14 @@ func TestParseReadsSGRAsATerminalDoes(t *testing.T) {
 			want:  grid{slices.Concat([]cell{{glyph: "1\ufe0f\u20e3"}, {glyph: continuation}}, inked(" 1", pen{}))},
 		},
 		{
+			name:  "underlined, carried until turned off alone or reset",
+			frame: "\x1b[4mA\x1b[1mB\x1b[24mC\x1b[4mD\x1b[0mE",
+			want: grid{slices.Concat(
+				inked("A", pen{underlined: true}), inked("B", pen{bold: true, underlined: true}),
+				inked("C", pen{bold: true}), inked("D", pen{bold: true, underlined: true}), inked("E", pen{}),
+			)},
+		},
+		{
 			name:  "reversed, carried until turned off alone or reset",
 			frame: "\x1b[7;38;2;1;2;3mA\x1b[1mB\x1b[27mC\x1b[7mD\x1b[0mE",
 			want: grid{slices.Concat(
@@ -483,7 +501,7 @@ func TestParseRefusesWhatItWouldReadOtherwiseThanATerminal(t *testing.T) {
 		name, frame, want string
 	}{
 		{name: "faint", frame: "\x1b[2mA", want: `row 1, column 1: SGR "2": attribute 2 isn't read`},
-		{name: "underlined", frame: "AB\x1b[4mC", want: `row 1, column 3: SGR "4": attribute 4 isn't read`},
+		{name: "struck through", frame: "AB\x1b[9mC", want: `row 1, column 3: SGR "9": attribute 9 isn't read`},
 		{name: "italic", frame: "\x1b[3mA", want: `SGR "3": attribute 3 isn't read`},
 		{name: "blinking, beside reversed", frame: "\x1b[7;5mA", want: `SGR "7;5": attribute 5 isn't read`},
 		{name: "a basic colour", frame: "\x1b[31mA", want: `SGR "31": attribute 31 isn't read`},
@@ -542,6 +560,7 @@ func TestCompareHoldsEachCellToItsFrame(t *testing.T) {
 		{name: "a background unpainted, off the canvas", change: func(g grid) { g[1][0].bg = colour{} }, want: [][2]int{{2, 1}}},
 		{name: "a blank's foreground and weight", change: func(g grid) { g[0][2].fg = rgb(9, 9, 9); g[1][2].bold = true }},
 		{name: "reversed changed", change: func(g grid) { g[0][1].reversed = true }, want: [][2]int{{1, 2}}},
+		{name: "underlined changed", change: func(g grid) { g[0][1].underlined = true }, want: [][2]int{{1, 2}}},
 		{name: "a blank reversed", change: func(g grid) { g[0][2].reversed = true }, want: [][2]int{{1, 3}}},
 		{name: "a blank's background", change: func(g grid) { g[0][2].bg = rgb(9, 9, 9) }, want: [][2]int{{1, 3}}},
 		{name: "a glyph linked", change: func(g grid) { g[0][3].link = "https://x.test" }, want: [][2]int{{1, 4}}},

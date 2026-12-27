@@ -43,7 +43,7 @@ func (g groupAlone) within(c project.Catalog) groupAlone {
 // showAlone has the list show g, the cursor staying on its line where that is shown
 // still.
 func (m *Model) showAlone(g groupAlone) {
-	on := idOf(m.sessionList.SelectedItem())
+	on := m.sessionList.held()
 	m.alone = g
 	m.failures.dropAloneGone()
 	m.rebuildSessionList()
@@ -56,8 +56,8 @@ func (m *Model) showAlone(g groupAlone) {
 // shown alone, opened if it was folded, or for all the groups, on every one but those
 // hidden.
 func (m Model) showChosenGroup(row groupRow) (tea.Model, tea.Cmd) {
-	if !row.every && m.folds.folded[foldKey(row.name)] {
-		m.makeFold(fold{group: row.name, opens: true})
+	if heading := groupLine(row.name); !row.every && m.folds[heading] {
+		m.setFolded(heading, false)
 	}
 	m.showAlone(groupAlone{on: !row.every, name: row.name})
 	cmd := m.closeCard()

@@ -302,7 +302,7 @@ func TestWrite_OmitsAnUnsetSessionListMode(t *testing.T) {
 		t.Errorf("written JSON carries session_list_mode = %#v, want the key absent — it was never set", value)
 	}
 
-	// ModeByState marshals as "by-state", not the empty string omitempty swallows.
+	// An order marshals as its name, never the empty string omitempty swallows.
 	if err := NewStore(path).Save(ModeByState); err != nil {
 		t.Fatalf("unexpected Save error: %v", err)
 	}

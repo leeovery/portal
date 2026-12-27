@@ -276,11 +276,15 @@ func TestPreview_AsksNothingOfASessionButItsHistory(t *testing.T) {
 	})
 }
 
-func TestPreview_FollowsTheCursorWhileFinding(t *testing.T) {
+// While a name is typed no session is highlighted, so it shows none until one is gone to.
+func TestPreview_ShowsAMatchOnceItIsGoneTo(t *testing.T) {
 	live(t, 120, stepSessions("alpha", "bravo", "charlie"), func(p *livePicker) {
 		p.press(keySpaceMsg(), keyRune('/'), keyRune('c'), keyRune('h'))
 		p.wait(previewSettle)
 
+		p.shows(previewNoSession)
+		p.press(keyEnter)
+		p.wait(previewSettle)
 		p.shows("the screen of charlie")
 		if got := p.sessionList.FilterValue(); got != "ch" {
 			t.Errorf("the filter holds %q, want what was typed", got)
@@ -505,25 +509,6 @@ func TestPreview_ASpaceIsTheFindBoxsUntilItHandsTheKeysBack(t *testing.T) {
 	}
 	if m, _ = pressKeys(m, keyTab, keySpaceMsg()); m.previewForm() != previewBeside || m.preview.session != "bravo" {
 		t.Errorf("Space on the list has the preview in form %d on %q, want it beside the list on bravo", m.previewForm(), m.preview.session)
-	}
-}
-
-// Home and End are the text's while it is typed; shift and an arrow are not.
-func TestPreview_ScrollsWhileFinding(t *testing.T) {
-	sessions := stepSessions("alpha", "bravo")
-	m := listModel(t, prefs.ModeMostRecent, 120, 30, sessions, project.Catalog{})
-	m.history = newPreviewHistory(historyFor(t, numbered(1, 200), sessions))
-	m, _ = pressKeys(openPreviewOn(t, m), keyRune('/'), keyRune('a'))
-	foot := previewTop(m)
-
-	if m, _ = pressKeys(m, keyHome); previewTop(m) != foot {
-		t.Errorf("Home scrolled the preview to %d", previewTop(m))
-	}
-	if m, _ = pressKeys(m, shiftUp); previewTop(m) != foot-1 {
-		t.Errorf("shift+↑ left the first line in view at %d, want %d", previewTop(m), foot-1)
-	}
-	if !m.sessionList.SettingFilter() || m.sessionList.FilterValue() != "a" {
-		t.Errorf("the filter holds %q, typing %v; want it as it was", m.sessionList.FilterValue(), m.sessionList.SettingFilter())
 	}
 }
 

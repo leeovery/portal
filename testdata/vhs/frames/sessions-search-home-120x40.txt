@@ -1,11 +1,11 @@
 
   P O R T A L ▌   / ~/code                                                                                      4 of 6
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
-  ▌ ? api-work                                    work/portal-gateway                asking                       10m
-    ✓ portal-design-exports-review                2026-q3                            finished                      1h
-    … portal-a1b2                                 work/portal                        working                       3m
-    … lumen-sync-engine                           lumen                              working                       2h
+      session                                     group/project                      state                        for
+  ▌ ? api-work                                    ~/code/portal-gateway              asking                       10m
+    ✓ portal-design-exports-review                ~/code/portal/internal/capture/t…  finished                      1h
+    … portal-a1b2                                 ~/code/portal                      working                       3m
+    … lumen-sync-engine                           ~/code/lumen                       working                       2h
 
 
 

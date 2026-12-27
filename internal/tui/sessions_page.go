@@ -235,22 +235,17 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if keyIsCtrlC(msg) {
 			return m.quit()
 		}
+		// While finding, a letter is text to find by, and the rune cases below all
+		// depend on this guard.
+		if m.sessionList.SettingFilter() {
+			return m.typeInFindBox(msg)
+		}
 		if m.scrollPreview(msg) {
 			return m, nil
 		}
-		// The footer names it while finding too, so there it is no text to find by.
 		if isRuneKey(msg, "?") {
 			m.modal, m.helpScroll = modalHelp, 0
 			return m, nil
-		}
-		// While finding, a letter is text to find by, and the rune cases below all
-		// depend on this guard. Enter opens the match under the cursor, but in a pick,
-		// where it hands the keys back to the list for the matches to be marked.
-		if m.sessionList.SettingFilter() {
-			if keyIsCode(msg, tea.KeyEnter) && !m.multiSelectMode {
-				return m.handleSessionListEnter()
-			}
-			break
 		}
 		// Bound before the rune handlers so it never collides with them.
 		if keyIsCode(msg, tea.KeySpace) {
@@ -301,8 +296,6 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleOrderKey(nextOrder(m.sessionListMode))
 		case keyIsShiftTab(msg):
 			return m.handleOrderKey(orderBefore(m.sessionListMode))
-		case keyIsCode(msg, tea.KeyRight):
-			return m.handleFoldKey()
 		case isRuneKey(msg, hideKey):
 			return m.handleHideKey()
 		case isRuneKey(msg, groupsKey):
@@ -314,10 +307,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case isRuneKey(msg, "t"):
 			return m.handleThemePanelKey()
 		case keyIsCode(msg, tea.KeyEnter):
-			if m.multiSelectMode {
-				return m.handleMultiSelectEnter()
-			}
-			return m.handleSessionListEnter()
+			return m.handleListEnter()
 		}
 	}
 
@@ -326,13 +316,24 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sessionList.noteChosen()
 		return m, nil
 	}
-	finding := m.sessionList.SettingFilter()
 	var cmd tea.Cmd
 	m.sessionList, cmd = m.sessionList.Update(msg)
-	if finding && !m.sessionList.SettingFilter() {
-		m.forgetPictures()
-	}
 	return m, cmd
+}
+
+// handleListEnter folds or opens a heading, and on any other line opens the session, or
+// in a pick those marked.
+func (m Model) handleListEnter() (tea.Model, tea.Cmd) {
+	heading, onHeading := m.chosenItem().(HeadingItem)
+	switch {
+	case onHeading:
+		return m.foldHeading(heading), nil
+	case !m.multiSelectMode:
+		return m.handleSessionListEnter()
+	case m.sessionList.headed() && m.keysRest():
+		return m, nil // It may have been meant for a heading.
+	}
+	return m.handleMultiSelectEnter()
 }
 
 // handleOrderKey puts the list in order to. Behind a filter no order shows, so it does
@@ -391,6 +392,10 @@ func (m Model) viewSessionList() string {
 		rows = append(rows, slot)
 	}
 	if list := m.sessionListBody(); len(list) > 0 {
+		if m.namesColumns() {
+			last := len(rows) - 1
+			rows[last] = overLastRow(rows[last], m.columnNamesRow())
+		}
 		if m.previewForm() == previewBeside {
 			list = m.besideList(list)
 		}
@@ -399,8 +404,26 @@ func (m Model) viewSessionList() string {
 	for range blankOverFooter {
 		rows = append(rows, blankCanvasRow(width, th, m.colourless))
 	}
-	rows = append(rows, renderSessionsFooter(m.footerEntries(), width, th, m.colourless))
+	rows = append(rows, m.sessionsFooter())
 	return strings.Join(rows, "\n")
+}
+
+// namesColumns is whether the list's columns are named over its rows: where it has some,
+// and no heading stands over them.
+func (m Model) namesColumns() bool {
+	return m.listReady() && !m.sessionList.headed() && len(m.sessionList.VisibleItems()) > 0
+}
+
+func (m Model) columnNamesRow() string {
+	row := m.sessionRows().row(m.listWidth(), false)
+	row.columnNames(m.sessionList.groupSaid())
+	beside := m.contentWidth() - row.width
+	return row.String() + blankCanvasRow(max(beside, 0), m.themeState.active, m.colourless)
+}
+
+// overLastRow is block with row in place of its last, a blank.
+func overLastRow(block, row string) string {
+	return block[:strings.LastIndex(block, "\n")+1] + row
 }
 
 // saysInList is text in place of the list's rows, height of them.
@@ -419,7 +442,7 @@ func (m Model) sessionListBody() []string {
 	case height <= 0:
 		return nil
 	case m.sessionListNoMatches():
-		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.noMatchesWayOut(), m.listWidth(), height, th, m.colourless)
+		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listReady():
 		return m.saysInList(emptySessionsMessage, height)

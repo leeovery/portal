@@ -76,7 +76,7 @@ func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 		t.Errorf("ActivePage() = %d, want the list being filtered", m.ActivePage())
 	}
 	assertLineHolds(t, frame, "/ relay")
-	assertLineHolds(t, frame, "⏎ open", "⇥ more keys", "esc clear", "↑↓ move")
+	assertLineHolds(t, frame, "type to filter", "↵ / ↓ browse results", "esc clear")
 	for _, row := range []string{"relay-v1-api-Hq7wNe", "relayx-3RJDWA", "kiln-relayx-explore"} {
 		if !strings.Contains(frame, row) {
 			t.Errorf("the filtered list is missing the matching row %q:\n%s", row, frame)

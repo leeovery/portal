@@ -123,7 +123,7 @@ func (w *walk) opensGroups() {
 	switch {
 	case w.only != nil:
 		on = groupKey(*w.only)
-	case w.highlighted() != nil:
+	case w.highlighted() != nil && idOf(w.highlighted()).kind != lineSection:
 		on = groupKey(groupOf(w.highlighted()))
 	}
 	w.say("g")
@@ -206,7 +206,7 @@ func (w *walk) showsAlone() bool {
 	w.keyed(keyEnter, 1)
 	is := w.frame()
 	w.goesOver(held, is)
-	if !row.every && w.folds.folded[foldKey(row.name)] {
+	if !row.every && w.folds[groupLine(row.name)] {
 		w.failf("%q is folded, though asked for", row.name)
 	}
 	if slices.Equal(was.lines, is.lines) && !was.samePlaces(is) {

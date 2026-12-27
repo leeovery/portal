@@ -88,7 +88,7 @@ func footerRevisionSessionsModel(t *testing.T, colourless bool) Model {
 
 // sessionsFooterOf is the footer m's list draws.
 func sessionsFooterOf(m Model) string {
-	return renderSessionsFooter(m.footerEntries(), m.contentWidth(), m.themeState.active, m.colourless)
+	return m.sessionsFooter()
 }
 
 func keymapHasKey(entries []keymapEntry, key string) bool {

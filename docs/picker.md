@@ -25,14 +25,13 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 |---|---|
 | `↑` / `↓` | Move up / down |
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful, in the preview while it's open |
-| `Enter` | Attach to / open the highlighted session |
+| `Enter` | Attach to / open the highlighted session, or [fold or open](#headings) the highlighted heading |
 | `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session |
 | `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot |
 | `/` | [Find a session](#finding-a-session) |
-| `s`, `Tab` | Change the [order](#the-session-list): by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
+| `s`, `Tab` | Change the [order](#the-session-list): all, by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
 | `Shift+Tab` | Go back an order (not while finding) |
-| `→` | [By group](#by-group), fold or open the group, or its sleeping sessions |
-| `h` | By group, hide the group |
+| `h` | [By group](#by-group), hide the group |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
 | `m` | [Pick several](#multi-select-and-new-windows) to open, starting with the highlighted session |
 | `t` | Open the theme picker |
@@ -61,7 +60,8 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A group in the [groups card](#the-groups-card) | Highlights it |
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
-| A heading, or the preview beside the list | Nothing |
+| A heading in the list | [Folds or opens](#headings) it, as `Enter` would |
+| The names of the columns, or the preview beside the list | Nothing |
 | A key named on the last line of a preview that has the whole screen | Presses it, `␣ back to the list` among them |
 
 Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
@@ -75,7 +75,9 @@ One list, which scrolls. Each row is a session:
 - the group and project it lives in;
 - a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there.
 
-A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
+A narrow terminal leaves out the word, then the place. Where no heading stands over the rows, a dim line names their columns: `session`, `group/project`, `state` and `for`.
+
+The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions that leaves out too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`.
 
 | Mark | The session |
 |---|---|
@@ -90,13 +92,14 @@ A narrow terminal leaves out the word, then the place. The top right counts what
 
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
+- **All**: every session in one list, by name. A first picker opens in this order.
 - **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, the newest change first.
-- **By group**: a heading for each [group](#groups), by name, then `no group`. See below.
+- **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
-The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on, wherever that goes.
+The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on, wherever that goes. If the session goes under a folded heading, the highlight goes to the heading.
 
 The list can move just as you press a key or tap. What you press still goes to the session you saw there, or to none at all. If that session has just ended, keys do nothing for a third of a second.
 
@@ -105,6 +108,17 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 - **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, pressing `m`, or `Esc` once it says so, drops the open. A session already on its way back still wakes, but the picker stays.
 - **One that isn't answering** is asked again before it is opened.
 - **One that can't be brought back, or still doesn't answer,** leaves the list up. The reason stays until you've had time to read it and pressed a key. An `Esc` then only answers it: the next one quits.
+
+### Headings
+
+By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `►` one folded. The highlight stops on headings as it does on sessions.
+
+- **`Enter`, or a tap,** folds the heading's sessions away, or opens them again.
+- **A folded one** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`. By state only the headings [after a restart](#after-a-restart) need to.
+- **[Finding](#finding-a-session)** looks in folded headings too.
+- **`z`, `k` and the other keys for a session** do nothing on a heading.
+
+Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson).
 
 ### After a restart
 
@@ -118,34 +132,34 @@ After a logout or a crash that ended your sessions, the band says when they stop
 
 ### By group
 
-A group's heading counts its sessions in each state. Its sleeping sessions are folded into one line under the others, `z 9 asleep`.
+Each group has a [heading](#headings), its name in capitals whatever you typed. Under it are its sessions, what waits on you first and those asleep last.
 
-- **`→`** folds the group the highlight is in, or opens it again. On the asleep line it opens the sleeping sessions, and in among them it folds them away.
 - **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, but not while [one group is shown alone](#one-group-alone).
 - **`g`** opens the [groups card](#the-groups-card), which shows them again.
-- On a heading or an asleep line, `Enter`, `z` and `k` do nothing.
 
-Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, and a line says to press `g`, then `n`, to make one.
+Portal remembers what you hide. With no groups at all, everything is under `NO GROUP`, and a line says to press `g`, then `n`, to make one.
 
 ## Finding a session
 
-`/` on the list opens a box where the orders were. The list narrows to the sessions that hold what you type, whatever its case, in their label, name, directory, project or group.
+`/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. A session matches on its label, name, directory, project or group, each on its own.
 
-The matches are one list, in the order by state has them, each saying where it lives. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
+The matches are one list, the best first, and the letters that matched stand out in each. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
+
+While you type, no match is highlighted, and every key that types goes in the box, `?` included:
 
 | Key | Action |
 |---|---|
-| `↑` / `↓`, `Ctrl+↑` / `Ctrl+↓` | Move over the matches, while the letters go on typing |
-| `Enter` | Open the highlighted match |
-| `Tab` | Hand the keys back to the list, so `Space`, `z`, `k` and the rest work on the matches. The bottom line then names them, and `/` goes back to the box |
+| `Enter`, `Tab`, `↓` | Browse the matches, from the first |
+| `↑` | Browse them from the last |
 | `Esc` | Clear it, back to the list as it was |
-| `?` | Show the keys |
 
-While nothing in the box matches, `Tab` and `Enter` do nothing, and the keys go on typing. Once you've handed the keys back they stay the list's, even when the last match goes, as when you kill it: `/` types again, `Esc` clears it and `q` quits.
+Browsing, the list's own keys work on the matches: `Enter` opens one, and `Space`, `z`, `k` and the rest do as they always do. `/` goes back to the box, and `Esc` clears it, leaving the highlight on the session it was on.
 
-In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, so you can pick among the matches. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it.
+While nothing matches, the keys go on typing. They go back to the box when the last match goes too, as when you kill it.
 
-[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's, or in the box where nothing matches it.
+In [multi-select](#multi-select-and-new-windows) you can pick among the matches as you browse them. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it.
+
+[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, until you change it.
 
 ## Snoozing a session
 
@@ -169,7 +183,7 @@ Until the session is asleep, opening it or pressing `z` again only says that it 
 
 Portal remembers a project as you start a session in it. One whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
 
-Type to narrow the list: what you type can be part of a project's name, alias, group or folder. Type a path, such as `~/Code/new`, and its folder is offered once Portal has found one there, with the folders you could go on to under it. A folder inside a git repository starts its session at the repository's root, as [`xctl open -p`](commands.md) does.
+Type to narrow the list. It is fuzzy, as [finding a session](#finding-a-session) is, over a project's name, aliases, group and folder, the best match first. Type a path, such as `~/Code/new`, and its folder is offered once Portal has found one there, with the folders you could go on to under it. A folder inside a git repository starts its session at the repository's root, as [`xctl open -p`](commands.md) does.
 
 | Key | Action |
 |---|---|
@@ -307,7 +321,7 @@ A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it,
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.
 - One that has ended renders `(session gone)`.
-- A group's heading, or a line of sleeping sessions, renders `(no session here)`.
+- A heading renders `(no session here)`, as does the list while you type in the finding box.
 
 Each stays only until there is something to show. The preview keeps reading, so a session that comes back to life shows in it. A read that fails once the preview shows the session leaves what it shows as it was, with two exceptions:
 

@@ -23,27 +23,60 @@ type SessionItem struct {
 // (session_find.go).
 func (SessionItem) FilterValue() string { return "" }
 
-// GroupItem is a group's heading when the list goes by group.
-type GroupItem struct {
-	// Group is the group's name, empty over the sessions in none.
-	Group string
-	// Folded is whether its sessions are folded away.
-	Folded bool
-	// Counts is how many of its sessions are in each state.
-	Counts [stateCount]int
+// HeadingItem is a heading, which the sessions under it can be folded away into: a
+// group's when the list goes by group, a section's when it goes by state.
+type HeadingItem struct {
+	// id is the line it is, which its fold is remembered by.
+	id lineID
+	// Group is the name of a group's, empty over the sessions in none, and section
+	// what any other stands over.
+	Group   string
+	section section
+	folded  bool
+	// sessions is how many are under it, folded away or not. asking and finished are
+	// how many of those a folded one says are.
+	sessions, asking, finished int
 }
 
-func (GroupItem) FilterValue() string { return "" }
+func (HeadingItem) FilterValue() string { return "" }
 
-// AsleepItem is the one line that stands for a group's asleep sessions.
-type AsleepItem struct {
-	Group string
-	Count int
-	// Open is whether the sessions it stands for are listed under it.
-	Open bool
+func groupLine(group string) lineID { return lineID{lineGroup, foldKey(group)} }
+
+func (s section) line() lineID { return lineID{lineSection, s.key()} }
+
+func groupHeading(row SessionItem) HeadingItem {
+	return HeadingItem{id: groupLine(row.Place.Group), Group: row.Place.Group}
 }
 
-func (AsleepItem) FilterValue() string { return "" }
+func sectionHeading(in section) HeadingItem { return HeadingItem{id: in.line(), section: in} }
+
+// holding is h with s under it too.
+func (h HeadingItem) holding(s Session) HeadingItem {
+	h.sessions++
+	state := s.state()
+	switch {
+	case h.id.kind == lineGroup:
+	case h.section.slept == SleptAtStop:
+		state = s.wasDoing()
+	default: // It says the state itself.
+		return h
+	}
+	switch state {
+	case stateAsking:
+		h.asking++
+	case stateFinished:
+		h.finished++
+	}
+	return h
+}
+
+// away is how many sessions are folded into it.
+func (h HeadingItem) away() int {
+	if !h.folded {
+		return 0
+	}
+	return h.sessions
+}
 
 // Place is where a session lives: its project, and the group that is in. Either
 // is empty when there is none to tell.

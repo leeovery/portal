@@ -80,7 +80,7 @@ func headingsOf(m Model) string {
 		switch {
 		case len(fields) == 0:
 		case line == strings.ToUpper(line):
-			parts = append(parts, strings.Join(fields[:len(fields)-1], " ")+":")
+			parts = append(parts, strings.Join(fields[1:len(fields)-1], " ")+":")
 		default:
 			parts = append(parts, fields[1])
 		}

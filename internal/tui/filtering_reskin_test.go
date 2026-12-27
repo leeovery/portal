@@ -73,8 +73,8 @@ func TestFiltering_TheHeaderHoldsTheQuery(t *testing.T) {
 		m := enterInputActive(t, th)
 		view := m.View().Content
 
-		if blue := tokenFgSeq(t, th.AccentKey); !strings.Contains(m.sessionsHeader(), blue) {
-			t.Errorf("[%v] input-active header missing accent.key filter SGR %q:\n%s", themeLabel(th), blue, ansi.Strip(view))
+		if ink := tokenFgSeq(t, th.AccentAttention); !strings.Contains(m.sessionsHeader(), ink) {
+			t.Errorf("[%v] input-active header missing accent.attention filter SGR %q:\n%s", themeLabel(th), ink, ansi.Strip(view))
 		}
 		vis := ansi.Strip(view)
 		if !strings.Contains(vis, "/") {
@@ -90,7 +90,7 @@ func TestFiltering_InputActiveFooter(t *testing.T) {
 	m := enterInputActive(t, testDarkTheme(t))
 	view := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"⏎ open", "↑↓ move", "esc clear"} {
+	for _, want := range []string{"type to filter · ↵ / ↓ browse results · esc clear"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("input-active footer missing %q:\n%s", want, view)
 		}
@@ -105,8 +105,8 @@ func TestFiltering_ListActiveLockedQueryInTheHeader(t *testing.T) {
 		m := enterListActive(t, th)
 		header := m.sessionsHeader()
 
-		if blue := tokenFgSeq(t, th.AccentKey); !strings.Contains(header, blue) {
-			t.Errorf("[%v] list-active locked query missing accent.key SGR %q:\n%s", themeLabel(th), blue, ansi.Strip(header))
+		if ink := tokenFgSeq(t, th.AccentAttention); !strings.Contains(header, ink) {
+			t.Errorf("[%v] list-active locked query missing accent.attention SGR %q:\n%s", themeLabel(th), ink, ansi.Strip(header))
 		}
 		vis := ansi.Strip(header)
 		if !strings.Contains(vis, "/ fen") {
@@ -170,7 +170,7 @@ func TestFiltering_TypingFlattensGroupedView(t *testing.T) {
 
 	preHeaders := 0
 	for _, it := range m.sessionList.VisibleItems() {
-		if _, ok := it.(GroupItem); ok {
+		if _, ok := it.(HeadingItem); ok {
 			preHeaders++
 		}
 	}
@@ -182,7 +182,7 @@ func TestFiltering_TypingFlattensGroupedView(t *testing.T) {
 	m = typeKeys(t, m, "fen")
 
 	for _, it := range m.sessionList.VisibleItems() {
-		if _, ok := it.(GroupItem); ok {
+		if _, ok := it.(HeadingItem); ok {
 			t.Errorf("grouped heading did not vanish on filter: %+v", it)
 		}
 	}

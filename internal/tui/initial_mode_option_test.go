@@ -19,10 +19,10 @@ func TestWithInitialMode(t *testing.T) {
 		}
 	})
 
-	t.Run("is by state when the option is omitted", func(t *testing.T) {
+	t.Run("is every session when the option is omitted", func(t *testing.T) {
 		m := New(fakeLister{})
-		if m.sessionListMode != prefs.ModeByState {
-			t.Errorf("sessionListMode = %v, want ModeByState", m.sessionListMode)
+		if m.sessionListMode != prefs.ModeAll {
+			t.Errorf("sessionListMode = %v, want ModeAll", m.sessionListMode)
 		}
 	})
 

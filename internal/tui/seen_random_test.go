@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"flag"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/project"
 )
 
 var (
@@ -94,7 +96,7 @@ func (w *walk) sits(landsOn func(*Model)) {
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.restorer, quietCreator{}
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
 	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
-	w.sessionListMode = []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}[w.IntN(3)]
+	w.sessionListMode = walkRound[w.IntN(len(walkRound))]
 	was := w.frame()
 	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.readProjects()))), w.width(), 14+w.IntN(26)))
@@ -230,7 +232,9 @@ type header struct {
 	row    int
 }
 
-var walkOrders = map[string]prefs.SessionListMode{"by state": prefs.ModeByState, "by group": prefs.ModeByGroup, "most recent": prefs.ModeMostRecent}
+var walkRound = []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}
+
+var walkOrders = map[string]prefs.SessionListMode{"all": prefs.ModeAll, "by state": prefs.ModeByState, "by group": prefs.ModeByGroup, "most recent": prefs.ModeMostRecent}
 
 // headerOf reads the orders off the row that draws them, once for each it can be.
 func (w *walk) headerOf() header {
@@ -396,10 +400,11 @@ func (w *walk) closedWatch(is frame, seen lineID) {
 // now is, or with the session that folded into it, wherever that goes.
 func (w *walk) requireKept(was, is frame) {
 	w.Helper()
-	if was.typing != is.typing {
-		w.failf("the box went from open %v to %v by itself", was.typing, is.typing)
+	left := is.filter != "" && len(is.lines) == 0
+	if is.typing != (was.typing || left) {
+		w.failf("the box went from open %v to %v by itself, %d lines found", was.typing, is.typing, len(is.lines))
 	}
-	if w.filtered() && len(was.lines) > 0 && len(is.lines) == 0 {
+	if left && !was.typing {
 		w.tally["last matches gone"]++
 	}
 	followed := is.high == w.foldedIn || w.foldedInto(w.foldedIn, is.high)
@@ -421,10 +426,35 @@ func (w *walk) noteFold(was, is frame) {
 
 // foldedInto is whether the session id is one of those line stands for.
 func (w *walk) foldedInto(id, line lineID) bool {
-	folds := line.kind == lineGroup || line.kind == lineAsleep
-	return folds && slices.ContainsFunc(w.sessionList.all, func(row SessionItem) bool {
-		return row.lineID() == id && foldKey(row.Place.Group) == line.key
-	})
+	return id.kind == lineSession && line != (lineID{}) && w.headingOf(id) == line
+}
+
+// headingOf is the heading the session id is under, none in an order that has none.
+func (w *walk) headingOf(id lineID) lineID {
+	i := slices.IndexFunc(w.sessionList.all, func(row SessionItem) bool { return row.lineID() == id })
+	if i < 0 || w.sessionList.searching() || !w.offered(w.sessionList.all[i]) {
+		return lineID{}
+	}
+	row := w.sessionList.all[i]
+	switch w.sessionListMode {
+	case prefs.ModeByGroup:
+		return groupLine(row.Place.Group)
+	case prefs.ModeByState:
+		since := slices.ContainsFunc(w.sessionList.all, func(row SessionItem) bool {
+			return row.Session.Asleep && row.Session.Slept == SleptAtStop && w.offered(row)
+		})
+		return sectionOf(row.Session, since).line()
+	}
+	return lineID{}
+}
+
+// offered is whether the list has row, folded away or not: it is of the group shown alone,
+// or with none, of no hidden one.
+func (w *walk) offered(row SessionItem) bool {
+	if w.only != nil {
+		return project.SameGroup(row.Place.Group, *w.only)
+	}
+	return !slices.ContainsFunc(w.hiddenGroups(), func(g string) bool { return project.SameGroup(g, row.Place.Group) })
 }
 
 // change is something elsewhere: up to three things at once.
@@ -545,6 +575,10 @@ var walkKeys = map[move]tea.KeyPressMsg{
 func (w *walk) arrow() {
 	by := []move{lineUp, lineDown, lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(7)]
 	is := w.frame()
+	if is.typing {
+		w.browses(walkKeys[by], by == lineUp || by == pageUp)
+		return
+	}
 	switch {
 	case is.form == previewWhole:
 		by = []move{sessionAbove, sessionBelow}[w.IntN(2)]
@@ -560,10 +594,36 @@ func (w *walk) arrow() {
 	}
 	w.stepped(is)
 	w.leftIt()
-	if is.typing {
-		w.tally["arrows in the box"]++
-	}
 	w.tally["arrows"]++
+}
+
+// browses presses key, which hands the keys from the box to the first thing found, or
+// the last.
+func (w *walk) browses(key tea.KeyPressMsg, last bool) {
+	is := w.frameOnceUnflashed()
+	switch {
+	case is.filter == "":
+		w.chooses(key.String()+", nothing typed", key)
+		if w.typing() {
+			w.failf("%s left an empty box open", key)
+		}
+		return
+	case len(is.lines) == 0:
+		w.chooses(key.String()+", nothing found", key)
+		if !w.typing() {
+			w.failf("%s closed the box on nothing", key)
+		}
+		return
+	}
+	want := w.hand.browses(is, last)
+	w.say("%s to what was found, to %v", key, want)
+	w.send(key)
+	if got := w.frame(); got.high != want || got.typing {
+		w.failf("it went to %v, the box open %v, want %v", got.high, got.typing, want)
+	}
+	w.viewed(is, w.frame())
+	w.leftIt()
+	w.tally["matches browsed"]++
 }
 
 // leftIt notes the highlight as left by the user on the match it is on, if a filter
@@ -632,7 +692,7 @@ func (w *walk) probe() {
 		return
 	case w.multiSelectMode:
 		if !is.typing {
-			w.opensMarked(pressKeys(w.Model, keyEnter))
+			w.probePick(is)
 		}
 		if w.whole() {
 			w.probeTap(is)
@@ -642,6 +702,21 @@ func (w *walk) probe() {
 	w.probeKeys(is)
 	w.probeTap(is)
 	w.probeRenamed()
+}
+
+// probePick holds Enter in a pick to opening those marked, but on a list with headings,
+// where it folds the one highlighted, and does nothing in a rest.
+func (w *walk) probePick(is frame) {
+	m, cmd := pressKeys(w.Model, keyEnter)
+	headed := is.form != previewWhole && w.sessionList.headed()
+	switch {
+	case !headed || !w.resting() && is.high.kind != lineGroup && is.high.kind != lineSection:
+		w.opensMarked(m, cmd)
+	case m.Selected() != "" || quits(cmd) || m.pendingBurstEnter || m.burstPending:
+		w.failf("Enter opened those marked from %v, resting %v", is.high, w.resting())
+	default:
+		w.probeFold(m, is)
+	}
 }
 
 // probeRenamed holds esc, every match renamed so that none is left, to going back to the
@@ -730,10 +805,9 @@ func (w *walk) probeKeys(is frame) {
 	if got := w.opened(m, cmd); got != want {
 		w.failf("Enter opened %v, want %v", got, want)
 	}
+	w.probeFold(m, is)
 	if !is.typing {
 		w.probeKill(is, want)
-	} else if want != (lineID{}) {
-		w.tally["opened from the box"]++
 	}
 	w.tally["keys"]++
 	switch {
@@ -761,6 +835,34 @@ func (w *walk) probeKeys(is frame) {
 		w.tally["rested on the line meant"]++
 	default:
 		w.failf("Enter did nothing, though every list has %v highlighted", is.high)
+	}
+}
+
+// probeFold holds Enter, which made m of the list is, to having folded the heading
+// highlighted or opened it, and to have done neither anywhere else.
+func (w *walk) probeFold(m Model, is frame) {
+	w.Helper()
+	heading := lineID{}
+	if !w.resting() && is.high.kind != lineSession {
+		heading = is.high
+	}
+	w.requireFolded(m, heading)
+}
+
+// requireFolded holds m to having heading folded where it was open, or open where it was
+// folded, the highlight on it, and no other fold changed.
+func (w *walk) requireFolded(m Model, heading lineID) {
+	w.Helper()
+	want := w.folds
+	if heading != (lineID{}) {
+		want = want.with(heading, !want[heading])
+		if at := idOf(m.highlighted()); at != heading {
+			w.failf("%v folded or opened, the highlight is on %v", heading, at)
+		}
+		w.tally["headings folded"]++
+	}
+	if !maps.Equal(m.folds, want) {
+		w.failf("the folds went from %v to %v, want %v", w.folds, m.folds, want)
 	}
 }
 
@@ -804,12 +906,17 @@ func (w *walk) probeTap(is frame) {
 		w.requireLeft(updated, says)
 		return
 	}
+	heading := lineID{}
+	if want.kind != lineSession {
+		want, heading = lineID{}, want
+	}
+	w.requireFolded(updated, heading)
 	if got := w.opened(updated, cmd); got != want {
 		w.failf("a tap at %d, %d, meant for %v, opened %v, want %v", x, y, meant, got, want)
 	}
 	if want != (lineID{}) {
 		w.tally["taps"]++
-	} else if there := is.on(x, y).id.kind; agreed && there == lineSession {
+	} else if there := is.on(x, y).id; agreed && heading == (lineID{}) && there != (lineID{}) {
 		w.failf("the tap at %d, %d did nothing, though every screen has %v there", x, y, is.on(x, y))
 	}
 }
@@ -872,12 +979,11 @@ func (w *walk) requireOrdered(was, is Model, cmd tea.Cmd, want string) {
 // steps presses a key that steps the order, which with a filter applied does nothing.
 func (w *walk) steps() {
 	key := []tea.KeyPressMsg{press('s'), keyTab, keyShiftTab}[w.IntN(3)]
-	round := []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}
 	was, by := w.sessionListMode, 1
 	if key == keyShiftTab {
-		by = 2
+		by = len(walkRound) - 1
 	}
-	want := round[(slices.Index(round, was)+by)%len(round)]
+	want := walkRound[(slices.Index(walkRound, was)+by)%len(walkRound)]
 	if w.filtered() {
 		want = was
 		w.tally["order keys behind a filter"]++
@@ -1043,6 +1149,10 @@ func (w *walk) mark() {
 	}
 	was := w.IsSessionSelected(id.key)
 	before := len(w.selectedSessions)
+	if id != (lineID{}) && id.kind != lineSession {
+		w.taps(id, tea.MouseReleaseMsg{X: pointerX, Y: y, Button: tea.MouseLeft})
+		return
+	}
 	w.send(tea.MouseReleaseMsg{X: pointerX, Y: y, Button: tea.MouseLeft})
 	if id == (lineID{}) {
 		if len(w.selectedSessions) != before || w.frame().high != is.high {
@@ -1058,6 +1168,36 @@ func (w *walk) mark() {
 	w.leftIt()
 	w.foldedIn = lineID{}
 	w.tally["marks"]++
+}
+
+// taps is a tap on heading, lifted by up, which folds it or opens it.
+func (w *walk) taps(heading lineID, up tea.Msg) {
+	was, before := w.frame(), len(w.selectedSessions)
+	tapped, _ := pointerUpdate(w.T, w.Model, up)
+	w.requireFolded(tapped, heading)
+	w.put(heading)
+	was.high = heading
+	w.send(up)
+	is := w.frame()
+	w.chose(was, is, is.high)
+	w.foldedIn = lineID{}
+	if len(w.selectedSessions) != before {
+		w.failf("a tap on %v marked something", heading)
+	}
+	w.tally["headings tapped"]++
+}
+
+// foldsHere presses Enter on a heading, where the highlight is on one.
+func (w *walk) foldsHere() {
+	is := w.frame()
+	if is.high.kind == lineSession || is.high == (lineID{}) || w.resting() {
+		w.arrow()
+		return
+	}
+	folded, _ := pressKeys(w.Model, keyEnter)
+	w.requireFolded(folded, is.high)
+	w.chooses("enter on "+is.high.key, keyEnter)
+	w.foldedIn = lineID{}
 }
 
 // clears is Esc with a failure to tell that has had none, whatever else Esc is for
@@ -1135,14 +1275,8 @@ func (w *walk) lineOf(is frame, id lineID) lineID {
 	if is.has(id) {
 		return id
 	}
-	if i := slices.IndexFunc(w.sessionList.all, func(row SessionItem) bool { return row.lineID() == id }); i >= 0 {
-		row := w.sessionList.all[i]
-		for _, kind := range []lineKind{lineAsleep, lineGroup} {
-			into := lineID{kind, foldKey(row.Place.Group)}
-			if is.has(into) && (kind == lineGroup || row.Session.Asleep) {
-				return into
-			}
-		}
+	if into := w.headingOf(id); is.has(into) {
+		return into
 	}
 	return lineID{}
 }
@@ -1343,8 +1477,10 @@ func (w *walk) act() {
 		w.chooses("esc, the filter cleared", keyEsc)
 	case w.multiSelectMode && n < 90:
 		w.mark()
-	case w.multiSelectMode && n < 96:
+	case w.multiSelectMode && n < 94:
 		w.toggles()
+	case w.multiSelectMode && n < 96:
+		w.foldsHere()
 	case w.multiSelectMode:
 		w.chooses("esc, picking no more", keyEsc)
 	case n < 67:
@@ -1352,7 +1488,7 @@ func (w *walk) act() {
 	case n < 69:
 		w.order()
 	case n < 70:
-		w.chooses("right", keyRight)
+		w.foldsHere()
 	case n < 73:
 		w.toggles()
 	case n < 75:
@@ -1375,24 +1511,17 @@ func (w *walk) filtered() bool {
 }
 
 func (w *walk) types() {
-	switch key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), press('r'), press('r'), press(' '), press('?'), keyBackspace, keyTab, keyEsc, keyDown, keyDown}[w.IntN(12)]; key {
-	case press('?'):
-		is := w.frame()
-		w.say("help over the box")
-		w.send(key)
-		w.goesUnder(is)
-		w.tally["help over the box"]++
-	case keyDown:
+	switch key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), press('r'), press('r'), press(' '), press('?'), keyBackspace, keyTab, keyEnter, keyEsc, keyDown, keyUp}[w.IntN(13)]; key {
+	case keyDown, keyUp:
 		w.arrow()
-	case keyTab:
-		is := w.frame()
-		hands := is.filter == "" || len(is.lines) > 0
-		w.chooses("tab", key)
-		if handed := !w.typing(); handed != hands {
-			w.failf("tab handed the keys back %v, want %v", handed, hands)
-		}
+	case keyTab, keyEnter:
+		w.browses(key, false)
 	default:
+		text := w.sessionList.FilterValue()
 		w.chooses("typed "+key.String(), key)
+		if key.Text != "" && w.sessionList.FilterValue() != text+key.Text {
+			w.failf("%s made %q of %q", key, w.sessionList.FilterValue(), text)
+		}
 	}
 }
 
@@ -1404,7 +1533,7 @@ var mustCover = []string{
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",
-	"arrows in the box", "opened from the box", "help over the box", "bands",
+	"matches browsed", "headings folded", "headings tapped", "bands",
 	"filters cleared", "left the match", "last matches gone", "back to a match renamed",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",

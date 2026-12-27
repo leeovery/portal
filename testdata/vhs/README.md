@@ -138,7 +138,7 @@ there is more, since a filter's matches are laid out on a path a resize doesn't 
 **The grid.** Every drawing is swept at the owner's terminals (`ownersSizes`): 73x61 and 73x36 (a
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
 desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
-whole grid as well: the list in each of its three orders, one that fits, one under the start-up
+whole grid as well: the list in each of its four orders, one that fits, one under the start-up
 warnings, a session search, one being found in, one after a restart, a new session's card, a project's, the preview of a short screen and of a full one, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
 
 | | |

@@ -59,18 +59,24 @@ func orderedSessions() []Session {
 	}
 }
 
-// itemsOf names each of items: a session by its name, a group's heading and its
-// asleep line by the group.
+// itemsOf names each of items: a session by its name, a heading by its group, and one
+// folded by how many it has folded away too, but for a state's, named only where folded.
 func itemsOf(items []list.Item) string {
 	var names []string
 	for _, item := range items {
 		switch item := item.(type) {
 		case SessionItem:
 			names = append(names, item.Session.Name)
-		case GroupItem:
-			names = append(names, "["+item.Group+"]")
-		case AsleepItem:
-			names = append(names, fmt.Sprintf("z%d", item.Count))
+		case HeadingItem:
+			name := item.Group
+			if item.id.kind == lineSection {
+				name = item.id.key
+			}
+			if item.folded {
+				names = append(names, fmt.Sprintf("[%s %d]", name, item.away()))
+			} else if item.id.kind == lineGroup {
+				names = append(names, "["+name+"]")
+			}
 		}
 	}
 	return strings.Join(names, " ")
@@ -82,6 +88,12 @@ func TestOrders(t *testing.T) {
 		hidden []string
 		want   string
 	}{
+		"all, by name whatever the state": {
+			prefs.ModeAll, nil, "banner chart dock draft hero ledger mast schema scratch wedge",
+		},
+		"all without a hidden group": {
+			prefs.ModeAll, []string{"Lumen"}, "banner dock draft hero ledger schema scratch wedge",
+		},
 		"by state, the newest first in each": {
 			prefs.ModeByState, nil, "banner draft schema chart ledger hero scratch mast dock wedge",
 		},
@@ -89,10 +101,10 @@ func TestOrders(t *testing.T) {
 			prefs.ModeByState, []string{"Lumen"}, "banner draft schema ledger hero scratch dock wedge",
 		},
 		"by group, the groups by name and those in none last": {
-			prefs.ModeByGroup, nil, "[acme] banner schema ledger hero z1 [Lumen] chart z1 [] draft scratch wedge",
+			prefs.ModeByGroup, nil, wholeByGroup,
 		},
 		"by group without a hidden one": {
-			prefs.ModeByGroup, []string{"acme"}, "[Lumen] chart z1 [] draft scratch wedge",
+			prefs.ModeByGroup, []string{"acme"}, "[Lumen] chart mast [] draft scratch wedge",
 		},
 		"most recent, whatever the state, one that can't be told last": {
 			prefs.ModeMostRecent, nil, "schema chart banner ledger draft mast hero scratch dock wedge",
@@ -118,19 +130,19 @@ func TestByState_AHeadingForEachStateThereIs(t *testing.T) {
 			headings = append(headings, text)
 		}
 	}
-	want := "ASKING  2|FINISHED  1|WORKING  2|IDLE  1|SHELL  1|ASLEEP  2|NOT ANSWERING  1"
+	want := "▼ ASKING  2|▼ FINISHED  1|▼ WORKING  2|▼ IDLE  1|▼ SHELL  1|▼ ASLEEP  2|▼ NOT ANSWERING  1"
 	if got := strings.Join(headings, "|"); got != want {
 		t.Errorf("headings %q, want %q", got, want)
 	}
 
 	m = listModel(t, prefs.ModeByState, 73, 40, []Session{doing("only", agents.Idle, time.Hour)}, project.Catalog{})
-	if got := listText(m); strings.Contains(got, "ASKING") || !strings.HasPrefix(got, "  IDLE  1\n") {
+	if got := listText(m); strings.Contains(got, "ASKING") || !strings.HasPrefix(got, "  ▼ IDLE  1\n") {
 		t.Errorf("want the one state there is, and no other's heading:\n%s", got)
 	}
 }
 
 // A program nobody hears is between an idle agent and a shell, however new, under
-// a heading of its own, and among its group's counts.
+// a heading of its own, and among its group's count.
 func TestAProgramRunningIsAStateOfItsOwn(t *testing.T) {
 	sessions := []Session{
 		in(notes, doing("scratch", agents.Shell, 0)), in(notes, unheard("site", "npm", time.Hour)),
@@ -144,29 +156,15 @@ func TestAProgramRunningIsAStateOfItsOwn(t *testing.T) {
 		t.Errorf("the row is %q, want it marked ›", row)
 	}
 	m = listModel(t, prefs.ModeByGroup, 73, 40, sessions, orderedCatalog())
-	if row := rowWith(t, m, "no group"); !strings.HasSuffix(row, "· 1  › 2  $ 1") {
-		t.Errorf("the group's heading is %q, want its counts", row)
-	}
-}
-
-func TestByGroup_AHeadingSaysWhatItsSessionsDo(t *testing.T) {
-	m := listModel(t, prefs.ModeByGroup, 73, 40, orderedSessions(), orderedCatalog())
-	lines := strings.Split(listText(m), "\n")
-	if want := "  ▾ acme"; !strings.HasPrefix(lines[0], want) {
-		t.Errorf("the first heading is %q, want %q", lines[0], want)
-	}
-	if want := "? 1  ✓ 1  … 1  · 1  z 1"; !strings.HasSuffix(lines[0], want) {
-		t.Errorf("the first heading is %q, want its counts, %q", lines[0], want)
-	}
-	if !strings.Contains(listText(m), "  ▾ no group") {
-		t.Errorf("want those in no group under a heading of their own:\n%s", listText(m))
+	if row := rowWith(t, m, "NO GROUP"); !strings.HasSuffix(row, "  4") {
+		t.Errorf("the group's heading is %q, want them among its count", row)
 	}
 }
 
 // A project is said by its group's heading, so its row says the project alone.
 func TestARowSaysWhereItsSessionLives(t *testing.T) {
 	for order, want := range map[prefs.SessionListMode]string{
-		prefs.ModeByState: "Lumen/app", prefs.ModeByGroup: "app", prefs.ModeMostRecent: "Lumen/app",
+		prefs.ModeAll: "Lumen/app", prefs.ModeByState: "Lumen/app", prefs.ModeByGroup: "app", prefs.ModeMostRecent: "Lumen/app",
 	} {
 		m := listModel(t, order, 73, 40, orderedSessions(), orderedCatalog())
 		row := rowWith(t, m, "chart")
@@ -219,9 +217,9 @@ func TestEveryMarkShowsAsAStateOfItsOwn(t *testing.T) {
 	}
 }
 
-func TestTheOrderKeysStepThroughTheThree(t *testing.T) {
-	forward := []prefs.SessionListMode{prefs.ModeByGroup, prefs.ModeMostRecent, prefs.ModeByState}
-	back := []prefs.SessionListMode{prefs.ModeMostRecent, prefs.ModeByGroup, prefs.ModeByState}
+func TestTheOrderKeysStepThroughTheFour(t *testing.T) {
+	forward := []prefs.SessionListMode{prefs.ModeByGroup, prefs.ModeMostRecent, prefs.ModeAll, prefs.ModeByState}
+	back := []prefs.SessionListMode{prefs.ModeAll, prefs.ModeMostRecent, prefs.ModeByGroup, prefs.ModeByState}
 	for name, tt := range map[string]struct {
 		key   tea.KeyPressMsg
 		steps []prefs.SessionListMode
@@ -274,7 +272,8 @@ func TestTheOrderKeysDoNothingBehindAFilter(t *testing.T) {
 // Tab and Shift+Tab step the order where s does, a pick among them, and nowhere else.
 func TestTabStepsTheOrderWhereTheOrderKeyDoes(t *testing.T) {
 	type steps struct{ s, tab, shiftTab prefs.SessionListMode }
-	every := steps{prefs.ModeByGroup, prefs.ModeByGroup, prefs.ModeMostRecent}
+	every := steps{prefs.ModeByGroup, prefs.ModeByGroup, prefs.ModeAll}
+	still := steps{prefs.ModeByState, prefs.ModeByState, prefs.ModeByState}
 	for name, tt := range map[string]struct {
 		width int
 		opens []tea.KeyPressMsg
@@ -283,10 +282,10 @@ func TestTabStepsTheOrderWhereTheOrderKeyDoes(t *testing.T) {
 		"the list":                          {120, nil, every},
 		"a pick":                            {120, []tea.KeyPressMsg{press('m')}, every},
 		"the preview beside the list":       {120, []tea.KeyPressMsg{keySpace}, every},
-		"the find box":                      {120, []tea.KeyPressMsg{keySlash, press('e')}, steps{}},
-		"the help":                          {120, []tea.KeyPressMsg{press('?')}, steps{}},
-		"the new-session card":              {120, []tea.KeyPressMsg{press('n')}, steps{}},
-		"the preview over the whole screen": {73, []tea.KeyPressMsg{keySpace}, steps{}},
+		"the find box":                      {120, []tea.KeyPressMsg{keySlash, press('e')}, still},
+		"the help":                          {120, []tea.KeyPressMsg{press('?')}, still},
+		"the new-session card":              {120, []tea.KeyPressMsg{press('n')}, still},
+		"the preview over the whole screen": {73, []tea.KeyPressMsg{keySpace}, still},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := inOrder(t, prefs.ModeByState, tt.width)

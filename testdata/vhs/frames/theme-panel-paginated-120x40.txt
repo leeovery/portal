@@ -1,26 +1,26 @@
 
-  P O R T A L ▌   by state  by group  most recent
+  P O R T A L ▌   all  by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-    ASKING  3                                                                           │ Themes
+    ▼ ASKING  3                                                                         │ Themes
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
     ? lumen-sync-engine                           lumen                                 │   catppuccin-latte
     ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
                                                                                         │   horizon
-    FINISHED  2                                                                         │ ▌ nord                ● dark
+    ▼ FINISHED  2                                                                       │ ▌ nord                ● dark
     ✓ lumen webhooks and watchers                 lumen                                 │   nord-wave
     ✓ relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night
                                                                                         │   tokyo-night-day    ● light
-    WORKING  3                                                                          │   vivid-01
+    ▼ WORKING  3                                                                        │   vivid-01
     … orchard-pipeline-code-based                 orchard-pipeline                      │   vivid-02
     … atelier-web-m4TzpD                          atelier                               │   vivid-03
     … loom-p84cXa                                 loom                                  │   vivid-04
                                                                                         │   vivid-05
-    IDLE  2                                                                             │   vivid-06
+    ▼ IDLE  2                                                                           │   vivid-06
     · kiln-relayx-explore                         kiln                                  │   vivid-07
     · kiln-aws-migration                          kiln                                  │   vivid-08
                                                                                         │   vivid-09
-    SHELL  2                                                                            │   vivid-10
+    ▼ SHELL  2                                                                          │   vivid-10
     $ tessera-proxy-Vb3kQw                        tessera                               │   vivid-11
     $ relayx-3RJDWA                               relayx                                │   vivid-12
                                                                                         │   vivid-13

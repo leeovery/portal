@@ -151,7 +151,7 @@ func (m Model) drawGroupRow(row *rowCells, r groupRow, at groupColumns) {
 		name, detail = bold(textPrimary), plain(textTertiary)
 	}
 	last := row.width - cardListEdge
-	end := stateCounts(r.counts)
+	end := stateCounts(r.counts, plain(textMuted))
 	if r.hidden {
 		end = []inkedText{{plain(textMuted), hiddenLabel}}
 	}

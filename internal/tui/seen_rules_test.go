@@ -20,34 +20,37 @@ import (
 //     judged before the closing key does anything more. What the picker opens on
 //     covers a list nobody has seen, so it leaves no picture, only the line that was
 //     highlighted as it opened.
-//  3. A key of the user's that gives them another list, a filter, an order (by s, or
-//     Tab on the list, or back by Shift+Tab), a fold, a group hidden, shown or shown alone, or a rename, forgets every picture
-//     there is. So does closing the find box, by Tab, by Esc or by Enter in a pick, and
-//     Esc taking down the band that tells of a stop. The first Esc over the list
-//     on a failure still being told does none of what it is for otherwise, and any
-//     after it does. Over the whole-screen preview Esc is only ever the way back, as the
-//     list goes on telling of it.
-//  4. The keys that act on the highlight act on its line, Enter in the find
-//     box among them. They rest for 300 ms once anything but the user has moved
-//     it: a change, or one behind a cover, from when that closes. Once a filter's box
-//     has closed they stay the list's until the user opens it again, though its last match
-//     goes: there is then no line for them to act on, until a change brings one.
-//  5. A rest ends when its time is up, or when the user's own key or tap itself puts
-//     the highlight on a line: a tap, or typing that leaves text in the filter's box.
-//     A space before or after the text is none of it. A key that
-//     leaves the highlight where a change put it, Tab and the band's Esc among them,
-//     ends nothing. Nor does an arrow, in the box or out of it: pressed in a rest, it
-//     rests the keys for 300 ms from itself, but never past 600 ms after that rest
-//     began.
-//  6. Taking a filter away chooses no line, and ends no rest. The highlight goes back
-//     to the match the user left it on: the one it is on once the box has closed or,
-//     in the box, the last an arrow stepped to. With no match left that is the last they
-//     put it on, or had it on as the box closed. Where that isn't on the list, being in
-//     a hidden group or gone, or an arrow chose none, it goes to the line the filter
-//     began on. Either may have folded into its group's line, which is then where it
-//     goes. The keys rest from then where the highlight isn't on the match the user
-//     left it on or, with none chosen, where the line the filter began on has gone, so
-//     the list picks.
+//  3. A key of the user's that gives them another list, a filter, an order (by s, or Tab
+//     on the list, or back by Shift+Tab), a fold, a group hidden, shown or shown alone,
+//     or a rename, forgets every picture there is. So does taking a filter away, and Esc
+//     taking down the band that tells of a stop. The first Esc over the list on a failure
+//     still being told does none of what it is for otherwise, and any after it does. Over
+//     the whole-screen preview Esc is only ever the way back, as the list goes on telling
+//     of it.
+//  4. The keys that act on the highlight act on its line. They rest for 300 ms once
+//     anything but the user has moved it: a change, or one behind a cover, from when that
+//     closes. Enter in a pick opens those marked, whatever is highlighted and rested or
+//     not, but on a list with headings, where it may have been meant for one, it rests
+//     too.
+//  5. A rest ends when its time is up, or when the user's own key or tap itself puts the
+//     highlight on a line: a tap, or a key that hands the keys to what a filter found. A
+//     key that leaves the highlight where a change put it, the band's Esc among them,
+//     ends nothing. Nor does an arrow on the list: pressed in a rest, it rests the keys
+//     for 300 ms from itself, but never past 600 ms after that rest began.
+//  6. While a filter's box is open no line is highlighted, and no key is of one: each
+//     that types goes in it. Enter, Tab and the arrows hand the keys to what it found,
+//     the highlight on the first, or by an arrow up the last, of those on the list as the
+//     user saw it, in the picture. Where that is on no line now it is the first, or the
+//     last, there is, and the keys rest. With nothing found they do nothing. A tap on a
+//     line hands them over too. Once the last thing found goes the box is open again, by
+//     itself. Taking a filter away chooses no line, and ends no rest. The highlight goes
+//     back to the match the user left it on: the one it was on last as the keys were the
+//     list's. Where that isn't on the list, being in a hidden group or gone, or there was
+//     none, it goes to the line the filter began on. Either may be folded away under its
+//     heading, which is then where it goes. The keys rest from then where the highlight
+//     isn't on the match the user left it on or, with none, where the line the filter
+//     began on has gone, so the list picks. With nothing typed, handing the keys over is
+//     only that.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
@@ -127,6 +130,18 @@ import (
 //     header doesn't name the order as the finger lifts. Tab steps to the next order as s
 //     does, and Shift+Tab to the one before, as a tap on it would. With a filter applied
 //     none of the three does anything.
+//  21. A heading, of a group, of a state or of what a stop ended, is a line as any other
+//     is: the highlight goes to it, stays with it and is judged by it. Enter on it, or a
+//     tap, folds away the sessions under it, or opens it, and leaves the highlight on it.
+//     That gives the user another list, by 3. Nothing else folds one or opens one, but
+//     for 18.
+//  22. A session can come to be under a folded heading by none of the user's doing, its
+//     state or its group having changed. The highlight on it goes to that heading, since
+//     there is no line of its own to keep it on, and the keys rest by 4. It goes back,
+//     and they rest again, once a change has the session on a line of its own, unless the
+//     user has moved the highlight or folded anything from there meanwhile. A highlighted
+//     session that goes for good leaves it on the next session below that is there still,
+//     or where there is none on the next line, or the last.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
@@ -209,6 +224,18 @@ func (f frame) stops() []lineID {
 		}
 	}
 	return stops
+}
+
+// end is the first line the highlight can be on, or the last.
+func (f frame) end(last bool) lineID {
+	stops := f.stops()
+	switch {
+	case len(stops) == 0:
+		return lineID{}
+	case last:
+		return stops[len(stops)-1]
+	}
+	return stops[0]
 }
 
 // after is where by goes from the line from: false where the frame has no such
@@ -390,10 +417,8 @@ func (h *hand) chose(was, is frame, back lineID) {
 	} else {
 		h.viewed(was, is)
 	}
-	typed, moved := was.filter != is.filter, was.high != is.high
+	moved := was.high != is.high
 	switch emptied := takenAway(was, is); {
-	case was.typing && typed && is.filter != "":
-		h.put(is.high)
 	case emptied && is.high != back:
 		h.older = append(h.older, replacedFrame{at: h.now, aim: back})
 		h.rest()
@@ -408,7 +433,28 @@ func (h *hand) chose(was, is frame, back lineID) {
 // away.
 func takenAway(was, is frame) bool {
 	typed := was.filter != is.filter
-	return is.filter == "" && (typed || was.typing && !is.typing && was.high != is.high)
+	return is.filter == "" && !is.typing && (typed || was.typing)
+}
+
+// browses is a key that hands the keys from a filter's box to what it found, the first
+// of that or the last, and where it takes the highlight.
+func (h *hand) browses(is frame, last bool) lineID {
+	to, seen := is.end(last), is
+	if len(h.frames) > 0 {
+		seen = h.frames[0].frame
+	}
+	meant := seen.end(last)
+	if is.has(meant) {
+		to = meant
+	}
+	h.put(to)
+	if meant != to {
+		h.rest()
+	}
+	for i, f := range h.frames {
+		h.frames[i].aim, h.frames[i].aimedAt = f.end(last), h.now
+	}
+	return to
 }
 
 // viewed notes whether a key or a tap of the user's moved what is in view, or changed
@@ -525,7 +571,7 @@ func (h *hand) tapped(is frame, x, y int) (at spot, agreed bool) {
 		agreed = agreed && f.on(x, y) == is.on(x, y)
 		resized = resized || f.height != is.height || f.width != is.width
 	}
-	if resized && !agreed || at.id.kind != lineSession && at.order == "" {
+	if resized && !agreed || at.id == (lineID{}) && at.order == "" {
 		return spot{}, agreed
 	}
 	return at, agreed

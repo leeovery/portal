@@ -55,6 +55,17 @@ type section struct {
 	slept Slept
 }
 
+// key is what its fold is remembered by, the same whatever ended the sessions.
+func (s section) key() string {
+	switch s.slept {
+	case SleptAtStop:
+		return "stopped"
+	case SleptBefore:
+		return "asleep before"
+	}
+	return s.state.look().word
+}
+
 func (s Session) stopped() bool { return s.Asleep && !s.NotAnswering && s.Slept == SleptAtStop }
 
 func anyStopped(rows []SessionItem) bool {

@@ -76,8 +76,8 @@ func (m Model) projectsToCome() bool {
 
 // startFolders are those of known the card offers, for what is typed in it: the one
 // Portal was run from, then the projects by last use, but for those of a hidden
-// group, which wait to be typed for. A path typed comes before what else matches,
-// and the folders beside it after.
+// group, which wait to be typed for. A path typed comes before what else matches, the
+// best first after one of that very name, and the folders beside it after.
 func (m Model) startFolders(known []startFolder) []startFolder {
 	text := strings.TrimSpace(m.newSession.input.Value())
 	aliases := m.aliasesByFolder()
@@ -87,16 +87,31 @@ func (m Model) startFolders(known []startFolder) []startFolder {
 			return f.named || !f.here && slices.Contains(hidden, m.places.index.Group(f.placed))
 		})
 	}
-	var exact, matched []startFolder
+	var exact []startFolder
+	var matched []matchedFolder
 	for _, f := range known {
 		switch names := append(aliases[f.key], f.name); {
 		case slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, text) }):
 			exact = append(exact, f)
-		case m.matches(f, names, strings.ToLower(text)):
-			matched = append(matched, f)
+		default:
+			if score, ok := m.matches(f, names, text); ok {
+				matched = append(matched, matchedFolder{f, score})
+			}
 		}
 	}
-	return m.withBesideTyped(text, onePerFolder(slices.Concat(m.typedFolder(text), exact, matched)))
+	slices.SortStableFunc(matched, func(a, b matchedFolder) int { return cmp.Compare(b.score, a.score) })
+	found := exact
+	for _, f := range matched {
+		found = append(found, f.startFolder)
+	}
+	return m.withBesideTyped(text, onePerFolder(append(m.typedFolder(text), found...)))
+}
+
+// matchedFolder is a folder what is typed is found in, and how well, the highest the
+// best.
+type matchedFolder struct {
+	startFolder
+	score int
 }
 
 // knownFolders are the folders the card has of its own: the one Portal was run
@@ -153,11 +168,15 @@ func (m Model) aliasesByFolder() map[string][]string {
 	return names
 }
 
-// matches reports whether want, in lower case, is part of f's folder, its group
-// or any of its names.
-func (m Model) matches(f startFolder, names []string, want string) bool {
-	has := func(s string) bool { return strings.Contains(strings.ToLower(s), want) }
-	return slices.ContainsFunc(names, has) || has(f.dir) || has(m.shortDir(f.dir)) || has(m.places.index.Group(f.placed))
+// matches reports whether f's folder, its group or any of its names has the letters of
+// want, as the list's box finds a session, and how well the best of them does.
+func (m Model) matches(f startFolder, names []string, want string) (score int, ok bool) {
+	for _, text := range append(names, f.dir, m.shortDir(f.dir), m.places.index.Group(f.placed)) {
+		if found, has := fuzzily(want, text); has && (!ok || found.score > score) {
+			score, ok = found.score, true
+		}
+	}
+	return score, ok
 }
 
 func (m Model) shortDir(dir string) string { return resolver.AbbreviateHome(m.home, dir) }

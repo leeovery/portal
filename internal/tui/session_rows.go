@@ -2,13 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -37,8 +38,8 @@ const (
 const (
 	pickedGlyph = "●"
 	goneBadge   = "session gone"
-	foldedGlyph = "▸"
-	openGlyph   = "▾"
+	foldedGlyph = "►"
+	openGlyph   = "▼"
 	noGroup     = "no group"
 )
 
@@ -54,6 +55,8 @@ type sessionRows struct {
 	picked, gone map[string]struct{}
 	// stop is the sessions' last stop.
 	stop Stop
+	// sought is what the rows were found by, which each marks.
+	sought sought
 }
 
 func isSelected(set map[string]struct{}, name string) bool {
@@ -68,22 +71,18 @@ func (r sessionRows) draw(l sessionList) []string {
 	v := l.view(lines)
 	items := l.VisibleItems()
 	rows := make([]string, 0, l.height)
+	r.sought = l.sought()
 	for i := v.from; i < v.to; i++ {
 		line := lines[i]
 		row := r.row(l.width, line.item >= 0 && line.item == l.cursor)
 		switch line.lineKind {
-		case lineSection:
-			row.sectionHeading(line)
+		case lineGroup, lineSection:
+			row.heading(items[line.item].(HeadingItem))
 		case lineHidden:
 			row.hiddenGroups(l.hidden)
 		case lineSession:
 			item := items[line.item].(SessionItem)
-			byState := l.order == prefs.ModeByState && !l.searching()
-			row.session(item, l.groupSaid(), rowLookOf(item.Session, byState))
-		case lineGroup:
-			row.group(items[line.item].(GroupItem))
-		case lineAsleep:
-			row.asleep(items[line.item].(AsleepItem))
+			row.session(item, l.groupSaid(), rowLookOf(item.Session, l.byState()))
 		}
 		if i == v.note {
 			row.below(v.below)
@@ -144,6 +143,62 @@ func (r *rowCells) putWithin(column int, i ink, text string) {
 	if room := column - r.at; room > 0 {
 		r.put(i, cutCells(text, room, "…"))
 	}
+}
+
+// putFound is putWithin with each part of text found has marked. A character is marked
+// whole, whatever it is joined of.
+func (r *rowCells) putFound(column int, i ink, text string, found []resolver.Span) {
+	if len(found) == 0 {
+		r.putWithin(column, i, text)
+		return
+	}
+	if room := column - r.at; room > 0 {
+		r.putExcerpt(i, startOf(text, room), found)
+	}
+}
+
+// putExcerpt draws e, marked where found has it.
+func (r *rowCells) putExcerpt(i ink, e excerpt, found []resolver.Span) {
+	if e.cutBefore() {
+		r.put(i, cutMark)
+	}
+	for at := e.from; at < e.to; {
+		from, marked := at, holdsByte(found, e.text, at)
+		for at < e.to && holdsByte(found, e.text, at) == marked {
+			at += clusterLen(e.text[at:])
+		}
+		if text := e.text[from:min(at, e.to)]; marked {
+			r.putMarked(i, text)
+		} else {
+			r.put(i, text)
+		}
+	}
+	if e.cutAfter() {
+		r.put(i, cutMark)
+	}
+}
+
+// holdsByte reports whether any of the character that starts at at in text is in found.
+func holdsByte(found []resolver.Span, text string, at int) bool {
+	end := at + clusterLen(text[at:])
+	return slices.ContainsFunc(found, func(s resolver.Span) bool { return s.From < end && at < s.To })
+}
+
+func clusterLen(text string) int {
+	cluster, _ := ansi.FirstGraphemeCluster(text, ansi.GraphemeWidth)
+	return max(len(cluster), 1)
+}
+
+// putMarked draws text as what the row was found by, in a cell inked i. With no colour
+// bold alone tells it, and a line under it where the rest of the cell is bold too.
+func (r *rowCells) putMarked(i ink, text string) {
+	drawn := r.style(bold(accentAttention)).Render(text)
+	if r.colourless && i.bold {
+		// Lipgloss underlines each code point apart, breaking a character joined of several.
+		drawn = ansi.NewStyle().Bold().Underline(true).Styled(text)
+	}
+	r.cells.WriteString(drawn)
+	r.at += ansi.StringWidth(text)
 }
 
 // inkedText is text and how it is inked.
@@ -244,20 +299,54 @@ func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 	r.to(nameColumn)
 
 	at := r.columnsFor(look, r.width-edgeCells-max(ageCells, ansi.StringWidth(age.text))-cellGap)
-	r.putWithin(at.nameEnd, name, s.DisplayName())
+	inName, inPlace := r.sought.marked(item)
+	r.putFound(at.nameEnd, name, s.DisplayName(), inName)
 	if at.place > 0 {
 		place := item.Place
 		if groupSaid {
 			place.Group = ""
 		}
 		r.to(at.place)
-		r.putWithin(at.placeEnd, detail, place.String())
+		if len(inPlace.at) > 0 && inPlace.cell == noCell {
+			r.putAround(at.placeEnd, detail, inPlace)
+		} else {
+			r.putFound(at.placeEnd, detail, place.String(), inPlace.at)
+		}
 	}
 	if at.word > 0 {
 		r.to(at.word)
 		r.putWithin(at.end, look.word.ink, look.word.text)
 	}
 	r.end(age)
+}
+
+// putAround draws what f is of, marked, cut to end before column with that in view.
+func (r *rowCells) putAround(column int, i ink, f foundIn) {
+	if room := column - r.at; room > 0 {
+		r.putExcerpt(i, around(f.text, room, resolver.Span{From: f.at[0].From, To: f.at[len(f.at)-1].To}), f.at)
+	}
+}
+
+// columnNames draws what each column of the sessions' rows is, those a row this wide has
+// none of left out.
+func (r *rowCells) columnNames(groupSaid bool) {
+	ink, place := plain(textSubtle), "group/project"
+	if groupSaid {
+		place = "project"
+	}
+	at := r.columnsFor(rowLook{word: inkedText{ink, "state"}}, r.width-edgeCells-ageCells-cellGap)
+	r.to(nameColumn)
+	r.putWithin(at.nameEnd, ink, "session")
+	for _, column := range []struct {
+		at, end int
+		name    string
+	}{{at.place, at.placeEnd, place}, {at.word, at.end, "state"}} {
+		if column.at > 0 {
+			r.to(column.at)
+			r.putWithin(column.end, ink, column.name)
+		}
+	}
+	r.end(inkedText{ink, "for"})
 }
 
 // rowColumns are where a row's cells start and end, zero for one it leaves out.
@@ -291,40 +380,80 @@ func (r *rowCells) columnsFor(look rowLook, end int) rowColumns {
 	return at
 }
 
-func (r *rowCells) sectionHeading(line listLine) {
-	heading := line.section.heading(r.stop)
+// leastHeadingCells is what a heading's name keeps however much it has to say after it.
+const leastHeadingCells = 12
+
+// heading draws h: its arrow in the column of a session's mark, so its name lines up
+// with theirs.
+func (r *rowCells) heading(h HeadingItem) {
+	name, detail := h.name(r.stop), plain(textMuted)
+	if r.chosen {
+		detail = plain(textTertiary)
+		if !name.ink.bold {
+			name.ink = detail
+		}
+	}
 	r.to(markColumn)
-	r.put(heading.ink, heading.text)
-	r.put(plain(textMuted), headingCount(line.count))
+	r.put(name.ink, h.arrow()+" ")
+	count, end := inkedText{detail, headingCount(h.sessions)}, r.width-edgeCells
+	keep := r.at + min(ansi.StringWidth(name.text), leastHeadingCells) + ansi.StringWidth(count.text)
+	said := append([]inkedText{count}, countsWithin(end-keep, h.waiting(detail))...)
+	r.putWithin(end-cellsOf(said), name.ink, name.text)
+	for _, part := range said {
+		r.put(part.ink, part.text)
+	}
+}
+
+func (h HeadingItem) arrow() string {
+	if h.folded {
+		return foldedGlyph
+	}
+	return openGlyph
+}
+
+// name is what h says it is over, stop being the sessions' last. A group's is only
+// drawn in capitals: it is told apart, and named anywhere else, as it is spelled.
+func (h HeadingItem) name(stop Stop) inkedText {
+	switch {
+	case h.id.kind == lineSection:
+		return h.section.heading(stop)
+	case h.Group == "":
+		return inkedText{plain(textMuted), strings.ToUpper(noGroup)}
+	}
+	return inkedText{bold(accentPrimary), strings.ToUpper(h.Group)}
 }
 
 func headingCount(n int) string { return fmt.Sprintf("  %d", n) }
 
-// headingCells is the room a section's heading takes, a stop's said the longer
-// of its two ways.
-func (l listLine) headingCells() int {
-	return ansi.StringWidth(l.section.heading(Stop{}).text + headingCount(l.count))
+// waiting is how many of the sessions folded into h are asking and how many have
+// finished, each by its mark, in ink but for that, and a cell clear of h's count.
+func (h HeadingItem) waiting(ink ink) []inkedText {
+	if !h.folded {
+		return nil
+	}
+	parts := stateCounts([stateCount]int{stateAsking: h.asking, stateFinished: h.finished}, ink)
+	if len(parts) > 0 {
+		parts[0].text = " " + parts[0].text
+	}
+	return parts
 }
 
-// leastGroupCells is what a group's name keeps however many states its counts
-// have to say.
-const leastGroupCells = 12
+// cells is the room h takes past the mark's column, a stop's said the longer of its two
+// ways.
+func (h HeadingItem) cells() int {
+	return nameColumn - markColumn + ansi.StringWidth(h.name(Stop{}).text+headingCount(h.sessions)) + cellsOf(h.waiting(ink{}))
+}
 
-func (r *rowCells) group(item GroupItem) {
-	glyph, name, nameInk := openGlyph, item.Group, bold(accentPrimary)
-	if item.Folded {
-		glyph = foldedGlyph
+// stateCounts are the states counts holds any of, each by its mark, the rest in ink.
+func stateCounts(counts [stateCount]int, ink ink) []inkedText {
+	var parts []inkedText
+	for state, n := range counts {
+		if n > 0 {
+			look := sessionState(state).look()
+			parts = append(parts, inkedText{look.ink, "  " + look.glyph}, inkedText{ink, " " + strconv.Itoa(n)})
+		}
 	}
-	if name == "" {
-		name, nameInk = noGroup, plain(textMuted)
-	}
-	r.to(markColumn)
-	r.put(plain(textMuted), glyph+" ")
-	counts := stateCounts(item.Counts)
-	keep := r.at + min(ansi.StringWidth(name), leastGroupCells)
-	counts = countsWithin(r.width-edgeCells-keep, counts)
-	r.putWithin(r.width-edgeCells-cellsOf(counts), nameInk, name)
-	r.end(counts...)
+	return parts
 }
 
 // countsWithin is counts, less the last of them where they outgrow room.
@@ -333,32 +462,6 @@ func countsWithin(room int, counts []inkedText) []inkedText {
 		counts = counts[:len(counts)-2]
 	}
 	return counts
-}
-
-// stateCounts are the states counts holds any of, each by its mark.
-func stateCounts(counts [stateCount]int) []inkedText {
-	var parts []inkedText
-	for state, n := range counts {
-		if n > 0 {
-			look := sessionState(state).look()
-			parts = append(parts, inkedText{look.ink, "  " + look.glyph}, inkedText{plain(textMuted), " " + strconv.Itoa(n)})
-		}
-	}
-	return parts
-}
-
-func (r *rowCells) asleep(item AsleepItem) {
-	text, glyph := plain(textSubtle), foldedGlyph
-	if r.chosen {
-		text = plain(textTertiary)
-	}
-	if item.Open {
-		glyph = openGlyph
-	}
-	look := stateAsleep.look()
-	r.to(markColumn)
-	r.put(text, fmt.Sprintf("%s %d %s", look.glyph, item.Count, look.word))
-	r.end(inkedText{text, glyph})
 }
 
 // hiddenGroups says which groups are left off the list, and the key of the card
@@ -377,7 +480,13 @@ func (r *rowCells) hiddenGroups(names []string) {
 }
 
 // below says how many sessions are out of view under the list's last lines.
-func (r *rowCells) below(n int) { r.end(inkedText{plain(textSubtle), belowNote(n)}) }
+func (r *rowCells) below(n int) {
+	ink := plain(textSubtle)
+	if r.chosen {
+		ink = plain(textTertiary)
+	}
+	r.end(inkedText{ink, belowNote(n)})
+}
 
 func belowNote(n int) string { return fmt.Sprintf("▼ %d more", n) }
 

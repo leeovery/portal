@@ -1,4 +1,4 @@
-# The README's tour: the list's three orders, one group shown alone, the preview
+# The README's tour: the list in each order, one group shown alone, the preview
 # beside the list, a session snoozed, found and opened again, and one started from
 # the card. capturetool plays the portal-tour scenario (internal/capture/scenarios.go)
 # through the real picker, in real time, with every seam faked; a session it opens is
@@ -43,16 +43,18 @@ Enter
 Sleep 2450ms
 Escape
 Sleep 450ms
-# Most recent, then by state again.
+# Most recent, then past every session by name to by state again.
 Type "s"
 Sleep 950ms
 Type "s"
-Sleep 1450ms
+Sleep 400ms
+Type "s"
+Sleep 1050ms
 # The preview, of one that asks something and one that has finished.
 Space
 Sleep 2450ms
-Down@400ms 3
-Sleep 1800ms
+Down@400ms 4
+Sleep 1400ms
 Space
 Sleep 950ms
 # Snoozed, found again, and opened.
@@ -61,9 +63,11 @@ Sleep 2450ms
 Type "/"
 Sleep 200ms
 Type "secrets"
-Sleep 900ms
+Sleep 500ms
 Enter
-Sleep 2950ms
+Sleep 700ms
+Enter
+Sleep 2650ms
 Alt+d
 Sleep 1450ms
 # A new session, from the card.

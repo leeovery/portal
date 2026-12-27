@@ -57,24 +57,30 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 // given way to another line.
 func TestAFoldMeantForAnotherLineDoesNothing(t *testing.T) {
 	sessions := orderedSessions()
-	for name, key := range map[string]tea.KeyPressMsg{"fold": keyRight, "hide": keyH} {
+	for name, tt := range map[string]struct {
+		key  tea.KeyPressMsg
+		on   lineID
+		gone []string
+	}{
+		"fold": {keyEnter, groupLine("lumen"), []string{"chart", "mast"}}, "hide": {keyH, lineID{lineSession, "chart"}, []string{"chart"}},
+	} {
 		t.Run(name, func(t *testing.T) {
 			m, keeper, hider := byGroupModel(t)
 			now := testNow
 			m.now = func() time.Time { return now }
-			m.moveSessionCursor("chart")
-			m = listed(t, m, without(sessions, "chart"))
+			m.highlight(tt.on)
+			m = listed(t, m, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return slices.Contains(tt.gone, s.Name) }))
 			did := func(m Model) bool {
 				m.SeeThrough(io.Discard)
 				return len(keeper.kept) != 0 || len(hider.asked) != 0
 			}
 
-			m, _ = pressKeys(m, key)
+			m, _ = pressKeys(m, tt.key)
 			if did(m) {
-				t.Fatalf("pressed as chart went, it acted on %+v", idOf(m.sessionList.SelectedItem()))
+				t.Fatalf("pressed as %v went, it acted on %+v", tt.on, idOf(m.sessionList.SelectedItem()))
 			}
 			now = now.Add(moveSettle)
-			if m, _ = pressKeys(m, key); !did(m) {
+			if m, _ = pressKeys(m, tt.key); !did(m) {
 				t.Error("pressed once the list had stood a moment, it did nothing")
 			}
 		})
@@ -330,21 +336,22 @@ func TestAFilterWhoseFirstMatchHasJustCome(t *testing.T) {
 }
 
 // What closes the box or takes the band down gives the user the list as it now
-// is, so an arrow after it goes by that. Typing does too, but a match that moves
-// by itself is a change like any other, and an arrow goes by what was there.
+// is, so an arrow after it goes by that. Typing does too, but a match that comes by
+// itself is a change like any other, and an arrow goes by what was there.
 func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
 	sessions := workingSessions(5)
-	between := at(sessions, "s04", agents.Working, 150*time.Second)
+	between, first := at(sessions, "s04", agents.Working, 150*time.Second), at(sessions, "s04", agents.Asking, 0)
 	for name, tt := range map[string]struct {
-		before, after []tea.KeyPressMsg
-		to            string
+		before []tea.KeyPressMsg
+		now    []Session
+		after  []tea.KeyPressMsg
+		to     string
 	}{
-		"nothing pressed since":       {[]tea.KeyPressMsg{keySlash, press('s')}, nil, "s02"},
-		"another letter":              {[]tea.KeyPressMsg{keySlash, press('s')}, []tea.KeyPressMsg{press('0')}, "s01"},
-		"tab":                         {[]tea.KeyPressMsg{keySlash, press('s')}, []tea.KeyPressMsg{keyTab}, "s04"},
-		"esc out of an empty box":     {[]tea.KeyPressMsg{keySlash}, []tea.KeyPressMsg{keyEsc}, "s04"},
-		"the band's esc":              {nil, []tea.KeyPressMsg{keyEsc}, "s04"},
-		"the band standing, no press": {nil, nil, "s02"},
+		"typed, nothing pressed since": {[]tea.KeyPressMsg{keySlash, press('s')}, first, nil, "s00"},
+		"another letter":               {[]tea.KeyPressMsg{keySlash, press('s')}, first, []tea.KeyPressMsg{press('0')}, "s04"},
+		"esc out of an empty box":      {[]tea.KeyPressMsg{keySlash}, between, []tea.KeyPressMsg{keyEsc}, "s04"},
+		"the band's esc":               {nil, between, []tea.KeyPressMsg{keyEsc}, "s04"},
+		"the band standing, no press":  {nil, between, nil, "s02"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
@@ -358,12 +365,11 @@ func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
 			}
 			p.moveSessionCursor("s01")
 			p.Model, _ = pressKeys(p.Model, tt.before...)
-			p.moveSessionCursor("s01")
-			p.Model = asModel(t, dropCmd(p.Update(with(between))))
+			p.Model = asModel(t, dropCmd(p.Update(with(tt.now))))
 			p.Model, _ = pressKeys(p.Model, tt.after...)
-			first := selectedSessionName(t, p.Model)
+			from := idOf(p.highlighted())
 			if p.Model, _ = pressKeys(p.Model, keyDown); selectedSessionName(t, p.Model) != tt.to {
-				t.Errorf("from %s the arrow went to %s, want %s", first, selectedSessionName(t, p.Model), tt.to)
+				t.Errorf("from %v the arrow went to %s, want %s", from, selectedSessionName(t, p.Model), tt.to)
 			}
 		})
 	}
@@ -441,16 +447,33 @@ func TestAnArrowOverNoMatchesRestsNothing(t *testing.T) {
 	}
 }
 
-// A space about what is typed finds nothing new, so it chooses no line: the
-// highlight stays on the one an arrow chose, and a rest goes on.
-func TestASpaceTypedInTheFindBoxChoosesNoLine(t *testing.T) {
+// The keys go from the find box to what it found as the user saw it: a match come since
+// at the top isn't what Enter meant, nor one at the foot what an arrow up did.
+func TestGoingToTheMatchesGoesByTheListTheUserSaw(t *testing.T) {
 	sessions := workingSessions(5)
-	p := watchedList(t, sessions...)
-	p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyDown, keyDown, press(' '))
-	requireCursorRow(t, p.Model, "s02")
-	p.Model = listed(t, stood(p.Model), without(sessions, "s02"))
-	m, _ := pressKeys(p.Model, press(' '))
-	requireKeysRest(t, m)
+	for name, tt := range map[string]struct {
+		key   tea.KeyPressMsg
+		now   []Session
+		to    string
+		rests bool
+	}{
+		"Enter, another come first": {keyEnter, at(sessions, "s04", agents.Asking, 0), "s00", false},
+		"tab, the same":             {keyTab, at(sessions, "s04", agents.Asking, 0), "s00", false},
+		"down, the first gone":      {keyDown, without(sessions, "s00"), "s01", true},
+		"up, another come last":     {keyUp, at(sessions, "s00", agents.Idle, 0), "s04", false},
+		"up, the last gone":         {keyUp, without(sessions, "s04"), "s03", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			p.Model, _ = pressKeys(p.Model, keySlash, press('s'))
+			p.Model = listed(t, p.Model, tt.now)
+			m, _ := pressKeys(p.Model, tt.key)
+			requireCursorRow(t, m, tt.to)
+			if m.keysRest() != tt.rests || m.Selected() != "" {
+				t.Errorf("the keys rest: %v, want %v; opened %q", m.keysRest(), tt.rests, m.Selected())
+			}
+		})
+	}
 }
 
 // An arrow held down goes round the list as it is, not on at one that has gone.
@@ -512,12 +535,15 @@ func TestOneFoldedAwayIsNotActedOn(t *testing.T) {
 	p.sessionRestorer = &restorerStub{}
 	p.sessionListMode = prefs.ModeByGroup
 	p.rebuildSessionList()
+	catalog := orderedCatalog()
+	p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups})))
+	p.setFolded(groupLine("lumen"), true)
 	p.moveSessionCursor("one")
 	p.Model = stood(p.Model)
 	row := p.firstListRow() + screenRow(t, p.Model, "two")
-	slept := slices.Clone(sessions)
-	slept[1].Asleep = true
-	p.Model = listed(t, p.Model, slept)
+	moved := slices.Clone(sessions)
+	moved[1] = in(lumenApp, moved[1])
+	p.Model = listed(t, p.Model, moved)
 	if m, cmd := pressKeys(p.Model, keyDown, keyEnter); cmd != nil || m.Selected() != "" {
 		t.Errorf("↓⏎ acted, opening %q", m.Selected())
 	}
@@ -752,8 +778,8 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 		p := watchedList(t, sessions...)
 		p.moveSessionCursor("s02")
 		p.Model = listed(t, stood(p.Model), without(sessions, "s02"))
-		if m, _ := pressKeys(p.Model, keySlash, press('0'), press('4'), keyEnter); m.Selected() != "s04" {
-			t.Errorf("Enter opened %q, want s04, which the user typed", m.Selected())
+		if m, _ := pressKeys(p.Model, keySlash, press('0'), press('4'), keyEnter, keyEnter); m.Selected() != "s04" {
+			t.Errorf("Enter to it, then Enter, opened %q, want s04, which the user typed", m.Selected())
 		}
 	})
 }
@@ -779,13 +805,13 @@ func TestTakingAnAppliedFilterAwayFromAMatchOffTheList(t *testing.T) {
 		on    lineID
 		rests bool
 	}{
-		"typed, in a hidden group":           {func(*Model) {}, typed("chart"), lineID{lineSession, "ledger"}, true},
-		"typed and its box opened again":     {func(*Model) {}, append(typed("chart"), keySlash), lineID{lineSession, "ledger"}, true},
-		"-f, in a hidden group":              {filtered("chart"), nil, lineID{lineSession, "banner"}, true},
-		"a term, in a hidden group":          {searched("chart"), nil, lineID{lineSession, "banner"}, true},
-		"typed, folded into its asleep line": {func(*Model) {}, typed("dock"), lineID{lineAsleep, "acme"}, true},
-		"typed, on the list":                 {func(*Model) {}, typed("hero"), lineID{lineSession, "hero"}, false},
-		"a term, on the list":                {searched("hero"), nil, lineID{lineSession, "hero"}, false},
+		"typed, in a hidden group":        {func(*Model) {}, typed("chart"), lineID{lineSession, "ledger"}, true},
+		"typed and its box opened again":  {func(*Model) {}, append(typed("chart"), keySlash), lineID{lineSession, "ledger"}, true},
+		"-f, in a hidden group":           {filtered("chart"), nil, lineID{lineSession, "banner"}, true},
+		"a term, in a hidden group":       {searched("chart"), nil, lineID{lineSession, "banner"}, true},
+		"typed, folded under its heading": {func(m *Model) { m.folds = folds{groupLine("acme"): true} }, typed("dock"), groupLine("acme"), true},
+		"typed, on the list":              {func(*Model) {}, typed("hero"), lineID{lineSession, "hero"}, false},
+		"a term, on the list":             {searched("hero"), nil, lineID{lineSession, "hero"}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedListOn(t, func(m *Model) {
@@ -850,15 +876,16 @@ func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {
 		m, _ := pressKeys(p.Model, keyEsc)
 		requireOpens(t, m, "s00")
 	})
-	t.Run("folded into its group's line", func(t *testing.T) {
+	t.Run("folded under a heading", func(t *testing.T) {
 		m, _, _ := byGroupModel(t)
+		m = folding(t, m, groupLine("lumen"))
 		m.moveSessionCursor("ledger")
 		m, _ = pressKeys(m, keySlash, press('l'))
 		sessions := orderedSessions()
 		i := slices.IndexFunc(sessions, func(s Session) bool { return s.Name == "ledger" })
-		sessions[i] = in(acmeAPI, asleepFor("ledger", 0))
+		sessions[i] = in(lumenApp, doing("ledger", agents.Working, 0))
 		m, _ = pressKeys(stood(listed(t, m, sessions)), keyEsc)
-		requireOn(t, m, lineID{lineAsleep, "acme"})
+		requireOn(t, m, groupLine("lumen"))
 		if m.chosenItem() == nil {
 			t.Error("the keys rest")
 		}

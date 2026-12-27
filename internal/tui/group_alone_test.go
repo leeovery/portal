@@ -92,8 +92,9 @@ func TestAGroupIsAloneInEveryOrder(t *testing.T) {
 		order prefs.SessionListMode
 		shown string
 	}{
-		{prefs.ModeByGroup, "[harbour] invoices queue sign-in z1"},
+		{prefs.ModeByGroup, "[harbour] invoices queue sign-in sleeper"},
 		{prefs.ModeMostRecent, "invoices queue sign-in sleeper"},
+		{prefs.ModeAll, "invoices queue sign-in sleeper"},
 		{prefs.ModeByState, harbourAlone},
 	} {
 		m = does(t, m, press('s'))
@@ -390,7 +391,7 @@ func TestEscOnAFailureLeavesTheWarningsUnderIt(t *testing.T) {
 func TestASecondEscOnAFailureDoesItsOwnJob(t *testing.T) {
 	failing := func(m Model) Model {
 		m.failures.add(errDisk)
-		m, _ = pressKeys(m, keyDown) // A key that answers it is no Esc.
+		m, _ = pressKeys(m, press('i')) // A key that answers it is no Esc.
 		return m
 	}
 	esc := func(t *testing.T, m Model) (Model, bool) {
@@ -548,22 +549,29 @@ func TestWhyEveryGroupIsBackIsToldLikeAFailure(t *testing.T) {
 func TestThePickSaysHowManyMarkedAreNotShown(t *testing.T) {
 	marks := func(t *testing.T, on string) Model {
 		m, _ := pressKeys(groupsStage().openGroups(t, on), keyEsc)
-		m, _ = pressKeys(stood(m), press('m'), keyDown, press('m'))
+		m, _ = pressKeys(stood(m), press('m'), keyDown, keyDown, press('m'))
 		return m
 	}
+	fold := func(t *testing.T, m Model) Model { return folding(t, m, groupLine("harbour")) }
 	for name, tt := range map[string]struct {
 		keys []tea.KeyPressMsg
+		then func(*testing.T, Model) Model
 		want string
 	}{
-		"every one shown":         {nil, "2 selected"},
-		"another group alone":     {[]tea.KeyPressMsg{keyG, keyDown, keyDown, keyEnter}, "2 selected, 2 not shown"},
-		"found one of them":       {append(before(letters("queue"), keySlash), keyEnter), "2 selected, 1 not shown"},
-		"their group folded away": {[]tea.KeyPressMsg{press('s'), keyRight}, "2 selected, 2 not shown"},
-		"their group hidden":      {[]tea.KeyPressMsg{press('s'), keyH}, "2 selected, 2 not shown"},
-		"hidden, and shown again": {[]tea.KeyPressMsg{press('s'), keyRight, keyRight}, "2 selected"},
+		"every one shown":         {want: "2 selected"},
+		"another group alone":     {keys: []tea.KeyPressMsg{keyG, keyDown, keyDown, keyEnter}, want: "2 selected, 2 not shown"},
+		"found one of them":       {keys: append(before(letters("queue"), keySlash), keyEnter), want: "2 selected, 1 not shown"},
+		"their group folded away": {keys: []tea.KeyPressMsg{press('s')}, then: fold, want: "2 selected, 2 not shown"},
+		"their group hidden":      {keys: []tea.KeyPressMsg{press('s'), keyH}, want: "2 selected, 2 not shown"},
+		"folded, and open again": {keys: []tea.KeyPressMsg{press('s')}, then: func(t *testing.T, m Model) Model {
+			return fold(t, fold(t, m))
+		}, want: "2 selected"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := does(t, marks(t, "invoices"), tt.keys...)
+			if tt.then != nil {
+				m = tt.then(t, m)
+			}
 			if got := headerText(m); !strings.Contains(got+" ", " "+tt.want+" ") {
 				t.Errorf("the header is %q, want %q", got, tt.want)
 			}
@@ -574,15 +582,15 @@ func TestThePickSaysHowManyMarkedAreNotShown(t *testing.T) {
 // Enter on a group's card row asks to see it.
 func TestAGroupFoldedIsOpenedAsItIsShownAlone(t *testing.T) {
 	s := groupsStage()
-	m := does(t, s.openGroups(t, "queue"), keyEsc, press('s'), keyRight, keyG, keyEnter)
-	wantShown(t, m, "[harbour] invoices queue sign-in z1", showingHarbour+" esc show all")
+	m := does(t, s.openGroups(t, "queue"), keyEsc, press('s'))
+	m = does(t, folding(t, m, groupLine("harbour")), keyG, keyEnter)
+	wantShown(t, m, "[harbour] invoices queue sign-in sleeper", showingHarbour+" esc show all")
 	m = does(t, m, keyEsc)
 	if got := itemsOf(m.sessionList.VisibleItems()); !strings.HasPrefix(got, "[harbour] invoices") {
 		t.Errorf("every group shown again, it folded: %q", got)
 	}
-	m.moveSessionCursor("shuttle")
-	m = does(t, m, keyRight, keyG, keyDown, keyEnter)
-	if got := itemsOf(m.sessionList.VisibleItems()); !strings.HasSuffix(got, " []") {
+	m = does(t, folding(t, m, groupLine("")), keyG, keyDown, keyEnter)
+	if got := itemsOf(m.sessionList.VisibleItems()); !strings.HasSuffix(got, " [ 2]") {
 		t.Errorf("all groups opened one that was folded: %q", got)
 	}
 }
@@ -613,7 +621,7 @@ func TestTheFooterOfAnEmptyGroupNamesWhatWorks(t *testing.T) {
 	}{
 		"the list":     {nil, "s order   g groups   n new   / find   t theme   q quit"},
 		"by group":     {[]tea.KeyPressMsg{press('s')}, "s order   g groups   n new   / find   t theme   q quit"},
-		"an empty box": {[]tea.KeyPressMsg{keySlash}, "esc clear"},
+		"an empty box": {[]tea.KeyPressMsg{keySlash}, "type to filter · esc clear"},
 		"a pick":       {[]tea.KeyPressMsg{press('m')}, "⏎ open   esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {

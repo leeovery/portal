@@ -1,44 +1,44 @@
 
-  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  P O R T A L ▌   all  by state  by group  most recent                   15 running · 22 asleep · 3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ▾ harbour                                                                ? 1  ✓ 1  … 1  · 1  z 9  ! 1
+    ▼ HARBOUR  14
   ▌ ? duplicate invoices                     api                            asking                     4m
     ✓ move secrets out of the cluster        infra                          finished                  22m
     … sign-in redirects twice                web                            working                   11m
     · upgrade the engine                     workflows                      idle                       2h
     ! worker shutdown breaks jobs            api                            not answering
-    z 9 asleep                                                                                          ▸
+    z cost alert overnight                   infra                          asleep                     1d
+    z resize the node pool                   k8s                            asleep                     2d
+    z retry failed webhooks                  api                            asleep                     3d
+    z new billing page                       web                            asleep                     3d
+    z on-call runbook                        docs                           asleep                     4d
+    z rate limits per key                    api                            asleep                     5d
+    z restore drill                          infra                          asleep                     6d
+    z nightly export                         workflows                      asleep                     8d
+    z dark mode                              web                            asleep                    12d
 
-    ▾ orchard                                                                               ? 1  ✓ 2  z 4
+    ▼ ORCHARD  7
     ? checkout on small screens              shop                           asking                     1h
     ✓ compare the two models                 data                           finished                   2h
     ✓ why messages arrive twice              relay                          finished                   3h
-    z 4 asleep                                                                                          ▸
+    z photo uploads                          shop                           asleep                     2d
+    z usage page                             relay                          asleep                     3d
+    z search ranking                         lab                            asleep                     5d
+    z clean the import                       data                           asleep                     9d
 
-    ▾ personal                                                                    ? 1  ✓ 1  … 2  · 2  z 9
+    ▼ PERSONAL  15                                                                               ▼ 5 more
     ? new look for settings                  atelier                        asking                    12m
     ✓ cut the start-up time                  quill                          finished                  35m
     … shape the importer                     tessera                        working                    1m
     … tidy the shell setup                   kiln                           working                   26m
     · pick the icons                         loom                           idle                       4h
     · reading list                           marlow                         idle                       6h
-    z 9 asleep                                                                                          ▸
-
-    ▾ no group                                                                                        $ 1
-    $ dev server                             sundial                        shell                      2m
-
-    1 group hidden: lumen   g groups
-
-
-
-
-
-
-
-
-
-
+    z fix the feed                           pebble                         asleep                     1d
+    z release notes                          foxglove                       asleep                     2d
+    z sync conflicts                         tessera                        asleep                     2d
+    z weather widget                         thicket                        asleep                     4d
+    z print styles                           quill                          asleep                     5d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find       ? help
+  ⏎ open   ␣ preview   s order   g groups   h hide   e edit project   n new   / find                ? help

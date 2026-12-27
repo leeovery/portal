@@ -6,7 +6,6 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/prefs"
 )
 
@@ -22,6 +21,7 @@ type namedOrder struct {
 // orderNames are the orders as the header names them, in the order s and Tab step
 // through them.
 var orderNames = [...]namedOrder{
+	{prefs.ModeAll, "all"},
 	{prefs.ModeByState, "by state"},
 	{prefs.ModeByGroup, "by group"},
 	{prefs.ModeMostRecent, "most recent"},
@@ -41,7 +41,7 @@ func orderFrom(order prefs.SessionListMode, steps int) prefs.SessionListMode {
 			return orderNames[(i+steps)%len(orderNames)].order
 		}
 	}
-	return prefs.ModeByState
+	return prefs.ModeAll
 }
 
 // sessionsHeader is the list's header row: the wordmark, then what the
@@ -50,15 +50,28 @@ func (m Model) sessionsHeader() string {
 	th, w := m.themeState.active, m.contentWidth()
 	left := m.headerLead()
 	room, note := w-lipgloss.Width(left), m.sessionsNote()
-	if m.finding() && note != "" {
-		if beside := room - noteGap - ansi.StringWidth(note); beside >= leastFindCells {
+	if m.finding() && len(note) > 0 {
+		if beside := room - noteGap - cellsOf(note); beside >= leastFindCells {
 			room = beside
 		} else {
-			note = ""
+			note = nil
 		}
 	}
 	left += m.shownInHeader(room)
-	return headerRow(left, headerStyle(th.TextMuted, th, m.colourless).Render(note), w, th, m.colourless)
+	if hidden := m.hiddenNote(); len(hidden) > 0 && w-lipgloss.Width(left) < 1+cellsOf(note) {
+		note = hidden
+	}
+	return headerRow(left, m.inHeader(note), w, th, m.colourless)
+}
+
+// inHeader draws parts on the header's row.
+func (m Model) inHeader(parts []inkedText) string {
+	th := m.themeState.active
+	var drawn strings.Builder
+	for _, p := range parts {
+		drawn.WriteString(headerStyle(p.ink.token(th), th, m.colourless).Bold(p.ink.bold).Render(p.text))
+	}
+	return drawn.String()
 }
 
 // headerLead is the wordmark, and the gap after it.
@@ -117,8 +130,8 @@ type placedOrder struct {
 	from, to int
 }
 
-// placedOrders are the orders the header names: all three, or where they don't fit the
-// one in use alone, cut to the room there is.
+// placedOrders are the orders the header names: every one, or where they don't fit
+// beside how many sessions are hidden the one in use alone, cut to the room there is.
 func (m Model) placedOrders() []placedOrder {
 	if !m.namesOrders() {
 		return nil
@@ -133,6 +146,9 @@ func (m Model) placedOrders() []placedOrder {
 		if o.order == m.sessionListMode {
 			inUse = append(inUse, placedOrder{o, start, min(start+cells, max(start, end))})
 		}
+	}
+	if hidden := m.hiddenNote(); len(hidden) > 0 {
+		end -= 1 + cellsOf(hidden)
 	}
 	if at <= end {
 		return all
@@ -162,40 +178,66 @@ func (m Model) orderInHeader(o namedOrder) string {
 	return rowTokenStyle(lipgloss.NewStyle().Bold(true), th.TextOnSelection, th, true, false).Render(" " + o.name + " ")
 }
 
-// sessionsNote is how many sessions run and how many are asleep, hidden ones
-// included, or of the group shown alone: empty with none, and under the width that
-// has room for it. While finding, it is how many are found.
-func (m Model) sessionsNote() string {
+// sessionsNote is how many sessions run and how many are asleep, or of the group shown
+// alone, and how many are hidden: empty with none, and those hidden alone under the
+// width that has room for the rest. While finding, it is how many are found, those
+// hidden among them.
+func (m Model) sessionsNote() []inkedText {
 	if m.sessionList.searching() {
-		return m.sessionList.matchesNote()
+		return []inkedText{{plain(textMuted), m.sessionList.matchesNote()}}
 	}
+	hidden := m.hiddenNote()
 	running, asleep := 0, 0
 	for _, row := range m.sessionList.all {
 		switch {
-		case m.alone.on && !m.alone.is(row.Place.Group):
+		case m.alone.on && !m.alone.is(row.Place.Group), !m.alone.on && m.sessionList.hides(row):
 		case row.Session.Asleep:
 			asleep++
 		default:
 			running++
 		}
 	}
-	w, _ := m.termDims()
-	switch {
-	case w < wordWidth, running+asleep == 0:
-		return ""
-	case running == 0:
-		return fmt.Sprintf("%d asleep", asleep)
+	var counts []string
+	if running > 0 {
+		counts = append(counts, fmt.Sprintf("%d running", running))
 	}
-	return fmt.Sprintf("%d running · %d asleep", running, asleep)
+	if asleep > 0 || running > 0 {
+		counts = append(counts, fmt.Sprintf("%d asleep", asleep))
+	}
+	if w, _ := m.termDims(); w < wordWidth || len(counts) == 0 {
+		return hidden
+	}
+	if len(hidden) > 0 {
+		counts = append(counts, "")
+	}
+	return append([]inkedText{{plain(textMuted), strings.Join(counts, " · ")}}, hidden...)
+}
+
+// hiddenNote is how many sessions the groups hidden leave off the list, empty for none
+// and where that isn't so: with one group shown alone, or matches in the list's place.
+func (m Model) hiddenNote() []inkedText {
+	if m.alone.on || m.sessionList.searching() {
+		return nil
+	}
+	n := 0
+	for _, row := range m.sessionList.all {
+		if m.sessionList.hides(row) {
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return []inkedText{{bold(accentAttention), fmt.Sprintf("%d hidden", n)}}
 }
 
 func (m Model) filterStyles(styles textinput.Styles) textinput.Styles {
 	th := m.themeState.active
-	styles.Focused.Text = headerStyle(th.TextPrimary, th, m.colourless).Bold(true)
+	styles.Focused.Text = headerStyle(th.AccentAttention, th, m.colourless).Bold(true)
 	styles.Cursor.Blink = false
 	styles.Cursor.Color = lipgloss.NoColor{}
 	if !m.colourless {
-		styles.Cursor.Color = th.AccentPrimary.Color()
+		styles.Cursor.Color = th.AccentAttention.Color()
 	}
 	return styles
 }

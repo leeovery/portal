@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func TestFinder_FindsWhatThePickerDoes(t *testing.T) {
 		if !settled {
 			t.Errorf("%q is left in doubt, though every folder answered", term)
 		}
-		for _, row := range findIn(m.sessionList.all, term) {
+		for _, row := range (sought{text: strings.TrimSpace(term), whole: true}).find(m.sessionList.all) {
 			shown = append(shown, row.Session.Name)
 		}
 		slices.Sort(shown)

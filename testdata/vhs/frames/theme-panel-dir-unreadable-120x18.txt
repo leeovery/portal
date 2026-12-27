@@ -1,17 +1,17 @@
 
-  P O R T A L ▌   by state  by group  most recent
+  P O R T A L ▌   all  by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-    ASKING  3                                                                           │ Themes
+    ▼ ASKING  3                                                                         │ Themes
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
     ? lumen-sync-engine                           lumen                                 │ ⚠ dir unreadable
     ? quill-Ue9fLr                                quill                                 │   solarized-dusk   ⚠ ● light
                                                                                         │   tokyo-night
-    FINISHED  2                                                                         │ ▌ tokyo-night-day
+    ▼ FINISHED  2                                                                       │ ▌ tokyo-night-day
     ✓ lumen webhooks and watchers                 lumen                                 │
     ✓ relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │
-    WORKING  3                                                                          │              ••
+    ▼ WORKING  3                                                                        │              ••
     … orchard-pipeline-code-based                 orchard-pipeline                      │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light

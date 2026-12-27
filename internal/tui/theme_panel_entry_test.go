@@ -532,7 +532,7 @@ func TestPanelRouting_KeyExclusive(t *testing.T) {
 		{
 			name:   "s does not cycle the grouping",
 			press:  tea.KeyPressMsg{Code: 's', Text: "s"},
-			effect: func(m Model, _ tea.Cmd) bool { return m.sessionListMode != prefs.ModeByState },
+			effect: func(m Model, _ tea.Cmd) bool { return m.sessionListMode != prefs.ModeAll },
 			desc:   "the next grouping mode",
 		},
 		{

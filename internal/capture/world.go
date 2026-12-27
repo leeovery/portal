@@ -179,6 +179,29 @@ func sessionsScrolledFixture() *Fixture {
 	return fx
 }
 
+// Every session by name, as a first run opens on them.
+func sessionsAllFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialMode, fx.initialCursor = "sessions-all", prefs.ModeAll, ""
+	return fx
+}
+
+// The four orders named on a phone, beside how many sessions are hidden.
+func sessionsAllPhoneFixture() *Fixture {
+	fx := sessionsAllFixture()
+	fx.name, fx.frame = "sessions-all-phone", phoneSize
+	fx.projectStore = designedProjects("lumen")
+	return fx
+}
+
+// Two states folded, the cursor on one of them.
+func sessionsByStateFoldedFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.folds = "sessions-by-state-folded", prefs.Folds{States: []string{"finished", "asleep"}}
+	fx.initialCursor = "move secrets out of the cluster"
+	return fx
+}
+
 func sessionsMostRecentFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.initialMode = "sessions-most-recent", prefs.ModeMostRecent
@@ -204,24 +227,24 @@ func sessionsNotAnsweringByGroupFixture() *Fixture {
 	return fx
 }
 
-// One group folded, and another's asleep sessions opened, the cursor on the
-// line that opened them.
+// One group folded, the cursor on an asleep session of another's.
 func sessionsByGroupFoldedFixture() *Fixture {
 	fx := sessionsByGroupFixture()
 	fx.name = "sessions-by-group-folded"
-	fx.folds = prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"orchard"}}
+	fx.folds = prefs.Folds{Folded: []string{"harbour"}}
 	fx.initialCursor = "photo uploads"
 	return fx
 }
 
-// The cursor on a line that is no session's: a group's heading, and its asleep ones'.
-// The footer names what works there, → first.
+// The cursor on a line that is no session's, a group's heading. The footer names what
+// works there, folding it first.
 func sessionsOnAHeadingFixture() *Fixture {
 	fx := sessionsByGroupFixture()
 	fx.name, fx.captureKeys = "sessions-on-a-heading", []tea.KeyPressMsg{{Code: tea.KeyUp}}
 	return fx
 }
 
+// The cursor on an asleep session, under those of its group that run.
 func sessionsOnTheAsleepFixture() *Fixture {
 	fx := sessionsByGroupFixture()
 	fx.name, fx.initialCursor = "sessions-on-the-asleep", "upgrade the engine"
@@ -229,7 +252,7 @@ func sessionsOnTheAsleepFixture() *Fixture {
 	return fx
 }
 
-// After a restart every group is its heading and its asleep sessions' line.
+// After a restart every session under every group sleeps.
 func sessionsRestartedByGroupPhoneFixture() *Fixture {
 	fx := sessionsRestartedPhoneFixture()
 	fx.name, fx.initialMode = "sessions-restarted-by-group-phone", prefs.ModeByGroup
@@ -271,7 +294,7 @@ func sessionsSnoozedFixture() *Fixture {
 }
 
 // The box open over the list and what is typed in it finding a hidden group's
-// sessions, asleep ones among them.
+// sessions, asleep ones among them, none of them highlighted.
 func sessionsFindingFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.projectStore = "sessions-finding", designedProjects("harbour")
@@ -287,7 +310,28 @@ func sessionsFindingPhoneFixture() *Fixture {
 
 func sessionsFindingNothingFixture() *Fixture {
 	fx := sessionsFindingFixture()
-	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("harbor")
+	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("zebra")
+	return fx
+}
+
+// Letters found with others between them, the best match first.
+func sessionsFindingScatteredFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-finding-scattered", finding("srt")
+	return fx
+}
+
+// Sessions found by a folder no row of theirs says, which each then does.
+func sessionsFindingFolderFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-finding-folder", finding("sites")
+	return fx
+}
+
+// Without colour what was found is bold, or underlined where all of a name is.
+func sessionsFoundColourlessFixture() *Fixture {
+	fx := sessionsFoundFixture()
+	fx.name, fx.noColor = "sessions-found-colourless", true
 	return fx
 }
 
@@ -304,7 +348,7 @@ func sessionsFoundPhoneFixture() *Fixture {
 	return fx
 }
 
-// The one session found killed, the keys still the list's.
+// The one session found killed, the box open again to be typed in.
 func sessionsFoundLastKilledFixture() *Fixture {
 	fx := sessionsFindingFixture()
 	fx.name, fx.landsEveryRead = "sessions-found-last-killed", true

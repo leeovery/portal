@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 // boxState is how a box stands: at rest, the one the keys are for, or typed in.
@@ -111,11 +112,11 @@ func (t *typing) start(value string) {
 const promptMark = "/ "
 
 // promptBox is a card's one line typed into, over the list it narrows, placeholder
-// standing in it while it is empty.
+// standing in it while it is empty, in the find box's own colour.
 func (p cardPen) promptBox(input textinput.Model, placeholder string) string {
 	row := p.row(p.room(), false)
-	row.put(bold(accentKey), promptMark)
-	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, bold(accentPrimary)))
+	row.put(bold(accentAttention), promptMark)
+	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, accentAttention))
 	if input.Value() == "" {
 		row.put(plain(textSubtle), " "+placeholder)
 	}
@@ -159,7 +160,7 @@ func (t *typing) step(msg tea.Msg) (typingStep, tea.Cmd) {
 func (t typing) value() string { return strings.TrimSpace(t.input.Value()) }
 
 func (p cardPen) typing(t typing, room int) string {
-	return p.typed(t.input.Value(), t.input.Position(), room, bold(accentAttention))
+	return p.typed(t.input.Value(), t.input.Position(), room, textPrimary)
 }
 
 // cardField is a field's rows, its label first, and which of them must be in view
@@ -202,16 +203,17 @@ func (c *card) fields(p cardPen, fields []cardField, focus int) {
 	c.airy, c.rows, c.row = true, len(rows), func(i int) string { return rows[i] }
 }
 
-// typed is value being typed, in room cells, its cursor a block over the letter
-// it is on.
-func (p cardPen) typed(value string, cursor, room int, at ink) string {
+// typed is value being typed, in room cells and in the token given, its cursor a block
+// over the letter it is on.
+func (p cardPen) typed(value string, cursor, room int, token func(theme.Theme) theme.Token) string {
+	written, at := bold(token), bold(accentAttention)
 	text, on := windowed(value, cursor, room)
 	runes := []rune(text)
 	if on == len(runes) {
-		return p.inked(bold(textPrimary), text) + p.inked(at, cursorBlock)
+		return p.inked(written, text) + p.inked(at, cursorBlock)
 	}
 	under := p.row(0, false).style(at).Reverse(true).Render(string(runes[on]))
-	return p.inked(bold(textPrimary), string(runes[:on])) + under + p.inked(bold(textPrimary), string(runes[on+1:]))
+	return p.inked(written, string(runes[:on])) + under + p.inked(written, string(runes[on+1:]))
 }
 
 const cursorBlock = "█"

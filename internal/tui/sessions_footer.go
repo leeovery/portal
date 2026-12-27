@@ -13,7 +13,7 @@ import (
 // right where they don't fit. Each is worded by the page's keymap.
 var (
 	footerKeys        = []string{openKeyGlyph, previewKeyGlyph, "s", groupsKey, "n", snoozeKey, "/", "m"}
-	groupedFooterKeys = []string{openKeyGlyph, previewKeyGlyph, "s", foldKeyGlyph, groupsKey, hideKey, "e", "n", "/"}
+	groupedFooterKeys = []string{openKeyGlyph, previewKeyGlyph, "s", groupsKey, hideKey, "e", "n", "/"}
 	// foundKeys are for the matches a filter was left on, its box closed.
 	foundKeys     = []string{openKeyGlyph, previewKeyGlyph, snoozeKey, "/", "esc", renameKey, killKey, "m"}
 	emptyListKeys = []string{"n", groupsKey, "t", "q"}
@@ -25,9 +25,6 @@ var (
 // Within a filter or a pick, a key does what these say, whatever it does on the
 // list.
 var (
-	noMatchKeys     = []keymapEntry{{Key: "esc", Action: "clear"}}
-	findingKeys     = []keymapEntry{{Key: openKeyGlyph, Action: "open", OfSession: true}, {Key: "⇥", Action: "more keys"}, {Key: "esc", Action: "clear"}, {Key: "↑↓", Action: "move"}}
-	pickFindingKeys = []keymapEntry{{Key: "⏎", Action: "browse"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
 	pickingNoneKeys = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "esc", Action: "cancel"}}
 	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick", OfSession: true}, {Key: previewKeyGlyph, Action: "preview", OfSession: true}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
 )
@@ -55,23 +52,14 @@ func reworded(entries []keymapEntry, words map[string]string) []keymapEntry {
 	return entries
 }
 
-// The box owns the keyboard while it is open, so it comes before a pick under way.
 func (m Model) keysForNow() []keymapEntry {
 	switch {
-	case m.sessionListNoMatches() && m.sessionList.SettingFilter():
-		return noMatchKeys
-	case m.sessionListNoMatches() && m.multiSelectMode:
-		return pickingNoneKeys
 	case m.sessionListEmpty():
 		return keysNamed(m.sessionsHelpKeymap(), emptyListKeys)
 	case m.emptyAlone() != "":
 		return m.keysForNoRow()
-	case m.sessionList.SettingFilter() && m.multiSelectMode:
-		return pickFindingKeys
 	case m.multiSelectMode:
 		return m.workingHere(pickingKeys)
-	case m.sessionList.SettingFilter():
-		return m.working(findingKeys)
 	case m.finding():
 		return reworded(m.working(keysNamed(m.sessionsHelpKeymap(), foundKeys)), foundWords)
 	case m.sessionListMode == prefs.ModeByGroup:
@@ -85,16 +73,18 @@ func (m Model) working(entries []keymapEntry) []keymapEntry {
 	return slices.DeleteFunc(slices.Clone(entries), func(e keymapEntry) bool { return !m.worksHere(e) })
 }
 
-// workingHere is working where the line can fold. On one that is no session's, a
-// heading or a group's asleep sessions, → comes first, for what it does there.
+// workingHere is working where the line may be a heading, which ⏎ folds or opens.
 func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
 	entries = m.working(entries)
-	f, folds := m.foldOf(m.highlighted())
-	if _, onSession := m.previewed(); !folds || onSession {
+	heading, ok := m.highlighted().(HeadingItem)
+	if !ok {
 		return entries
 	}
-	entries = dropKeymapKey(entries, foldKeyGlyph)
-	return slices.Insert(entries, 0, keymapEntry{Key: foldKeyGlyph, Action: f.word()})
+	does := "fold"
+	if heading.folded {
+		does = "open"
+	}
+	return slices.Insert(dropKeymapKey(entries, openKeyGlyph), 0, keymapEntry{Key: openKeyGlyph, Action: does})
 }
 
 // worksHere reports whether e does anything of use on the line under the cursor. The
@@ -116,10 +106,7 @@ func (m Model) worksHere(e keymapEntry) bool {
 // keysForNoRow are those of the ones keysForNow would name that do anything where the
 // one group shown has no session.
 func (m Model) keysForNoRow() []keymapEntry {
-	switch {
-	case m.sessionList.SettingFilter():
-		return noMatchKeys
-	case m.multiSelectMode:
+	if m.multiSelectMode {
 		return pickingNoneKeys
 	}
 	return keysNamed(m.sessionsHelpKeymap(), emptyGroupKeys)
@@ -144,6 +131,40 @@ const (
 	// footerHelpGap parts the help key from the last key before it.
 	footerHelpGap = 2
 )
+
+// sessionsFooter is the footer: the keys of the list, or while the find box is open its
+// own, since every key that types goes in that, the help's among them.
+func (m Model) sessionsFooter() string {
+	w, th := m.contentWidth(), m.themeState.active
+	if !m.sessionList.SettingFilter() {
+		return renderSessionsFooter(m.footerEntries(), w, th, m.colourless)
+	}
+	var said []inkedText
+	for _, next := range m.typingHints() {
+		if len(said) > 0 {
+			next = slices.Concat([]inkedText{{plain(textMuted), " · "}}, next)
+		}
+		if cellsOf(said)+cellsOf(next) > w {
+			break
+		}
+		said = append(said, next...)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, footerTopRule(w, th, m.colourless), headerRow(m.inHeader(said), "", w, th, m.colourless))
+}
+
+// typingHints are what the footer says while the find box is open, but for the way to
+// the results where there are none.
+func (m Model) typingHints() [][]inkedText {
+	hints := [][]inkedText{
+		{{bold(accentAttention), "type"}, {plain(textMuted), " to filter"}},
+		{{bold(accentKey), "↵"}, {plain(textMuted), " / "}, {bold(accentKey), "↓"}, {plain(textMuted), " browse results"}},
+		{{plain(textMuted), "esc clear"}},
+	}
+	if len(m.sessionList.VisibleItems()) == 0 {
+		return slices.Delete(hints, 1, 2)
+	}
+	return hints
+}
 
 // renderSessionsFooter is the footer's rule and its row of keys, what each does
 // beside it. Those that don't fit w go from the right, the help key staying.

@@ -1,11 +1,11 @@
 
-  P O R T A L ▌   by state  by group  most recent
+  P O R T A L ▌   all  by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ This Mac restarted at 08:12. Everything is asleep until you open
   ▌ it.
 
-    RUNNING BEFORE THE RESTART  16
+    ▼ RUNNING BEFORE THE RESTART  16
   ▌ z duplicate invoices               was asking                   4m
     z new look for settings            was asking                  12m
     z checkout on small screens        was asking                   1h
@@ -23,7 +23,7 @@
     z reading list                     was idle                     6h
     z dev server                       was a shell                  2m
 
-    ASLEEP BEFORE THAT  24                                   ▼ 17 more
+    ▼ ASLEEP BEFORE THAT  24                                 ▼ 17 more
     z cost alert overnight             harbour/infra                1d
     z fix the feed                     pebble                       1d
     z resize the node pool             harbour/k8s                  2d

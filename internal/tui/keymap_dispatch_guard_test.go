@@ -70,7 +70,10 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 		"⏎": {press: tea.KeyPressMsg{Code: tea.KeyEnter}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
 			updated, cmd := m.updateSessionList(tea.KeyPressMsg{Code: tea.KeyEnter})
-			return isQuitCmd(cmd) && updated.(Model).selected == "alpha"
+			folding := groupedGuardModel(t)
+			folding.sessionList.moveTo(groupLine("work"))
+			folding = pressSession(t, folding, keyEnter)
+			return isQuitCmd(cmd) && updated.(Model).selected == "alpha" && folding.folds[groupLine("work")]
 		}},
 		"?": {press: keyRune('?'), honour: func(t *testing.T) bool {
 			return pressSession(t, sessionsGuardModel(t), keyRune('?')).modal == modalHelp
@@ -84,7 +87,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m := sessionsGuardModel(t)
 			m.sessionList.filterTo("a", list.Filtering)
 			stepped := pressSession(t, sessionsGuardModel(t), keyTab).sessionListMode
-			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied && stepped == prefs.ModeByGroup
+			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied && stepped == nextOrder(sessionsGuardModel(t).sessionListMode)
 		}},
 		"␣": {press: tea.KeyPressMsg{Code: tea.KeySpace}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -97,11 +100,6 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			before := m.sessionListMode
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 's', Text: "s"})
 			return m.activePage == PageSessions && m.sessionListMode != before
-		}},
-		"→": {press: tea.KeyPressMsg{Code: tea.KeyRight}, honour: func(t *testing.T) bool {
-			m := groupedGuardModel(t)
-			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
-			return m.folds.folded["work"]
 		}},
 		"h": {press: tea.KeyPressMsg{Code: 'h', Text: "h"}, honour: func(t *testing.T) bool {
 			_, cmd := groupedGuardModel(t).updateSessionList(tea.KeyPressMsg{Code: 'h', Text: "h"})

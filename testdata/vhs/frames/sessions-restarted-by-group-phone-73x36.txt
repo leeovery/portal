@@ -1,36 +1,36 @@
 
-  P O R T A L ▌   by state  by group  most recent
+  P O R T A L ▌   all  by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ This Mac restarted at 08:12. Everything is asleep until you open
   ▌ it.
 
-    ▾ harbour                                                     z 14
-  ▌ z 14 asleep                                                      ▸
+    ▼ HARBOUR  14
+    z worker shutdown breaks jobs      api                          3m
+  ▌ z duplicate invoices               api                          4m
+    z sign-in redirects twice          web                         11m
+    z move secrets out of the cluster  infra                       22m
+    z upgrade the engine               workflows                    2h
+    z cost alert overnight             infra                        1d
+    z resize the node pool             k8s                          2d
+    z retry failed webhooks            api                          3d
+    z new billing page                 web                          3d
+    z on-call runbook                  docs                         4d
+    z rate limits per key              api                          5d
+    z restore drill                    infra                        6d
+    z nightly export                   workflows                    8d
+    z dark mode                        web                         12d
 
-    ▾ lumen                                                        z 3
-    z 3 asleep                                                       ▸
+    ▼ LUMEN  3
+    z booking calendar                 web                          5h
+    z opening hours                    web                          4d
+    z email templates                  api                          7d
 
-    ▾ orchard                                                      z 5
-    z 5 asleep                                                       ▸
-
-    ▾ no group                                                    z 18
-    z 18 asleep                                                      ▸
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    ▼ ORCHARD  5                                             ▼ 19 more
+    z checkout on small screens        shop                         1h
+    z compare the two models           data                         2h
+    z photo uploads                    shop                         2d
+    z search ranking                   lab                          5d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  → open asleep   s order   g groups   h hide   n new   / find   ? help
+  ⏎ open   ␣ preview   s order   g groups   h hide               ? help

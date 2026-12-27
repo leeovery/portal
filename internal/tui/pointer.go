@@ -56,11 +56,10 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// tapAt is what a press at x, y lands on, nil for nothing that a tap acts on. A
-// heading and a line that folds are drawn as rows, but open nothing.
+// tapAt is what a press at x, y lands on, nil for nothing that a tap acts on.
 func (m Model) tapAt(x, y int) *tapTarget {
 	meant, seen := m.tapped(x, y)
-	if meant.id.kind != lineSession && meant.order == (namedOrder{}) {
+	if meant.id == (lineID{}) && meant.order == (namedOrder{}) {
 		return nil
 	}
 	return &tapTarget{place: meant, seen: seen}
@@ -132,7 +131,8 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		}
 		m.preview.scrollBy(lines, m.previewRoom())
 		return m, nil
-	case m.activePage != PageSessions:
+	case m.activePage != PageSessions || m.filterFocused():
+		// An arrow would hand the letters typed next to the list's keys.
 		return m, nil
 	}
 	return m.Update(tea.KeyPressMsg{Code: code})
@@ -242,21 +242,27 @@ func (m Model) orderTapped(tapped namedOrder) (tea.Model, tea.Cmd) {
 	return m.putInOrder(tapped.order), nil
 }
 
-// A tap in multi-select marks the row, as m does: Enter there commits the whole
-// marked set, which a tap on one row must not. The handlers are called directly
-// rather than through a synthesised key, so a tap opens its row even while the
-// filter input holds the keyboard. One on no line of the list any more is left
-// alone.
+// A tap on a heading folds it or opens it. One in multi-select marks the row, as m does:
+// Enter there commits the whole marked set, which a tap on one row must not. One with
+// the find box open hands the keys to what it found, as Enter there does. One on no line
+// of the list any more is left alone.
 func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
-	if !m.highlight(tapped) {
+	if indexOf(tapped, m.sessionList.VisibleItems()) < 0 {
 		return m, nil
 	}
+	if m.sessionList.SettingFilter() {
+		m.sessionList.applyFilter()
+	}
+	m.highlight(tapped)
 	m.resting = time.Time{}
 	if m.flashText != "" {
 		m.clearFlash()
 	}
 	if m.abortBannerText != "" {
 		(&m).clearAbortBanner()
+	}
+	if heading, ok := m.chosenItem().(HeadingItem); ok {
+		return m.foldHeading(heading), nil
 	}
 	if m.multiSelectMode {
 		return m.handleMultiSelectToggle()

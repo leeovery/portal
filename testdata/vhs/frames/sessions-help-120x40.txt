@@ -1,18 +1,18 @@
 
 
 
+
                                 ╭──────────────────────────────────────────────────────╮
                                 │  ? Keybindings                            esc close  │
                                 ├──────────────────────────────────────────────────────┤
                                 │  ↑/↓          Move between sessions                  │
                                 │  ^↑/↓         Page the list, or the preview if open  │
-                                │  ⏎            Open the session                       │
+                                │  ⏎            Open the session, or fold a heading    │
                                 │  ␣            Open or close the preview              │
                                 │  ⇧↑/↓         Scroll the preview                     │
                                 │  Home/End     Go to the preview's top or foot        │
-                                │  s            Order by state, group or most recent   │
-                                │  ⇥            Next order, or act on a match found    │
-                                │  →            Fold or open a group, or its asleep    │
+                                │  s            All, by state, group or most recent    │
+                                │  ⇥            Next order, or go to the matches       │
                                 │  h            Hide the group, when by group          │
                                 │  g            Show one group, hide or edit them      │
                                 │  n            Start a new session                    │

@@ -1,5 +1,5 @@
 
-  P O R T A L ▌   by state  by group  most recent                                                12 running · 0 asleep
+  P O R T A L ▌   all  by state  by group  most recent                                           12 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ ⚠ Portal couldn't replace its save daemon — the old one is still saving.                               esc dismiss
@@ -9,25 +9,25 @@
   ▌   Portal couldn't record that it has started — it will start in full again on the next command.
   ▌   Check `portal doctor` or ~/.config/portal/state/portal.log.
 
-    ASKING  3
+    ▼ ASKING  3
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
     ? lumen-sync-engine                           lumen                                                            4h
     ? quill-Ue9fLr                                quill                                                           14h
 
-    FINISHED  2
+    ▼ FINISHED  2
     ✓ lumen webhooks and watchers                 lumen                                                            1h
     ✓ relay-v1-api-Hq7wNe                         relay                                                            7h
 
-    WORKING  3
+    ▼ WORKING  3
     … orchard-pipeline-code-based                 orchard-pipeline                                                 3m
     … atelier-web-m4TzpD                          atelier                                                          2h
     … loom-p84cXa                                 loom                                                            11h
 
-    IDLE  2
+    ▼ IDLE  2
     · kiln-relayx-explore                         kiln                                                            31m
     · kiln-aws-migration                          kiln                                                             5h
 
-    SHELL  2
+    ▼ SHELL  2
     $ tessera-proxy-Vb3kQw                        tessera                                                          1h
     $ relayx-3RJDWA                               relayx                                                           9h
 

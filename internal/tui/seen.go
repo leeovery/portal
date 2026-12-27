@@ -68,7 +68,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
 	switch {
 	case own:
-		m.noteOwn(was, now)
+		m.noteOwn(was, now, msg)
 		m.noteOwnBehind(was, now)
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
@@ -102,12 +102,11 @@ func (l look) cameUp(was look) bool {
 // noteOwn notes what the user's own key or tap changed. One that gives them another
 // list, or opens or closes the preview, forgets every picture, and one that moves what
 // is in view leaves no picture's rows to be tapped. One that changes what the header
-// names, as a pick begun does, has a tap there go by what it then names. Typing that
-// leaves text in the filter's box puts the highlight on a match, which ends a rest.
-// Taking the filter away ends none, and begins one where the highlight isn't on the
+// names, as a pick begun does, has a tap there go by what it then names. Taking the
+// filter away ends no rest, and begins one where the highlight isn't on the
 // match the user left it on or, that being none, on what the filter began on. An arrow
 // or a tap has seen to the rest itself, and any other key leaves it.
-func (m *Model) noteOwn(was, now look) {
+func (m *Model) noteOwn(was, now look, msg tea.Msg) {
 	typed := was.filter != now.filter
 	switch {
 	case typed || was.form != now.form || !slices.Equal(was.lines, now.lines):
@@ -124,11 +123,9 @@ func (m *Model) noteOwn(was, now look) {
 			m.pictures[i].orders = now.orders
 		}
 	}
-	emptied := now.filter == "" && (typed || was.typing && !now.typing && was.highlighted != now.highlighted)
-	switch {
-	case was.typing && typed && now.filter != "":
-		m.resting = time.Time{}
-	case emptied && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began), was.began):
+	_, tapped := msg.(tea.MouseReleaseMsg)
+	takenAway := now.filter == "" && !now.typing && (typed || was.typing) && !tapped
+	if takenAway && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began), was.began) {
 		m.restKeys()
 	}
 }

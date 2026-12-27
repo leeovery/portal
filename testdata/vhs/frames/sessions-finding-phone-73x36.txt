@@ -1,8 +1,8 @@
 
-  P O R T A L ▌   / harb█                                      14 of 40
+  P O R T A L ▌   / harb█                                      15 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
-  ▌ ? duplicate invoices               harbour/api                  4m
+      session                          group/project               for
+    ? duplicate invoices               harbour/api                  4m
     ✓ move secrets out of the cluster  harbour/infra               22m
     … worker shutdown breaks jobs      harbour/api                  3m
     … sign-in redirects twice          harbour/web                 11m
@@ -16,7 +16,7 @@
     z restore drill                    harbour/infra                6d
     z nightly export                   harbour/workflows            8d
     z dark mode                        harbour/web                 12d
-
+    z search ranking                   orchard/lab                  5d
 
 
 
@@ -33,4 +33,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ⇥ more keys   esc clear   ↑↓ move                     ? help
+  type to filter · ↵ / ↓ browse results · esc clear

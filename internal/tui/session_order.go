@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 
 	"charm.land/bubbles/v2/list"
@@ -10,45 +9,84 @@ import (
 )
 
 // arrangement is the sessions as the list shows them: the items its cursor can
-// rest on, in one of the three orders.
+// rest on, in one of the orders.
 type arrangement struct {
 	order prefs.SessionListMode
 	items []list.Item
-	// all is every session, one flat list in state order, which a filter looks
+	// into is the heading each session folded away is under, by the session's own line.
+	into map[lineID]lineID
+	// all is every session in the order given, with no headings, which a filter looks
 	// through: those folded away and those of hidden groups among them.
 	all []SessionItem
 	// hidden are the groups left off the list, by name, and alone the one it shows
 	// in place of all of them.
 	hidden []string
 	alone  groupAlone
-	// sinceStop is whether any session listed ran until the sessions' last stop
-	// and has slept since.
-	sinceStop bool
 }
 
 // arrange puts rows in the order given, folded as folds has it, less the groups
 // hidden, or those of the group alone where there is one.
 func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidden []string, alone groupAlone) arrangement {
-	a := arrangement{order: order, all: slices.SortedFunc(slices.Values(rows), byState), hidden: hidden, alone: alone}
-	shown := slices.DeleteFunc(slices.Clone(a.all), func(row SessionItem) bool {
+	a := arrangement{order: order, into: map[lineID]lineID{}, hidden: hidden, alone: alone}
+	off := func(row SessionItem) bool {
 		if alone.on {
 			return !alone.is(row.Place.Group)
 		}
-		return row.Place.Group != "" && slices.Contains(hidden, row.Place.Group)
-	})
+		return a.hides(row)
+	}
+	since := anyStopped(slices.DeleteFunc(slices.Clone(rows), off))
+	a.all = slices.SortedFunc(slices.Values(rows), comparing(order, since))
+	shown := slices.DeleteFunc(slices.Clone(a.all), off)
 	switch order {
 	case prefs.ModeByGroup:
-		a.items = groupItems(shown, folds)
-	case prefs.ModeMostRecent:
-		slices.SortStableFunc(shown, byRecency)
-		a.items = sessionItems(shown)
+		a.putUnderHeadings(shown, groupHeading, folds)
+	case prefs.ModeByState:
+		a.putUnderHeadings(shown, func(row SessionItem) HeadingItem { return sectionHeading(sectionOf(row.Session, since)) }, folds)
 	default:
-		if a.sinceStop = anyStopped(shown); a.sinceStop {
-			slices.SortStableFunc(shown, bySection)
-		}
 		a.items = sessionItems(shown)
 	}
 	return a
+}
+
+// comparing is how two sessions stand in order. since is whether any listed was ended by
+// a stop and sleeps still.
+func comparing(order prefs.SessionListMode, since bool) func(a, b SessionItem) int {
+	switch {
+	case order == prefs.ModeByGroup:
+		return inGroups
+	case order == prefs.ModeByState && since:
+		return bySection
+	case order == prefs.ModeByState:
+		return byState
+	case order == prefs.ModeMostRecent:
+		return byRecency
+	}
+	return func(a, b SessionItem) int { return compareShown(a.Session, b.Session) }
+}
+
+// hides reports whether row is of a group left off the list.
+func (a arrangement) hides(row SessionItem) bool {
+	return row.Place.Group != "" && slices.Contains(a.hidden, row.Place.Group)
+}
+
+// putUnderHeadings has the items be rows, those of one heading together already, under
+// their headings, those a heading has folded away left out.
+func (a *arrangement) putUnderHeadings(rows []SessionItem, headingOf func(SessionItem) HeadingItem, folds folds) {
+	at, over := -1, HeadingItem{}
+	for _, row := range rows {
+		if heading := headingOf(row); at < 0 || heading.id != over.id {
+			at, over = len(a.items), heading
+			over.folded = folds[over.id]
+			a.items = append(a.items, over)
+		}
+		over = over.holding(row.Session)
+		a.items[at] = over
+		if over.folded {
+			a.into[row.lineID()] = over.id
+			continue
+		}
+		a.items = append(a.items, row)
+	}
 }
 
 // byState puts the state that most wants the user first and, in one state, the
@@ -71,19 +109,10 @@ func sessionItems(rows []SessionItem) []list.Item {
 	return items
 }
 
-// groupItems puts rows, in state order already, under their groups' headings:
-// the groups by name, then the sessions in none.
-func groupItems(rows []SessionItem, folds folds) []list.Item {
-	byGroup := map[string][]SessionItem{}
-	for _, row := range rows {
-		key := foldKey(row.Place.Group)
-		byGroup[key] = append(byGroup[key], row)
-	}
-	var items []list.Item
-	for _, key := range slices.SortedFunc(maps.Keys(byGroup), noGroupLast) {
-		items = append(items, oneGroupsItems(byGroup[key], folds)...)
-	}
-	return items
+// inGroups puts the sessions of a group together, the groups by name and then those in
+// none, and the asleep ones of each after its others.
+func inGroups(a, b SessionItem) int {
+	return cmp.Or(noGroupLast(foldKey(a.Place.Group), foldKey(b.Place.Group)), awakeFirst(a.Session, b.Session), byState(a, b))
 }
 
 func noGroupLast(a, b string) int {
@@ -93,30 +122,12 @@ func noGroupLast(a, b string) int {
 	return cmp.Compare(a, b)
 }
 
-func oneGroupsItems(rows []SessionItem, folds folds) []list.Item {
-	group := rows[0].Place.Group
-	heading := GroupItem{Group: group, Folded: folds.folded[foldKey(group)]}
-	var asleep []SessionItem
-	var items []list.Item
-	for _, row := range rows {
-		heading.Counts[row.Session.state()]++
-		if row.Session.state() == stateAsleep {
-			asleep = append(asleep, row)
-			continue
-		}
-		items = append(items, row)
+func awakeFirst(a, b Session) int {
+	switch asleep := a.state() == stateAsleep; {
+	case asleep == (b.state() == stateAsleep):
+		return 0
+	case asleep:
+		return 1
 	}
-	items = append([]list.Item{heading}, items...)
-	if heading.Folded {
-		return items[:1]
-	}
-	if len(asleep) == 0 {
-		return items
-	}
-	line := AsleepItem{Group: group, Count: len(asleep), Open: folds.asleepOpen[foldKey(group)]}
-	items = append(items, line)
-	if line.Open {
-		items = append(items, sessionItems(asleep)...)
-	}
-	return items
+	return -1
 }

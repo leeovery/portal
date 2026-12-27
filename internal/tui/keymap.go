@@ -28,10 +28,8 @@ const helpKey = "?"
 const previewKeyGlyph = "␣"
 
 const (
-	// openKeyGlyph opens the session under the cursor.
+	// openKeyGlyph opens the session under the cursor, and folds or opens a heading.
 	openKeyGlyph = "⏎"
-	// foldKeyGlyph folds what the cursor is on, or opens it.
-	foldKeyGlyph = "→"
 	// hideKey hides the group the cursor is in.
 	hideKey = "h"
 	// snoozeKey, renameKey and killKey are for the session under the cursor.
@@ -47,13 +45,12 @@ func sessionsKeymap() []keymapEntry {
 	return []keymapEntry{
 		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move between sessions"},
 		{Key: "^↑/↓", Action: "page", HelpAction: "Page the list, or the preview if open"},
-		{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session", OfSession: true},
+		{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session, or fold a heading", OfSession: true},
 		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Open or close the preview", OfSession: true},
 		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview"},
 		{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the preview's top or foot"},
-		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
-		{Key: "⇥", Action: "more keys", HelpAction: "Next order, or act on a match found"},
-		{Key: foldKeyGlyph, Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
+		{Key: "s", Action: "order", HelpAction: "All, by state, group or most recent"},
+		{Key: "⇥", Action: "next", HelpAction: "Next order, or go to the matches"},
 		{Key: hideKey, Action: "hide", HelpAction: "Hide the group, when by group"},
 		{Key: groupsKey, Action: "groups", HelpAction: "Show one group, hide or edit them"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},

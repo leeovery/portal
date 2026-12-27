@@ -1,26 +1,26 @@
 
-  P O R T A L ▌   by state  by group  most recent
+  P O R T A L ▌   all  by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-    ASKING  3                                                                           │ Themes
+    ▼ ASKING  3                                                                         │ Themes
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
     ? lumen-sync-engine                           lumen                                 │   aurora-glow   ⚠ bad syntax
     ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
                                                                                         │   horizon
-    FINISHED  2                                                                         │   My Gorgeous Midnight Pa… ⚠
+    ▼ FINISHED  2                                                                       │   My Gorgeous Midnight Pa… ⚠
     ✓ lumen webhooks and watchers                 lumen                                 │   nord
     ✓ relay-v1-api-Hq7wNe                         relay                                 │   nord-frost        ⚠ ● dark
                                                                                         │   nord-wave
-    WORKING  3                                                                          │ ▌ tokyo-night
+    ▼ WORKING  3                                                                        │ ▌ tokyo-night
     … orchard-pipeline-code-based                 orchard-pipeline                      │   tokyo-night-day    ● light
     … atelier-web-m4TzpD                          atelier                               │
     … loom-p84cXa                                 loom                                  │
                                                                                         │
-    IDLE  2                                                                             │
+    ▼ IDLE  2                                                                           │
     · kiln-relayx-explore                         kiln                                  │
     · kiln-aws-migration                          kiln                                  │
                                                                                         │
-    SHELL  2                                                                            │
+    ▼ SHELL  2                                                                          │
     $ tessera-proxy-Vb3kQw                        tessera                               │
     $ relayx-3RJDWA                               relayx                                │
                                                                                         │

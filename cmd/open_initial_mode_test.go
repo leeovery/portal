@@ -42,7 +42,7 @@ func orderShown(t *testing.T, deps tui.Deps, keys ...tea.KeyPressMsg) string {
 
 func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
 	for mode, want := range map[prefs.SessionListMode]string{
-		prefs.ModeByState: "by state", prefs.ModeByGroup: "by group", prefs.ModeMostRecent: "most recent",
+		prefs.ModeAll: "all", prefs.ModeByState: "by state", prefs.ModeByGroup: "by group", prefs.ModeMostRecent: "most recent",
 	} {
 		deps := testPickerDeps()
 		deps.InitialMode = mode
@@ -56,13 +56,13 @@ func TestBuildTUIModel_InjectsPersister(t *testing.T) {
 	persister := &fakeModePersister{}
 	deps := testPickerDeps()
 	deps.ModePersister = persister
-	if got := orderShown(t, deps, keyS); got != "by group" || persister.calls != 1 || persister.last != prefs.ModeByGroup {
-		t.Errorf("s shows %q and kept %q in %d writes, want by group kept once", got, persister.last, persister.calls)
+	if got := orderShown(t, deps, keyS); got != "by state" || persister.calls != 1 || persister.last != prefs.ModeByState {
+		t.Errorf("s shows %q and kept %q in %d writes, want by state kept once", got, persister.last, persister.calls)
 	}
 
 	deps.ModePersister = nil
-	if got := orderShown(t, deps, keyS); got != "by group" {
-		t.Errorf("with nowhere to keep it, s shows %q, want by group", got)
+	if got := orderShown(t, deps, keyS); got != "by state" {
+		t.Errorf("with nowhere to keep it, s shows %q, want by state", got)
 	}
 }
 
@@ -86,7 +86,7 @@ func loadInitialModeForTest(t *testing.T) prefs.SessionListMode {
 	t.Helper()
 	load, err := loadPrefsStore()
 	if err != nil || load.Store == nil {
-		return prefs.ModeByState
+		return prefs.ModeAll
 	}
 	mode, _ := load.Store.Load()
 	return mode
@@ -97,10 +97,10 @@ func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
 		file string
 		want prefs.SessionListMode
 	}{
-		"no prefs file":                   {"", prefs.ModeByState},
+		"no prefs file":                   {"", prefs.ModeAll},
 		"an order kept":                   {`{"session_list_mode":"most-recent"}`, prefs.ModeMostRecent},
-		"an order Portal no longer has":   {`{"session_list_mode":"by-project"}`, prefs.ModeByState},
-		"a file that doesn't read as one": {"{ this is not json", prefs.ModeByState},
+		"an order Portal no longer has":   {`{"session_list_mode":"by-project"}`, prefs.ModeAll},
+		"a file that doesn't read as one": {"{ this is not json", prefs.ModeAll},
 	} {
 		t.Run(name, func(t *testing.T) {
 			setPrefsFile(t, tt.file)
@@ -119,8 +119,8 @@ func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
 		deps := testPickerDeps()
 		deps.InitialMode, deps.ModePersister = loadInitialModeForTest(t), load.Store
 		orderShown(t, deps, keyS)
-		if got := loadInitialModeForTest(t); got != prefs.ModeByGroup {
-			t.Errorf("the picker opens %q next, want by group", got)
+		if got := loadInitialModeForTest(t); got != prefs.ModeByState {
+			t.Errorf("the picker opens %q next, want by state", got)
 		}
 	})
 }
