@@ -33,7 +33,7 @@ func splitFooterRow(row string) (cluster, anchor string) {
 // its list names.
 func sessionsFooterAt(t *testing.T, w int) string {
 	t.Helper()
-	return renderSessionsFooter(sessionsFooterKeys(), w, testDarkTheme(t), false)
+	return renderSessionsFooter(hintsOf(sessionsFooterKeys()), w, testDarkTheme(t), false)
 }
 
 func TestFooterRevision_SessionsPinnedCopy(t *testing.T) {
@@ -111,7 +111,7 @@ func TestFooterRevision_BlockedThemeKeyFilteredInLockstep(t *testing.T) {
 			if got := keymapHasKey(m.sessionsHelpKeymap(), "t"); got == colourless {
 				t.Errorf("the keymap lists t: %t", got)
 			}
-			if row := footerRowVisible(t, renderSessionsFooter(keysNamed(m.sessionsHelpKeymap(), emptyListKeys), m.contentWidth(), m.themeState.active, colourless)); strings.Contains(row, "t theme") == colourless {
+			if row := footerRowVisible(t, renderSessionsFooter(hintsOf(keysNamed(m.sessionsHelpKeymap(), emptyListKeys)), m.contentWidth(), m.themeState.active, colourless)); strings.Contains(row, "t theme") == colourless {
 				t.Errorf("the footer of an empty list reads %q", row)
 			}
 			m.modal = modalHelp

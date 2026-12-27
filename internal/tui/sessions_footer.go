@@ -151,20 +151,27 @@ func (m Model) sessionsFooter() string {
 	if m.multiSelectMode {
 		return renderFooter(hintsOf(entries), nil, w, th, m.colourless)
 	}
-	return renderSessionsFooter(entries, w, th, m.colourless)
+	hints := hintsOf(entries)
+	if m.noGroupsYet() {
+		// The band says there are none, and only this key makes one.
+		for i, e := range entries {
+			hints[i].stays = hints[i].stays || e.Key == groupsKey
+		}
+	}
+	return renderSessionsFooter(hints, w, th, m.colourless)
 }
 
-// renderSessionsFooter is the footer naming entries, the help key at its right.
-func renderSessionsFooter(entries []keymapEntry, w int, th theme.Theme, colourless bool) string {
+// renderSessionsFooter is the footer of hints, the help key at its right.
+func renderSessionsFooter(hints []footerHint, w int, th theme.Theme, colourless bool) string {
 	help := []inkedText{{plain(accentPrimary), helpKey}, {plain(textMuted), " help"}}
-	return renderFooter(hintsOf(entries), help, w, th, colourless)
+	return renderFooter(hints, help, w, th, colourless)
 }
 
-// footerHint is a key and what it does as the footer draws them. The way out stays as
-// others make room.
+// footerHint is a key and what it does as the footer draws them. One that stays, as the
+// way out does, goes only once the others have made room.
 type footerHint struct {
-	parts  []inkedText
-	wayOut bool
+	parts []inkedText
+	stays bool
 }
 
 func hintsOf(entries []keymapEntry) []footerHint {
@@ -174,7 +181,7 @@ func hintsOf(entries []keymapEntry) []footerHint {
 		if e.Attention {
 			key = plain(accentAttention)
 		}
-		hints[i] = footerHint{parts: []inkedText{{key, e.Key}, {plain(textMuted), " " + e.Action}}, wayOut: e.Key == "esc"}
+		hints[i] = footerHint{parts: []inkedText{{key, e.Key}, {plain(textMuted), " " + e.Action}}, stays: e.Key == "esc"}
 	}
 	return hints
 }
@@ -185,7 +192,7 @@ func (m Model) typingHints() []footerHint {
 	hints := []footerHint{
 		{parts: []inkedText{{plain(accentAttention), "type"}, {plain(textMuted), " to filter"}}},
 		{parts: []inkedText{{plain(accentKey), "↵"}, {plain(textMuted), " / "}, {plain(accentKey), "↓"}, {plain(textMuted), " browse results"}}},
-		{parts: []inkedText{{plain(textMuted), "esc clear"}}, wayOut: true},
+		{parts: []inkedText{{plain(textMuted), "esc clear"}}, stays: true},
 	}
 	if len(m.sessionList.VisibleItems()) == 0 {
 		return slices.Delete(hints, 1, 2)
@@ -213,7 +220,7 @@ func renderFooter(hints []footerHint, help []inkedText, w int, th theme.Theme, c
 }
 
 // footerFitting is hints with a dot between them, where room has the cells for them all.
-// Otherwise they go from the right, the way out last, and what is left says so.
+// Otherwise they go from the right, those that stay last, and what is left says so.
 func footerFitting(hints []footerHint, room int) []inkedText {
 	const cut = "…"
 	hints = slices.Clone(hints)
@@ -224,7 +231,7 @@ func footerFitting(hints []footerHint, room int) []inkedText {
 		}
 		last := len(hints) - 1
 		for i := last; i >= 0; i-- {
-			if !hints[i].wayOut {
+			if !hints[i].stays {
 				last = i
 				break
 			}

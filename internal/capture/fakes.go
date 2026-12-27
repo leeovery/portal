@@ -163,6 +163,7 @@ func (f fakeSnoozer) Work(s tui.Session) agents.Work {
 func (f fakeSnoozer) Snooze(s tui.Session, _ bool) error {
 	f.lister.change(s.Name, func(s *tui.Session) {
 		s.Asleep, s.Snoozed, s.Slept, s.Doing = true, true, tui.SleptSince, being(agents.Shell, 0)
+		s.Attached = false
 	})
 	return nil
 }

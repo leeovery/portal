@@ -19,7 +19,7 @@
     z retry failed webhooks            api                         3d
     z sign-in redirects twice          web                        11m
     z upgrade the engine               workflows                   2h
-    z worker shutdown breaks jobs      api                         3m ●
+    z worker shutdown breaks jobs      api                         3m
 
     ▼ LUMEN  3
     z booking calendar                 web                         5h

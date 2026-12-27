@@ -819,6 +819,21 @@ func TestSignpost_WhileWatching(t *testing.T) {
 		}
 	})
 
+	runInBubble(t, "z snoozes nothing, on it or on another", func(t *testing.T) {
+		p := watching(t)
+		snoozer := &snoozerStub{}
+		p.sessionSnoozer = snoozer
+		p.after(moveSettle)
+		for range 2 {
+			p.press(press('z'))
+			if snoozed := snoozer.snoozed(p.Model); len(snoozed) != 0 || p.modal != modalNone || !p.signpost.watching {
+				t.Errorf("z on %q snoozed %q, modal %v", p.preview.session, snoozed, p.modal)
+			}
+			p.press(keyDown)
+			p.after(moveSettle)
+		}
+	})
+
 	runInBubble(t, "its session snoozed, an Enter on its way brings nothing back", func(t *testing.T) {
 		p := watching(t)
 		p.after(moveSettle)
@@ -854,6 +869,36 @@ func TestSignpost_WhileWatching(t *testing.T) {
 		p.press(keyEsc)
 		p.requireReads(snoozedScreen("just now")...)
 	})
+}
+
+// A read of one session counts no terminals, so its row keeps its dot, but for a session
+// no terminal can be on.
+func TestSignpost_AReadLeavesTheRowItsDot(t *testing.T) {
+	row := takenSessions[1]
+	row.Attached = true
+	renamed, silent := takenSessions[1], takenSessions[1]
+	renamed.Label, silent.NotAnswering = "shipped checklist", true
+	for name, tt := range map[string]struct {
+		seen Sighting
+		want bool
+	}{
+		"running":       {Sighting{Where: Elsewhere, Session: renamed}, true},
+		"asleep":        {Sighting{Where: Snoozed, Session: Session{Name: checklist, Asleep: true, Snoozed: true}}, false},
+		"not answering": {Sighting{Where: Elsewhere, Session: silent}, false},
+	} {
+		runInBubble(t, name, func(t *testing.T) {
+			p := follow(t, takenOverSSHAsk, row)
+			p.reader.then(&tt.seen)
+			p.after(SignpostEvery)
+			got := p.rowOf(checklist)
+			if got.Label != tt.seen.Session.Label || got.Asleep != tt.seen.Session.Asleep || got.NotAnswering != tt.seen.Session.NotAnswering {
+				t.Fatalf("setup: the row is %+v, want what was read, %+v", got, tt.seen.Session)
+			}
+			if got.Attached != tt.want {
+				t.Errorf("the row's dot is up %v, want %v", got.Attached, tt.want)
+			}
+		})
+	}
 }
 
 func TestSignpost_Listings(t *testing.T) {

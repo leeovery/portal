@@ -54,7 +54,7 @@ The tour: which sessions wait on you, the list by group, one group alone, and a 
 
 |  |  |
 |:---:|:---:|
-| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group, each group counting what its sessions are doing" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="A session asking a question, its screen previewed beside the list" width="430"></a><br>**Preview, beside the list** |
+| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group, each heading with how many are under it" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="A session asking a question, its screen previewed beside the list" width="430"></a><br>**Preview, beside the list** |
 | <a href="docs/resume.md#lazy-or-eager"><img src="art/loading.webp" alt="The loading screen, bringing back two of three sessions" width="430"></a><br>**After a restart, only what you set to eager** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
 | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card, with its name, aliases and group" width="430"></a><br>**Edit project: name, aliases, group** |
 | <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session, sleeping ones among them" width="430"></a><br>**Find as you type, asleep or not** | <a href="docs/picker.md#starting-a-session"><img src="art/new-session.webp" alt="The card that starts a session, listing the folder Portal was opened in, then projects by when they were last used" width="430"></a><br>**Start a session, on `n`** |
@@ -236,7 +236,7 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
 
 - **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list. With no sessions, Portal opens on the empty list.
 - **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
-- **Leave a session, and the picker opens on it.** The highlight used to start on the first row.
+- **Leave a session, and the picker opens on it.** The highlight used to start on the first row. It still does where the session's group is hidden, as the list leaves it out.
 - **`Alt+Z` snoozes the session you're in,** and so does `Alt+Shift+Z`, which goes to the shell. Neither reaches the program there any more. If you had bound one to another action, it stays that action's, and you can [give `snooze` or `snooze_to_shell`](docs/configuration.md) a key of its own.
 - **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](docs/resume.md) there. Leave both in, and whichever runs last wins.
 - **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.

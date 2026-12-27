@@ -96,11 +96,16 @@ func (m Model) opensAtOnce(name string) bool {
 
 // takeInRead puts a fresh read of one session into its row, so the row shows
 // what the read found rather than what the last listing did. A session the
-// listing doesn't hold gets no row: only a listing adds one. It reports whether
-// the row changed.
+// listing doesn't hold gets no row: only a listing adds one. Only a listing counts
+// the terminals too, so a row still running keeps what the last one found. It reports
+// whether the row changed.
 func (m *Model) takeInRead(s Session) bool {
 	i := slices.IndexFunc(m.sessions, func(r Session) bool { return r.Name == s.Name })
-	if i < 0 || m.sessions[i].same(s) {
+	if i < 0 {
+		return false
+	}
+	s.Attached = m.sessions[i].Attached && !s.Asleep && !s.NotAnswering
+	if m.sessions[i].same(s) {
 		return false
 	}
 	// A copy, since earlier values of the model share the listing's array.

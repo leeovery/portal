@@ -451,7 +451,7 @@ func stoppedSessions(sessions []tui.Session) []tui.Session {
 		if sessions[i].Asleep {
 			sessions[i].Slept = tui.SleptBefore
 		}
-		sessions[i].Asleep = true
+		sessions[i].Asleep, sessions[i].Attached = true, false
 	}
 	return sessions
 }

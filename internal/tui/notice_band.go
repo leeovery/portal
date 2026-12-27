@@ -65,7 +65,7 @@ func textOnAttention(th theme.Theme) theme.Token { return th.TextOnAttention }
 // escDismissHint names the key that takes down a band that stays till then.
 const escDismissHint = "esc dismiss"
 
-const noGroupsSignpostText = "No groups yet. Press g, then n, to make one."
+const noGroupsSignpostText = "No groups yet."
 
 // Band cells with no foreground paint through this, so the row is one tint with
 // no bg island.

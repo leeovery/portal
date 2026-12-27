@@ -9,7 +9,7 @@
     z checkout on small screens              orchard/shop                   was asking                1h
     z compare the two models                 orchard/data                   was finished              2h
     z cut the start-up time                  quill                          was finished             35m
-    z dev server                             sundial                        was a shell               2m ●
+    z dev server                             sundial                        was a shell               2m
   ▌ z duplicate invoices                     harbour/api                    was asking                4m
     z move secrets out of the cluster        harbour/infra                  was finished             22m
     z new look for settings                  atelier                        was asking               12m
@@ -20,7 +20,7 @@
     z tidy the shell setup                   kiln                           was working              26m
     z upgrade the engine                     harbour/workflows              was idle                  2h
     z why messages arrive twice              relay                          was finished              3h
-    z worker shutdown breaks jobs            harbour/api                    was working               3m ●
+    z worker shutdown breaks jobs            harbour/api                    was working               3m
 
     ▼ ASLEEP BEFORE THAT  24                                                                     ▼ 8 more
     z clean the import                       orchard/data                                             9d

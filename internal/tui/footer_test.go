@@ -22,7 +22,7 @@ func footerVisible(s string) string {
 
 func TestSessionsFooter_TokenColours(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
-		footer := renderSessionsFooter(sessionsFooterKeys(), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), referenceFooterWidth, th, false)
 		for _, tok := range []theme.Token{th.AccentKey, th.TextMuted, th.Border} {
 			if seq := tokenFgSeq(t, tok); !strings.Contains(footer, seq) {
 				t.Errorf("footer missing %s %q", tok.Name, seq)
@@ -38,7 +38,7 @@ func TestSessionsFooter_TokenColours(t *testing.T) {
 }
 
 func TestSessionsFooter_ColourlessDropsHueAndCanvas(t *testing.T) {
-	footer := renderSessionsFooter(sessionsFooterKeys(), referenceFooterWidth, testDarkTheme(t), true)
+	footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), referenceFooterWidth, testDarkTheme(t), true)
 	if !strings.Contains(footerVisible(footer), wantSessionsFooterCluster) {
 		t.Errorf("colourless footer reads %q, want the same keys", footerVisible(footer))
 	}
@@ -340,7 +340,7 @@ func TestFinding_TheKeysItsFootersNameWork(t *testing.T) {
 
 func TestSessionsFooter_PaintsCanvasNoEdgeBleed(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		footer := renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(hintsOf(sessionsKeymap()), referenceFooterWidth, th, false)
 		if seq := canvasSeq(t, th); !strings.Contains(footer, seq) {
 			t.Errorf("footer does not paint the canvas background sequence %q:\n%s", seq, footer)
 		}

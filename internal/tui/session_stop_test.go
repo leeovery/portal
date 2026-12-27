@@ -90,7 +90,7 @@ func headingsOf(m Model) string {
 
 func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
 	sessions := []Session{
-		sleptBefore("older", 50*time.Hour), ran("idler", agents.Idle, time.Hour), ran("worker", agents.Working, time.Hour),
+		sleptBefore("elder", 50*time.Hour), ran("idler", agents.Idle, time.Hour), ran("worker", agents.Working, time.Hour),
 		ran("asker", agents.Asking, time.Hour), ran("done", agents.Finished, time.Hour), ran("shell", agents.Shell, time.Hour),
 		untold("old", time.Hour), ranProgram("runner", "npm", time.Hour),
 		doing("eager", agents.Working, time.Minute), asleepFor("nap", time.Minute), {Name: "wedge", NotAnswering: true},
@@ -102,11 +102,11 @@ func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
 	}{
 		"a restart": {
 			restartedAt(testNow), sessions,
-			"RUNNING BEFORE THE RESTART: asker done idler old runner shell worker WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: older NOT ANSWERING: wedge",
+			"RUNNING BEFORE THE RESTART: asker done idler old runner shell worker WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: elder NOT ANSWERING: wedge",
 		},
-		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: idler worker ASLEEP BEFORE THAT: older"},
+		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: idler worker ASLEEP BEFORE THAT: elder"},
 		"once each it stopped has been opened": {
-			restartedAt(testNow), []Session{sessions[0], sessions[8], sessions[9]}, "WORKING: eager ASLEEP: nap older",
+			restartedAt(testNow), []Session{sessions[0], sessions[8], sessions[9]}, "WORKING: eager ASLEEP: elder nap",
 		},
 		"one that stopped and doesn't answer is not answering": {
 			restartedAt(testNow), []Session{{Name: "wedge", NotAnswering: true, Asleep: true, Slept: SleptAtStop}}, "NOT ANSWERING: wedge",

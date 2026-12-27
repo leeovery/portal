@@ -163,16 +163,22 @@ func TestNoticeSlot_PersistentReturnsAfterFlashClear(t *testing.T) {
 	}
 }
 
-// The band says how to make a group, and those keys do.
-func TestNoGroupsBand_SaysTheKeysThatMakeOne(t *testing.T) {
+// The band names no key: the footer does, however little else it has room for, and
+// from there one is made.
+func TestNoGroupsBand_LeavesTheKeyToTheFooter(t *testing.T) {
 	s := newCardStage()
 	s.store.catalog = project.Catalog{Projects: s.store.catalog.Projects[:1]}
 	m := asModel(t, dropCmd(s.model(t, s.deps()).Update(SessionsMsg{Sessions: []Session{{Name: "s1"}}})))
 	m = asModel(t, dropCmd(m.Update(m.readProjects())))
 	m.sessionListMode = prefs.ModeByGroup
 	m.rebuildSessionList()
-	if view := drawn(m); !strings.Contains(view, "No groups yet. Press g, then n, to make one.") {
-		t.Fatalf("by group with none, it says:\n%s", view)
+	for w := 120; w >= 30; w-- {
+		at := resizedTo(t, m, w, 24)
+		_, band, _ := strings.Cut(drawn(at), "No groups yet.")
+		band, _, _ = strings.Cut(band, "\n")
+		if strings.TrimSpace(band) != "" || !strings.Contains(ansi.Strip(at.sessionsFooter()), "g groups") {
+			t.Fatalf("by group with none, %d wide it says:\n%s", w, drawn(at))
+		}
 	}
 	if m, _ = pressKeys(m, press('g'), press('n')); m.modal != modalEditGroup || !strings.Contains(drawn(m), "New group") {
 		t.Errorf("g then n opened modal %v:\n%s", m.modal, drawn(m))
@@ -293,7 +299,7 @@ func TestNoticeBand_TimeoutClearsFlash(t *testing.T) {
 	}
 }
 
-const longBandMessage = noGroupsSignpostText
+const longBandMessage = "can't open new windows in Warp · dev.warp.Warp-Stable — nothing opened"
 
 func TestNoticeBand_WrapsLongMessage(t *testing.T) {
 	const w = 30
@@ -423,13 +429,11 @@ func TestSessionBandHeight_TracksWrappedLineCount(t *testing.T) {
 	m.termWidth = 40
 	m.termHeight = 40
 	m.rebuildSessionList()
-	if !m.noGroupsYet() {
-		t.Fatalf("setup invariant: noGroupsYet() = false, want true")
-	}
+	m.setFlash(longBandMessage)
 
 	bandHeight := lipgloss.Height(m.renderActiveNoticeBand())
 	if bandHeight < 2 {
-		t.Fatalf("setup: signpost did not wrap at the narrow width (band height %d, want >1)", bandHeight)
+		t.Fatalf("setup: the band did not wrap at the narrow width (band height %d, want >1)", bandHeight)
 	}
 	if got, want := m.sessionBandHeight(), bandHeight+1; got != want {
 		t.Errorf("sessionBandHeight = %d, want %d (wrapped band height %d + 1 blank)", got, want, bandHeight)
@@ -446,11 +450,9 @@ func TestNoticeBand_WrappedFrameHeightStaysTermH(t *testing.T) {
 	m.termHeight = 40
 	m.applySessionListSize()
 	m.rebuildSessionList()
-	if !m.noGroupsYet() {
-		t.Fatalf("setup invariant: noGroupsYet() = false, want true")
-	}
+	m.setFlash(longBandMessage)
 	if h := lipgloss.Height(m.renderActiveNoticeBand()); h < 2 {
-		t.Fatalf("setup: signpost did not wrap at the narrow width (band height %d)", h)
+		t.Fatalf("setup: the band did not wrap at the narrow width (band height %d)", h)
 	}
 
 	lines := strings.Split(m.View().Content, "\n")

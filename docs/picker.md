@@ -33,7 +33,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Shift+Tab` | Go back an order (not while finding) |
 | `h` | [By group](#by-group), hide the group |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
-| `m` | [Pick several](#multi-select-and-new-windows) to open, starting with the highlighted session |
+| `m` | [Pick several](#multi-select-and-new-windows) to open, starting with the highlighted session, or with none from a heading |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session |
@@ -98,7 +98,7 @@ Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or t
 - **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. Under it are its sessions, by name. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
 
-After you leave a session, the picker opens with the highlight on it, asleep or running, or on its heading where that is folded. So `Enter` goes back in, once the list has been up for a third of a second.
+After you leave a session, the picker opens with the highlight on it, asleep or running, or on its heading where that is folded. So `Enter` goes back in, once the list has been up for a third of a second. If its group is hidden, the session isn't in the list, and the highlight is on the first row.
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
@@ -119,7 +119,7 @@ By state and by group, a heading says how many sessions are under it. `▼` mark
 - **`Enter`, or a tap,** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) only a tap does.
 - **A folded one** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`. By state only the headings [after a restart](#after-a-restart) need to.
 - **[Finding](#finding-a-session)** looks in folded headings too.
-- **`z`, `k` and the other keys for a session** do nothing on a heading.
+- **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
 Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson). What a restart stopped is folded until the next restart.
 
@@ -140,7 +140,7 @@ Each group has a [heading](#headings), its name in capitals whatever you typed. 
 - **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, but not while [one group is shown alone](#one-group-alone).
 - **`g`** opens the [groups card](#the-groups-card), which shows them again.
 
-Portal remembers what you hide. With no groups at all, everything is under `NO GROUP`, and a line says to press `g`, then `n`, to make one.
+Portal remembers what you hide. With no groups at all, everything is under `NO GROUP`, and a line says there are none yet. Press `g`, then `n`, to make one.
 
 ## Finding a session
 
@@ -335,7 +335,7 @@ Each stays only until there is something to show. The preview keeps reading, so 
 
 ## Multi-select and new windows
 
-Press **`m`** on the list to pick several sessions, starting with the highlighted one. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`.
+Press **`m`** on the list to pick several sessions, starting with the highlighted one. On a heading it starts with none. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`.
 
 Press **`Enter`** to open all you've picked at once, each in its own window. The picker's own window takes one of them, so no empty picker is left behind. `Esc` unpicks them all and leaves the mode.
 
