@@ -21,13 +21,16 @@ const (
 	answerPoll = 50 * time.Millisecond
 )
 
+// RefuseWait bounds a Refuse, which looks at what the session runs.
+const RefuseWait = time.Second
+
 // Hold bounds how long a snooze holds its session's take lock, its capture
 // among what it does.
 func Hold() time.Duration { return saverhost.HistoryCeiling + HoldUnsaved() }
 
 // HoldUnsaved is Hold for a snooze that saves nothing, each backend call at its
-// ceiling and each lock's wait at its bound: its read of the session; the
-// resume command read, judged by another read of it and of the session, and
+// ceiling and each lock's wait at its bound: its read of the session; what Refuse
+// looks at; the resume command read, judged by another read of it and of the session, and
 // removed; the directory to reopen in, found by the same two reads and one of
 // the processes; the mark's write; the kill; the reads after one that failed, or
 // in their place those of a session with no entry to mark; and the write that
@@ -35,6 +38,6 @@ func Hold() time.Duration { return saverhost.HistoryCeiling + HoldUnsaved() }
 func HoldUnsaved() time.Duration {
 	left := 3*hooks.LockBound() + saverhost.ReadCeiling
 	workDir := hooks.LockBound() + 2*saverhost.ReadCeiling
-	return saverhost.ReadCeiling + left + workDir + commitlock.Bound() +
+	return saverhost.ReadCeiling + RefuseWait + left + workDir + commitlock.Bound() +
 		saverhost.KillCeiling + AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
 }

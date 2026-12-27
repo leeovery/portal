@@ -21,6 +21,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
@@ -141,16 +142,20 @@ func (r *bootReceiver) receive() tea.Msg {
 
 // fakeSnoozer lists each session it snoozes as asleep from then on.
 type fakeSnoozer struct {
-	lister  *fakeLister
-	working []string
+	lister *fakeLister
+	// ends is what a snooze of each session it names would cut short.
+	ends map[string]agents.Work
 }
 
 func (f fakeSnoozer) Work(s tui.Session) agents.Work {
+	ends, set := f.ends[s.Name]
 	switch {
+	case set:
+		return ends
 	case s.NotAnswering:
 		return agents.WorkUntold
-	case slices.Contains(f.working, s.Name):
-		return agents.AtWork
+	case s.Doing.Mark == agents.Unheard:
+		return agents.Runs(foreground.Job{Name: s.Doing.Program})
 	}
 	return agents.NotAtWork
 }

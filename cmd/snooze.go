@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/devversion"
 	"github.com/leeovery/portal/internal/fileutil"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saver"
@@ -167,22 +167,43 @@ type pickerSnoozer struct {
 	b   backend.Backend
 }
 
-// Work is whether anything in s is at work, told of the row the picker shows.
-// One that isn't answering gives no creation, so nothing can tell of it.
-func (pickerSnoozer) Work(s tui.Session) agents.Work {
-	work, _ := agentWork(s.Name, s.Created, s.PID)
+// Work is what a snooze of s would cut short now, told of the row the picker
+// shows. One that isn't answering gives no creation, so nothing can tell of it.
+func (p pickerSnoozer) Work(s tui.Session) agents.Work {
+	work, _ := workIn(p.ctx, p.b, backend.Session{Name: s.Name, Created: s.Created, PID: s.PID})
 	return work
 }
 
-// agentWork is whether the agent in the session name, created at created and
-// running pid, is at work. An error is why nothing can tell.
-func agentWork(name string, created time.Time, pid int) (agents.Work, error) {
+// errSlowLook is a look at what a session runs that was given up on.
+var errSlowLook = errors.New("looking took too long")
+
+// workIn is what ending s, a session of b as last read, would cut short, by what
+// it runs now and what its agents last said, looked at within snooze.RefuseWait. An
+// error is why nothing can tell.
+func workIn(ctx context.Context, b backend.Backend, s backend.Session) (agents.Work, error) {
+	ctx, cancel := context.WithTimeout(ctx, snooze.RefuseWait)
+	defer cancel()
+	work, err := fileutil.Within(ctx, func() (agents.Work, error) { return lookForWork(ctx, b, s) })
+	if errors.Is(err, context.DeadlineExceeded) {
+		return agents.RunsUntold, errSlowLook
+	}
+	return work, err
+}
+
+func lookForWork(ctx context.Context, b backend.Backend, s backend.Session) (agents.Work, error) {
 	dir, err := state.Dir()
 	if err != nil {
 		return agents.WorkUntold, err
 	}
-	sessions, err := agents.In(dir).Read()
-	return sessions.Work(name, created, pid), err
+	heard, err := agents.In(dir).Read()
+	if err != nil || s.Created.IsZero() || s.PID <= 0 {
+		return agents.WorkUntold, err
+	}
+	runs, err := b.Jobs(ctx, s)
+	if err != nil {
+		runs = foreground.Jobs{Untold: true}
+	}
+	return heard.Work(s.Name, s.Created, s.PID, runs), err
 }
 
 func (p pickerSnoozer) Snooze(s tui.Session) error {

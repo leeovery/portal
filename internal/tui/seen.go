@@ -73,7 +73,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
 	}
-	if !own && now.cameUp(was) {
+	if now.asksOfSnooze(was) || !own && now.cameUp(was) {
 		m.unheard = m.clock().Add(moveSettle)
 	}
 	switch {
@@ -90,10 +90,16 @@ func (l look) takenUp(was look) bool {
 	return l.prompt == modalTaken && was.prompt != modalTaken
 }
 
+// asksOfSnooze is whether the snooze prompt has come up since was: later than the key
+// that led to it, by as long as a look at what the session runs takes.
+func (l look) asksOfSnooze(was look) bool {
+	return l.prompt == modalSnooze && was.prompt != modalSnooze
+}
+
 // cameUp is whether a screen whose keys mean other things came up in place of
 // was: the prompt of a session taken elsewhere, or the list as a preview over the
-// whole of it went. The other prompts are the user's asking, the kill and snooze
-// keys' among them, though it is the listing that opens those.
+// whole of it went. The kill prompt is the user's asking, the kill key's among them,
+// though it is the listing that opens that.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
 	return gone || l.takenUp(was)

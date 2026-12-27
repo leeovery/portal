@@ -51,6 +51,7 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	s.f.SetWorkDir(name, dir)
 	s.f.SetForeground(name, backend.Process{PID: 5001, Started: held.Created})
 	s.f.SetHasTerminal(name, foreground.State{Program: "sleep", PID: 5001, Started: held.Created})
+	s.f.SetJobs(name, foreground.Jobs{There: []foreground.Job{{Name: "sleep", PID: 5001, Started: held.Created}}})
 	return held
 }
 
@@ -58,6 +59,9 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 func (s fakeSubject) HoldRunningTogether(t *testing.T, name string) {
 	held := s.Hold(t, name, backendtest.Answering)
 	s.f.SetForeground(name, backend.Process{PID: 5002, Started: held.Created}, backend.Process{PID: 5003, Started: held.Created})
+	s.f.SetJobs(name, foreground.Jobs{There: []foreground.Job{
+		{Name: "sleep", PID: 5002, Started: held.Created}, {Name: "sleep", PID: 5003, Started: held.Created},
+	}})
 }
 
 // HoldRecordingNone replaces the session held with one of no Dir.

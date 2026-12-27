@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/spawn"
@@ -48,9 +50,9 @@ type Fixture struct {
 	// killAsk opens the picker as the kill key does from inside the session it
 	// names: on that session's kill prompt.
 	killAsk string
-	// working names the sessions whose agents are working, which a snooze asks
-	// about first.
-	working []string
+	// snoozeEnds is what a snooze of each session it names would cut short, which it
+	// asks about first.
+	snoozeEnds map[string]agents.Work
 	// taken opens the picker as an attach another terminal took does: on the
 	// screen saying so.
 	taken tui.Taken
@@ -94,10 +96,10 @@ type Fixture struct {
 	// Tapes are scaffolding and do not live in the repository, so the post-load
 	// key script is declared here.
 	captureKeys []tea.KeyPressMsg
-	// landsLastKeyRead runs the last capture key's command and delivers what it
-	// returns, as a running program would: the preview's body arrives that way.
-	// It delivers only that command's own message, not any it leads to.
-	landsLastKeyRead bool
+	// landsLastKey is how many commands on from the last capture key are run and
+	// what each returns delivered, as a running program would: the preview's body
+	// arrives that way. What the last of them leads to is not run.
+	landsLastKey int
 	// landsEveryRead delivers what each capture key leads to, to the end, before the
 	// next: what a card asks of the disk. Only for keys that lead to no timer.
 	landsEveryRead bool
@@ -117,7 +119,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ThemeSource:   f.themeSource(th),
 		Lister:        lister,
 		Killer:        fakeKiller{lister: lister},
-		Snoozer:       fakeSnoozer{lister: lister, working: f.working},
+		Snoozer:       fakeSnoozer{lister: lister, ends: f.snoozeEnds},
 		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
@@ -239,6 +241,9 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
 		sessionsSnoozeAskUntoldFixture,
+		sessionsSnoozeAskRunningFixture,
+		sessionsSnoozeAskSuspendedFixture,
+		sessionsSnoozeAskUnknownFixture,
 		sessionsSnoozedFixture,
 		sessionsTakenFixture,
 		sessionsTakenEndedFixture,
@@ -418,7 +423,7 @@ func sessionsRenameRefusedLabelFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-rename-refused-label"
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('r'), keyRune('\u200b'), keyEnter()}
-	fx.landsLastKeyRead = true
+	fx.landsLastKey = 1
 	return fx
 }
 
@@ -484,8 +489,8 @@ func sessionsSnoozeAskFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-snooze-ask"
 	fx.initialCursor = "orchard-pipeline-Hq7wNe"
-	fx.working = []string{"orchard-pipeline-Hq7wNe"}
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	fx.snoozeEnds = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
+	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
 	return fx
 }
 
@@ -495,7 +500,35 @@ func sessionsSnoozeAskUntoldFixture() *Fixture {
 	fx := sessionsNotAnsweringFixture()
 	fx.name = "sessions-snooze-ask-untold"
 	fx.initialCursor = "quill-Ue9fLr"
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
+	return fx
+}
+
+// The same question of a program Portal hears nothing from.
+func sessionsSnoozeAskRunningFixture() *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name = "sessions-snooze-ask-running"
+	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
+	return fx
+}
+
+// The same question of a program suspended, its session at a prompt.
+func sessionsSnoozeAskSuspendedFixture() *Fixture {
+	return snoozeAskOfShell("sessions-snooze-ask-suspended", agents.Runs(foreground.Job{Name: "vim", Suspended: true}))
+}
+
+// The same question where nothing can tell what runs, as under sudo.
+func sessionsSnoozeAskUnknownFixture() *Fixture {
+	return snoozeAskOfShell("sessions-snooze-ask-unknown", agents.RunsUntold)
+}
+
+// snoozeAskOfShell is the fixture name, z pressed on a session shown as a shell
+// whose snooze would cut ends short.
+func snoozeAskOfShell(name string, ends agents.Work) *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name, fx.initialCursor = name, "tidy the shell setup"
+	fx.snoozeEnds = map[string]agents.Work{fx.initialCursor: ends}
+	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
 	return fx
 }
 
@@ -943,7 +976,7 @@ func previewScreenFixture() *Fixture {
 		initialCursor: "tessera-proxy-Vb3kQw",
 		captureKeys:   []tea.KeyPressMsg{{Code: tea.KeySpace}},
 		// Without the read landing, the frame is the preview's loading line.
-		landsLastKeyRead: true,
+		landsLastKey: 1,
 	}
 }
 

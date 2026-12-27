@@ -14,12 +14,13 @@ import (
 )
 
 // snoozerStub snoozes whatever it is asked to, or fails with err, recording
-// each session as it is asked for. The sessions in working are at work, and nothing
-// can tell of those in untold.
+// each session as it is asked for. The sessions in working are at work, nothing can
+// tell of those in untold, and those in runs run what it has for them.
 type snoozerStub struct {
 	err     error
 	working []string
 	untold  []string
+	runs    map[string]agents.Work
 	// ended runs as a snooze ends.
 	ended func(name string)
 
@@ -41,6 +42,8 @@ func (z *snoozerStub) Work(s Session) agents.Work {
 		return agents.WorkUntold
 	case slices.Contains(z.working, s.Name):
 		return agents.AtWork
+	case z.runs[s.Name] != agents.Work{}:
+		return z.runs[s.Name]
 	}
 	return agents.NotAtWork
 }
@@ -245,7 +248,7 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 		if view := strings.Join(strings.Fields(strings.NewReplacer("│", " ").Replace(drawn(m))), " "); !strings.Contains(view, "build checklist "+snoozeUntold) {
 			t.Errorf("the prompt shows\n%s\nwant %q", view, snoozeUntold)
 		}
-		if m, _ = pressKeys(m, keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
+		if m, _ = pressKeys(stood(m), keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
 			t.Errorf("asked for %q once told y, want it snoozed", snoozer.snoozed(m))
 		}
 	})
@@ -253,7 +256,8 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 	t.Run("y snoozes it", func(t *testing.T) {
 		snoozer := working()
 		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
-		m, cmd := pressKeys(m, keyZ, keyY)
+		m, _ = pressKeys(m, keyZ)
+		m, cmd := pressKeys(stood(m), keyY)
 		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || m.modal != modalNone || selectedSessionName(t, m) != "charlie-g7h8i9" {
 			t.Fatalf("asked for %q, modal %v, cursor on %q; want it snoozed", snoozer.snoozed(m), m.modal, selectedSessionName(t, m))
 		}
@@ -265,7 +269,8 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 	t.Run("Esc keeps it, staying on its row, and any other key is ignored", func(t *testing.T) {
 		snoozer := working()
 		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
-		m, cmd := pressKeys(m, keyZ, tea.KeyPressMsg{Code: 'n', Text: "n"}, keyEnter, keyZ)
+		m, _ = pressKeys(m, keyZ)
+		m, cmd := pressKeys(stood(m), tea.KeyPressMsg{Code: 'n', Text: "n"}, keyEnter, keyZ)
 		if cmd != nil || m.modal != modalSnooze {
 			t.Fatalf("modal %v, want the prompt open still", m.modal)
 		}
@@ -316,7 +321,7 @@ func TestSnoozeAsk(t *testing.T) {
 			t.Fatalf("modal %v, want the question", m.modal)
 		}
 
-		m, cmd := pressKeys(m, keyEsc)
+		m, cmd := pressKeys(stood(m), keyEsc)
 
 		if m.Selected() != "bravo-d4e5f6" || !quits(cmd) || len(snoozer.snoozed(m)) != 0 {
 			t.Errorf("selected %q, quits %v, asked for %q; want the session attached again", m.Selected(), quits(cmd), snoozer.snoozed(m))

@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -256,6 +257,27 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 			t.Errorf("error = %v, ended %q; want it left, since nothing can tell", err, killed(fake))
 		}
 	})
+
+	for name, tc := range map[string]struct {
+		runs foreground.Jobs
+		says string
+	}{
+		"a program":                   {foreground.Jobs{There: []foreground.Job{{Name: "npm", PID: 4300}}}, "npm is running in it"},
+		"one suspended at the prompt": {foreground.Jobs{There: []foreground.Job{{Name: "vim", PID: 4300, Suspended: true}}}, "vim is suspended in it"},
+		"one that can't be told":      {foreground.Jobs{Untold: true}, "Portal can't tell what's running in it"},
+	} {
+		t.Run(name+" is left running, but for --force", func(t *testing.T) {
+			fake, _ := stageSnoozeLine(t)
+			fake.SetJobs("api-x7Kd9a", tc.runs)
+			want := "api-x7Kd9a was left running: " + tc.says + ". --force snoozes it all the same, ending that"
+			if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err == nil || err.Error() != want || len(killed(fake)) != 0 {
+				t.Errorf("error = %v, ended %q; want it left, saying %q", err, killed(fake), want)
+			}
+			if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || len(killed(fake)) != 1 {
+				t.Errorf("with --force: error = %v, ended %q; want it snoozed", err, killed(fake))
+			}
+		})
+	}
 
 	t.Run("one nothing can tell of is left running, but for --force", func(t *testing.T) {
 		fake, dir := stageSnoozeLine(t)

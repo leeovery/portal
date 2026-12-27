@@ -128,7 +128,7 @@ func (s *daemonSubject) HoldRunningTogether(t *testing.T, name string) {
 	s.working = append(s.working, leading(shell, shell+1, "zsh", ""))
 	for _, pid := range []int{shell + 1, shell + 2} {
 		p := child(pid, shell, shell+1, "sleep", "")
-		p.Started = started
+		p.Started, p.Args.Argv = started, []string{"sleep"}
 		s.working = append(s.working, p)
 	}
 }

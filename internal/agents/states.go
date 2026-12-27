@@ -375,28 +375,43 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 	return cmp.Or(blocked, root, parts)
 }
 
-// Work reports whether anything is at work in the session name, created at
-// created and running pid: a record that says so, the root's or a part's, of the
-// program with the terminal or of one suspended, whatever else the session's
-// agent is at. Nothing can tell of a session of no known creation, of one made
-// again since under its name, of work said by a program that is yet to be looked
-// for, can't be read, or is one of a crowd, or of one program alone that runs on
-// in the background, whatever it said last: what it says there may have been
+// Work is what ending the session name, created at created and running pid, would
+// cut short, runs being what it runs now. An agent's word comes first: a record
+// that says it works, the root's or a part's, of the program with the terminal or
+// of one suspended, whatever else the session's agent is at. Then comes any program
+// that runs there but an agent that has said it is at rest: idle, finished, asking or
+// stopped by an error. Nothing can tell of a session of no known creation, of
+// one made again since under its name, of work said by a program that is yet to be
+// looked for, can't be read, or is one of a crowd, or of one program alone that runs
+// on in the background, whatever it said last: what it says there may have been
 // nobody's.
-func (s Sessions) Work(name string, created time.Time, pid int) Work {
+func (s Sessions) Work(name string, created time.Time, pid int, runs foreground.Jobs) Work {
 	if !s.read || created.IsZero() || pid <= 0 {
 		return WorkUntold
 	}
 	held, ok := s.records.Of(name, created, pid)
-	switch {
-	case !ok && s.records[name].Created.After(created):
+	if !ok && s.records[name].Created.After(created) {
 		return WorkUntold
-	case !ok:
-		return NotAtWork
 	}
+	var voices []voice
+	if ok {
+		voices = s.now.voices(held)
+	}
+	said := s.now.saidOfWork(voices)
+	if said == AtWork {
+		return AtWork
+	}
+	if beside, found := besideAgents(voices, runs); found {
+		return beside
+	}
+	return said
+}
+
+// saidOfWork is Work by what voices said alone.
+func (now *Reading) saidOfWork(voices []voice) Work {
 	work := NotAtWork
-	for _, v := range s.now.voices(held) {
-		if s.now.background(v.Record) {
+	for _, v := range voices {
+		if now.background(v.Record) {
 			work = WorkUntold
 		}
 		for _, said := range v.Said {
@@ -414,12 +429,35 @@ func (s Sessions) Work(name string, created time.Time, pid int) Work {
 	return work
 }
 
+// besideAgents is the first of what runs that is no agent voices speak for, or
+// that something can't be told of, and false for nothing of either. An agent among
+// several that had the terminal together speaks for none of them, since any of them
+// may be the one that did.
+func besideAgents(voices []voice, runs foreground.Jobs) (Work, bool) {
+	spokenFor := func(job foreground.Job) bool {
+		return slices.ContainsFunc(voices, func(v voice) bool {
+			return v.speaks() && len(v.Others) == 0 && v.Program.Same(backend.Process{PID: job.PID, Started: job.Started})
+		})
+	}
+	for _, job := range runs.There {
+		if !spokenFor(job) {
+			return Runs(job), true
+		}
+	}
+	return RunsUntold, runs.Untold
+}
+
 // voice is what one program said, with how that program stands now.
 type voice struct {
 	Record
 	standing standing
 	// foreground reports whether it has its session's terminal.
 	foreground bool
+}
+
+// speaks reports whether v's program, running still, has said what it is at.
+func (v voice) speaks() bool {
+	return slices.ContainsFunc(v.Said, func(said programstatus.Record) bool { return v.of(said, v.standing) == running })
 }
 
 // voices is what each program held knows of said, the last to report first. How

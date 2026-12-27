@@ -90,6 +90,12 @@ func Program(execPath string, argv []string) string {
 	return shown(strings.TrimSuffix(path.Base(words[0]), ":"))
 }
 
+// Own reports whether the program exec'd from the file at execPath with argv is
+// Portal's own, which has nothing of the user's in it.
+func Own(execPath string, argv []string) bool {
+	return path.Base(execPath) == ownName || len(argv) > 0 && path.Base(argv[0]) == ownName
+}
+
 // shown is name where it can be shown as a program's: empty for one that can't,
 // and for Portal's own.
 func shown(name string) string {

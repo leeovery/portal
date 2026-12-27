@@ -151,7 +151,7 @@ In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too
 
 `z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It keeps its place in the list, its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
 
-It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, since a snooze would stop that. It asks too when Portal can't tell, as of a session that isn't answering. `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way.
+It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, has finished, or is asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
 Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal sees it through first, as it does [a kill](#killing-a-session).
 

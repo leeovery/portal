@@ -652,7 +652,12 @@ func TestSnoozingSeveralThatAskFirst(t *testing.T) {
 	snoozer := &snoozerStub{working: []string{"s01"}, untold: []string{"s02"}}
 	p.sessionSnoozer = snoozer
 	p.moveSessionCursor("s01")
-	m, _ := pressKeys(p.Model, press('z'), press('y'), press('z'), press('y'))
+	m := p.Model
+	for range 2 {
+		m, _ = pressKeys(m, press('z'))
+		*p.now = p.now.Add(moveSettle)
+		m, _ = pressKeys(m, press('y'))
+	}
 	if got := strings.Join(snoozer.snoozed(m), " "); got != "s01 s02" {
 		t.Errorf("z y z y snoozed %q, want s01 and s02", got)
 	}

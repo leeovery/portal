@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -338,10 +339,12 @@ func assertIndexLacks(t *testing.T, stateDir, name string) {
 }
 
 // pickerStep is a key typed in a picker, and whether what it asks of the
-// backend is run and its answer delivered, as the program would.
+// backend is run and its answer delivered, as the program would. It is typed after
+// so long, for a prompt that takes no key at first.
 type pickerStep struct {
 	key   tea.KeyPressMsg
 	lands bool
+	after time.Duration
 }
 
 func typed(r rune) pickerStep        { return pickerStep{key: tea.KeyPressMsg{Code: r, Text: string(r)}} }
@@ -353,13 +356,17 @@ func typedAndLanded(r rune) pickerStep {
 // realPickers runs each picker Portal opens for real but for the terminal:
 // its rows are the backend's sessions as the picker lists them, and each
 // picker in turn types its script. It records what each picker shows once
-// its rows land, and after each of its keys.
+// its rows land, and after each of its keys. What z looks at has answered by
+// the next.
 type realPickers struct {
 	scripts [][]pickerStep
 	// opened is each picker's frame once its rows land; shown, its frames
 	// after each key.
 	opened []string
 	shown  [][]string
+	// landsLook is that each picker opens on a snooze asked for from inside its
+	// session, whose look ends before its keys.
+	landsLook bool
 	// landed, if set, runs once each picker's rows have landed, before its
 	// keys.
 	landed func()
@@ -389,7 +396,10 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 		if err != nil {
 			t.Fatalf("read the projects: %v", err)
 		}
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects})
+		model, cmd := model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects})
+		if p.landsLook {
+			model, _ = model.Update(lookOf(t, cmd))
+		}
 		p.opened = append(p.opened, frameOf(model))
 		p.shown = append(p.shown, nil)
 		if p.landed != nil {
@@ -397,7 +407,11 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 		}
 		for _, step := range p.scripts[n] {
 			var cmd tea.Cmd
+			time.Sleep(step.after)
 			model, cmd = model.Update(step.key)
+			if step.key.Text == "z" && cmd != nil {
+				model, cmd = model.Update(cmd()) // The look a snooze waits on.
+			}
 			if step.lands {
 				model, _ = model.Update(cmd())
 			}
@@ -406,6 +420,28 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 		return model, nil
 	})
 	return p
+}
+
+// lookOf is what the look a snooze waits on answers, of all that cmd runs.
+func lookOf(t *testing.T, cmd tea.Cmd) tea.Msg {
+	t.Helper()
+	answers := make(chan tea.Msg, 100)
+	run := func(cmd tea.Cmd) { answers <- cmd() }
+	go run(cmd)
+	for left := 1; left > 0; left-- {
+		answer := <-answers
+		if fmt.Sprintf("%T", answer) == "tui.snoozeLookMsg" {
+			return answer
+		}
+		if several, ok := answer.(tea.BatchMsg); ok {
+			left += len(several)
+			for _, cmd := range several {
+				go run(cmd)
+			}
+		}
+	}
+	t.Fatal("no snooze waits on a look")
+	return nil
 }
 
 func frameOf(model tea.Model) string {

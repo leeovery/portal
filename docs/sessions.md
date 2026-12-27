@@ -117,7 +117,18 @@ It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions)
 
 What runs in the session ends as it does when you close a terminal window. Only the scrollback and the resume hook bring anything of it back.
 
-**When it asks.** If the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, the picker asks first. It asks too when Portal can't tell. `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z`. The command can't ask, so it leaves the session running and says so, unless you give it `--force`.
+**When it asks.** The picker asks before it ends anything at work, going by what the session runs as you press the key:
+
+- a program has the terminal, such as a build, an editor or an agent Portal can't hear, and it is named;
+- a program is suspended at the prompt, as `Ctrl+Z` leaves an editor;
+- the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, or it runs on in the background;
+- Portal can't tell, as of what `sudo` runs, or of a session that isn't answering.
+
+A shell at its prompt is snoozed at once. So is an agent that is idle, has finished, is asking or was stopped by an error, where nothing else runs beside it.
+
+`y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z`. The command can't ask, so it leaves the session running and says why, unless you give it `--force`.
+
+**What it doesn't ask about** is a job of the shell's own that runs on in the background, as with `make &`: the snooze ends it unasked. A prompt's own helpers look just the same, and a prompt with nothing running would have you asked each time. Nor does it see what the shell does itself, such as a loop between two commands, or what you suspended under `sudo`.
 
 **When it can't.** The session runs on, and a line says why:
 

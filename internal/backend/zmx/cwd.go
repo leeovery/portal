@@ -399,10 +399,12 @@ func childrenOnTheWay(children []proctable.Process, onTheWay map[int]bool) []pro
 			found = append(found, c)
 		}
 	}
-	slices.SortFunc(found, func(p, q proctable.Process) int {
-		return cmp.Or(p.Started.Compare(q.Started), cmp.Compare(p.PID, q.PID))
-	})
+	slices.SortFunc(found, firstStarted)
 	return found
+}
+
+func firstStarted(p, q proctable.Process) int {
+	return cmp.Or(p.Started.Compare(q.Started), cmp.Compare(p.PID, q.PID))
 }
 
 // ReportDir sends the session, within the probe ceiling, one Output frame

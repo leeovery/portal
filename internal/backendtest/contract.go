@@ -1058,6 +1058,27 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
+	t.Run("Jobs names what a session runs now, a session just made among them", func(t *testing.T) {
+		s := newSubject(t)
+		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
+		s.HoldRunningTogether(t, "together")
+		for name, want := range map[string]int{"work": 1, "together": 2} {
+			session := agedTo(t, s, name, 0)
+			got, err := s.Backend().Jobs(t.Context(), session)
+			if err != nil || got.Untold || len(got.There) != want {
+				t.Fatalf("Jobs(%s) = %+v, %v; want %d", name, got, err, want)
+			}
+			for _, job := range got.There {
+				if job.Name != "sleep" || job.PID <= 0 || job.Started.IsZero() || job.Suspended {
+					t.Errorf("Jobs(%s) = %+v, want each its sleep, and its process", name, got)
+				}
+			}
+		}
+		if got, err := s.Backend().Jobs(t.Context(), backend.Session{Name: "silent"}); err != nil || !got.Untold {
+			t.Errorf("Jobs of a session of no process = %+v, %v; want it untold", got, err)
+		}
+	})
+
 	t.Run("ReportDir has the session report the directory it was told, whatever bytes its path holds", func(t *testing.T) {
 		s := newSubject(t)
 		s.Hold(t, "work", Answering)

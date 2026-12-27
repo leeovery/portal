@@ -22,16 +22,29 @@ func (a *standIn) attach(t *testing.T) *portalTerm {
 	return p
 }
 
-// snoozeFrom has p, attached to the agent's session, snooze it.
-func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm) {
+// snoozeFrom has p, attached to the agent's session, snooze it, answering yes to
+// the question it asks, "" for one it asks nothing of.
+func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm, asks string) {
 	t.Helper()
 	at := p.mark()
 	p.typeIn(t, altZ)
+	if asks != "" {
+		p.answer(t, at, asks)
+	}
 	p.awaitAfter(t, at, "Snoozed "+a.session+". Open it to bring it back.")
 	a.w.assertGone(t, a.session)
 	if e, held := a.w.entry(a.session); !held || !e.Snoozed() {
 		t.Fatalf("entry for %s = %+v, %v; want it snoozed\n--- portal.log ---\n%s", a.session, e, held, a.w.log())
 	}
+}
+
+// answer has p say yes to the snooze prompt, once that asks since at and has stood
+// long enough to take a key.
+func (p *portalTerm) answer(t *testing.T, at int, asks string) {
+	t.Helper()
+	p.awaitAfter(t, at, asks)
+	time.Sleep(time.Second)
+	p.typeIn(t, "y")
 }
 
 // cd has the shell p is attached to work in dir.
@@ -56,7 +69,7 @@ func TestSnoozedAgentComesBackAndRegistersItselfAgainstZmx(t *testing.T) {
 	}
 
 	p := a.attach(t)
-	a.snoozeFrom(t, p)
+	a.snoozeFrom(t, p, "is running. Snoozing ends it.")
 	w.awaitPolls(t, 3)
 	if asleep := w.stored(t, a.session); asleep.Command != before.Command || asleep.Owner == nil || !asleep.Owner.Nearest.Same(before.Owner.Nearest) {
 		t.Errorf("stored = %+v while it sleeps, want it as it was, %+v", asleep, before)
@@ -102,7 +115,7 @@ func TestSnoozeOnceAnAgentIsLeftComesBackAsAShellAgainstZmx(t *testing.T) {
 		t.Fatalf("recorded in %q, resume command %q; want both the agent's until the snooze", e.Cwd, w.stored(t, a.session).Command)
 	}
 
-	a.snoozeFrom(t, p)
+	a.snoozeFrom(t, p, "")
 	w.assertStored(t, a.session, "")
 
 	at := p.mark()
@@ -134,7 +147,7 @@ func TestSnoozeOfASuspendedAgentComesBackWhereItWorkedAgainstZmx(t *testing.T) {
 
 	p.typeIn(t, ctrlZ)
 	p.cd(t, madeDir(t, "meanwhile"))
-	a.snoozeFrom(t, p)
+	a.snoozeFrom(t, p, "is suspended. Snoozing ends it.")
 	w.assertStored(t, a.session, a.resumes(id))
 
 	p.typeIn(t, "\r")

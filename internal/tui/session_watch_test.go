@@ -94,8 +94,8 @@ func watchedListOn(t *testing.T, stage func(*Model), sessions ...Session) *watch
 	m.now = func() time.Time { return *p.now }
 	stage(&m)
 	m = resizedTo(t, m, 120, 40)
-	m = asModel(t, dropCmd(m.Update(m.readListing())))
-	p.Model = stood(asModel(t, dropCmd(m.Update(m.readProjects()))))
+	m = deliver(t, m, m.readListing())
+	p.Model = stood(deliver(t, m, m.readProjects()))
 	t.Cleanup(func() { p.StopWatching() })
 	p.watcher.looks, p.lister.asked, p.projects.loads = 0, 0, 0
 	return p

@@ -34,8 +34,9 @@ func sessionsDispatchModel(t *testing.T) Model {
 
 func pressSession(t *testing.T, m Model, msg tea.KeyPressMsg) Model {
 	t.Helper()
-	updated, _ := m.updateSessionList(msg)
-	return updated.(Model)
+	updated, cmd := m.updateSessionList(msg)
+	m, _ = looked(updated.(Model), cmd)
+	return m
 }
 
 func TestSessionsKeymapRevision(t *testing.T) {

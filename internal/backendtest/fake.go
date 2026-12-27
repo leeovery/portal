@@ -38,6 +38,7 @@ const (
 	OpForeground    Op = "Foreground"
 	OpWorkDir       Op = "WorkDir"
 	OpFindWork      Op = "FindWork"
+	OpJobs          Op = "Jobs"
 	OpReportDir     Op = "ReportDir"
 )
 
@@ -92,6 +93,8 @@ type Fake struct {
 	workDirs  map[string]string
 	// foregrounds is what has each session's terminal, for one told.
 	foregrounds map[string]foreground.State
+	// jobs is what each session told of runs.
+	jobs map[string]foreground.Jobs
 	// nested are the sessions whose prompt is that of a shell started in one.
 	nested map[string]bool
 	// programDirs is the directory of each process FindWork may be asked of,
@@ -124,6 +127,7 @@ func New(sessions ...backend.Session) *Fake {
 		listening:   map[string][]*listening{},
 		workDirs:    map[string]string{},
 		foregrounds: map[string]foreground.State{},
+		jobs:        map[string]foreground.Jobs{},
 		nested:      map[string]bool{},
 		programDirs: map[int]string{},
 		reported:    map[string][]string{},
@@ -316,6 +320,13 @@ func (f *Fake) SetNestedPrompt(name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.foregrounds[name], f.nested[name] = foreground.AtPrompt(), true
+}
+
+// SetJobs sets what a session runs that ending it would end, nothing until then.
+func (f *Fake) SetJobs(name string, jobs foreground.Jobs) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.jobs[name] = jobs
 }
 
 // Reported returns each directory ReportDir told the session, in order.
@@ -609,6 +620,20 @@ func (f *Fake) Foreground(sessions []backend.Session) (map[string][]backend.Proc
 		}
 	}
 	return programs, nil
+}
+
+// Jobs returns what SetJobs gave the session, or that nothing says for one the
+// Fake doesn't hold.
+func (f *Fake) Jobs(_ context.Context, s backend.Session) (foreground.Jobs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpJobs, Name: s.Name}); err != nil {
+		return foreground.Jobs{}, err
+	}
+	if held, ok := f.sessions[s.Name]; !ok || held.PID != s.PID {
+		return foreground.Jobs{Untold: true}, nil
+	}
+	return f.jobs[s.Name], nil
 }
 
 // WorkDir returns the Dir of a session just made that has one, as the driver

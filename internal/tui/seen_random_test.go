@@ -96,8 +96,8 @@ func (w *walk) sits(landsOn func(*Model)) {
 	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}[w.IntN(3)]
 	was := w.frame()
-	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
-	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.readProjects()))), w.width(), 14+w.IntN(26)))
+	w.Model = deliver(t, w.Model, w.listing())
+	w.Model = stood(resizedTo(t, deliver(t, w.Model, w.readProjects()), w.width(), 14+w.IntN(26)))
 	w.hand.now = *w.watchedPicker.now
 	w.noteFold(was, w.frame())
 	switch {
@@ -329,7 +329,7 @@ func (w *walk) requireDrawn(f frame) {
 
 func (w *walk) send(msg tea.Msg) tea.Cmd {
 	updated, cmd := w.Update(msg)
-	w.Model = asModel(w.T, updated)
+	w.Model, cmd = looked(asModel(w.T, updated), cmd)
 	w.awaitSaves()
 	w.awaitFailure()
 	if w.escaped != w.failures.said() {
@@ -1171,6 +1171,7 @@ func (w *walk) asksSnooze(is frame, want lineID, by tea.Msg) {
 			w.failf("z asks of %q, want %q", w.pendingSnooze.Name, want.key)
 		}
 		w.goesUnder(is)
+		w.cameUp()
 		w.tally["asked"]++
 		return
 	}

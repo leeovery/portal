@@ -55,7 +55,7 @@ A raw `zmx list` shows `_portal-saver`. The picker and `xctl list` hide it.
 
 ## Hearing agents
 
-A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, finished or idle. Claude Code reports. One that never does shows as [any other program](#programs-portal-cant-hear), by its name. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
+A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, finished or idle. Claude Code reports. One that never does shows as [any other program](#programs-portal-cant-hear), by its name. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and not once it is at rest, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
 
 - **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
 - **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, such as another agent it started. Portal keeps the names of those hashed.
@@ -78,6 +78,7 @@ Most programs report nothing. A session running one shows `›` and the program'
 - **What the shell does itself is no program.** A loop shows the command it is on, and shows as a shell between commands, as does a `read` you typed.
 - **Only the name is kept, never the arguments**, which may hold a secret. The name of a shell's script is the one it reads.
 - **A program Portal can't name shows `$`**, as one run by `sudo` does, and so does any session Portal has yet to look at.
+- **[Snoozing](sessions.md#snoozing-a-session) it asks first**, by a look of its own as you press the key.
 - **An agent's own reports always win.** Once Portal has heard from it, its session shows what it says.
 
 After a restart a session says `was running` or `was a shell` by the same record. That comes before what its agent last said, unless the agent still ran there, on its own or in a script, or how its work ended is news to you. A program counts once it has been there for a few seconds, and until its session has been at its prompt for two minutes, since a shutdown ends programs before their sessions. So one you left suspended longer than that says `was a shell`. A session saved before Portal kept the record says neither.
@@ -138,7 +139,7 @@ An agent that ends while another program has its terminal, or on another machine
 
 ### More than one program in a session
 
-**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. With more than 16 programs at once, only that the agent has finished, or met an error, shows.
+**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. Snoozing the session asks first, whatever the agent said. With more than 16 programs at once, only that the agent has finished, or met an error, shows.
 
 **Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. A finish or an error of the second's that you haven't seen can still show over it.
 

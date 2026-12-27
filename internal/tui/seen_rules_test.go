@@ -78,7 +78,9 @@ import (
 //     cursor was: as the user left it, or before the change that closed the watch.
 //  12. A screen that comes up by itself, the taken prompt or the list as the preview
 //     over the whole of it goes, takes no key for 300 ms, whatever the key does, but
-//     ctrl+c. Only time ends that. It is no rest: it neither begins nor ends one, and
+//     ctrl+c. So does the snooze prompt, which comes only once what the session runs has
+//     been looked at; whatever else came meanwhile waits behind the look, and then means
+//     what it would had that taken no time. Only time ends that. It is no rest: it neither begins nor ends one, and
 //     a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group

@@ -197,6 +197,8 @@ type Model struct {
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
 	// list is first drawn; empty once it has.
 	snoozeAsk string
+	// snoozeLook is the look a snooze waits on, nil for none.
+	snoozeLook *snoozeLook
 	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
 	// can be told of its work, and snoozeFromInside set while the snooze key asked,
 	// whose Esc attaches it again.
@@ -483,7 +485,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.passes(msg) {
 		return m, nil
 	}
+	if m.waits(msg) {
+		return m, nil
+	}
 	was, answered := m.look(), m.answersFailure(msg)
+	var waited []tea.Msg
+	if ended := m.snoozeLook; ended != nil {
+		was, waited = ended.before.look(), ended.waiting
+	}
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
 	next.placePreview()
@@ -491,9 +500,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	lasting := next.followFailure(answered)
 	next.fitSessionList()
 	reads := next.followPreview()
-	next.noteChange(was, msg)
+	if !next.beganLook(m) {
+		next.noteChange(was, msg)
+	}
 	asks := next.settleCard(msg)
-	return next, tea.Batch(cmd, lasting, reads, asks)
+	next, after := next.takeWaiting(waited)
+	return next, tea.Batch(cmd, lasting, reads, asks, after)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -501,10 +513,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	return next.(Model), cmd
 }
 
-// usersOwn reports whether msg is the user's doing.
+// usersOwn reports whether msg is the user's doing. The end of a snooze's look is the
+// rest of the snooze key's: nothing has been taken in since that was pressed.
 func usersOwn(msg tea.Msg) bool {
 	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg, snoozeLookMsg:
 		return true
 	}
 	return false
@@ -599,6 +612,8 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, cmd
 	case sessionActedMsg:
 		return m.landSessionActed(msg)
+	case snoozeLookMsg:
+		return m.landSnoozeLook(msg)
 	case broughtBackMsg:
 		return m.landBroughtBack(msg)
 	case LoadingMinElapsedMsg:
@@ -782,6 +797,9 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) viewString() string {
+	if m.snoozeLook != nil {
+		return m.snoozeLook.before.viewString()
+	}
 	if kind, ok := cardOf(m.modal); ok {
 		return kind.view(m)
 	}
