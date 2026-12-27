@@ -1,7 +1,6 @@
 
 
 
-
                              ╭───────────────────────────────────────────────────────────╮
                              │  ? Keybindings                                 esc close  │
                              ├───────────────────────────────────────────────────────────┤
@@ -26,6 +25,7 @@
                              │  q            Quit                                        │
                              │  esc          Close the preview, clear, cancel or quit    │
                              ├───────────────────────────────────────────────────────────┤
+                             │  ●            Session attached                            │
                              │  ?            Asking: it waits for you                    │
                              │  ✓            Finished, and not looked at since           │
                              │  …            Working                                     │

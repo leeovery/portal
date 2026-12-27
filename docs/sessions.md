@@ -59,13 +59,9 @@ A flag says which kind of target you mean, and nothing else is tried: `-s` a ses
 | Several | Opens the picker finding by the term, on the first match |
 | None | Opens the picker on the term, for you to change it or press `Esc` to see your sessions |
 
-It looks for the term, whatever its case, in the label, name, directory, project and group of every session but the one you're in, running or asleep. That is what the picker's [finding box](picker.md#finding-a-session) looks in. The directory is the one Portal made the session in, with your home written `~`, so a session made outside Portal has none.
+It looks for the term, whatever its case, in the label, name and directory of every session but the one you're in, running or asleep. The directory is the one Portal made the session in, with your home written `~`, so a session made outside Portal has none.
 
-**One match can still open the picker,** for you to choose, when Portal can't tell that nothing else matches:
-
-- a folder of one of your sessions didn't answer within 2 seconds, such as one on a drive that has gone;
-- a session isn't answering, and nothing is recorded of where it lives;
-- Portal can't read your labels or your projects.
+The picker it opens finds sessions by their project and group too, and each row shows its session's folder until you change the term. So it opens on a session that only its project or its group matches, for you to choose. It opens as well when Portal can't read your labels.
 
 **`x /`**, with no term, opens the picker with its finding box empty and ready.
 

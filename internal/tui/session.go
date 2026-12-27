@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"strings"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
@@ -30,8 +31,7 @@ type Session struct {
 	// one asleep.
 	Created time.Time
 	PID     int
-	// Attached is whether a terminal is on the session, which portal list tells
-	// and the picker doesn't.
+	// Attached is whether a terminal is on the session.
 	Attached bool
 	// Doing is what the session's agent is doing, or with none what has its
 	// terminal, and since when the session has been in the state its row shows. A
@@ -73,7 +73,11 @@ func (s Session) DisplayName() string {
 }
 
 // compareShown orders sessions by the text their rows show, then by name, so
-// a labelled session sits where its text says and the order is stable.
+// a labelled session sits where its text says and the order is stable. Case is told
+// only between two that are otherwise the same.
 func compareShown(a, b Session) int {
-	return cmp.Or(cmp.Compare(a.DisplayName(), b.DisplayName()), cmp.Compare(a.Name, b.Name))
+	return cmp.Or(
+		cmp.Compare(strings.ToLower(a.DisplayName()), strings.ToLower(b.DisplayName())),
+		cmp.Compare(a.DisplayName(), b.DisplayName()), cmp.Compare(a.Name, b.Name),
+	)
 }

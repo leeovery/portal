@@ -9,7 +9,10 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-const emptySessionsMessage = "No sessions. n starts one."
+const (
+	emptySessionsMessage   = "No sessions. n starts one."
+	noOtherSessionsMessage = "No other sessions"
+)
 
 // emptyMessageRows is the most rows a message with a query in it takes.
 const emptyMessageRows = 3

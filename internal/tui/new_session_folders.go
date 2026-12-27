@@ -277,7 +277,7 @@ func (o offeredFolders) columns(pen cardPen) startColumns {
 func (m Model) drawStart(row *rowCells, f startFolder, at startColumns) {
 	name, group, folder, end := plain(textTertiary), plain(textMuted), plain(textSubtle), m.startEnd(f, at.folder == 0)
 	if row.chosen {
-		name, group, folder = bold(textPrimary), plain(textTertiary), plain(textTertiary)
+		name, group, folder = highlightedName(), plain(textTertiary), plain(textTertiary)
 		if m.reads.looks[f.dir] != FolderGone {
 			end.ink = plain(textTertiary)
 		}

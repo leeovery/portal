@@ -3,22 +3,22 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  2
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
-    ? notes on the outage                         untracked-scratch                                                4h
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
+    ? notes on the outage                         untracked-scratch                                               4h
 
     ▼ FINISHED  1
-    ✓ spike                                       kiln                                                             1h
+    ✓ spike                                       kiln                                                            1h
 
     ▼ WORKING  2
-    … release checklist                           orchard-pipeline                                                 3m
-    … kiln-aws-migration                          kiln                                                             2h
+    … release checklist                           orchard-pipeline                                                3m
+    … kiln-aws-migration                          kiln                                                            2h
 
     ▼ IDLE  2
-    · api · user search                           orchard-pipeline                                                31m
-    · scratch-Ue9fLr                              untracked-scratch                                                5h
+    · api · user search                           orchard-pipeline                                               31m
+    · scratch-Ue9fLr                              untracked-scratch                                               5h
 
     ▼ SHELL  1
-    $ spike                                       kiln                                                             1h
+    $ spike                                       kiln                                                            1h
 
 
 

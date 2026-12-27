@@ -3,13 +3,13 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  1
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
     ▼ IDLE  1
-    · lumen-sync-engine                           lumen                                                           31m
+    · lumen-sync-engine                           lumen                                                          31m
 
     ▼ SHELL  1
-    $ loom-p84cXa                                 loom                                                             1h
+    $ loom-p84cXa                                 loom                                                            1h
 
     ▼ NOT ANSWERING  2
     ! cut the start-up time                       quill

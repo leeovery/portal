@@ -129,7 +129,7 @@ func TestARowNamesTheProgramItsSessionRuns(t *testing.T) {
 				s.Label = strings.Repeat("ledger ", 20)
 				m := listModel(t, order, width, 20, []Session{s}, orderedCatalog())
 				row := rowWith(t, m, "ledger")
-				if got := lipgloss.Width(row); got != m.contentWidth()-edgeCells {
+				if got := lipgloss.Width(row); got != m.contentWidth()-dotCells {
 					t.Fatalf("%s at %d: a row of %d cells, want %d: %q", order, width, got, m.contentWidth(), row)
 				}
 				return row
@@ -231,4 +231,44 @@ func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
 			m, _ = pressKeys(m, keyDown)
 		}
 	})
+}
+
+// A session open in a terminal has a green dot at the far right of its row, past its age,
+// whose column is the same on every row; without colour it is a letter, the mark of a pick
+// being a dot too.
+func TestASessionOpenInATerminalHasADotAtItsRight(t *testing.T) {
+	sessions := []Session{doing("alpha", agents.Working, 3*time.Minute), doing("bravo", agents.Idle, 3*time.Minute), doing("carol", agents.Idle, 3*time.Minute)}
+	sessions[0].Attached, sessions[2].Attached, sessions[2].NotAnswering = true, true, true
+	for _, width := range []int{40, 73, 120} {
+		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState} {
+			m := listModel(t, order, width, 30, sessions, project.Catalog{})
+			open, shut := strings.TrimRight(rowWith(t, m, "alpha"), " "), strings.TrimRight(rowWith(t, m, "bravo"), " ")
+			if !strings.HasSuffix(open, "3m ●") || !strings.HasSuffix(shut, "3m") {
+				t.Errorf("%d cells, %s: the rows read %q and %q, want the dot past the age of the one open", width, order, open, shut)
+			}
+			if got, want := ansi.StringWidth(open), ansi.StringWidth(shut)+dotCells; got != want {
+				t.Errorf("%d cells, %s: the ages of %q and %q don't line up", width, order, open, shut)
+			}
+			if silent := rowWith(t, m, "carol"); strings.Contains(silent, "●") {
+				t.Errorf("%d cells, %s: one that isn't answering reads %q", width, order, silent)
+			}
+			for name, row := range map[string]string{"highlighted": inkedRow(t, m, "alpha"), "not": inkedRow(t, moved(t, m, "bravo"), "alpha")} {
+				if got := inkedAs(t, row, m.themeState.active.StatePositive); got != "●" {
+					t.Errorf("%d cells, %s, %s: %q is green, want the dot", width, order, name, got)
+				}
+			}
+			m.colourless = true
+			if row := strings.TrimRight(rowWith(t, m, "alpha"), " "); !strings.HasSuffix(row, "3m A") {
+				t.Errorf("%d cells, %s: without colour the row reads %q", width, order, row)
+			}
+		}
+	}
+}
+
+func moved(t *testing.T, m Model, to string) Model {
+	t.Helper()
+	if !m.highlight(lineID{lineSession, to}) {
+		t.Fatalf("%s isn't listed", to)
+	}
+	return m
 }

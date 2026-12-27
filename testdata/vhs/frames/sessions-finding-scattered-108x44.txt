@@ -1,18 +1,18 @@
 
   P O R T A L ▌   / srt█                                                                          11 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                                group/project                  state                     for
-    … sign-in redirects twice                harbour/web                    working                   11m
-    … shape the importer                     ~/Code/tessera                 working                    1m
-    ✓ cut the start-up time                  personal/quill                 finished                  35m
-    z sync conflicts                         ~/Code/tessera                 asleep                     2d
-    $ dev server                             ~/Sites/sundial                shell                      2m
-    z keyboard shortcuts                     personal/atelier               asleep                     6d
-    ✓ move secrets out of the cluster        harbour/infra                  finished                  22m
-    ✓ why messages arrive twice              orchard/relay                  finished                   3h
-    z cost alert overnight                   harbour/infra                  asleep                     1d
-    ? new look for settings                  ~/Code/atelier                 asking                    12m
-    ✓ compare the two models                 ~/Code/orchard/data            finished                   2h
+      session                                group/project                  state                    for
+    … sign-in redirects twice                harbour/web                    working                  11m
+    … shape the importer                     ~/Code/tessera                 working                   1m
+    ✓ cut the start-up time                  personal/quill                 finished                 35m
+    z sync conflicts                         ~/Code/tessera                 asleep                    2d
+    $ dev server                             ~/Sites/sundial                shell                     2m ●
+    z keyboard shortcuts                     personal/atelier               asleep                    6d
+    ✓ move secrets out of the cluster        harbour/infra                  finished                 22m
+    ✓ why messages arrive twice              orchard/relay                  finished                  3h
+    z cost alert overnight                   harbour/infra                  asleep                    1d
+    ? new look for settings                  ~/Code/atelier                 asking                   12m
+    ✓ compare the two models                 ~/Code/orchard/data            finished                  2h
 
 
 

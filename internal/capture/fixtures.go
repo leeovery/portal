@@ -45,6 +45,8 @@ type Fixture struct {
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
+	// currentSession is the session the picker is opened from inside, empty outside one.
+	currentSession string
 	// killAsk opens the picker as the kill key does from inside the session it
 	// names: on that session's kill prompt.
 	killAsk string
@@ -138,15 +140,16 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		// a fold is kept nowhere.
 		// A fixture's paths are made up, so they match by their text: resolving
 		// one on disk stats /home, an automount on macOS, at every build.
-		DirKey:      filepath.Clean,
-		InitialMode: f.initialMode,
-		Search:      f.search,
-		KillAsk:     f.killAsk,
-		Taken:       f.taken,
-		Command:     f.command,
-		CWD:         cmp.Or(f.cwd, fixtureHome),
-		Home:        fixtureHome,
-		NoColor:     f.noColor,
+		DirKey:         filepath.Clean,
+		InitialMode:    f.initialMode,
+		Search:         f.search,
+		CurrentSession: f.currentSession,
+		KillAsk:        f.killAsk,
+		Taken:          f.taken,
+		Command:        f.command,
+		CWD:            cmp.Or(f.cwd, fixtureHome),
+		Home:           fixtureHome,
+		NoColor:        f.noColor,
 		Capture: tui.CaptureSeeds{
 			ThemeCursor:       f.initialThemeCursor,
 			ThemeCommitFailed: f.initialThemeCommitFailed,
@@ -216,6 +219,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsOneGroupEmptyFixture,
 		sessionsPickNotShownFixture,
 		sessionsFewFixture,
+		sessionsInsideFixture,
 		sessionsLabelledFixture,
 		sessionsEmptyFixture,
 		sessionsInlineFlashFixture,
@@ -363,6 +367,13 @@ func sessionsFewFixture() *Fixture {
 		projectStore: &fakeProjectStore{projects: nil},
 		initialMode:  prefs.ModeByState,
 	}
+}
+
+// The picker opened from inside a session, which the list leaves out and the top names.
+func sessionsInsideFixture() *Fixture {
+	fx := sessionsFewFixture()
+	fx.name, fx.currentSession = "sessions-inside", "quill-Ue9fLr"
+	return fx
 }
 
 func sessionsEmptyFixture() *Fixture {

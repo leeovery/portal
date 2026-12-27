@@ -43,6 +43,7 @@ func bold(token func(theme.Theme) theme.Token) ink  { return ink{token: token, b
 func plain(token func(theme.Theme) theme.Token) ink { return ink{token: token} }
 
 func textPrimary(th theme.Theme) theme.Token     { return th.TextPrimary }
+func textOnSelection(th theme.Theme) theme.Token { return th.TextOnSelection }
 func textTertiary(th theme.Theme) theme.Token    { return th.TextTertiary }
 func textMuted(th theme.Theme) theme.Token       { return th.TextMuted }
 func textSubtle(th theme.Theme) theme.Token      { return th.TextSubtle }
@@ -64,7 +65,7 @@ func (s sessionState) look() stateLook {
 		stateIdle:         {"·", "idle", "IDLE", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateRunning:      {"›", "running", "RUNNING", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateShell:        {"$", "shell", "SHELL", plain(textMuted), plain(textTertiary), plain(textTertiary)},
-		stateAsleep:       {"z", "asleep", "ASLEEP", plain(textSubtle), plain(textSubtle), plain(textMuted)},
+		stateAsleep:       {"z", "asleep", "ASLEEP", plain(textMuted), plain(textMuted), plain(textMuted)},
 		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", plain(textMuted), plain(textMuted), plain(textMuted)},
 	}[s]
 }

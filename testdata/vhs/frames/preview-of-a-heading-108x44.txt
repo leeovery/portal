@@ -3,42 +3,42 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ ▼ HARBOUR  14                              ╭─ ◉ preview ─────────────────────────────────────────────╮
-    ? duplicate invoices                   4m  │ (no session here)                                       │
-    ✓ move secrets out of the cluster     22m  │                                                         │
-    … worker shutdown breaks jobs          3m  │                                                         │
-    … sign-in redirects twice             11m  │                                                         │
-    · upgrade the engine                   2h  │                                                         │
-    z cost alert overnight                 1d  │                                                         │
-    z resize the node pool                 2d  │                                                         │
-    z retry failed webhooks                3d  │                                                         │
-    z new billing page                     3d  │                                                         │
-    z on-call runbook                      4d  │                                                         │
-    z rate limits per key                  5d  │                                                         │
-    z restore drill                        6d  │                                                         │
-    z nightly export                       8d  │                                                         │
-    z dark mode                           12d  │                                                         │
+    ? duplicate invoices                  4m   │ (no session here)                                       │
+    ✓ move secrets out of the cluster    22m   │                                                         │
+    … worker shutdown breaks jobs         3m ● │                                                         │
+    … sign-in redirects twice            11m   │                                                         │
+    · upgrade the engine                  2h   │                                                         │
+    z cost alert overnight                1d   │                                                         │
+    z resize the node pool                2d   │                                                         │
+    z retry failed webhooks               3d   │                                                         │
+    z new billing page                    3d   │                                                         │
+    z on-call runbook                     4d   │                                                         │
+    z rate limits per key                 5d   │                                                         │
+    z restore drill                       6d   │                                                         │
+    z nightly export                      8d   │                                                         │
+    z dark mode                          12d   │                                                         │
                                                │                                                         │
     ▼ ORCHARD  7                               │                                                         │
-    ? checkout on small screens            1h  │                                                         │
-    ✓ compare the two models               2h  │                                                         │
-    ✓ why messages arrive twice            3h  │                                                         │
-    z photo uploads                        2d  │                                                         │
-    z usage page                           3d  │                                                         │
-    z search ranking                       5d  │                                                         │
-    z clean the import                     9d  │                                                         │
+    ? checkout on small screens           1h   │                                                         │
+    ✓ compare the two models              2h   │                                                         │
+    ✓ why messages arrive twice           3h   │                                                         │
+    z photo uploads                       2d   │                                                         │
+    z usage page                          3d   │                                                         │
+    z search ranking                      5d   │                                                         │
+    z clean the import                    9d   │                                                         │
                                                │                                                         │
     ▼ PERSONAL  15                   ▼ 5 more  │                                                         │
-    ? new look for settings               12m  │                                                         │
-    ✓ cut the start-up time               35m  │                                                         │
-    … shape the importer                   1m  │                                                         │
-    … tidy the shell setup                26m  │                                                         │
-    · pick the icons                       4h  │                                                         │
-    · reading list                         6h  │                                                         │
-    z fix the feed                         1d  │                                                         │
-    z release notes                        2d  │                                                         │
-    z sync conflicts                       2d  │                                                         │
-    z weather widget                       4d  │                                                         │
-    z print styles                         5d  ╰─────────────────────────────────────────────────────────╯
+    ? new look for settings              12m   │                                                         │
+    ✓ cut the start-up time              35m   │                                                         │
+    … shape the importer                  1m   │                                                         │
+    … tidy the shell setup               26m   │                                                         │
+    · pick the icons                      4h   │                                                         │
+    · reading list                        6h   │                                                         │
+    z fix the feed                        1d   │                                                         │
+    z release notes                       2d   │                                                         │
+    z sync conflicts                      2d   │                                                         │
+    z weather widget                      4d   │                                                         │
+    z print styles                        5d   ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ fold · / filter · ␣ close preview · s switch view · n new · t theme · g groups · h hide         ? help

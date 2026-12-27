@@ -26,8 +26,8 @@ func (m *Model) settleOpening() {
 // Build wires no initial filter alongside a search form, so exactly one of the
 // two applies. A term-less form's box is focused from the start.
 func (m *Model) applySearchLanding() {
+	m.sessionList.search, m.sessionList.whole = m.searchForm, m.searchTerm
 	if m.searchForm && m.searchTerm != "" {
-		m.sessionList.whole = m.searchTerm
 		m.landSessionFilter(m.searchTerm)
 	}
 }

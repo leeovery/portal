@@ -7,32 +7,26 @@ import (
 )
 
 // SearchSubject is a session as a search sees it: the label its row shows,
-// empty when it shows its name; its name; its recorded directory, empty when
-// none is recorded; and its place, the project it is in after its group, as its
-// row shows it, empty when it has none.
+// empty when it shows its name; its name; and its recorded directory, empty when
+// none is recorded.
 type SearchSubject struct {
 	Label string
 	Name  string
 	Dir   string
-	Place string
 }
 
 // SearchFields is the field set a session is searchable by, in display order:
-// its label when it has one other than its name, its name, its recorded
+// its label when it has one other than its name, its name, and its recorded
 // directory abbreviated against home when it has one, so a term hitting the
-// home prefix cannot match a session on characters no row shows, and its place
-// when it has one.
+// home prefix cannot match a session on characters no row shows.
 func SearchFields(home string, s SearchSubject) []string {
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 3)
 	if s.Label != "" && s.Label != s.Name {
 		fields = append(fields, s.Label)
 	}
 	fields = append(fields, s.Name)
 	if s.Dir != "" {
 		fields = append(fields, AbbreviateHome(home, s.Dir))
-	}
-	if s.Place != "" {
-		fields = append(fields, s.Place)
 	}
 	return fields
 }

@@ -217,7 +217,7 @@ func (m Model) linkCard(pen cardPen) card {
 func (m Model) drawLink(row *rowCells, dir string) {
 	folder, linked := plain(textTertiary), plain(textMuted)
 	if row.chosen {
-		folder, linked = bold(textPrimary), plain(textTertiary)
+		folder, linked = highlightedName(), plain(textTertiary)
 	}
 	last, end := row.width-cardListEdge, ""
 	if group := m.places.index.LinkedGroup(dir); group != "" {

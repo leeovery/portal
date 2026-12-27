@@ -15,7 +15,7 @@ This page covers the TUI that `x` opens: its keys, its list and orders, what eac
 - [Multi-select and new windows](#multi-select-and-new-windows)
 - [Themes](#themes)
 
-The TUI is one page: the list of your sessions. A scrollback preview opens beside it, and cards open over it to start a session, edit a project or see your groups. It paints its own canvas in the colours of the active theme. Inside a session, the list leaves out the one you're in.
+The TUI is one page: the list of your sessions. A scrollback preview opens beside it, and cards open over it to start a session, edit a project or see your groups. It paints its own canvas in the colours of the active theme. Inside a session, the list leaves out the one you're in, and names it at the top right, as `current: tidy the shell setup`.
 
 ## Keys
 
@@ -73,7 +73,8 @@ One list, which scrolls. Each row is a session:
 - a mark for what it is doing;
 - its [label](sessions.md#labels);
 - the group and project it lives in;
-- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there.
+- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there;
+- a green `●` at the far right while the session is open in a terminal, `A` without colour. It comes and goes within a couple of seconds, or within half a minute for a terminal on zmx itself.
 
 A narrow terminal leaves out the word, then the place. Where no heading stands over the rows, a dim line names their columns: `session`, `group/project`, `state` and `for`.
 
@@ -92,7 +93,7 @@ The top right counts what is running and what is asleep. While a [group is hidde
 
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
-- **All**: every session in one list, by name. A first picker opens in this order.
+- **All**: every session in one list, by name, whatever the case. A first picker opens in this order.
 - **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, the newest change first.
 - **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
@@ -158,7 +159,7 @@ While nothing matches, the keys go on typing. They go back to the box when the l
 
 In [multi-select](#multi-select-and-new-windows) you can pick among the matches as you browse them. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it. With the preview open, one more comes first, to close it.
 
-[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, until you change it.
+[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, and shows each one's folder in place of its group and project, until you change it.
 
 ## Snoozing a session
 

@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -27,11 +29,11 @@ func (l pickerLister) ListSessions() ([]tui.Session, error) {
 		return nil, err
 	}
 	shown, _ := readShownIndex()
-	return shown.doing(readAgents(), shown.runningAndAsleep(l.ctx, l.b, live)), nil
+	return shown.doing(readAgents(), shown.all(l.ctx, l.b, live)), nil
 }
 
-// ReadSession reads the one session name as its row shows it, asking no
-// other. A session an attach of it would find gone, held under no spelling or
+// ReadSession reads the one session name as its row shows it, but for whether a
+// terminal is on it, asking no other. A session an attach of it would find gone, held under no spelling or
 // only another, is not found; any other failure, such as a session not
 // answering, tells neither.
 func (l pickerLister) ReadSession(name string) (tui.Session, bool, error) {
@@ -114,10 +116,54 @@ func asleepDoing(heard agents.Sessions, e sessionindex.Entry) agents.Doing {
 // files alone: a session begun or ended anywhere changes zmx's directory, which
 // holds a socket for each, and all else Portal shows of one is in its index.
 type pickerWatcher struct {
-	zmxDir string
+	zmxDir    string
+	terminals *terminalWatch
 }
 
-func newPickerWatcher(zmxDir string) pickerWatcher { return pickerWatcher{zmxDir: zmxDir} }
+func newPickerWatcher(zmxDir string, b terminalCounter) pickerWatcher {
+	return pickerWatcher{zmxDir: zmxDir, terminals: &terminalWatch{b: b}}
+}
+
+type terminalCounter interface {
+	Attached() (map[string]int, error)
+}
+
+// terminalWatch tells which sessions a terminal is on as terminals come and go. To count
+// them lists every process, so it does only as the runners' directory changes, which
+// each of Portal's own attaches changes as it begins, switches and ends. A terminal on
+// zmx itself is told at the next listing.
+type terminalWatch struct {
+	b  terminalCounter
+	mu sync.Mutex
+	// runners is what that directory stood at as they were last counted, and again
+	// whether to count them once more: a runner is there a moment before its session
+	// has the terminal.
+	runners string
+	again   bool
+}
+
+// mark sets which of sessions a terminal is on, where that may have changed. What can't
+// be told stays as it was.
+func (w *terminalWatch) mark(sessions []tui.Session) {
+	dir, err := state.Dir()
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	runners := fileStamp(runnerreg.New(dir).Dir())
+	changed := runners != w.runners
+	if !changed && !w.again {
+		return
+	}
+	w.runners, w.again = runners, changed
+	attached, err := w.b.Attached()
+	for i, s := range sessions {
+		if on := attached[s.Name] > 0; on || err == nil {
+			sessions[i].Attached = on && !s.NotAnswering
+		}
+	}
+}
 
 func (w pickerWatcher) Stamp() tui.Stamp {
 	stamp := tui.Stamp{Sessions: fileStamp(w.zmxDir)}
@@ -140,7 +186,7 @@ func fileStamp(path string) string {
 	return fmt.Sprintf("%d %d;", info.ModTime().UnixNano(), info.Size())
 }
 
-func (pickerWatcher) Doing(sessions []tui.Session) []tui.Session {
+func (w pickerWatcher) Doing(sessions []tui.Session) []tui.Session {
 	heard := readAgents()
 	out := make([]tui.Session, len(sessions))
 	for i, s := range sessions {
@@ -149,5 +195,6 @@ func (pickerWatcher) Doing(sessions []tui.Session) []tui.Session {
 		}
 		out[i] = s
 	}
+	w.terminals.mark(out)
 	return out
 }

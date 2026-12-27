@@ -1,35 +1,35 @@
 
   P O R T A L ▌   all  by state  by group  most recent         3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                          group/project               for
-  ▌ ? checkout on small screens        orchard/shop                 1h
-    z clean the import                 orchard/data                 9d
-    ✓ compare the two models           orchard/data                 2h
-    z cost alert overnight             harbour/infra                1d
-    ✓ cut the start-up time            personal/quill              35m
-    z dark mode                        harbour/web                 12d
-    $ dev server                       sundial                      2m
-    ? duplicate invoices               harbour/api                  4m
-    z fix the feed                     personal/pebble              1d
-    z keyboard shortcuts               personal/atelier             6d
-    ✓ move secrets out of the cluster  harbour/infra               22m
-    z new billing page                 harbour/web                  3d
-    z new laptop                       personal/kiln               11d
-    ? new look for settings            personal/atelier            12m
-    z nightly export                   harbour/workflows            8d
-    z old exports                      personal/loom                9d
-    z on-call runbook                  harbour/docs                 4d
-    z photo uploads                    orchard/shop                 2d
-    · pick the icons                   personal/loom                4h
-    z print styles                     personal/quill               5d
-    z rate limits per key              harbour/api                  5d
-    · reading list                     personal/marlow              6h
-    z release notes                    personal/foxglove            2d
-    z resize the node pool             harbour/k8s                  2d
-    z restore drill                    harbour/infra                6d
-    z retry failed webhooks            harbour/api                  3d
-    z search                           personal/marlow             14d
-    z search ranking                   orchard/lab                  5d
+      session                          group/project              for
+  ▌ ? checkout on small screens        orchard/shop                1h
+    z clean the import                 orchard/data                9d
+    ✓ compare the two models           orchard/data                2h
+    z cost alert overnight             harbour/infra               1d
+    ✓ cut the start-up time            personal/quill             35m
+    z dark mode                        harbour/web                12d
+    $ dev server                       sundial                     2m ●
+    ? duplicate invoices               harbour/api                 4m
+    z fix the feed                     personal/pebble             1d
+    z keyboard shortcuts               personal/atelier            6d
+    ✓ move secrets out of the cluster  harbour/infra              22m
+    z new billing page                 harbour/web                 3d
+    z new laptop                       personal/kiln              11d
+    ? new look for settings            personal/atelier           12m
+    z nightly export                   harbour/workflows           8d
+    z old exports                      personal/loom               9d
+    z on-call runbook                  harbour/docs                4d
+    z photo uploads                    orchard/shop                2d
+    · pick the icons                   personal/loom               4h
+    z print styles                     personal/quill              5d
+    z rate limits per key              harbour/api                 5d
+    · reading list                     personal/marlow             6h
+    z release notes                    personal/foxglove           2d
+    z resize the node pool             harbour/k8s                 2d
+    z restore drill                    harbour/infra               6d
+    z retry failed webhooks            harbour/api                 3d
+    z search                           personal/marlow            14d
+    z search ranking                   orchard/lab                 5d
                                                               ▼ 9 more
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔

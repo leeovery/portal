@@ -44,8 +44,8 @@ func TestFindTerm(t *testing.T) {
 
 // What finds a session and what is marked in it are the one rule.
 func TestASessionIsFoundExactlyWhereItsFieldsHoldTheTerm(t *testing.T) {
-	subject := resolver.SearchSubject{Label: "Fix İt", Name: "web-abc", Dir: "/srv/me/Shop", Place: "harbour/web"}
-	for _, term := range []string{"fix", "it", "i̇t", "ABC", "~/shop", "/srv", "bour/w", "abc/srv", "", " "} {
+	subject := resolver.SearchSubject{Label: "Fix İt", Name: "web-abc", Dir: "/srv/me/Shop"}
+	for _, term := range []string{"fix", "it", "i̇t", "ABC", "~/shop", "/srv", "abc/srv", "", " "} {
 		marked := slices.ContainsFunc(resolver.SearchFields("/srv/me", subject), func(field string) bool {
 			return len(resolver.FindTerm(term, field)) > 0
 		})

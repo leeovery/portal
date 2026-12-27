@@ -134,10 +134,14 @@ func TestTheHelpModalExplainsEveryMark(t *testing.T) {
 	m.termHeight = 37
 	m.modal = modalHelp
 	view := ansi.Strip(m.viewSessionList())
-	for _, want := range []string{"↑/↓          Move selection", "›/$          Running a program, or at its prompt", "!            Not answering"} {
+	for _, want := range []string{"↑/↓          Move selection", "›/$          Running a program, or at its prompt", "!            Not answering", "●            Session attached"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("at 37 rows the help doesn't show %q:\n%s", want, view)
 		}
+	}
+	m.colourless = true
+	if bare := ansi.Strip(m.viewSessionList()); !strings.Contains(bare, "A            Session attached") {
+		t.Errorf("without colour the help doesn't explain A:\n%s", bare)
 	}
 	if strings.Contains(view, "↑↓ scroll") {
 		t.Errorf("at 37 rows the help scrolls:\n%s", view)

@@ -38,16 +38,21 @@ var markMeanings = []struct {
 	{[]sessionState{stateNotAnswering}, "Not answering"},
 }
 
-// sessionsMarkLegend is markMeanings, each mark drawn as the rows draw it.
+const attachedLegendLabel = "Session attached"
+
+// sessionsMarkLegend is the dot of a session open in a terminal, then markMeanings, each
+// drawn as the rows draw it.
 func sessionsMarkLegend(th theme.Theme, colourless bool) []helpLegendEntry {
-	legend := make([]helpLegendEntry, len(markMeanings))
-	for i, row := range markMeanings {
+	dot := terminalDot(colourless)
+	legend := make([]helpLegendEntry, 1, 1+len(markMeanings))
+	legend[0] = helpLegendEntry{indicator: headerStyle(dot.ink.token(th), th, colourless).Render(dot.text), label: attachedLegendLabel}
+	for _, row := range markMeanings {
 		marks := make([]string, len(row.marks))
 		for j, state := range row.marks {
 			look := state.look()
 			marks[j] = headerStyle(look.ink.token(th), th, colourless).Bold(look.ink.bold).Render(look.glyph)
 		}
-		legend[i] = helpLegendEntry{indicator: strings.Join(marks, headerStyle(th.TextMuted, th, colourless).Render("/")), label: row.meaning}
+		legend = append(legend, helpLegendEntry{indicator: strings.Join(marks, headerStyle(th.TextMuted, th, colourless).Render("/")), label: row.meaning})
 	}
 	return legend
 }

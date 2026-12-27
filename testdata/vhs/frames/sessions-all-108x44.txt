@@ -1,43 +1,43 @@
 
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                                group/project                  state                     for
-  ▌ · booking calendar                       lumen/web                      idle                       5h
-    ? checkout on small screens              orchard/shop                   asking                     1h
-    z clean the import                       orchard/data                   asleep                     9d
-    ✓ compare the two models                 orchard/data                   finished                   2h
-    z cost alert overnight                   harbour/infra                  asleep                     1d
-    ✓ cut the start-up time                  personal/quill                 finished                  35m
-    z dark mode                              harbour/web                    asleep                    12d
-    $ dev server                             sundial                        shell                      2m
-    ? duplicate invoices                     harbour/api                    asking                     4m
-    z email templates                        lumen/api                      asleep                     7d
-    z fix the feed                           personal/pebble                asleep                     1d
-    z keyboard shortcuts                     personal/atelier               asleep                     6d
-    ✓ move secrets out of the cluster        harbour/infra                  finished                  22m
-    z new billing page                       harbour/web                    asleep                     3d
-    z new laptop                             personal/kiln                  asleep                    11d
-    ? new look for settings                  personal/atelier               asking                    12m
-    z nightly export                         harbour/workflows              asleep                     8d
-    z old exports                            personal/loom                  asleep                     9d
-    z on-call runbook                        harbour/docs                   asleep                     4d
-    z opening hours                          lumen/web                      asleep                     4d
-    z photo uploads                          orchard/shop                   asleep                     2d
-    · pick the icons                         personal/loom                  idle                       4h
-    z print styles                           personal/quill                 asleep                     5d
-    z rate limits per key                    harbour/api                    asleep                     5d
-    · reading list                           personal/marlow                idle                       6h
-    z release notes                          personal/foxglove              asleep                     2d
-    z resize the node pool                   harbour/k8s                    asleep                     2d
-    z restore drill                          harbour/infra                  asleep                     6d
-    z retry failed webhooks                  harbour/api                    asleep                     3d
-    z search                                 personal/marlow                asleep                    14d
-    z search ranking                         orchard/lab                    asleep                     5d
-    … shape the importer                     personal/tessera               working                    1m
-    … sign-in redirects twice                harbour/web                    working                   11m
-    z sync conflicts                         personal/tessera               asleep                     2d
-    … tidy the shell setup                   personal/kiln                  working                   26m
-    · upgrade the engine                     harbour/workflows              idle                       2h
+      session                                group/project                  state                    for
+  ▌ · booking calendar                       lumen/web                      idle                      5h
+    ? checkout on small screens              orchard/shop                   asking                    1h
+    z clean the import                       orchard/data                   asleep                    9d
+    ✓ compare the two models                 orchard/data                   finished                  2h
+    z cost alert overnight                   harbour/infra                  asleep                    1d
+    ✓ cut the start-up time                  personal/quill                 finished                 35m
+    z dark mode                              harbour/web                    asleep                   12d
+    $ dev server                             sundial                        shell                     2m ●
+    ? duplicate invoices                     harbour/api                    asking                    4m
+    z email templates                        lumen/api                      asleep                    7d
+    z fix the feed                           personal/pebble                asleep                    1d
+    z keyboard shortcuts                     personal/atelier               asleep                    6d
+    ✓ move secrets out of the cluster        harbour/infra                  finished                 22m
+    z new billing page                       harbour/web                    asleep                    3d
+    z new laptop                             personal/kiln                  asleep                   11d
+    ? new look for settings                  personal/atelier               asking                   12m
+    z nightly export                         harbour/workflows              asleep                    8d
+    z old exports                            personal/loom                  asleep                    9d
+    z on-call runbook                        harbour/docs                   asleep                    4d
+    z opening hours                          lumen/web                      asleep                    4d
+    z photo uploads                          orchard/shop                   asleep                    2d
+    · pick the icons                         personal/loom                  idle                      4h
+    z print styles                           personal/quill                 asleep                    5d
+    z rate limits per key                    harbour/api                    asleep                    5d
+    · reading list                           personal/marlow                idle                      6h
+    z release notes                          personal/foxglove              asleep                    2d
+    z resize the node pool                   harbour/k8s                    asleep                    2d
+    z restore drill                          harbour/infra                  asleep                    6d
+    z retry failed webhooks                  harbour/api                    asleep                    3d
+    z search                                 personal/marlow                asleep                   14d
+    z search ranking                         orchard/lab                    asleep                    5d
+    … shape the importer                     personal/tessera               working                   1m
+    … sign-in redirects twice                harbour/web                    working                  11m
+    z sync conflicts                         personal/tessera               asleep                    2d
+    … tidy the shell setup                   personal/kiln                  working                  26m
+    · upgrade the engine                     harbour/workflows              idle                      2h
                                                                                                  ▼ 4 more
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔

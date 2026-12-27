@@ -154,7 +154,7 @@ func (p cardPen) keysRow(keys []keymapEntry) string {
 func (p cardPen) moreRow(below int) string {
 	return p.listed(false, func(row *rowCells) {
 		if below > 0 {
-			row.endBy(row.width-cardListEdge, inkedText{plain(textSubtle), fmt.Sprintf("▼ %d more", below)})
+			row.endBy(row.width-cardListEdge, inkedText{plain(textMuted), fmt.Sprintf("▼ %d more", below)})
 		}
 	})
 }

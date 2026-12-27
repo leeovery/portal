@@ -34,7 +34,8 @@ type capturedStateWant struct {
 func capturedStates() []capturedStateWant {
 	sessionRow := "orchard-pipeline-code-based"
 	return []capturedStateWant{
-		{fixture: "sessions-few", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions."}},
+		{fixture: "sessions-few", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions.", "current:"}},
+		{fixture: "sessions-inside", page: tui.PageSessions, present: []string{sessionRow, "current: quill-Ue9fLr  11 running"}, absent: []string{"· quill-Ue9fLr", "$ quill-Ue9fLr"}},
 		{fixture: "sessions-by-state", page: tui.PageSessions, present: []string{"ASKING  3", "FINISHED  4", "WORKING  4", "more"}},
 		{fixture: "sessions-all", page: tui.PageSessions, present: []string{"session ", "group/project", "▌ · booking calendar", " more"}, absent: []string{"ASKING", "ASLEEP"}},
 		{fixture: "sessions-all-phone", page: tui.PageSessions, present: []string{"all  by state  by group  most recent", "3 hidden"}, absent: []string{"lumen/"}},
@@ -102,7 +103,7 @@ func capturedStates() []capturedStateWant {
 		// The floor's body is one list row, the first by the text rows show, so
 		// the light badge's row is off the frame rather than missing from it.
 		{fixture: "theme-panel-min-height-message", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "Themes", "⚠ couldn't save theme", "● dark"}, absent: []string{"No sessions. n starts one.", "● light"}},
-		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "work/portal ", "work/portal-gateway", "tools/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions. n starts one."}},
+		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "~/code/portal ", "~/code/portal-gateway", "/opt/portal-tools", "…n-exports/frames/archive/2026-q3"}, absent: []string{"work/portal", "lumen-sync-engine", "No sessions. n starts one."}},
 		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "lumen-sync-engine"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions. n starts one."}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"! kiln-relayx-explore", "! cut the start-up time", "NOT ANSWERING  2", "orchard-pipeline-codify"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-not-answering-by-group", page: tui.PageSessions, present: []string{"▼ HARBOUR", "! worker shutdown breaks jobs"}, absent: []string{"ASKING"}},

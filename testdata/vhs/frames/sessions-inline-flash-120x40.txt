@@ -5,16 +5,16 @@
   ▌ ⚠ quill-Ue9fLr closed externally — list updated
 
     ▼ ASKING  1
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
     ▼ FINISHED  1
-    ✓ tessera-proxy-Vb3kQw                        tessera                                                          1h
+    ✓ tessera-proxy-Vb3kQw                        tessera                                                         1h
 
     ▼ WORKING  1
-    … kiln-relayx-explore                         kiln                                                             3m
+    … kiln-relayx-explore                         kiln                                                            3m
 
     ▼ IDLE  1
-    · relayx-3RJDWA                               relayx                                                          31m
+    · relayx-3RJDWA                               relayx                                                         31m
 
 
 

@@ -15,6 +15,8 @@ import (
 type sought struct {
 	text  string
 	whole bool
+	// places is what the rows say of where their sessions live.
+	places placeKind
 }
 
 // match is where in a text what is sought is, and how well it is found there: whole
@@ -77,20 +79,33 @@ type foundIn struct {
 }
 
 // texts are what i is found by, in the order they are joined to be: its label, where it
-// has one, its name, its folder, and where it lives.
-func (i SessionItem) texts() []foundIn {
+// has one, its name, its folder, and where it lives. places says which of the last two its
+// row shows.
+func (i SessionItem) texts(places placeKind) []foundIn {
+	folderIn, placeIn := noCell, placeCell
+	if places == folderMade {
+		folderIn, placeIn = placeCell, noCell
+	}
 	name, shown := i.Session.Name, i.Session.DisplayName()
 	texts := []foundIn{{cell: nameCell, text: shown}}
 	if name != shown {
 		texts = append(texts, foundIn{cell: noCell, text: name})
 	}
-	if i.Session.Dir != "" {
-		texts = append(texts, foundIn{cell: noCell, text: oneLine(resolver.AbbreviateHome(i.Home, i.Session.Dir))})
+	if folder := i.folder(); folder != "" {
+		texts = append(texts, foundIn{cell: folderIn, text: folder})
 	}
 	if place := i.Place.String(); place != "" {
-		texts = append(texts, foundIn{cell: placeCell, text: place})
+		texts = append(texts, foundIn{cell: placeIn, text: place})
 	}
 	return texts
+}
+
+// folder is the folder i's session was made in, as it is shown.
+func (i SessionItem) folder() string {
+	if i.Session.Dir == "" {
+		return ""
+	}
+	return oneLine(resolver.AbbreviateHome(i.Home, i.Session.Dir))
 }
 
 // textGap parts the texts as they are joined.
@@ -121,9 +136,9 @@ func among(texts []foundIn, sought string) (match, bool) {
 // not, no better by one session than by another.
 func (s sought) in(i SessionItem) (match, bool) {
 	if s.whole {
-		return match{}, len(s.together(i.texts())) > 0
+		return match{}, len(s.together(i.texts(s.places))) > 0
 	}
-	return among(i.texts(), s.text)
+	return among(i.texts(s.places), s.text)
 }
 
 // together are those of texts that have all that is sought together.
@@ -165,11 +180,11 @@ func (s sought) marked(i SessionItem) (name []resolver.Span, place foundIn) {
 		return nil, foundIn{}
 	}
 	hidden := func(f foundIn) bool { return f.cell == noCell }
-	found := s.together(i.texts())
+	found := s.together(i.texts(s.places))
 	if shown := slices.DeleteFunc(slices.Clone(found), hidden); len(shown) > 0 {
 		found = shown
 	} else if len(found) == 0 {
-		found = lettered(i.texts(), m)
+		found = lettered(i.texts(s.places), m)
 	}
 	for _, f := range found {
 		switch {

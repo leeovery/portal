@@ -38,6 +38,9 @@ const (
 const (
 	pickedGlyph = "●"
 	goneBadge   = "session gone"
+	openDot     = "●"
+	// openLetter is openDot with no colour, which the mark of a pick would else be.
+	openLetter  = "A"
 	foldedGlyph = "►"
 	openGlyph   = "▼"
 	noGroup     = "no group"
@@ -82,7 +85,7 @@ func (r sessionRows) draw(l sessionList) []string {
 			row.hiddenGroups(l.hidden)
 		case lineSession:
 			item := items[line.item].(SessionItem)
-			row.session(item, l.groupSaid(), rowLookOf(item.Session, l.byState()))
+			row.session(item, l.places(), rowLookOf(item.Session, l.byState()))
 		}
 		if i == v.note {
 			row.below(v.below)
@@ -235,9 +238,13 @@ func (r *rowCells) String() string {
 	return cutCells(r.cells.String(), r.width, "")
 }
 
-// ageCells is the room every row keeps for its age, so a short one and a long
-// one leave the cells before them the same.
-const ageCells = 4
+// ageCells is the room every row keeps for its age, so a short one and a long one leave
+// the cells before them the same, but for one of a hundred days or more.
+const ageCells = 3
+
+// dotCells is the room every row keeps at its far right for the dot of a session open in
+// a terminal, and the cell before it.
+const dotCells = 2
 
 // rowLook is how a session's row is drawn: its mark, what inks its name and
 // what else it says, and the word on its state, empty where a heading says it.
@@ -262,32 +269,44 @@ func rowLookOf(s Session, byState bool) rowLook {
 		row.word, row.saysWord = inkedText{until.look().ink, until.was()}, true
 	case !byState || s.state() == stateRunning:
 		row.word = inkedText{look.ink, s.word()}
-	case s.Asleep:
-		row.detail = plain(textSubtle)
 	}
 	return row
 }
 
-// chosen is the look on the row under the cursor.
+// highlightedName is the name's on the row under the cursor, in the list and the cards'.
+func highlightedName() ink { return bold(textOnSelection) }
+
+// chosen is the look on the row under the cursor, whose tint is too near the accents for
+// a word to be read in every one of them, and too near the quiet colours for a mark.
 func (l rowLook) chosen() rowLook {
-	l.name, l.detail = bold(textPrimary), plain(textTertiary)
-	if !l.word.ink.bold {
+	l.name, l.detail = highlightedName(), plain(textTertiary)
+	if !l.mark.ink.bold {
+		l.mark.ink = l.detail
+	}
+	if l.word.ink.bold {
+		l.word.ink = bold(textPrimary)
+	} else {
 		l.word.ink = l.detail
 	}
 	return l
 }
 
-// session draws a session's row as look has it, without its group where groupSaid.
-func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
+// session draws a session's row as look has it, and as places has where it lives.
+func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	s := item.Session
 	if r.chosen {
 		look = look.chosen()
 	}
 	name, detail := look.name, look.detail
-	age := inkedText{detail, ageLabel(s, r.now)}
+	age, ageEnd := inkedText{detail, ageLabel(s, r.now)}, r.width-dotCells
 	if isSelected(r.gone, s.Name) {
-		look.mark = inkedText{bold(stateDestructive), flashWarningGlyph}
-		age, look.word, look.saysWord = inkedText{plain(stateDestructive), goneBadge}, inkedText{}, false
+		ageEnd = r.width - edgeCells
+		mark, said := bold(stateDestructive), plain(stateDestructive)
+		if r.chosen {
+			mark, said = bold(accentAttention), plain(textPrimary)
+		}
+		look.mark = inkedText{mark, flashWarningGlyph}
+		age, look.word, look.saysWord = inkedText{said, goneBadge}, inkedText{}, false
 	}
 
 	if isSelected(r.picked, s.Name) {
@@ -298,22 +317,29 @@ func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 	r.put(look.mark.ink, look.mark.text)
 	r.to(nameColumn)
 
-	at := r.columnsFor(look, r.width-edgeCells-max(ageCells, ansi.StringWidth(age.text))-cellGap)
+	at := r.columnsFor(look, ageEnd-max(ageCells, ansi.StringWidth(age.text))-cellGap)
 	inName, inPlace := r.sought.marked(item)
-	unsaid := len(inPlace.at) > 0 && inPlace.cell == noCell
-	if unsaid && at.place == 0 {
+	unsaid := places != folderMade && len(inPlace.at) > 0 && inPlace.cell == noCell
+	switch {
+	case at.place > 0:
+	case places == folderMade:
+		at = at.pastName(ansi.StringWidth(s.DisplayName()))
+	case unsaid:
 		at = at.withPlace()
 	}
 	r.putFound(at.nameEnd, name, s.DisplayName(), inName)
 	if at.place > 0 {
 		place := item.Place
-		if groupSaid {
+		if places == projectAlone {
 			place.Group = ""
 		}
 		r.to(at.place)
-		if unsaid {
+		switch {
+		case unsaid:
 			r.putAround(at.placeEnd, detail, inPlace)
-		} else {
+		case places == folderMade:
+			r.putFolder(at.placeEnd, detail, item.folder(), inPlace)
+		default:
 			r.putFound(at.placeEnd, detail, place.String(), inPlace.at)
 		}
 	}
@@ -321,7 +347,18 @@ func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 		r.to(at.word)
 		r.putWithin(at.end, look.word.ink, look.word.text)
 	}
-	r.end(age)
+	r.endBy(ageEnd, age)
+	if s.Attached && !s.NotAnswering && ageEnd == r.width-dotCells {
+		r.endBy(r.width, terminalDot(r.colourless))
+	}
+}
+
+// terminalDot marks a session that is open in a terminal.
+func terminalDot(colourless bool) inkedText {
+	if colourless {
+		return inkedText{plain(statePositive), openLetter}
+	}
+	return inkedText{plain(statePositive), openDot}
 }
 
 // putAround draws what f is of, marked, cut to end before column with that in view.
@@ -331,26 +368,34 @@ func (r *rowCells) putAround(column int, i ink, f foundIn) {
 	}
 }
 
+// putFolder draws folder, marked where f is of it, cut to end before column from its
+// left, since its end is what tells one checkout from another.
+func (r *rowCells) putFolder(column int, i ink, folder string, f foundIn) {
+	if f.cell != placeCell {
+		f.at = nil
+	}
+	if room := column - r.at; room > 0 {
+		r.putExcerpt(i, endingIn(folder, room), f.at)
+	}
+}
+
 // columnNames draws what each column of the sessions' rows is, those a row this wide has
 // none of left out.
-func (r *rowCells) columnNames(groupSaid bool) {
-	ink, place := plain(textSubtle), "group/project"
-	if groupSaid {
-		place = "project"
-	}
-	at := r.columnsFor(rowLook{word: inkedText{ink, "state"}}, r.width-edgeCells-ageCells-cellGap)
+func (r *rowCells) columnNames(places placeKind) {
+	ink := plain(textMuted)
+	at := r.columnsFor(rowLook{word: inkedText{ink, "state"}}, r.width-dotCells-ageCells-cellGap)
 	r.to(nameColumn)
 	r.putWithin(at.nameEnd, ink, "session")
 	for _, column := range []struct {
 		at, end int
 		name    string
-	}{{at.place, at.placeEnd, place}, {at.word, at.end, "state"}} {
+	}{{at.place, at.placeEnd, places.String()}, {at.word, at.end, "state"}} {
 		if column.at > 0 {
 			r.to(column.at)
 			r.putWithin(column.end, ink, column.name)
 		}
 	}
-	r.end(inkedText{ink, "for"})
+	r.endBy(r.width-dotCells, inkedText{ink, "for"})
 }
 
 // rowColumns are where a row's cells start and end, zero for one it leaves out.
@@ -363,6 +408,19 @@ type rowColumns struct {
 func (c rowColumns) withPlace() rowColumns {
 	c.place, c.placeEnd = (nameColumn+c.nameEnd+cellGap)/2, c.nameEnd
 	c.nameEnd = c.place - cellGap
+	return c
+}
+
+// leastFolderCells is the least of a folder worth showing.
+const leastFolderCells = 6
+
+// pastName is c, which has no room for where a session lives, with what a name of cells
+// leaves of it to say that: the name never gives way.
+func (c rowColumns) pastName(cells int) rowColumns {
+	from := nameColumn + cells + cellGap
+	if from+leastFolderCells <= c.nameEnd {
+		c.nameEnd, c.place, c.placeEnd = from-cellGap, from, c.nameEnd
+	}
 	return c
 }
 
@@ -484,12 +542,12 @@ func (r *rowCells) hiddenGroups(names []string) {
 		what = fmt.Sprintf("%d groups hidden: ", len(names))
 	}
 	r.to(markColumn)
-	r.putWithin(r.width-edgeCells, plain(textSubtle), what+strings.Join(names, ", "))
+	r.putWithin(r.width-edgeCells, plain(textMuted), what+strings.Join(names, ", "))
 }
 
 // below says how many sessions are out of view under the list's last lines.
 func (r *rowCells) below(n int) {
-	ink := plain(textSubtle)
+	ink := plain(textMuted)
 	if r.chosen {
 		ink = plain(textTertiary)
 	}

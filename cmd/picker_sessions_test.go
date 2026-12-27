@@ -19,6 +19,7 @@ import (
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
+	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -196,7 +197,7 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 			if got := rows[0].Doing; got != want {
 				t.Errorf("doing %+v, want %+v", got, want)
 			}
-			if again := newPickerWatcher(t.TempDir()).Doing(rows)[0].Doing; again != want {
+			if again := newPickerWatcher(t.TempDir(), backendtest.New()).Doing(rows)[0].Doing; again != want {
 				t.Errorf("watched, it is doing %+v, want %+v", again, want)
 			}
 		})
@@ -237,7 +238,7 @@ func TestPickerWatcher_Doing(t *testing.T) {
 	}
 	before := slices.Clone(given)
 
-	got := newPickerWatcher(t.TempDir()).Doing(given)
+	got := newPickerWatcher(t.TempDir(), backendtest.New()).Doing(given)
 
 	want := slices.Clone(given)
 	want[0].Doing = agents.Doing{Mark: agents.Asking, Since: made.Add(time.Minute)}
@@ -250,6 +251,50 @@ func TestPickerWatcher_Doing(t *testing.T) {
 	if !slices.Equal(given, before) {
 		t.Errorf("the sessions given were changed: %+v", given)
 	}
+}
+
+// Terminals come and go with no listing of the sessions: they are counted as a runner
+// comes or goes, and once more after, since its session has it only then, and not while
+// nothing does.
+func TestPickerWatcher_CountsTerminalsAsRunnersComeAndGo(t *testing.T) {
+	dir := isolateStateDir(t)
+	fake := backendtest.New(backend.Session{Name: "dock", Created: joinCreated}, backend.Session{Name: "mute", Created: joinCreated})
+	w := newPickerWatcher(t.TempDir(), fake)
+	sessions := []tui.Session{{Name: "dock", Created: joinCreated}, {Name: "mute", NotAnswering: true}}
+	look := func(want bool) {
+		t.Helper()
+		sessions = w.Doing(sessions)
+		if sessions[0].Attached != want || sessions[1].Attached {
+			t.Fatalf("attached are %v and %v, want %v and never one that isn't answering", sessions[0].Attached, sessions[1].Attached, want)
+		}
+	}
+	counts := func() int { return len(fake.CallsTo(backendtest.OpAttached)) }
+	look(false)
+	look(false)
+	quiet := counts()
+	for range 5 {
+		look(false)
+	}
+	if got := counts(); got != quiet {
+		t.Errorf("with nothing come or gone the terminals were counted %d times", got-quiet)
+	}
+
+	runner := filepath.Join(runnerreg.New(dir).Dir(), "one.json")
+	if err := errors.Join(os.Mkdir(filepath.Dir(runner), 0o700), os.WriteFile(runner, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	look(false)
+	fake.SetAttached("dock", 1)
+	fake.SetAttached("mute", 1)
+	look(true)
+	fake.Fail(backendtest.OpAttached, errListBoom)
+	if err := os.Remove(runner); err != nil {
+		t.Fatal(err)
+	}
+	look(true) // What couldn't be told stays.
+	fake.Fail(backendtest.OpAttached, nil)
+	fake.SetAttached("dock", 0)
+	look(false)
 }
 
 // A stamp is the same until something the list shows may have changed, and tells
@@ -265,7 +310,7 @@ func TestPickerWatcher_Stamp(t *testing.T) {
 			}
 		}
 	}
-	w := newPickerWatcher(zmxDir)
+	w := newPickerWatcher(zmxDir, backendtest.New())
 
 	for _, step := range []struct {
 		name               string

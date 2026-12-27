@@ -232,13 +232,13 @@ against the selection tint.
 
 | Token | Role |
 |---|---|
-| `text.primary` | The brightest text. Session names, the selected one's among them, the `PORTAL` wordmark, card titles. |
+| `text.primary` | The brightest text. The names of sessions asking, finished or working, the `PORTAL` wordmark, card titles, the state of the selected row. |
 | `text.secondary` | One step down. What each key does, in the help. |
-| `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the place and age on the selected row, a card's values while you're elsewhere in it, completed loading steps. |
-| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session's name. |
-| `text.subtle` | De-emphasised but still readable. The asleep heading and line, `▼ 14 more`, `+ add`, loading steps not yet reached. |
+| `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the mark, place and age on the selected row, a card's values while you're elsewhere in it, completed loading steps. |
+| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session, the names of the columns, `▼ 14 more`. |
+| `text.subtle` | De-emphasised but still readable. `+ add`, a folder in the new-session card, a hidden group in the groups card, loading steps not yet reached. |
 | `text.faint` | Decorative only. Inactive page dots, a loading step's glyph before its turn. |
-| `text.on-selection` | The order in use, the highlighted name in the theme picker, and the notices drawn on the same tint. Choose it to read against `bg.selection`. |
+| `text.on-selection` | The name on the selected row, in the list, the cards and the theme picker, the order in use, and the notices drawn on the same tint. Choose it to read against `bg.selection`. |
 
 `text.faint` never carries anything you must read, so pick something visible but
 plainly receding. Portal's own themes keep it *below* the legibility threshold
@@ -251,11 +251,11 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, group headings, the mark of a session picked, a focused field's label, the active page dot, the loading bar. |
-| `accent.key` | The keys named in the footer, the help and the cards. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the mark of a session picked, a focused field's label, the active page dot, the loading bar. |
+| `accent.key` | The keys named in the footer, the help and the cards, but for `?`. |
 | `accent.mode` | The preview's frame and its `◉ preview`, and something under way: a working session, the loading step in progress. |
-| `accent.attention` | The warm one. A session asking you something, a notice's bar, the `⚠` warning glyph. |
-| `state.positive` | Finished. A session whose agent has finished, a loading step ticked off. |
+| `accent.attention` | The warm one. A session asking you something, what you type to filter by and what matched, how many sessions are hidden, a notice's bar, the `⚠` warning glyph. What matched is drawn on the selected row too, so tune this value against `bg.selection` as well as `canvas`. |
+| `state.positive` | Live and finished. The `●` of a session open in a terminal, a session whose agent has finished, a loading step ticked off. |
 | `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed. |
 
 ### Surfaces

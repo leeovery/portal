@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -202,6 +203,53 @@ func TestTheSessionPortalWasRunInIsLeftOut(t *testing.T) {
 	}
 }
 
+// The session the picker runs in is named at the top, cut to fit. As that narrows, how
+// many sessions there are goes first, then the name, then how many are hidden.
+func TestTheHeaderNamesTheSessionPortalWasRunIn(t *testing.T) {
+	at := func(width int, label string, hidden ...string) string {
+		m := listModel(t, prefs.ModeByState, width, 40, nil, orderedCatalog(hidden...))
+		m.currentSession = "here"
+		m.applySessions(append(orderedSessions(), Session{Name: "here", Label: label}))
+		return strings.TrimRight(headerText(m), " ")
+	}
+	const long = "a label that goes on for a good while longer than most"
+	for name, tt := range map[string]struct{ got, want string }{
+		"beside the rest":            {at(120, "tidy up", "Lumen"), "  current: tidy up  7 running · 1 asleep · 2 hidden"},
+		"cut":                        {at(120, long), "  8 running · 2 asleep"},
+		"with no name, by its own":   {at(120, ""), "  current: here  8 running · 2 asleep"},
+		"where the counts are not":   {at(99, "tidy up"), "  current: tidy up"},
+		"and hidden sessions are":    {at(99, "tidy up", "Lumen"), "  current: tidy up  2 hidden"},
+		"in the place of the counts": {at(100, "tidying up", "Lumen"), " current: tidying up  2 hidden"},
+		"gone before those hidden":   {at(66, long, "Lumen"), " 2 hidden"},
+	} {
+		if !strings.HasSuffix(tt.got, tt.want) {
+			t.Errorf("%s: the header is %q, want it to end %q", name, tt.got, tt.want)
+		}
+	}
+	if got := at(120, long); !strings.Contains(got, "current: a label") || !strings.Contains(got, "…") {
+		t.Errorf("the header is %q, want a long label cut", got)
+	}
+	for width := 24; width <= 160; width++ {
+		wide, named, counted := at(width, long, "Lumen"), false, false
+		named, counted = strings.Contains(wide, "current: "), strings.Contains(wide, "running")
+		if !strings.HasSuffix(wide, "2 hidden") || counted && !named {
+			t.Errorf("at %d cells the header is %q", width, wide)
+		}
+	}
+	if got := headerText(listModel(t, prefs.ModeByState, 120, 40, orderedSessions(), orderedCatalog())); strings.Contains(got, "current") {
+		t.Errorf("outside a session the header is %q", got)
+	}
+}
+
+func TestOneInTheOnlySessionIsToldThereIsNoOther(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 80, 24, nil, project.Catalog{})
+	m.currentSession = "here"
+	m.applySessions([]Session{{Name: "here", Label: "tidy up"}})
+	if got := strings.TrimSpace(ansi.Strip(strings.Join(m.sessionListBody(), "\n"))); got != "No other sessions" {
+		t.Errorf("the list reads %q", got)
+	}
+}
+
 // A mark with no state of its own would show as asking, the first of them.
 func TestEveryMarkShowsAsAStateOfItsOwn(t *testing.T) {
 	seen := map[sessionState]agents.Mark{}
@@ -300,5 +348,17 @@ func TestTabStepsTheOrderWhereTheOrderKeyDoes(t *testing.T) {
 				t.Errorf("s, tab and shift+tab go to %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Every session by name reads as an index does: a capital changes nothing, but between two
+// that are otherwise the same.
+func TestAllIsByNameWhateverTheCase(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 80, 30, []Session{
+		{Name: "a", Label: "Zebra"}, {Name: "b", Label: "apple"}, {Name: "c", Label: "Émile"}, {Name: "d", Label: "Banana"},
+		{Name: "e", Label: "émigré"}, {Name: "f", Label: "banana"}, {Name: "g", Label: "cherry"},
+	}, project.Catalog{})
+	if got := itemsOf(m.sessionList.Items()); got != "b d f g a e c" {
+		t.Errorf("all lists %q, want apple Banana banana cherry Zebra émigré Émile", got)
 	}
 }

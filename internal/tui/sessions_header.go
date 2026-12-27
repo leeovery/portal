@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/prefs"
 )
 
@@ -59,10 +60,50 @@ func (m Model) sessionsHeader() string {
 		note = nil
 	}
 	left += m.shownInHeader(room)
-	if len(hidden) > 0 && w-lipgloss.Width(left) < 1+cellsOf(note) {
+	beside := w - lipgloss.Width(left) - 1
+	if len(hidden) > 0 && beside < cellsOf(note) {
 		note = hidden
 	}
-	return headerRow(left, m.inHeader(note), w, th, m.colourless)
+	return headerRow(left, m.inHeader(m.withCurrent(note, hidden, beside)), w, th, m.colourless)
+}
+
+// leastCurrentCells is what the name of the session the picker runs inside keeps before
+// something has to give way.
+const leastCurrentCells = 12
+
+// withCurrent is note with the session the picker runs inside named before it, cut to
+// room. How many sessions there are gives way to that, and it to how many are hidden.
+func (m Model) withCurrent(note, hidden []inkedText, room int) []inkedText {
+	current := m.currentShown()
+	if current == "" || m.finding() {
+		return note
+	}
+	const said = "current: "
+	least := len(said) + min(leastCurrentCells, ansi.StringWidth(current))
+	for _, note := range [][]inkedText{note, hidden} {
+		gap := ""
+		if len(note) > 0 {
+			gap = spaces(noteGap)
+		}
+		if left := room - cellsOf(note) - len(gap); left >= least {
+			return append([]inkedText{{plain(textMuted), cutCells(said+current, left, "…") + gap}}, note...)
+		}
+	}
+	return note
+}
+
+// currentShown is what the session the picker runs inside is called, empty outside one
+// and until the sessions have been read.
+func (m Model) currentShown() string {
+	if m.currentSession == "" || !m.listReady() {
+		return ""
+	}
+	for _, s := range m.sessions {
+		if s.Name == m.currentSession {
+			return s.DisplayName()
+		}
+	}
+	return m.currentSession
 }
 
 // inHeader draws parts on the header's row.

@@ -52,6 +52,14 @@ func startOf(text string, room int) excerpt {
 	return excerpt{text: text, to: splitCells(text, max(room-ansi.StringWidth(cutMark), 0))}
 }
 
+// endingIn is the end of text that room cells have room for.
+func endingIn(text string, room int) excerpt {
+	if ansi.StringWidth(text) <= room {
+		return excerpt{text: text, to: len(text)}
+	}
+	return excerpt{text: text, from: lastCells(text, max(room-ansi.StringWidth(cutMark), 0)), to: len(text)}
+}
+
 // around is the part of text that room cells have room for with span in it, or the
 // start of that: all of it, else its end, which says the most of a path, else its start,
 // else span with as much on either side of it.

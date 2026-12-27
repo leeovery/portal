@@ -5,33 +5,33 @@
     ► HARBOUR  14   ? 1  ✓ 1
 
     ▼ ORCHARD  7
-    ? checkout on small screens              shop                           asking                     1h
-    ✓ compare the two models                 data                           finished                   2h
-    ✓ why messages arrive twice              relay                          finished                   3h
-  ▌ z photo uploads                          shop                           asleep                     2d
-    z usage page                             relay                          asleep                     3d
-    z search ranking                         lab                            asleep                     5d
-    z clean the import                       data                           asleep                     9d
+    ? checkout on small screens              shop                           asking                    1h
+    ✓ compare the two models                 data                           finished                  2h
+    ✓ why messages arrive twice              relay                          finished                  3h
+  ▌ z photo uploads                          shop                           asleep                    2d
+    z usage page                             relay                          asleep                    3d
+    z search ranking                         lab                            asleep                    5d
+    z clean the import                       data                           asleep                    9d
 
     ▼ PERSONAL  15
-    ? new look for settings                  atelier                        asking                    12m
-    ✓ cut the start-up time                  quill                          finished                  35m
-    … shape the importer                     tessera                        working                    1m
-    … tidy the shell setup                   kiln                           working                   26m
-    · pick the icons                         loom                           idle                       4h
-    · reading list                           marlow                         idle                       6h
-    z fix the feed                           pebble                         asleep                     1d
-    z release notes                          foxglove                       asleep                     2d
-    z sync conflicts                         tessera                        asleep                     2d
-    z weather widget                         thicket                        asleep                     4d
-    z print styles                           quill                          asleep                     5d
-    z keyboard shortcuts                     atelier                        asleep                     6d
-    z old exports                            loom                           asleep                     9d
-    z new laptop                             kiln                           asleep                    11d
-    z search                                 marlow                         asleep                    14d
+    ? new look for settings                  atelier                        asking                   12m
+    ✓ cut the start-up time                  quill                          finished                 35m
+    … shape the importer                     tessera                        working                   1m
+    … tidy the shell setup                   kiln                           working                  26m
+    · pick the icons                         loom                           idle                      4h
+    · reading list                           marlow                         idle                      6h
+    z fix the feed                           pebble                         asleep                    1d
+    z release notes                          foxglove                       asleep                    2d
+    z sync conflicts                         tessera                        asleep                    2d
+    z weather widget                         thicket                        asleep                    4d
+    z print styles                           quill                          asleep                    5d
+    z keyboard shortcuts                     atelier                        asleep                    6d
+    z old exports                            loom                           asleep                    9d
+    z new laptop                             kiln                           asleep                   11d
+    z search                                 marlow                         asleep                   14d
 
     ▼ NO GROUP  1
-    $ dev server                             sundial                        shell                      2m
+    $ dev server                             sundial                        shell                     2m ●
 
     1 group hidden: lumen
 

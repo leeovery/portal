@@ -148,7 +148,7 @@ func (m Model) drawGroupRow(row *rowCells, r groupRow, at groupColumns) {
 		name = plain(textMuted)
 	}
 	if row.chosen {
-		name, detail = bold(textPrimary), plain(textTertiary)
+		name, detail = highlightedName(), plain(textTertiary)
 	}
 	last := row.width - cardListEdge
 	end := stateCounts(r.counts, plain(textMuted))

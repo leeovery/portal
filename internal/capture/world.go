@@ -40,11 +40,15 @@ func designedDir(place string) string {
 	return fixtureHome + "/Code/" + place
 }
 
+// openElsewhere are the world's sessions another terminal is on.
+var openElsewhere = []string{"worker shutdown breaks jobs", "dev server"}
+
 // designedSessions are the world's, those of one age in the order given.
 func designedSessions() []tui.Session {
 	sessions := unorderedDesignedSessions()
 	for i := range sessions {
 		sessions[i].Doing.Since = sessions[i].Doing.Since.Add(-time.Duration(i) * time.Second)
+		sessions[i].Attached = slices.Contains(openElsewhere, sessions[i].Name)
 	}
 	return sessions
 }

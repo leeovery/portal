@@ -5,26 +5,26 @@
   ▌ ⚠ unsupported terminal — Apple Terminal · com.apple.Terminal                                              see docs
 
     ▼ ASKING  3
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
-    ? lumen-sync-engine                           lumen                                                            4h
-    ? quill-Ue9fLr                                quill                                                           14h
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
+    ? lumen-sync-engine                           lumen                                                           4h
+    ? quill-Ue9fLr                                quill                                                          14h
 
     ▼ FINISHED  2
-    ✓ lumen webhooks and watchers                 lumen                                                            1h
-    ✓ relay-v1-api-Hq7wNe                         relay                                                            7h
+    ✓ lumen webhooks and watchers                 lumen                                                           1h
+    ✓ relay-v1-api-Hq7wNe                         relay                                                           7h
 
     ▼ WORKING  3
-    … orchard-pipeline-code-based                 orchard-pipeline                                                 3m
-    … atelier-web-m4TzpD                          atelier                                                          2h
-    … loom-p84cXa                                 loom                                                            11h
+    … orchard-pipeline-code-based                 orchard-pipeline                                                3m
+    … atelier-web-m4TzpD                          atelier                                                         2h
+    … loom-p84cXa                                 loom                                                           11h
 
     ▼ IDLE  2
-    · kiln-relayx-explore                         kiln                                                            31m
-    · kiln-aws-migration                          kiln                                                             5h
+    · kiln-relayx-explore                         kiln                                                           31m
+    · kiln-aws-migration                          kiln                                                            5h
 
     ▼ SHELL  2
-    $ tessera-proxy-Vb3kQw                        tessera                                                          1h
-    $ relayx-3RJDWA                               relayx                                                           9h
+    $ tessera-proxy-Vb3kQw                        tessera                                                         1h
+    $ relayx-3RJDWA                               relayx                                                          9h
 
 
 

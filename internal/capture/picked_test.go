@@ -54,6 +54,28 @@ func ofTheNewFrame(diff difference, title int, mode colour) bool {
 	return diff.row == title || strings.Contains("│╰─╯", diff.frame.glyph) && diff.drawn == recoloured
 }
 
+// ofANewColour is whether diff is only of a colour since changed: text that was too faint to
+// read, a highlighted name, and a highlighted row's mark and word, each to the token its
+// row's golden frame holds it to.
+func ofANewColour(diff difference, th theme.Theme) bool {
+	became := func(was, is theme.Token) bool {
+		return diff.frame.fg == colourOf(was.Color()) && diff.drawn.fg == colourOf(is.Color())
+	}
+	was := diff.frame
+	was.fg = diff.drawn.fg
+	return was == diff.drawn && (became(th.TextSubtle, th.TextMuted) || became(th.TextPrimary, th.TextOnSelection) ||
+		became(th.TextMuted, th.TextTertiary) || became(th.AccentAttention, th.TextPrimary))
+}
+
+// ages is the column each list's ages end in, from 1. They have since moved a cell to the
+// left, for the dot of a session open in a terminal, two cells past them.
+var ages = map[string]int{
+	"sessions-by-state": 105, "sessions-by-state-phone": 70, "sessions-one-group": 105, "sessions-most-recent": 105, "sessions-snoozed": 105,
+	"preview-beside": 63, "preview-beside-tablet": 45, "sessions-restarted": 105,
+}
+
+func ofTheAge(diff difference, ends int) bool { return diff.col > ends-4 && diff.col <= ends+1 }
+
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
 	result, rejection, found := theme.NewSilentLoader().LoadBuiltin(pickedThemeSlug)
 	if !found || rejection != nil {
@@ -72,6 +94,10 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			d := drawingNamed(t, name)
 			diffs := drawnAgainst(t, d, result.Theme, frame)
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(redrawn[name], diff.row) })
+			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofANewColour(diff, result.Theme) })
+			if ends, ok := ages[name]; ok {
+				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheAge(diff, ends) })
+			}
 			if title, ok := reframed[name]; ok {
 				mode := colourOf(result.Theme.AccentMode.Color())
 				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheNewFrame(diff, title, mode) })

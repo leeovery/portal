@@ -421,7 +421,7 @@ func (m Model) namesColumns() bool {
 
 func (m Model) columnNamesRow() string {
 	row := m.sessionRows().row(m.listWidth(), false)
-	row.columnNames(m.sessionList.groupSaid())
+	row.columnNames(m.sessionList.places())
 	beside := m.contentWidth() - row.width
 	return row.String() + blankCanvasRow(max(beside, 0), m.themeState.active, m.colourless)
 }
@@ -450,6 +450,9 @@ func (m Model) sessionListBody() []string {
 		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listReady():
+		if m.currentSession != "" {
+			return m.saysInList(noOtherSessionsMessage, height)
+		}
 		return m.saysInList(emptySessionsMessage, height)
 	case m.emptyAlone() != "":
 		return m.saysInList(m.emptyAlone(), height)

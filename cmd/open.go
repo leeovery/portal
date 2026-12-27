@@ -113,9 +113,9 @@ sessions instead of resolving:
   open /          open the picker with the filter empty and ready to type
 
 The term is matched case-folded, as a contiguous run, against each session's
-label, name, directory, project and group. Exactly one match attaches that
-session outright; no match or several open the picker pre-filtered by the term
-— never an error.
+label, name and directory. Exactly one match attaches that session outright; no
+match or several open the picker pre-filtered by the term, which finds by
+project and group too — never an error.
 A single-segment absolute directory is read as a search, not a path: mint there
 with -p /tmp.
 
@@ -596,7 +596,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		ProjectEditor: store,
 		GroupEditor:   store,
 		StopKeeper:    stops,
-		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ())),
+		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ()), b),
 		WatchEvery:    tui.WatchSessionsEvery,
 		Folds:         folds,
 		AliasEditor:   aliasStore,

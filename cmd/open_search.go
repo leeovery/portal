@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"time"
+	"slices"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/resolver"
@@ -163,40 +163,27 @@ func searchCandidates(ctx context.Context, b backend.Backend) (sessions []tui.Se
 	return tui.PickerSessions(shown.runningAndAsleep(ctx, b, live), b.Current()), indexErr != nil, nil
 }
 
-// searchPlacesWait bounds how long a search asks the disk where the sessions
-// live, which a dead mount would hold for good.
-const searchPlacesWait = 2 * time.Second
-
-// searchFinder finds sessions as the picker does. Projects that can't be read
-// place none, as in the picker, which leaves what it finds in doubt.
-var searchFinder = func(ctx context.Context) tui.Finder {
-	finder := tui.Finder{Home: resolver.ProcessHome(), DirRunner: resolver.NewGitRunner(ctx), Within: searchPlacesWait}
-	store, err := loadProjectStore()
-	if err == nil {
-		finder.Catalog, err = store.Load()
-	}
-	finder.Unread = err != nil
-	return finder
-}
-
-// searchDecision classifies term against the session list: a single match is
-// the session to attach; any other count, or one that what is still to be told of
-// the sessions may change, is the zero Session and leaves the picker to it; and a failed
-// enumeration is returned unchanged. It is a closure because the moment it runs
-// differs by route — here, or from inside the picker, each of which brings back
-// a match that is asleep and says in its own place why one can't be.
+// searchDecision is the one session to attach for term: the only one that has it in its
+// label, its name or its folder, which is told with no folder looked up. For any other
+// count, or with the labels unread, it is the zero Session, and the picker's, which
+// finds a session by its project and its group too; and a failed enumeration is
+// returned unchanged. It is a closure because the moment it runs differs by route:
+// here, or from inside the picker, each of which brings back a match that is asleep
+// and says in its own place why one can't be.
 func searchDecision(ctx context.Context, b backend.Backend, term string) func() (tui.Session, error) {
 	return func() (tui.Session, error) {
 		sessions, unread, err := searchCandidates(ctx, b)
-		if err != nil {
+		if err != nil || unread {
 			return tui.Session{}, err
 		}
-		finder := searchFinder(ctx)
-		finder.Unread = finder.Unread || unread
-		if matches, settled := finder.Find(ctx, term, sessions); settled && len(matches) == 1 {
-			return matches[0], nil
+		home := resolver.ProcessHome()
+		matches := slices.DeleteFunc(slices.Clone(sessions), func(s tui.Session) bool {
+			return !resolver.MatchesSearchTerm(home, term, resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir})
+		})
+		if len(matches) != 1 {
+			return tui.Session{}, nil
 		}
-		return tui.Session{}, nil
+		return matches[0], nil
 	}
 }
 

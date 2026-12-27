@@ -8,9 +8,11 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 var keyBackspace = tea.KeyPressMsg{Code: tea.KeyBackspace}
@@ -67,11 +69,11 @@ func TestFinding_ByTheTermOfASearch(t *testing.T) {
 	m := listModel(t, prefs.ModeAll, 120, 30, sessions, project.Catalog{})
 	m.searchForm, m.searchTerm = true, " port"
 	m.applySearchLanding()
-	if got := matchesOf(m); got != "Sport app-port portal" {
+	if got := matchesOf(m); got != "app-port portal Sport" {
 		t.Errorf("the term finds %q, want those that hold it, in the list's own order", got)
 	}
 	m, _ = pressKeys(m, keySlash, press(' '))
-	if got := matchesOf(m); got != "Sport app-port portal" {
+	if got := matchesOf(m); got != "app-port portal Sport" {
 		t.Errorf("with a space after it finds %q, want the same", got)
 	}
 	m, _ = pressKeys(m, keyBackspace, keyBackspace)
@@ -79,7 +81,7 @@ func TestFinding_ByTheTermOfASearch(t *testing.T) {
 		t.Errorf("por finds %q, want its letters scattered too", got)
 	}
 	m, _ = pressKeys(m, press('t'))
-	if got := matchesOf(m); got != "Sport app-port portal" {
+	if got := matchesOf(m); got != "app-port portal Sport" {
 		t.Errorf("the term again finds %q", got)
 	}
 
@@ -293,4 +295,55 @@ func TestFinding_AMatchThatMovesHighlightsNothing(t *testing.T) {
 			t.Fatalf("the matches are %q, %v highlighted, want app-one moved under app-two and neither", got, idOf(p.highlighted()))
 		}
 	})
+}
+
+// A session search's rows say the folder each session was made in, cut from its left, in
+// every order and at every width, for as long as the box holds the term; then they say
+// where it lives again. Any other picker's never do.
+func TestASearchsRowsSayTheirFolders(t *testing.T) {
+	const deep = "/home/user/work/a/folder/a/long/way/down/below/the/others/portal"
+	sessions := []Session{
+		{Name: "api-x7Kd9a", Label: "Ledger portal", Project: acmeAPI, Dir: "/home/user/work/portal"},
+		{Name: "chart-e5f6", Project: lumenApp, Dir: deep},
+		{Name: "portal-c3d4", Project: acmeAPI},
+	}
+	open := func(width int, order prefs.SessionListMode, search *SearchForm) Model {
+		m := Build(Deps{Lister: fakeLister{}, Theme: theme.ConstantNomination(testDarkTheme(t)), InitialMode: order, Home: "/home/user", Search: search})
+		m = resizedTo(t, m, width, 30)
+		m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions})))
+		c := orderedCatalog()
+		return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups}))))
+	}
+	for _, o := range orderNames {
+		for width := 40; width <= 173; width++ {
+			m := open(width, o.order, &SearchForm{Term: "portal"})
+			for _, name := range []string{"Ledger portal", "chart-e5f6"} {
+				row := rowWith(t, m, name)
+				if !strings.Contains(row, "/portal") || strings.Contains(row, "acme") || strings.Contains(row, "Lumen/") {
+					t.Fatalf("%s at %d cells: the row reads %q, want its folder's end and not its group", o.name, width, row)
+				}
+			}
+			if row := rowWith(t, m, "chart"); !strings.Contains(row, "…") {
+				t.Fatalf("%s at %d cells: the row reads %q, want its folder cut", o.name, width, row)
+			}
+		}
+		m := open(173, o.order, &SearchForm{Term: "portal"})
+		if row := rowWith(t, m, "Ledger"); !strings.Contains(row, "  ~/work/portal ") {
+			t.Errorf("%s: the row reads %q, want its folder under ~", o.name, row)
+		}
+		if got := ansi.Strip(m.columnNamesRow()); !strings.Contains(got, "  folder ") {
+			t.Errorf("%s: the columns are named %q", o.name, got)
+		}
+		if edited, _ := pressKeys(m, keySlash, keyBackspace); strings.Contains(rowWith(t, edited, "Ledger"), "~/work") || !strings.Contains(rowWith(t, edited, "Ledger"), "acme/api") {
+			t.Errorf("%s: with the term changed the row reads %q", o.name, rowWith(t, edited, "Ledger"))
+		} else if back, _ := pressKeys(edited, press('l')); !strings.Contains(rowWith(t, back, "Ledger"), "~/work/portal") {
+			t.Errorf("%s: with the term back the row reads %q", o.name, rowWith(t, back, "Ledger"))
+		}
+		if row := rowWith(t, open(173, o.order, nil), "Ledger"); strings.Contains(row, "~/work") {
+			t.Errorf("%s: opened by no search the row reads %q", o.name, row)
+		}
+		if row := rowWith(t, open(173, o.order, &SearchForm{}), "Ledger"); !strings.Contains(row, "~/work/portal") {
+			t.Errorf("%s: opened by x / with nothing typed the row reads %q", o.name, row)
+		}
+	}
 }

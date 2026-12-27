@@ -22,8 +22,10 @@ type sessionList struct {
 	// whole is the text a filter finds only held whole, empty for none: a session
 	// search's. Any other is found fuzzily.
 	whole string
-	input textinput.Model
-	state list.FilterState
+	// search is whether a session search opened the picker, whole being its term.
+	search bool
+	input  textinput.Model
+	state  list.FilterState
 	// began is what the cursor was on as the filter began, and chosen the match the
 	// user last left it on, none for none: a change of the list's never leaves it
 	// anywhere. The cursor goes back to chosen, else to began, once the filter is taken
@@ -138,8 +140,30 @@ func (l sessionList) byState() bool { return l.order == prefs.ModeByState && !l.
 // headed is whether the sessions are under headings.
 func (l sessionList) headed() bool { return l.byGroup() || l.byState() }
 
-// groupSaid is whether something over a session says its group already.
-func (l sessionList) groupSaid() bool { return l.byGroup() || l.alone.on && !l.searching() }
+// placeKind is what the rows say of where their sessions live.
+type placeKind int
+
+const (
+	groupAndProject placeKind = iota
+	// projectAlone is under something that says the group already.
+	projectAlone
+	// folderMade is a session search's, which finds by the folder a session was made in.
+	folderMade
+)
+
+func (k placeKind) String() string {
+	return [...]string{groupAndProject: "group/project", projectAlone: "project", folderMade: "folder"}[k]
+}
+
+func (l sessionList) places() placeKind {
+	switch {
+	case l.search && l.query() == strings.TrimSpace(l.whole):
+		return folderMade
+	case l.byGroup() || l.alone.on && !l.searching():
+		return projectAlone
+	}
+	return groupAndProject
+}
 
 func (l sessionList) Index() int                    { return l.cursor }
 func (l sessionList) Width() int                    { return l.width }
@@ -302,7 +326,7 @@ func (l sessionList) sought() sought {
 	if !l.searching() {
 		return sought{}
 	}
-	return sought{text: l.query(), whole: l.query() == strings.TrimSpace(l.whole)}
+	return sought{text: l.query(), whole: l.query() == strings.TrimSpace(l.whole), places: l.places()}
 }
 
 // focusFilter opens the filter's box, the list at its top and the cursor on nothing.
