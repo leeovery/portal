@@ -43,9 +43,7 @@ func deliver(t *testing.T, m Model, msg tea.Msg) Model {
 	if msg == nil {
 		t.Fatalf("setup: the read returned no message to deliver")
 	}
-	updated, cmd := m.Update(msg)
-	m, _ = looked(asModel(t, updated), cmd)
-	return m
+	return asModel(t, dropCmd(m.Update(msg)))
 }
 
 func visibleSessionNames(m Model) []string {

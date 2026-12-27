@@ -18,7 +18,7 @@ import (
 func previewed(fx *Fixture, name, screen string, frame Size) *Fixture {
 	fx.name, fx.frame = name, frame
 	fx.historyFile = screenFile(screen)
-	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{{Code: tea.KeySpace}}, 1
+	fx.captureKeys, fx.landsLastKeyRead = []tea.KeyPressMsg{{Code: tea.KeySpace}}, true
 	return fx
 }
 
@@ -77,7 +77,7 @@ func previewColourlessFixture() *Fixture {
 func previewNotAnsweringFixture() *Fixture {
 	fx := previewed(sessionsByStateFixture(), "preview-not-answering", "tablet", tabletSize)
 	fx.Lister.sessions[0].NotAnswering = true
-	fx.landsLastKey = 0
+	fx.landsLastKeyRead = false
 	return fx
 }
 

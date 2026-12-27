@@ -6,9 +6,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -279,6 +282,59 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 			t.Errorf("modal %v, asked for %q, selected %q; want the picker, nothing snoozed", m.modal, snoozer.snoozed(m), m.Selected())
 		}
 	})
+}
+
+func TestSnooze_AsksWhateverItWouldEnd(t *testing.T) {
+	npm := agents.Runs(foreground.Job{Name: "npm"})
+	vim := agents.Runs(foreground.Job{Name: "vim", Suspended: true})
+	long := agents.Runs(foreground.Job{Name: strings.Repeat("verylong", 30)})
+	for name, tt := range map[string]struct {
+		runs agents.Work
+		says string
+	}{
+		"a program":                   {npm, "npm is running. Snoozing ends it."},
+		"one suspended at the prompt": {vim, "vim is suspended. Snoozing ends it."},
+		"what can't be told":          {agents.RunsUntold, "Portal can't tell what's running. Snoozing ends it."},
+		"one of a long name":          {long, "verylongverylongverylongverylon… is running. Snoozing ends it."},
+	} {
+		for _, width := range []int{120, 73, 30} {
+			t.Run(name, func(t *testing.T) {
+				snoozer := &snoozerStub{runs: map[string]agents.Work{"bravo-d4e5f6": tt.runs}}
+				m := resizedTo(t, snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6"), width, 36)
+				m, _ = pressKeys(m, keyZ)
+				view := drawn(m)
+				if words := strings.Join(strings.Fields(strings.ReplaceAll(view, "│", " ")), " "); m.modal != modalSnooze || width > 30 && !strings.Contains(words, "build checklist "+tt.says) {
+					t.Errorf("the prompt shows\n%s\nwant %q", view, tt.says)
+				}
+				for row := range strings.SplitSeq(view, "\n") {
+					if ansi.StringWidth(row) > width {
+						t.Fatalf("a row is %d wide:\n%s", ansi.StringWidth(row), view)
+					}
+				}
+				if m, _ = pressKeys(stood(m), keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
+					t.Errorf("snoozed %q once told y", snoozer.snoozed(m))
+				}
+			})
+		}
+	}
+}
+
+// The snooze prompt may come later than its key, so a key on its way then was for the
+// list.
+func TestTheSnoozePromptTakesNoKeyAtFirst(t *testing.T) {
+	snoozer := &snoozerStub{working: []string{"s01"}}
+	p := watchedList(t, workingSessions(3)...)
+	p.sessionSnoozer = snoozer
+	p.moveSessionCursor("s01")
+	m, _ := pressKeys(p.Model, press('z'), press('y'))
+	*p.now = p.now.Add(moveSettle - time.Millisecond)
+	if m, _ = pressKeys(m, press('y')); m.modal != modalSnooze || len(snoozer.snoozed(m)) != 0 {
+		t.Fatalf("modal %v, snoozed %q; want the prompt, which took no y", m.modal, snoozer.snoozed(m))
+	}
+	*p.now = p.now.Add(time.Millisecond)
+	if m, _ = pressKeys(m, press('y')); !slices.Equal(snoozer.snoozed(m), []string{"s01"}) {
+		t.Errorf("snoozed %q, want s01 once the prompt had stood", snoozer.snoozed(m))
+	}
 }
 
 // snoozeAskPicker is the picker the snooze key's ask opens on asked, sized, its

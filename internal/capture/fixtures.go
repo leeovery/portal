@@ -96,10 +96,10 @@ type Fixture struct {
 	// Tapes are scaffolding and do not live in the repository, so the post-load
 	// key script is declared here.
 	captureKeys []tea.KeyPressMsg
-	// landsLastKey is how many commands on from the last capture key are run and
-	// what each returns delivered, as a running program would: the preview's body
-	// arrives that way. What the last of them leads to is not run.
-	landsLastKey int
+	// landsLastKeyRead runs the last capture key's command and delivers what it
+	// returns, as a running program would: the preview's body arrives that way.
+	// It delivers only that command's own message, not any it leads to.
+	landsLastKeyRead bool
 	// landsEveryRead delivers what each capture key leads to, to the end, before the
 	// next: what a card asks of the disk. Only for keys that lead to no timer.
 	landsEveryRead bool
@@ -423,7 +423,7 @@ func sessionsRenameRefusedLabelFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-rename-refused-label"
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('r'), keyRune('\u200b'), keyEnter()}
-	fx.landsLastKey = 1
+	fx.landsLastKeyRead = true
 	return fx
 }
 
@@ -490,7 +490,7 @@ func sessionsSnoozeAskFixture() *Fixture {
 	fx.name = "sessions-snooze-ask"
 	fx.initialCursor = "orchard-pipeline-Hq7wNe"
 	fx.snoozeEnds = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
-	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
 
@@ -500,7 +500,7 @@ func sessionsSnoozeAskUntoldFixture() *Fixture {
 	fx := sessionsNotAnsweringFixture()
 	fx.name = "sessions-snooze-ask-untold"
 	fx.initialCursor = "quill-Ue9fLr"
-	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
 
@@ -508,7 +508,7 @@ func sessionsSnoozeAskUntoldFixture() *Fixture {
 func sessionsSnoozeAskRunningFixture() *Fixture {
 	fx := sessionsRunningFixture()
 	fx.name = "sessions-snooze-ask-running"
-	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
 
@@ -528,7 +528,7 @@ func snoozeAskOfShell(name string, ends agents.Work) *Fixture {
 	fx := sessionsRunningFixture()
 	fx.name, fx.initialCursor = name, "tidy the shell setup"
 	fx.snoozeEnds = map[string]agents.Work{fx.initialCursor: ends}
-	fx.captureKeys, fx.landsLastKey = []tea.KeyPressMsg{keyRune('z')}, 1
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
 
@@ -976,7 +976,7 @@ func previewScreenFixture() *Fixture {
 		initialCursor: "tessera-proxy-Vb3kQw",
 		captureKeys:   []tea.KeyPressMsg{{Code: tea.KeySpace}},
 		// Without the read landing, the frame is the preview's loading line.
-		landsLastKey: 1,
+		landsLastKeyRead: true,
 	}
 }
 

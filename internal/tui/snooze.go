@@ -10,8 +10,8 @@ import (
 // makes it again.
 type SessionSnoozer interface {
 	// Work is what a snooze of s would cut short now, so that the picker asks first:
-	// of anything but agents.NotAtWork. It reads the processes, so it is called off
-	// the update loop, and answers within a second or so, whatever they do.
+	// of anything but agents.NotAtWork. It is asked on the update loop, whose keys
+	// wait their turn meanwhile, so it answers within a second, whatever it reads.
 	Work(s Session) agents.Work
 	// Snooze returns once s sleeps, or with why it doesn't, which is the user's to
 	// read.
@@ -70,18 +70,12 @@ func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 	if s.Asleep {
 		return m, nil
 	}
-	return m.lookBeforeSnooze(s, fromInside)
-}
-
-// landSnoozeLook snoozes the session looked at, or asks about it.
-func (m Model) landSnoozeLook(msg snoozeLookMsg) (Model, tea.Cmd) {
-	look := m.snoozeLook
-	m.snoozeLook = nil
-	if msg.work == agents.NotAtWork {
-		return m.snooze(look.session)
+	work := m.sessionSnoozer.Work(s)
+	if work == agents.NotAtWork {
+		return m.snooze(s)
 	}
 	m.modal = modalSnooze
-	m.pendingSnooze, m.pendingWork, m.snoozeFromInside = look.session, msg.work, look.fromInside
+	m.pendingSnooze, m.pendingWork, m.snoozeFromInside = s, work, fromInside
 	return m, nil
 }
 

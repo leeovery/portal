@@ -21,7 +21,10 @@ const (
 
 func pressed(t *testing.T, m Model, keys ...tea.KeyPressMsg) Model {
 	t.Helper()
-	m, _ = pressKeys(m, keys...)
+	for _, k := range keys {
+		updated, _ := m.Update(k)
+		m = updated.(Model)
+	}
 	return m
 }
 

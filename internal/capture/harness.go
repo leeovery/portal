@@ -80,10 +80,8 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 			model, cmd = landed(model, cmd), nil
 		}
 	}
-	for range f.landsLastKey {
-		if cmd != nil {
-			model, cmd = model.Update(cmd())
-		}
+	if f.landsLastKeyRead && cmd != nil {
+		model, _ = model.Update(cmd())
 	}
 	return model.(tui.Model)
 }

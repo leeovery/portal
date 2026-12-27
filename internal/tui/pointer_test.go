@@ -65,7 +65,7 @@ func pointerUpdate(t *testing.T, m Model, msg tea.Msg) (Model, tea.Cmd) {
 	if !ok {
 		t.Fatalf("Update returned %T, want Model", updated)
 	}
-	return looked(next, cmd)
+	return next, cmd
 }
 
 // Returns the release's command, which carries what the tap opened.

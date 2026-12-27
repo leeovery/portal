@@ -43,19 +43,9 @@ func pressKeys(m Model, keys ...tea.KeyPressMsg) (Model, tea.Cmd) {
 	for _, key := range keys {
 		var updated tea.Model
 		updated, cmd = m.Update(key)
-		m, cmd = looked(updated.(Model), cmd)
+		m = updated.(Model)
 	}
 	return m, cmd
-}
-
-// looked is m once the look a snooze waits on, if any does, has ended, and what that
-// led to in place of cmd.
-func looked(m Model, cmd tea.Cmd) (Model, tea.Cmd) {
-	if m.snoozeLook == nil {
-		return m, cmd
-	}
-	updated, cmd := m.Update(m.lookForWork(m.snoozeLook.session)())
-	return updated.(Model), cmd
 }
 
 // land runs cmd, as the program would, and delivers what it answers.

@@ -266,7 +266,7 @@ func sessionsPickNotShownFixture() *Fixture {
 func sessionsSnoozedFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.initialCursor = "sessions-snoozed", "pick the icons"
-	fx.captureKeys, fx.landsLastKey = keysTyping("z"), 2 // The look at what it runs, then the snooze.
+	fx.captureKeys, fx.landsLastKeyRead = keysTyping("z"), true
 	return fx
 }
 

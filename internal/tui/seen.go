@@ -90,8 +90,8 @@ func (l look) takenUp(was look) bool {
 	return l.prompt == modalTaken && was.prompt != modalTaken
 }
 
-// asksOfSnooze is whether the snooze prompt has come up since was: later than the key
-// that led to it, by as long as a look at what the session runs takes.
+// asksOfSnooze is whether the snooze prompt has come up since was, which only some
+// snoozes ask, and later than their key by as long as Work takes.
 func (l look) asksOfSnooze(was look) bool {
 	return l.prompt == modalSnooze && was.prompt != modalSnooze
 }

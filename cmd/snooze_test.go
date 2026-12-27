@@ -542,7 +542,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	runInBubble(t, "begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
-		stageRealPickers(t, fake, []pickerStep{aMomentLater(typed('y')), typed('q')}).landsLook = true
+		stageRealPickers(t, fake, []pickerStep{aMomentLater(typed('y')), typed('q')})
 		if got := open(t, "api-x7Kd9a"); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
@@ -602,7 +602,6 @@ func TestAttach_SnoozeKey(t *testing.T) {
 	t.Run("the picker puts it to sleep", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
-		pickers.landsLook = true
 
 		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{snooze: "api-x7Kd9a"}); err != nil {
 			t.Fatalf("reopenPicker: %v", err)
