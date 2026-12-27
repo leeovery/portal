@@ -311,53 +311,26 @@ func TestRotatingSink_RaceFreeUnderConcurrentWrite(t *testing.T) {
 	}
 }
 
-func TestRotatingSink_MigratesLegacyRegularFilePortalLogToSymlinkOnReopen(t *testing.T) {
-	day := time.Date(2026, 5, 29, 10, 0, 0, 0, time.UTC)
-	fixedClock(t, day)
-
+// The link takes the place of whatever file has its name.
+func TestRotatingSink_LinksOverAPlainFile(t *testing.T) {
+	fixedClock(t, time.Date(2026, 5, 29, 10, 0, 0, 0, time.UTC))
 	dir := t.TempDir()
-
 	link := filepath.Join(dir, "portal.log")
-	if err := os.WriteFile(link, []byte("legacy regular log\n"), 0o600); err != nil {
-		t.Fatalf("seed legacy regular-file portal.log: %v", err)
-	}
-	oldPath := filepath.Join(dir, "portal.log.old")
-	if err := os.WriteFile(oldPath, []byte("legacy old\n"), 0o600); err != nil {
-		t.Fatalf("seed legacy portal.log.old: %v", err)
+	if err := os.WriteFile(link, []byte("a plain file\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 
 	s := newRotatingSink(dir, defaultRotateSize)
 	t.Cleanup(func() { _ = s.close() })
-
 	if _, err := s.Write([]byte("first line\n")); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 
-	info, err := os.Lstat(link)
-	if err != nil {
-		t.Fatalf("lstat portal.log after reopen: %v", err)
+	if target, err := os.Readlink(link); err != nil || target != "portal.log.2026-05-29" {
+		t.Errorf("portal.log links to %q (%v), want portal.log.2026-05-29", target, err)
 	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("portal.log mode = %v after reopen, want a symlink (guard+swing failed to compose)", info.Mode())
-	}
-	target, err := os.Readlink(link)
-	if err != nil {
-		t.Fatalf("readlink portal.log: %v", err)
-	}
-	if filepath.Base(target) != "portal.log.2026-05-29" {
-		t.Errorf("symlink target = %q, want portal.log.2026-05-29", target)
-	}
-
-	if _, err := os.Lstat(oldPath); !os.IsNotExist(err) {
-		t.Errorf("portal.log.old still present after reopen (lstat err = %v); want removed by guard", err)
-	}
-
-	b, err := os.ReadFile(filepath.Join(dir, "portal.log.2026-05-29"))
-	if err != nil {
-		t.Fatalf("read day file: %v", err)
-	}
-	if string(b) != "first line\n" {
-		t.Errorf("day file = %q, want %q", string(b), "first line\n")
+	if got, err := os.ReadFile(link); err != nil || string(got) != "first line\n" {
+		t.Errorf("it holds %q (%v), want the line written", got, err)
 	}
 }
 

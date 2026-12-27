@@ -211,10 +211,6 @@ func (s *rotatingSink) inodeMatchesSymlink() bool {
 }
 
 func (s *rotatingSink) reopen(today string, dateChanged bool) error {
-	// Must precede the swing: it clears a pre-migration regular-file portal.log so
-	// the symlink can claim that name. Best-effort, like the swing itself.
-	_ = migrationGuard(s.stateDir)
-
 	name, linked := liveFileName(s.stateDir, today)
 	f, dev, ino, err := openLogFile(s.stateDir, name)
 	if err != nil {
