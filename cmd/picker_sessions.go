@@ -108,18 +108,17 @@ func lastIn(heard agents.Sessions, name string, created time.Time, pid int) time
 }
 
 // asleepDoing is since when an asleep session has been as it is. A snooze put it
-// in another state. A restart, a logout or a crash didn't, so it counts from
-// the last change before it, or with no agent heard from when somebody was last
-// in it.
+// in another state. A restart, a logout or a crash didn't, so it counts from its
+// agent's last change before it, or, with none heard or a shell last found at its
+// prompt there, from when somebody was last in it, as it did while it ran.
 func asleepDoing(heard agents.Sessions, e sessionindex.Entry) agents.Doing {
 	if e.Snoozed() {
 		return agents.Doing{Since: e.Asleep.At}
 	}
-	last := heard.Last(e.Name, e.CreatedAt, e.PID).Since
-	if last.IsZero() {
-		last = cmp.Or(lastIn(heard, e.Name, e.CreatedAt, e.PID), e.Asleep.At)
+	if last := heard.Last(e.Name, e.CreatedAt, e.PID).Since; !last.IsZero() && !e.Foreground.Prompt {
+		return agents.Doing{Since: last}
 	}
-	return agents.Doing{Since: last}
+	return agents.Doing{Since: cmp.Or(lastIn(heard, e.Name, e.CreatedAt, e.PID), e.Asleep.At)}
 }
 
 // pickerWatcher tells an open picker what may have changed under it. It reads

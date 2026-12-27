@@ -96,6 +96,14 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}).Having(foreground.AtPrompt()),
 			heard: left(programstatus.Working), looked: before, asleep: true, want: agents.Doing{Since: changed},
 		},
+		"asleep since a stop, its agent left for a shell somebody was in since, counted from then": {
+			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}).Having(foreground.AtPrompt()),
+			heard: left(programstatus.Working), looked: after, asleep: true, want: agents.Doing{Since: after},
+		},
+		"asleep since a stop with its agent there, a look since saying nothing of it": {
+			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}).Having(foreground.Running("agent", pid, made)),
+			heard: left(programstatus.Working), looked: after, asleep: true, want: agents.Doing{Since: changed},
+		},
 		"asleep since a stop with no agent, counted from when it was made": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{},
 		},
