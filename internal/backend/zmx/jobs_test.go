@@ -2,6 +2,7 @@ package zmx_test
 
 import (
 	"errors"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
@@ -123,6 +124,7 @@ func TestJobs(t *testing.T) {
 		{"another user's, one of the user's suspended", []zmx.Process{behind(agent), stopped(run(child(inner, pid, inner, "vim", ""), 1, "vim"))}, foreground.Jobs{There: []foreground.Job{away(job("vim", inner, 1))}, Untold: true}},
 		{"a program of no name", []zmx.Process{behind(agent), run(child(agent, pid, agent, "agent", ""), 1)}, there(job("", agent, 1))},
 		{"nothing of what Portal has a session wait under", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "state", "await-terminal")}, there()},
+		{"nothing of the Portal that asks, run in the session", []zmx.Process{behind(os.Getpid()), run(child(os.Getpid(), pid, os.Getpid(), "portal", ""), 1, "portal", "snooze", "work")}, there()},
 		{"but Portal's picker, which can't be named", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "open")}, there(job("", agent, 1))},
 		{"a session whose own process is ending, a program there yet", []zmx.Process{exiting(prompt), run(child(agent, pid, pid, "make", ""), 1, "make")}, untold},
 		{"nothing of one suspended that is exiting", []zmx.Process{prompt, exiting(stopped(run(child(agent, pid, agent, "vim", ""), 1, "vim")))}, there()},
@@ -165,7 +167,7 @@ func agree(t *testing.T, b *zmx.Backend, procs []zmx.Process) {
 		t.Fatal(err, jobsErr)
 	}
 	row, front := found.Foregrounds["work"], slices.DeleteFunc(slices.Clone(jobs.There), func(j foreground.Job) bool { return j.Suspended })
-	waits := slices.ContainsFunc(procs, func(p zmx.Process) bool { return foreground.Own(p.Args.Argv) })
+	waits := slices.ContainsFunc(procs, func(p zmx.Process) bool { return foreground.Own(p.Args.Argv) || p.PID == os.Getpid() })
 	unasked := len(jobs.There) == 0 && !jobs.Untold
 	if unasked && !waits && !row.Prompt || row.Prompt && len(front) > 0 || row.Program != "" && (len(front) == 0 || front[0].Name != row.Program) {
 		t.Errorf("the row has %+v, a snooze asks about %+v", row, jobs)

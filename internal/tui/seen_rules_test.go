@@ -83,8 +83,8 @@ import (
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
-//     session, nor the snooze prompt, which not every snooze asks. Only time ends that. It is no rest: it neither begins nor ends one, and
-//     a tap is no key.
+//     session, nor the snooze prompt, which not every snooze asks. Only time ends that.
+//     It is no rest: it neither begins nor ends one, and a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -34,7 +35,8 @@ type look struct {
 	// place, and commands each shell there given a command, with nothing under it.
 	front, commands, suspended []found
 	// prompt and own are that a shell at its prompt has the terminal, or Portal's own
-	// program, which is nothing of the user's.
+	// program, which is nothing of the user's: what a session waits under, or whoever
+	// looks, snoozing the session it runs in.
 	prompt, own bool
 	// lost is that what has the terminal couldn't be read, ending that something
 	// there is on its way out, and unread that a process running still couldn't be.
@@ -165,7 +167,7 @@ type what struct {
 // forked from another leads none, and runs nothing but what the shell does itself.
 func (l *look) read(ctx context.Context, p proctable.Process) (what, error) {
 	args, err := l.table.args(ctx, p.PID)
-	is := what{name: foreground.Program(args.Path, args.Argv), own: foreground.Own(args.Argv), role: foreground.Script}
+	is := what{name: foreground.Program(args.Path, args.Argv), own: foreground.Own(args.Argv) || p.PID == os.Getpid(), role: foreground.Script}
 	if err != nil || !p.Shell() {
 		return is, err
 	}
