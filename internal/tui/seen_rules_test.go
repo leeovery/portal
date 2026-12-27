@@ -25,9 +25,9 @@ import (
 //     there is. So does closing the find box, by Tab, by Esc or by Enter in a pick, and
 //     Esc taking down the band that tells of a stop. The first Esc over the list
 //     on a failure still being told does none of what it is for otherwise, and any
-//     after it does. With the preview beside the list Esc, but for that first one, only
-//     ever closes it, whatever else it is for, the find box included: that, and opening
-//     it, gives them another list. Over the whole-screen preview Esc is only ever the way back, as the
+//     after it does. With the preview beside the list Esc, but for that first one and in
+//     the find box, which it is still for, only ever closes the preview, whatever else it
+//     is for: that, and opening it, gives them another list. Over the whole-screen preview Esc is only ever the way back, as the
 //     list goes on telling of it.
 //  4. The keys that act on the highlight act on its line, Enter in the find
 //     box among them. They rest for 300 ms once anything but the user has moved

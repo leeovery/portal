@@ -31,7 +31,7 @@ func (m Model) noMatchesWayOut() string {
 	if finding {
 		hint = noMatchesHint
 	}
-	// Otherwise Esc is for the pick, or for the preview.
+	// Once the box has closed Esc may be for the pick, or for the preview.
 	if (finding || !m.multiSelectMode) && !m.escClosesPreview() {
 		hint += footerEntrySeparator + noMatchesEscHint
 	}

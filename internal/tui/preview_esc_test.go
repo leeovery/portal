@@ -91,9 +91,12 @@ func TestPreview_EscClosesItBeforeWhatElseEscIsFor(t *testing.T) {
 		// stands is whether what esc is for is there still.
 		stands func(m Model) bool
 	}{
-		"the find box": {
-			func(t *testing.T) Model { t.Helper(); return first(pressKeys(besideStage(t), keySlash, keyRune('i'))) },
-			func(m Model) bool { return m.sessionList.SettingFilter() && m.sessionList.query() == "i" },
+		"the matches of a filter": {
+			func(t *testing.T) Model {
+				t.Helper()
+				return first(pressKeys(besideStage(t), keySlash, keyRune('i'), keyTab))
+			},
+			func(m Model) bool { return m.sessionList.query() == "i" },
 		},
 		"several picked": {
 			func(t *testing.T) Model { t.Helper(); return first(pressKeys(besideStage(t), keyRune('m'))) },
@@ -159,7 +162,6 @@ func TestPreview_ABandNamesEscOnlyOnceItIsClosed(t *testing.T) {
 func TestPreview_TheFooterSaysWhatEscDoes(t *testing.T) {
 	m, _, _ := previewedList(t, 120, 30, false)
 	for name, keys := range map[string][]tea.KeyPressMsg{
-		"finding": {keySpaceMsg(), keySlash},
 		"found":   {keySlash, keyRune('b'), keyTab, keySpaceMsg()},
 		"picking": {keySpaceMsg(), keyRune('m')},
 	} {
@@ -173,7 +175,22 @@ func TestPreview_TheFooterSaysWhatEscDoes(t *testing.T) {
 	}
 }
 
-// What is over the preview, or waits to be read, has the first Esc.
+// The box has the keys while it is typed in, so its line names Esc for it, the preview
+// open or not.
+func TestPreview_TheFooterSaysEscClearsWhatIsTyped(t *testing.T) {
+	m, _, _ := previewedList(t, 120, 30, true)
+	for _, typed := range []string{"b", "bz"} { // Something found, and nothing.
+		at, _ := pressKeys(m, keySlash)
+		for _, r := range typed {
+			at, _ = pressKeys(at, keyRune(r))
+		}
+		if got := footerOf(at); !strings.Contains(got, "esc clear") || strings.Contains(got, "close preview") {
+			t.Errorf("typing %q, the footer reads %q, want esc clearing it", typed, got)
+		}
+	}
+}
+
+// What is over the preview, has the keys, or waits to be read, has the first Esc.
 func TestPreview_EscIsFirstForWhatOutranksIt(t *testing.T) {
 	const why = "disk full"
 	for name, tt := range map[string]struct {
@@ -195,6 +212,10 @@ func TestPreview_EscIsFirstForWhatOutranksIt(t *testing.T) {
 		"an open under way": {
 			func(_ *testing.T, m *Model) { WithInitialOpening("queue")(m) },
 			func(m Model) bool { return m.opening.name != "" },
+		},
+		"a filter being typed": {
+			func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keySlash, keyRune('i')) },
+			Model.finding,
 		},
 		"help":        {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyRune('?')) }, func(m Model) bool { return m.modal == modalHelp }},
 		"a prompt":    {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, press('k')) }, func(m Model) bool { return m.modal == modalKillConfirm }},

@@ -43,6 +43,20 @@ func TestWholePreview_TheFooterAlwaysNamesTheWayBack(t *testing.T) {
 	}
 }
 
+// Its keys are in the key accent at 1.1.5's weight, not bold.
+func TestWholePreview_TheFootersKeysAreNotBold(t *testing.T) {
+	m, _, _ := previewedList(t, 73, 36, false)
+	m = openPreviewOn(t, m)
+	th := m.themeState.active
+	view := m.viewWholePreview()
+	footer := view[strings.LastIndex(view, "\n")+1:]
+	for _, key := range []string{"↑↓", "⏎", "␣", "z"} {
+		if want := headerStyle(th.AccentKey, th, false).Render(key); !strings.Contains(footer, want) {
+			t.Errorf("%s isn't drawn %q in %q", key, want, footer)
+		}
+	}
+}
+
 // pickedOver previews bravo over the whole screen, w cells wide, in a pick of those
 // marked. Each session answers a burst, in a terminal that opens windows.
 func pickedOver(t *testing.T, w int, marked ...string) (Model, *spawntest.FakeAdapter) {

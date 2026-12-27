@@ -158,7 +158,7 @@ func (m Model) viewWholePreview() string {
 	var footer strings.Builder
 	for _, k := range m.placedPreviewKeys() {
 		footer.WriteString(spaces(k.from - lipgloss.Width(footer.String())))
-		footer.WriteString(boldKeyHint(k.keymapEntry, m.themeState.active, m.colourless))
+		footer.WriteString(renderKeyHint(k.Key, k.Action, m.themeState.active.AccentKey, m.themeState.active, m.colourless))
 	}
 	return strings.Join(append(rows, cutCells(footer.String(), w, "")), "\n")
 }

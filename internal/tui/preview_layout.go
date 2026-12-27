@@ -61,9 +61,11 @@ func (m Model) fillsScreen() bool {
 }
 
 // escClosesPreview reports whether the preview beside the list has Esc, over all that
-// Esc is for on the list but a failure still to be read. Over the whole screen it is
-// the preview's own.
-func (m Model) escClosesPreview() bool { return m.previewForm() == previewBeside }
+// Esc is for on the list but a failure still to be read. A filter's box has the keys
+// while it is open, so there Esc is its own, as over the whole screen it is the preview's.
+func (m Model) escClosesPreview() bool {
+	return m.previewForm() == previewBeside && !m.sessionList.SettingFilter()
+}
 
 // listWidth is how wide the sessions' list is drawn, and all that says so.
 func (m Model) listWidth() int {

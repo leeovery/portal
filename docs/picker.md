@@ -43,7 +43,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `n` | [Start a session](#starting-a-session) |
 | `?` | Show the keys |
 | `q` | Quit |
-| `Esc` | Close the preview, and nothing else. With it closed: clear what you're finding by, show every group again after [one alone](#one-group-alone), or clear a [restart's band](#after-a-restart) or a line saying what failed; with none of those, quit |
+| `Esc` | Clear what you're typing to find by. Otherwise close the preview, and nothing else. With it closed: clear what you're finding by, show every group again after [one alone](#one-group-alone), or clear a [restart's band](#after-a-restart) or a line saying what failed; with none of those, quit |
 
 ## Mouse and touch
 
@@ -138,7 +138,7 @@ The matches are one list, in the order by state has them, each saying where it l
 | `↑` / `↓`, `Ctrl+↑` / `Ctrl+↓` | Move over the matches, while the letters go on typing |
 | `Enter` | Open the highlighted match |
 | `Tab` | Hand the keys back to the list, so `Space`, `z`, `k` and the rest work on the matches. The bottom line then names them, and `/` goes back to the box |
-| `Esc` | Clear it, back to the list as it was. With the preview open, `Esc` closes that first |
+| `Esc` | Clear it, back to the list as it was. Once you've handed the keys back, `Esc` closes an open preview first |
 | `?` | Show the keys |
 
 While nothing in the box matches, `Tab` and `Enter` do nothing, and the keys go on typing. Once you've handed the keys back they stay the list's, even when the last match goes, as when you kill it: `/` types again, `Esc` clears it and `q` quits.
@@ -280,7 +280,7 @@ It has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`�
 
 The preview is read-only: it changes nothing about the session, and doesn't count as looking at one that has finished.
 
-- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` or `Esc` closes it, and `Esc` does nothing else as it does: what you're finding by, what you've picked and one group shown alone stay as they were. Only a line saying what failed has `Esc` first. Leave it open, and the next picker opens with it too.
+- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` or `Esc` closes it, and `Esc` does nothing else as it does: what you're finding by, what you've picked and one group shown alone stay as they were. Only what you're still typing in the find box, and a line saying what failed, have `Esc` first. Leave it open, and the next picker opens with it too.
 - **In a narrower one,** it takes the whole screen, and `Space` or `Esc` goes back to the list. The picker always opens on its list there.
 
 | Key | Action |

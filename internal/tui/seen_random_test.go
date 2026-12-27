@@ -500,11 +500,11 @@ func (w *walk) escs() tea.Cmd {
 	return w.send(keyEsc)
 }
 
-// closesBeside is Esc with the preview beside the list, but for the first on a failure:
-// it closes that, and changes nothing else. It reports whether it was so.
+// closesBeside is Esc with the preview beside the list, but in a filter's box or for the
+// first on a failure: it closes that, and changes nothing else. It reports whether it was so.
 func (w *walk) closesBeside() bool {
 	is := w.frame()
-	if is.form != previewBeside || w.failing() && w.escaped == "" {
+	if is.form != previewBeside || is.typing || w.failing() && w.escaped == "" {
 		return false
 	}
 	w.say("esc, the preview beside the list")

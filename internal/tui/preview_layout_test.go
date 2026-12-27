@@ -385,13 +385,28 @@ func TestPreview_AFilterNothingMatchesKeepsToTheList(t *testing.T) {
 					t.Errorf("at %d cells, filtering for %q, row %d is %d cells", width, query, i, w)
 				}
 			}
-			for _, at := range []Model{m, first(pressKeys(m, keyEsc))} {
-				text := strings.Join(screen(at), "\n")
-				if says := strings.Contains(text, "esc to clear"); at.sessionListNoMatches() && (says == (at.previewForm() == previewBeside) || !strings.Contains(text, "⌫ to widen the search")) {
-					t.Errorf("at %d cells, the preview in form %d, it says esc clears %v:\n%s", width, at.previewForm(), says, text)
-				}
+			if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear") {
+				t.Errorf("at %d cells the way out isn't said:\n%s", width, text)
 			}
 		}
+	}
+}
+
+// With the last match gone once the box has closed, Esc is said to clear the filter only
+// where it does: not with the preview beside the list.
+func TestPreview_NoMatchesSayEscClearsOnlyOnceItIsClosed(t *testing.T) {
+	m, _, _ := previewedList(t, 120, 30, true)
+	m, _ = pressKeys(m, keySlash, keyRune('b'), keyTab)
+	m = stood(listed(t, m, without(m.sessions, "bravo")))
+	for _, says := range []bool{false, true} {
+		text := strings.Join(screen(m), "\n")
+		if !strings.Contains(text, noMatchesLeftHint) || strings.Contains(text, "esc to clear") != says {
+			t.Errorf("the preview in form %d, want it saying esc clears %v:\n%s", m.previewForm(), says, text)
+		}
+		m, _ = pressKeys(m, keyEsc)
+	}
+	if m.finding() {
+		t.Error("esc didn't clear the filter")
 	}
 }
 

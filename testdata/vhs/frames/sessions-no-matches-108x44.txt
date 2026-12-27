@@ -22,7 +22,7 @@
                                                │                                                         │
     No sessions match "something nobody has    │                                                         │
   called anything yet, long as this one gets"  │                                                         │
-             ⌫ to widen the search             │                                                         │
+      ⌫ to widen the search · esc to clear     │                                                         │
                                                │                                                         │
                                                │                                                         │
                                                │                                                         │
@@ -41,4 +41,4 @@
                                                ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  esc close preview                                                                                 ? help
+  esc clear                                                                                         ? help
