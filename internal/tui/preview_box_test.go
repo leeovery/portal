@@ -115,6 +115,8 @@ func TestPreviewBox_TitleSaysWhoseItIsAndWhatThatIsDoing(t *testing.T) {
 		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 50, "╭─ preview a name too long for t… ─ ? asking 4m ─╮"},
 		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 38, "╭─ preview a name too l… ─ ? asking ─╮"},
 		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 30, "╭─ preview a name too … ─ ? ─╮"},
+		{unheard("banner", "npm", 4*time.Minute), 50, "╭─ preview banner ──────────────────── › npm 4m ─╮"},
+		{unheard("banner", strings.Repeat("long", 60), 4*time.Minute), 50, "╭─ preview banner ─── › longlonglonglonglon… 4m ─╮"},
 		{doing("banner", agents.Asking, 4*time.Minute), 18, "╭─ preview ba… ─╮"},
 	} {
 		t.Run(fmt.Sprintf("%s at %d cells", tt.session.Name, tt.width), func(t *testing.T) {

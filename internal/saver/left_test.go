@@ -474,7 +474,7 @@ func TestPoll_RecordsWhereASessionWorks(t *testing.T) {
 
 		p.assertCwd("api", worktree)
 		p.assertCwd("web", "/srv/web")
-		if n := len(p.calls(backendtest.OpWorkDirs, mark)); n != 1 {
+		if n := len(p.calls(backendtest.OpFindWork, mark)); n != 1 {
 			t.Errorf("the processes were listed %d times in a poll, want once", n)
 		}
 	})
@@ -510,7 +510,7 @@ func TestPoll_RecordsWhereASessionWorks(t *testing.T) {
 		p := newPrograms(t, "api")
 		p.move("api", worktree)
 		p.after(5 * time.Second)
-		p.fake.Fail(backendtest.OpWorkDirs, errors.New("sysctl refused"))
+		p.fake.Fail(backendtest.OpFindWork, errors.New("sysctl refused"))
 		p.after(5 * time.Second)
 		p.assertCwd("api", worktree)
 	})

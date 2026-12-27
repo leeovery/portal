@@ -191,10 +191,14 @@ func TestAgentEndedByAShutdownComesBackAgainstZmx(t *testing.T) {
 	moved := madeDir(t, "moved")
 	a.ask(t, "move "+moved)
 	w.awaitCwd(t, a.session, moved)
+	ran, _ := w.entry(a.session)
 
 	a.ask(t, "exit")
 	w.awaitPolls(t, 3)
 	w.endSaver(t)
+	if e, _ := w.entry(a.session); e.Foreground.Program == "" || e.Foreground != ran.Foreground {
+		t.Errorf("the session is said to have run %+v, want the agent, %+v", e.Foreground, ran.Foreground)
+	}
 	w.end(t, a.session)
 
 	w.assertStored(t, a.session, a.resumes(id))

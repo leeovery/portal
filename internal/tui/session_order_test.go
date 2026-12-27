@@ -129,6 +129,26 @@ func TestByState_AHeadingForEachStateThereIs(t *testing.T) {
 	}
 }
 
+// A program nobody hears is between an idle agent and a shell, however new, under
+// a heading of its own, and among its group's counts.
+func TestAProgramRunningIsAStateOfItsOwn(t *testing.T) {
+	sessions := []Session{
+		in(notes, doing("scratch", agents.Shell, 0)), in(notes, unheard("site", "npm", time.Hour)),
+		in(notes, unheard("draft", "vim", time.Minute)), in(notes, doing("hero", agents.Idle, 2*time.Hour)),
+	}
+	m := listModel(t, prefs.ModeByState, 73, 40, sessions, orderedCatalog())
+	if got, want := headingsOf(m), "IDLE: hero RUNNING: draft site SHELL: scratch"; got != want {
+		t.Errorf("the list is %q, want %q", got, want)
+	}
+	if row := rowWith(t, m, "site"); !strings.HasPrefix(row, "  › site") {
+		t.Errorf("the row is %q, want it marked ›", row)
+	}
+	m = listModel(t, prefs.ModeByGroup, 73, 40, sessions, orderedCatalog())
+	if row := rowWith(t, m, "no group"); !strings.HasSuffix(row, "· 1  › 2  $ 1") {
+		t.Errorf("the group's heading is %q, want its counts", row)
+	}
+}
+
 func TestByGroup_AHeadingSaysWhatItsSessionsDo(t *testing.T) {
 	m := listModel(t, prefs.ModeByGroup, 73, 40, orderedSessions(), orderedCatalog())
 	lines := strings.Split(listText(m), "\n")

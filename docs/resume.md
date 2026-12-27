@@ -99,7 +99,7 @@ A hook set with `--resume-mode lazy` waits whatever `prefs.json` says. `xctl doc
 
 - **A session you snoozed stays asleep,** however eager its hook, until you open it.
 - **A session with no hook** always stays asleep until you open it.
-- **An eager agent isn't heard.** It asks its terminal whether anyone is listening, with nobody there to answer, so its session shows `$` until you start it again. See [A mark is wrong or missing](troubleshooting.md#a-mark-is-wrong-or-missing).
+- **An eager agent isn't heard.** It asks its terminal whether anyone is listening, with nobody there to answer, so its session shows `›` and its name until you start it again. See [A mark is wrong or missing](troubleshooting.md#a-mark-is-wrong-or-missing).
 
 ## Hooks and sessions
 

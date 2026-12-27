@@ -73,7 +73,7 @@ One list, which scrolls. Each row is a session:
 - a mark for what it is doing;
 - its [label](sessions.md#labels);
 - the group and project it lives in;
-- a word for the mark, and how long it has been so. For one with no agent heard in it, that is how long since you were last there.
+- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there.
 
 A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
 
@@ -83,13 +83,14 @@ A narrow terminal leaves out the word, then the place. The top right counts what
 | `✓` | Its agent has finished, and you haven't looked since |
 | `…` | Its agent is working |
 | `·` | Its agent is idle |
-| `$` | Has no agent that Portal [hears](how-it-works.md#hearing-agents): it's a shell, or an agent that never says what it is doing |
+| `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
+| `$` | Is at its prompt, or Portal can't name what it runs |
 | `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
-- **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, shell and asleep. Under it are its sessions, the newest change first.
+- **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, the newest change first.
 - **By group**: a heading for each [group](#groups), by name, then `no group`. See below.
 - **Most recent**: one run of rows, the newest change first.
 
@@ -109,7 +110,7 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 
 After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`.
 
-By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing. Those that were asking you something come first. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
+By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing, such as `was running`, where Portal knows. Those that were asking you something come first. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
 
 Restart again, and the heading holds what that restart stopped. Any you still hadn't opened join those asleep before it. A restart that stopped nothing leaves the list as it was.
 

@@ -24,15 +24,15 @@ var (
 type table map[int]proctable.Process
 
 const (
-	foreground = 1
+	front      = 1
 	background = 2
 )
 
 // running is each of programs in the process group group, of the session's
-// terminal, which foreground has.
+// terminal, which front has.
 func (procs table) running(group int, programs ...backend.Process) table {
 	for _, p := range programs {
-		procs[p.PID] = proctable.Process{PID: p.PID, Started: p.Started, Command: "agent", Group: group, Terminal: true, ForegroundGroup: foreground}
+		procs[p.PID] = proctable.Process{PID: p.PID, Started: p.Started, Command: "agent", Group: group, Terminal: true, ForegroundGroup: front}
 	}
 	return procs
 }
@@ -57,8 +57,8 @@ func (procs table) as(command string, program backend.Process) table {
 // waitedOn has program wait on a shell of its own, whose job has the terminal.
 func (procs table) waitedOn(program backend.Process) table {
 	const shell, job = 7001, 7002
-	procs[shell] = proctable.Process{PID: shell, PPID: program.PID, Command: "zsh", Group: shell, Terminal: true, ForegroundGroup: foreground}
-	procs[job] = proctable.Process{PID: job, PPID: shell, Command: "vim", Group: foreground, Terminal: true, ForegroundGroup: foreground}
+	procs[shell] = proctable.Process{PID: shell, PPID: program.PID, Command: "zsh", Group: shell, Terminal: true, ForegroundGroup: front}
+	procs[job] = proctable.Process{PID: job, PPID: shell, Command: "vim", Group: front, Terminal: true, ForegroundGroup: front}
 	return procs
 }
 
@@ -119,10 +119,10 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 		stands agents.Mark
 		work   agents.Work
 	}{
-		{"all there", table{}.running(foreground, program, helper), nil, agents.Working, agents.AtWork},
-		{"the first there alone", table{}.running(foreground, program), nil, agents.Working, agents.AtWork},
-		{"another there alone", table{}.running(foreground, helper), nil, agents.Working, agents.AtWork},
-		{"one there, one unread", table{}.running(foreground, program), []int{helper.PID}, agents.Working, agents.AtWork},
+		{"all there", table{}.running(front, program, helper), nil, agents.Working, agents.AtWork},
+		{"the first there alone", table{}.running(front, program), nil, agents.Working, agents.AtWork},
+		{"another there alone", table{}.running(front, helper), nil, agents.Working, agents.AtWork},
+		{"one there, one unread", table{}.running(front, program), []int{helper.PID}, agents.Working, agents.AtWork},
 		{"suspended together", table{}.running(background, program, helper).stopped(program, helper), nil, agents.Working, agents.AtWork},
 		{"suspended, though one runs on", table{}.running(background, program, helper).stopped(helper), nil, agents.Working, agents.AtWork},
 		{"running on together without the terminal, as a job in the background", table{}.running(background, program, helper), nil, agents.Shell, agents.NotAtWork},
@@ -131,8 +131,8 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 		{"one that waits on a shell with the terminal, whose own group hasn't it", table{}.running(background, helper).waitedOn(helper), nil, agents.Working, agents.AtWork},
 		{"one gone, one unread", table{}, []int{helper.PID}, agents.Shell, agents.WorkUntold},
 		{"all gone", table{}, nil, agents.Shell, agents.NotAtWork},
-		{"one's pid another's since", table{}.running(foreground, again), nil, agents.Shell, agents.NotAtWork},
-		{"one become a shell, the rest gone", table{}.running(foreground, helper).as("zsh", helper), nil, agents.Shell, agents.NotAtWork},
+		{"one's pid another's since", table{}.running(front, again), nil, agents.Shell, agents.NotAtWork},
+		{"one become a shell, the rest gone", table{}.running(front, helper).as("zsh", helper), nil, agents.Shell, agents.NotAtWork},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sessions := judged(t, together(at(working, "")), time.Time{}, tt.procs, tt.unread...)
@@ -176,7 +176,7 @@ func TestOneAloneInTheBackgroundMayBeAtWork(t *testing.T) {
 			{"in the background", table{}.running(background, program), nil, inBackground},
 			{"in the background, the rest unread", table{}.running(background, program), []int{helper.PID}, inBackground},
 			{"suspended", table{}.running(background, program).stopped(program), nil, atWork(state)},
-			{"with the terminal", table{}.running(foreground, program), nil, atWork(state)},
+			{"with the terminal", table{}.running(front, program), nil, atWork(state)},
 			{"waiting on a shell with the terminal", table{}.running(background, program).waitedOn(program), nil, atWork(state)},
 		} {
 			t.Run(state.String()+" "+tt.name, func(t *testing.T) {
@@ -209,7 +209,7 @@ func TestJudgingListsTheProcessesOnceAtMost(t *testing.T) {
 		{"once for those in the background", func(procs table, p backend.Process) { procs.running(background, p) }, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			dir, names, procs, records := t.TempDir(), []string{"api-x7Kd9a", "docs-Rf4TmZ"}, table{}.running(foreground, program), agents.Records{}
+			dir, names, procs, records := t.TempDir(), []string{"api-x7Kd9a", "docs-Rf4TmZ"}, table{}.running(front, program), agents.Records{}
 			held := record(at(idle, ""))
 			for i := range 8 {
 				p := backend.Process{PID: 5000 + i, Started: created}
@@ -313,12 +313,12 @@ func TestMaySpeak(t *testing.T) {
 func TestOneOfACrowdReports(t *testing.T) {
 	crowd := func(state programstatus.State) agents.Record {
 		held := record(at(state, ""))
-		held.Program, held.Crowd = backend.Process{}, foreground
+		held.Program, held.Crowd = backend.Process{}, front
 		return held
 	}
 	elsewhere := func(p proctable.Process) table {
 		p.PID, p.ForegroundGroup = helper.PID, background
-		p.Group, p.Terminal = foreground, true
+		p.Group, p.Terminal = front, true
 		return table{helper.PID: p}
 	}
 	for _, tt := range []struct {
@@ -326,11 +326,11 @@ func TestOneOfACrowdReports(t *testing.T) {
 		procs table
 		work  agents.Work
 	}{
-		{"with the terminal", table{}.running(foreground, helper), agents.WorkUntold},
+		{"with the terminal", table{}.running(front, helper), agents.WorkUntold},
 		{"suspended", elsewhere(proctable.Process{Command: "agent", Stopped: true}), agents.WorkUntold},
 		{"running on in the background", elsewhere(proctable.Process{Command: "agent"}), agents.NotAtWork},
 		{"exiting", elsewhere(proctable.Process{Command: "agent", Stopped: true, Gone: true}), agents.NotAtWork},
-		{"but for its shell gone", table{}.running(foreground, helper).as("sh", helper), agents.NotAtWork},
+		{"but for its shell gone", table{}.running(front, helper).as("sh", helper), agents.NotAtWork},
 		{"gone", table{}, agents.NotAtWork},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -367,19 +367,19 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 		want         agents.Mark
 		work         agents.Work
 	}{
-		{"the last with the terminal speaks", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(foreground, program).running(background, suspended).stopped(suspended), agents.Idle, agents.NotAtWork},
-		{"even with the one behind there beside it", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(foreground, program, suspended), agents.Idle, agents.NotAtWork},
-		{"though one behind it is at work, which counts", said(at(idle, "")), said(at(working, "")), time.Time{}, table{}.running(foreground, program).running(background, suspended).stopped(suspended), agents.Idle, agents.AtWork},
-		{"the one behind with the terminal again speaks", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, program).stopped(program).running(foreground, suspended), agents.Asking, agents.AtWork},
-		{"and with the last gone", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(foreground, suspended), agents.Asking, agents.NotAtWork},
+		{"the last with the terminal speaks", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, program).running(background, suspended).stopped(suspended), agents.Idle, agents.NotAtWork},
+		{"even with the one behind there beside it", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, program, suspended), agents.Idle, agents.NotAtWork},
+		{"though one behind it is at work, which counts", said(at(idle, "")), said(at(working, "")), time.Time{}, table{}.running(front, program).running(background, suspended).stopped(suspended), agents.Idle, agents.AtWork},
+		{"the one behind with the terminal again speaks", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, program).stopped(program).running(front, suspended), agents.Asking, agents.AtWork},
+		{"and with the last gone", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, suspended), agents.Asking, agents.NotAtWork},
 		{"and as one that waits on a shell of its own there", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, program, suspended).stopped(program).waitedOn(suspended), agents.Asking, agents.AtWork},
-		{"over what the last finished", said(at(done, "")), said(at(working, "")), time.Time{}, table{}.running(foreground, suspended), agents.Working, agents.AtWork},
-		{"but not over what it finished with no word of the program's own", said(at(done, "")), said(at(working, "a")), time.Time{}, table{}.running(foreground, suspended), agents.Finished, agents.AtWork},
-		{"until that is looked at", said(at(done, "")), said(at(working, "a")), minute(1), table{}.running(foreground, suspended), agents.Working, agents.AtWork},
+		{"over what the last finished", said(at(done, "")), said(at(working, "")), time.Time{}, table{}.running(front, suspended), agents.Working, agents.AtWork},
+		{"but not over what it finished with no word of the program's own", said(at(done, "")), said(at(working, "a")), time.Time{}, table{}.running(front, suspended), agents.Finished, agents.AtWork},
+		{"until that is looked at", said(at(done, "")), said(at(working, "a")), minute(1), table{}.running(front, suspended), agents.Working, agents.AtWork},
 		{"at the prompt, what the last finished speaks", said(at(done, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, suspended).stopped(suspended), agents.Finished, agents.NotAtWork},
-		{"on in the background, it may be at work", said(at(idle, "")), said(at(idle, "")), time.Time{}, table{}.running(foreground, program).running(background, suspended), agents.Idle, agents.WorkUntold},
-		{"though it has said nothing that is kept", said(at(idle, "")), nil, time.Time{}, table{}.running(foreground, program).running(background, suspended), agents.Idle, agents.WorkUntold},
-		{"which another known to be at work settles", said(at(working, "")), said(at(idle, "")), time.Time{}, table{}.running(foreground, program).running(background, suspended), agents.Working, agents.AtWork},
+		{"on in the background, it may be at work", said(at(idle, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Idle, agents.WorkUntold},
+		{"though it has said nothing that is kept", said(at(idle, "")), nil, time.Time{}, table{}.running(front, program).running(background, suspended), agents.Idle, agents.WorkUntold},
+		{"which another known to be at work settles", said(at(working, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Working, agents.AtWork},
 		{"until somebody looks", said(at(done, "")), said(at(blocked, "")), minute(1), table{}.running(background, suspended).stopped(suspended), agents.Asking, agents.NotAtWork},
 		{"gone, it says nothing, however its work ended", said(at(idle, "")), said(at(done, ""), at(working, "a")), time.Time{}, table{}, agents.Shell, agents.NotAtWork},
 	} {
@@ -400,7 +400,7 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 	})
 	t.Run("nobody can tell of the work of one that can't be read", func(t *testing.T) {
 		held := behind(said(at(idle, "")), said(at(working, "")))
-		if got := judged(t, held, time.Time{}, table{}.running(foreground, program), suspended.PID).Work(session, created, sessionPID); got != agents.WorkUntold {
+		if got := judged(t, held, time.Time{}, table{}.running(front, program), suspended.PID).Work(session, created, sessionPID); got != agents.WorkUntold {
 			t.Errorf("Work = %d, want nothing told", got)
 		}
 	})

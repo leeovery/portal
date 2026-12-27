@@ -1,23 +1,29 @@
 // Package agents says what the agent in each session is doing, and since when,
 // from the programs' own reports of it (programstatus): the mark each session
 // has, the file the daemon keeps them in, and what of that file still holds.
-// Every reader judges by it, so no two of them can show a session differently.
+// With no agent heard, it says what the session shows as from what has its
+// terminal (foreground). Every reader judges by it, so no two of them can show a
+// session differently.
 package agents
 
 import (
 	"fmt"
 	"time"
 
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/programstatus"
 )
 
-// Mark is what a session's agent is doing, in rising order of how much it
-// presses for the user.
+// Mark is what a session shows as: what its agent is doing, or with none heard
+// what has its terminal, in rising order of how much it presses for the user.
 type Mark uint8
 
 const (
 	// Shell is no agent, as far as any has said.
 	Shell Mark = iota
+	// Unheard is a program that reports nothing, or that nothing has been heard
+	// from.
+	Unheard
 	// Idle is an agent at rest: with nothing to do, or done and looked at since.
 	Idle
 	// Working is an agent at work.
@@ -30,7 +36,7 @@ const (
 )
 
 // names is each mark as a reader is told it.
-var names = [...]string{Shell: "shell", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
+var names = [...]string{Shell: "shell", Unheard: "running", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
 
 func (m Mark) String() string {
 	if int(m) < len(names) {
@@ -45,10 +51,29 @@ var marks = [...]Mark{
 	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
 }
 
-// Doing is what a session's agent is doing, and since when, zero with no agent.
+// Doing is what a session's agent is doing, and since when, zero with no agent,
+// or with Over what the session shows as.
 type Doing struct {
 	Mark  Mark
 	Since time.Time
+	// Program is the name of an Unheard program.
+	Program string
+	// Untold is a Shell that nothing says is at its prompt.
+	Untold bool
+}
+
+// Over is what a session shows as, of which d is what its agent says and has what
+// was last found with its terminal: the agent's word wherever there is one. It
+// is the one rule of it, for every surface.
+func (d Doing) Over(has foreground.State) Doing {
+	switch {
+	case d.Mark != Shell:
+	case has.Program != "":
+		d.Mark, d.Program = Unheard, has.Program
+	default:
+		d.Untold = !has.Prompt
+	}
+	return d
 }
 
 // or is what d and other come to: what presses the most, begun with the first of

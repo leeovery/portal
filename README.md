@@ -225,7 +225,7 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
 - **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](docs/resume.md) still runs the command by itself.
 - **The list has new orders,** and by project isn't one. `s` steps through by state, by group and most recent. To see one project's sessions, find it by name with `/`.
 - **Finding isn't fuzzy.** What you type has to be there as you typed it, whatever its case. It looks in the project and the group too.
-- **The two dots have gone.** Each row starts with [a mark](docs/picker.md) for what its session is doing. An agent already running may show `$`, as a shell does, until you start it again.
+- **The two dots have gone.** Each row starts with [a mark](docs/picker.md) for what its session is doing. An agent already running may show `›` and its name, as any other program does, until you start it again.
 - **Your tags are groups now.** A project is in one group at most, so one with several tags took its first. The others are groups too, without that project in them. The first change to `projects.json`, such as starting a session, writes them to the log, perhaps some days ago:
 
   ```bash

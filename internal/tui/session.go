@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 )
 
 // Session is one picker row's session, in Portal's terms rather than any
@@ -32,10 +33,13 @@ type Session struct {
 	// Attached is whether a terminal is on the session, which portal list tells
 	// and the picker doesn't.
 	Attached bool
-	// Doing is what the session's agent is doing, a shell with none, and since
-	// when the session has been in the state its row shows. A snooze puts it in
-	// another, and a restart doesn't.
+	// Doing is what the session's agent is doing, or with none what has its
+	// terminal, and since when the session has been in the state its row shows. A
+	// snooze puts it in another, and a restart doesn't.
 	Doing agents.Doing
+	// Foreground is what was last found with the terminal of one that runs, which
+	// Doing goes by where no agent is heard: not known where nothing has looked.
+	Foreground foreground.State
 	// Asleep marks a saved session that isn't running, which is brought back
 	// as it is opened.
 	Asleep bool

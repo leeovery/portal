@@ -113,7 +113,7 @@ func (s *daemonSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	held := s.Hold(t, name, backendtest.Answering)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: held.PID, PPID: 1, Started: held.Created, Command: "sleep"}, Cwd: dir})
+	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: held.PID, PPID: 1, Started: held.Created, Command: "sleep"}, Args: proctable.Args{Argv: []string{"/bin/sleep", "1000"}}, Cwd: dir})
 }
 
 // HoldRunningTogether has the process the session's Info names, one of its own,

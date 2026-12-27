@@ -117,6 +117,38 @@ func TestARowFitsWhateverItsNamesAre(t *testing.T) {
 	}
 }
 
+// The heading says a session runs a program, so its row says which, where there is
+// room for a word, cut to its column, with every other cell where it stands for
+// one at a shell.
+func TestARowNamesTheProgramItsSessionRuns(t *testing.T) {
+	long := strings.Repeat("設計", 60)
+	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeMostRecent} {
+		for width := 40; width <= 180; width++ {
+			row := func(program string) string {
+				s := in(acmeAPI, unheard("one", program, 9*time.Minute))
+				s.Label = strings.Repeat("ledger ", 20)
+				m := listModel(t, order, width, 20, []Session{s}, orderedCatalog())
+				row := rowWith(t, m, "ledger")
+				if got := lipgloss.Width(row); got != m.contentWidth()-edgeCells {
+					t.Fatalf("%s at %d: a row of %d cells, want %d: %q", order, width, got, m.contentWidth(), row)
+				}
+				return row
+			}
+			said, cut := row("npm"), row(long)
+			if got := strings.Contains(said, " npm "); got != (width >= wordWidth) {
+				t.Errorf("%s at %d cells the row names the program: %v, in %q", order, width, got, said)
+			}
+			if width < wordWidth {
+				continue
+			}
+			before, after, _ := strings.Cut(said, "npm")
+			if !strings.HasPrefix(cut, before+"設") || !strings.HasSuffix(cut, "9m") || !strings.Contains(cut, "…  ") {
+				t.Errorf("%s at %d cells the row is\n%q, want the name cut to where %q has it, before %q", order, width, cut, said, after)
+			}
+		}
+	}
+}
+
 func TestALongNameIsCutWithAnEllipsis(t *testing.T) {
 	s := in(acmeAPI, doing("one", agents.Working, 9*time.Minute))
 	s.Label = strings.Repeat("設計", 40)

@@ -100,7 +100,7 @@ func (m Model) previewTop(w int) string {
 // stateInTitle is what s is doing as the box's title says it, the fullest first.
 func (m Model) stateInTitle(s Session) [][]inkedText {
 	look := s.state().look()
-	mark, word := inkedText{look.ink, " " + look.glyph}, inkedText{look.ink, " " + look.glyph + " " + look.word}
+	mark, word := inkedText{look.ink, " " + look.glyph}, inkedText{look.ink, " " + look.glyph + " " + cutCells(s.word(), titleProgramCells, "…")}
 	gap := inkedText{plain(textMuted), " "}
 	said := [][]inkedText{{word, gap}, {mark, gap}}
 	if age := ageLabel(s, m.asOf); age != "" {

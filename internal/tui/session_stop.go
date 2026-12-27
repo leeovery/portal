@@ -86,8 +86,14 @@ func bySection(a, b SessionItem) int {
 	return cmp.Or(cmp.Compare(a.Session.state(), b.Session.state()), cmp.Compare(a.Session.Slept, b.Session.Slept), byRecency(a, b))
 }
 
-// wasDoing is the state a session a stop ended was in until then.
-func (s Session) wasDoing() sessionState { return markStates[s.Doing.Mark] }
+// wasDoing is the state a session a stop ended was in until then, or only asleep
+// where nothing tells.
+func (s Session) wasDoing() sessionState {
+	if s.Doing.Untold {
+		return stateAsleep
+	}
+	return markStates[s.Doing.Mark]
+}
 
 func (s sessionState) was() string {
 	if s == stateShell {

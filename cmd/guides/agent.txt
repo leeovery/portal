@@ -18,12 +18,14 @@ are four spaces apart:
     3  terminal     attached if somebody has it open, or detached
     4  folder
     5  state        working, asking (it waits on the user), finished, idle,
-                    shell, asleep, or not answering
+                    running, shell, asleep, or not answering
     6  started      when it was made, or last brought back, in UTC
     7  last used    when somebody last had it open, in UTC
+    8  program      the program in it, by name, a few seconds old at most
 
-shell says nothing of what runs there. It may be a plain shell, a build, a deploy or
-an agent Portal can't hear, so never take it for nothing going on.
+A program that reports nothing says running, and column 8 names it. It may be a build, a
+deploy, or an agent Portal can't hear, at work or waiting, so never take it for nothing
+going on. shell is a session at its prompt, or one Portal is yet to look at.
 
 A session just started in the background can say attached for some seconds with nobody
 there: a terminal of Portal's own has it until its program is up, for 10 seconds at most.
@@ -87,8 +89,8 @@ This ends what the session runs and keeps the rest: its name, label, scrollback,
 and resume command. It comes back when the user opens it, or with portal start -s. It
 takes exact names or labels, several at once.
 
-Ask the user before you snooze a session that you didn't start and that says shell, since
-you can't tell what it would end. One that says attached is open in front of somebody:
+Ask the user before you snooze a session that you didn't start and that says running or
+shell, since you can't tell what it would end. One that says attached is open in front of somebody:
 snooze it only when the user asks you to.
 
 A session whose agent is working is left running, and so is one Portal can't tell of. The

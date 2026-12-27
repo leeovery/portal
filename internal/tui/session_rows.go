@@ -79,7 +79,7 @@ func (r sessionRows) draw(l sessionList) []string {
 		case lineSession:
 			item := items[line.item].(SessionItem)
 			byState := l.order == prefs.ModeByState && !l.searching()
-			row.session(item, l.groupSaid(), rowLookOf(item.Session, !byState, byState && item.Session.stopped()))
+			row.session(item, l.groupSaid(), rowLookOf(item.Session, byState))
 		case lineGroup:
 			row.group(items[line.item].(GroupItem))
 		case lineAsleep:
@@ -194,18 +194,19 @@ type rowLook struct {
 	saysWord bool
 }
 
-// rowLookOf is how s's row is drawn: worded says its state, and was says
-// instead what it was doing when a stop ended it, which no heading does.
-func rowLookOf(s Session, worded, was bool) rowLook {
+// rowLookOf is how s's row is drawn. byState is under a heading that says its
+// state, so it says only what that doesn't: the name of the program it runs, or
+// what it was doing when a stop ended it.
+func rowLookOf(s Session, byState bool) rowLook {
 	look := s.state().look()
 	row := rowLook{mark: inkedText{look.ink, look.glyph}, name: look.nameInk, detail: plain(textMuted)}
+	until := s.wasDoing()
 	switch {
-	case was:
-		until := s.wasDoing()
+	case byState && s.stopped() && until != stateAsleep:
 		row.mark.ink, row.name = plain(textTertiary), until.look().nameInk
 		row.word, row.saysWord = inkedText{until.look().ink, until.was()}, true
-	case worded:
-		row.word = inkedText{look.ink, look.word}
+	case !byState || s.state() == stateRunning:
+		row.word = inkedText{look.ink, s.word()}
 	case s.Asleep:
 		row.detail = plain(textSubtle)
 	}

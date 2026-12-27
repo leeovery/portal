@@ -17,6 +17,7 @@ const (
 	stateFinished
 	stateWorking
 	stateIdle
+	stateRunning
 	stateShell
 	stateAsleep
 	stateNotAnswering
@@ -26,7 +27,7 @@ const (
 // stateLook is how a state is drawn. The glyph alone tells it from every other,
 // so it reads the same with no colour.
 type stateLook struct {
-	glyph, word, heading, meaning string
+	glyph, word, heading string
 	// ink is the mark's and the word's, headingInk the heading's, and nameInk a
 	// name's: how much its row wants the user.
 	ink, headingInk, nameInk ink
@@ -57,20 +58,21 @@ func stateDestructive(th theme.Theme) theme.Token {
 
 func (s sessionState) look() stateLook {
 	return [stateCount]stateLook{
-		stateAsking:       {"?", "asking", "ASKING", "Asking: it waits for you", bold(accentAttention), bold(accentAttention), bold(textPrimary)},
-		stateFinished:     {"✓", "finished", "FINISHED", "Finished, and not looked at since", bold(statePositive), bold(statePositive), bold(textPrimary)},
-		stateWorking:      {"…", "working", "WORKING", "Working", bold(accentMode), bold(accentMode), plain(textPrimary)},
-		stateIdle:         {"·", "idle", "IDLE", "Idle", plain(textMuted), plain(textTertiary), plain(textTertiary)},
-		stateShell:        {"$", "shell", "SHELL", "No agent heard in it", plain(textMuted), plain(textTertiary), plain(textTertiary)},
-		stateAsleep:       {"z", "asleep", "ASLEEP", "Asleep: opening it brings it back", plain(textSubtle), plain(textSubtle), plain(textMuted)},
-		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", "Not answering", plain(textMuted), plain(textMuted), plain(textMuted)},
+		stateAsking:       {"?", "asking", "ASKING", bold(accentAttention), bold(accentAttention), bold(textPrimary)},
+		stateFinished:     {"✓", "finished", "FINISHED", bold(statePositive), bold(statePositive), bold(textPrimary)},
+		stateWorking:      {"…", "working", "WORKING", bold(accentMode), bold(accentMode), plain(textPrimary)},
+		stateIdle:         {"·", "idle", "IDLE", plain(textMuted), plain(textTertiary), plain(textTertiary)},
+		stateRunning:      {"›", "running", "RUNNING", plain(textMuted), plain(textTertiary), plain(textTertiary)},
+		stateShell:        {"$", "shell", "SHELL", plain(textMuted), plain(textTertiary), plain(textTertiary)},
+		stateAsleep:       {"z", "asleep", "ASLEEP", plain(textSubtle), plain(textSubtle), plain(textMuted)},
+		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", plain(textMuted), plain(textMuted), plain(textMuted)},
 	}[s]
 }
 
-// markStates is the state each mark of a session's agent shows it in.
+// markStates is the state each mark shows a session in.
 var markStates = map[agents.Mark]sessionState{
 	agents.Asking: stateAsking, agents.Finished: stateFinished, agents.Working: stateWorking,
-	agents.Idle: stateIdle, agents.Shell: stateShell,
+	agents.Idle: stateIdle, agents.Unheard: stateRunning, agents.Shell: stateShell,
 }
 
 func (s Session) state() sessionState {
@@ -81,6 +83,18 @@ func (s Session) state() sessionState {
 		return stateAsleep
 	}
 	return markStates[s.Doing.Mark]
+}
+
+// titleProgramCells is the room a program's name has in the title of the preview.
+const titleProgramCells = 20
+
+// word is the session's state in a word: the name of the program it runs, where
+// Portal hears nothing from that.
+func (s Session) word() string {
+	if s.state() == stateRunning {
+		return s.Doing.Program
+	}
+	return s.state().look().word
 }
 
 // since is when the session came to be in its state, zero when that can't be

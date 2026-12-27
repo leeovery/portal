@@ -23,14 +23,31 @@ type helpLegendEntry struct {
 	label     string
 }
 
-// sessionsMarkLegend is what each mark on the list says of its session, drawn
-// as the rows draw it.
+// markMeanings is what the marks on the list say of their sessions. Two share a
+// row, so the panel is no taller than a terminal of 37 rows has room for.
+var markMeanings = []struct {
+	marks   []sessionState
+	meaning string
+}{
+	{[]sessionState{stateAsking}, "Asking: it waits for you"},
+	{[]sessionState{stateFinished}, "Finished, and not looked at since"},
+	{[]sessionState{stateWorking}, "Working"},
+	{[]sessionState{stateIdle}, "Idle"},
+	{[]sessionState{stateRunning, stateShell}, "Running a program, or at its prompt"},
+	{[]sessionState{stateAsleep}, "Asleep: opening it brings it back"},
+	{[]sessionState{stateNotAnswering}, "Not answering"},
+}
+
+// sessionsMarkLegend is markMeanings, each mark drawn as the rows draw it.
 func sessionsMarkLegend(th theme.Theme, colourless bool) []helpLegendEntry {
-	legend := make([]helpLegendEntry, stateCount)
-	for state := range stateCount {
-		look := state.look()
-		mark := rowTokenStyle(lipgloss.NewStyle().Bold(look.ink.bold), look.ink.token(th), th, false, colourless)
-		legend[state] = helpLegendEntry{indicator: mark.Render(look.glyph), label: look.meaning}
+	legend := make([]helpLegendEntry, len(markMeanings))
+	for i, row := range markMeanings {
+		marks := make([]string, len(row.marks))
+		for j, state := range row.marks {
+			look := state.look()
+			marks[j] = headerStyle(look.ink.token(th), th, colourless).Bold(look.ink.bold).Render(look.glyph)
+		}
+		legend[i] = helpLegendEntry{indicator: strings.Join(marks, headerStyle(th.TextMuted, th, colourless).Render("/")), label: row.meaning}
 	}
 	return legend
 }

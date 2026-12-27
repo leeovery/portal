@@ -2,12 +2,14 @@ package zmx_test
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/foreground"
 )
 
 func TestForeground(t *testing.T) {
@@ -69,4 +71,74 @@ func TestForeground(t *testing.T) {
 			t.Errorf("Foreground = %v, %v; want the listing's failure", got, err)
 		}
 	})
+}
+
+func TestFindWork_WhatHasTheTerminal(t *testing.T) {
+	const pid, inner, agent = 100, 101, 102
+	began := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	// run is p exec'd with argv, seconds after the session.
+	run := func(p zmx.Process, seconds int, argv ...string) zmx.Process {
+		p.Args.Argv, p.Started = argv, began.Add(time.Duration(seconds)*time.Second)
+		return p
+	}
+	unread := run(leading(pid, pid, "2.1.0", ""), 0, "agent")
+	unread.Err = errors.New("EINVAL")
+	named := func(name string) foreground.State { return foreground.State{Program: name} }
+	for _, tt := range []struct {
+		name  string
+		procs []zmx.Process
+		// left is that the session is left out.
+		left bool
+		want foreground.State
+	}{
+		{name: "a program by its argv, not the kernel's name for it", want: named("agent"), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "2.1.0", ""), 1, "/opt/bin/agent", "--key", "hunter2"),
+		}},
+		{name: "one that wrote its whole command over argv[0]", want: named("npm"), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "node", ""), 1, "npm run dev --token=hunter2", ""),
+		}},
+		{name: "a login shell at its prompt", want: foreground.AtPrompt(), procs: []zmx.Process{run(leading(pid, pid, "zsh", ""), 0, "-zsh")}},
+		{name: "the first of a pipeline, whatever its pid", want: named("make"), procs: []zmx.Process{
+			leading(pid, agent, "zsh", ""), run(child(inner, pid, agent, "tee", ""), 2, "tee", "log"), run(child(agent, pid, agent, "make", ""), 1, "make"),
+		}},
+		{name: "a script's program, not the script", want: named("vim"), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "/bin/bash", "./edit"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
+		}},
+		{name: "the outermost of a script's program and what its output is piped to", want: named("tee"), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
+			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
+		}},
+		{name: "a program, not the one it runs", want: named("npm"), procs: []zmx.Process{
+			run(leading(pid, pid, "node", ""), 0, "npm"), run(child(inner, pid, pid, "node", ""), 1, "vite"),
+		}},
+		{name: "the shell a program is suspended under", want: foreground.AtPrompt(), procs: []zmx.Process{
+			leading(pid, pid, "zsh", ""), run(child(agent, pid, agent, "vim", ""), 1, "vim"),
+		}},
+		{name: "nothing of an empty argv", procs: []zmx.Process{run(leading(pid, pid, "agent", ""), 0)}},
+		{name: "nothing of Portal's own helper", procs: []zmx.Process{
+			leading(pid, pid, "sh", ""), run(child(inner, pid, pid, "portal", ""), 1, "/opt/homebrew/bin/portal", "state", "hydrate"),
+		}},
+		{name: "nothing of another user's program, which isn't listed, not a shell at its prompt", procs: []zmx.Process{leading(pid, inner, "zsh", "")}},
+		{name: "left out as a job ends, its shell yet to take the terminal back", left: true, procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), exiting(child(inner, pid, inner, "vim", "")),
+		}},
+		{name: "left out as the session's own process ends", left: true, procs: []zmx.Process{exiting(leading(pid, pid, "zsh", ""))}},
+		{name: "left out once that has gone", left: true},
+		{name: "left out while the program's arguments can't be read", left: true, procs: []zmx.Process{unread}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newBackend(t, "/tmp/zx-foreground")
+			zmx.FakeProcesses(b, tt.procs, nil)
+			want := map[string]foreground.State{"work": tt.want}
+			if tt.left {
+				want = map[string]foreground.State{}
+			}
+
+			got, err := b.FindWork(t.Context(), []backend.Work{{Session: backend.Session{Name: "work", PID: pid}}, {Session: backend.Session{Name: "silent"}}})
+
+			if err != nil || !maps.Equal(got.Foregrounds, want) {
+				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, want)
+			}
+		})
+	}
 }

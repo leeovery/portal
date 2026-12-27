@@ -71,10 +71,11 @@ func (s shownIndex) doing(heard agents.Sessions, sessions []tui.Session) []tui.S
 	return sessions
 }
 
-// runningDoing is what a running session's agent is doing. A shell says nothing
-// of itself, so it counts from when somebody was last in it.
+// runningDoing is what a running session shows as. A shell says nothing of
+// itself, nor does a program nobody hears, so either counts from when somebody
+// was last in it.
 func runningDoing(heard agents.Sessions, s tui.Session) agents.Doing {
-	doing := heard.Doing(s.Name, s.Created, s.PID)
+	doing := heard.Doing(s.Name, s.Created, s.PID).Over(s.Foreground)
 	if doing.Since.IsZero() {
 		doing.Since = lastIn(heard, s)
 	}
@@ -94,14 +95,14 @@ func lastIn(heard agents.Sessions, s tui.Session) time.Time {
 	return slices.MaxFunc(times, time.Time.Compare)
 }
 
-// asleepDoing is since when an asleep session has been as it is. A snooze put it
+// asleepDoing is what an asleep session last showed as, and since when an asleep session has been as it is. A snooze put it
 // in another state. A restart, a logout or a crash didn't, so it counts from
 // the last change before it.
 func asleepDoing(heard agents.Sessions, e sessionindex.Entry) agents.Doing {
 	if e.Snoozed() {
 		return agents.Doing{Since: e.Asleep.At}
 	}
-	last := heard.Last(e.Name, e.CreatedAt, e.PID)
+	last := heard.Last(e.Name, e.CreatedAt, e.PID).Over(e.Foreground)
 	if last.Since.IsZero() {
 		last.Since = cmp.Or(e.CreatedAt, e.Asleep.At)
 	}

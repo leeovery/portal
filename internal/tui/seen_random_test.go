@@ -176,7 +176,7 @@ func (w *walk) makes() Session {
 }
 
 func (w *walk) remark(s *Session) {
-	marks := []agents.Mark{agents.Asking, agents.Finished, agents.Working, agents.Idle, agents.Shell}
+	marks := []agents.Mark{agents.Asking, agents.Finished, agents.Working, agents.Idle, agents.Unheard, agents.Shell}
 	s.Doing = agents.Doing{Mark: marks[w.IntN(len(marks))], Since: testNow.Add(-time.Duration(w.IntN(600)) * time.Minute)}
 	s.Asleep, s.Slept = w.IntN(4) == 0, SleptSince
 	if s.Asleep {

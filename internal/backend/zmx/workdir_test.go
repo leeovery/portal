@@ -311,7 +311,7 @@ func TestWorkDir_ASessionJustMade(t *testing.T) {
 		}
 	})
 
-	t.Run("is looked up when it records none, and left out of WorkDirs", func(t *testing.T) {
+	t.Run("is looked up when it records none, and left out of FindWork", func(t *testing.T) {
 		b, lists := made(t, infoFrame(t))
 		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != helperDir {
 			t.Errorf("WorkDir = %q, %v; want %q, where its shell is", got, err, helperDir)
@@ -323,13 +323,13 @@ func TestWorkDir_ASessionJustMade(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Session = %v", err)
 		}
-		if got, err := b.WorkDirs(t.Context(), []backend.Work{{Session: session}}); err != nil || len(got) != 0 {
-			t.Errorf("WorkDirs = %v, %v; want it left out", got, err)
+		if got, err := b.FindWork(t.Context(), []backend.Work{{Session: session}}); err != nil || len(got.Dirs) != 0 {
+			t.Errorf("FindWork = %v, %v; want it left out", got, err)
 		}
 	})
 }
 
-func TestWorkDirs(t *testing.T) {
+func TestFindWork(t *testing.T) {
 	// session is one a listing answered, its program pid, recording dir.
 	session := func(name string, pid int, dir string) backend.Work {
 		return backend.Work{Session: backend.Session{Name: name, Answered: true, PID: pid, Dir: dir}}
@@ -348,13 +348,13 @@ func TestWorkDirs(t *testing.T) {
 			}, nil
 		})
 
-		got, err := b.WorkDirs(t.Context(), []backend.Work{
+		got, err := b.FindWork(t.Context(), []backend.Work{
 			session("api", 10, "/srv/api"), session("web", 20, "/srv/web"),
 			session("unread", 30, "/srv/unread"), session("gone", 40, "/srv/gone"), session("silent", 0, ""),
 		})
 
-		if want := map[string]string{"api": "/srv/api/worktree", "web": "/srv/web"}; err != nil || !maps.Equal(got, want) {
-			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		if want := map[string]string{"api": "/srv/api/worktree", "web": "/srv/web"}; err != nil || !maps.Equal(got.Dirs, want) {
+			t.Errorf("FindWork = %v, %v; want %v", got, err, want)
 		}
 		if n := lists.Load(); n != 1 {
 			t.Errorf("the table was listed %d times, want once", n)
@@ -364,8 +364,8 @@ func TestWorkDirs(t *testing.T) {
 	t.Run("a table that can't be read is an error, not the directories recorded", func(t *testing.T) {
 		b, refused := newBackend(t, socketDir(t)), errors.New("sysctl refused")
 		zmx.FakeProcesses(b, nil, refused)
-		if got, err := b.WorkDirs(t.Context(), []backend.Work{session("api", 10, "/srv/api")}); !errors.Is(err, refused) || len(got) != 0 {
-			t.Errorf("WorkDirs = %v, %v; want the failure to list", got, err)
+		if got, err := b.FindWork(t.Context(), []backend.Work{session("api", 10, "/srv/api")}); !errors.Is(err, refused) || len(got.Dirs) != 0 {
+			t.Errorf("FindWork = %v, %v; want the failure to list", got, err)
 		}
 	})
 
@@ -384,8 +384,8 @@ func TestWorkDirs(t *testing.T) {
 		})
 
 		for range 3 * zmx.ComparisonsAtOnce {
-			if got, err := b.WorkDirs(t.Context(), []backend.Work{session("api", 10, "/net/hung")}); err != nil || got["api"] != "/srv/found" {
-				t.Fatalf("WorkDirs = %v, %v; want /srv/found", got, err)
+			if got, err := b.FindWork(t.Context(), []backend.Work{session("api", 10, "/net/hung")}); err != nil || got.Dirs["api"] != "/srv/found" {
+				t.Fatalf("FindWork = %v, %v; want /srv/found", got, err)
 			}
 		}
 

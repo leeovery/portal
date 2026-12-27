@@ -50,10 +50,11 @@ func TestReadLeader(t *testing.T) {
 
 // The leaf lets a caller read a leader without linking the runner, so it
 // reaches nothing of Portal's but the backend's vocabulary, a program's reports
-// among it.
+// and what has a terminal among it.
 func TestRunnerTokenPackage_DependsOnTheBackendVocabularyAlone(t *testing.T) {
+	const module = "github.com/leeovery/portal/internal/"
 	for _, lane := range sourceguardtest.Lanes() {
-		sourceguardtest.AssertDepsWithin(t, "github.com/leeovery/portal/internal/runnertoken",
-			[]string{"github.com/leeovery/portal/internal/backend", "github.com/leeovery/portal/internal/programstatus"}, sourceguardtest.ForbiddingThirdParty(), lane)
+		sourceguardtest.AssertDepsWithin(t, module+"runnertoken",
+			[]string{module + "backend", module + "programstatus", module + "foreground", module + "printable"}, sourceguardtest.ForbiddingThirdParty(), lane)
 	}
 }

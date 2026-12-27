@@ -343,6 +343,51 @@ func sessionsRestartedEagerFixture() *Fixture {
 	return fx
 }
 
+// Programs that report nothing, each by its name, beside a shell at its prompt.
+func sessionsRunningFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor = "sessions-running", "dev server"
+	fx.Lister = &fakeLister{sessions: programSessions()}
+	return fx
+}
+
+func sessionsRunningMostRecentFixture() *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name, fx.initialMode = "sessions-running-most-recent", prefs.ModeMostRecent
+	return fx
+}
+
+// A restart that stopped programs, a shell at its prompt, and a session nothing
+// was known of, saved before Portal looked.
+func sessionsRestartedRunningFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name, fx.initialCursor = "sessions-restarted-running", "dev server"
+	sessions := programSessions()
+	old := designedSession("marlow", "reading list", being(agents.Shell, 6*day), false)
+	old.Doing.Untold = true
+	fx.Lister = &fakeLister{sessions: stoppedSessions(append(sessions, old))}
+	return fx
+}
+
+// programSessions are a few of the world's, most running a program Portal hears
+// nothing from.
+func programSessions() []tui.Session {
+	running := func(place, label, program string, age time.Duration) tui.Session {
+		doing := being(agents.Unheard, age)
+		doing.Program = program
+		return designedSession(place, label, doing, false)
+	}
+	return []tui.Session{
+		designedSession("harbour/api", "duplicate invoices", being(agents.Working, 4*time.Minute), false),
+		designedSession("lumen/web", "booking calendar", being(agents.Idle, 5*time.Hour), false),
+		running("sundial", "dev server", "npm", 2*time.Minute),
+		running("harbour/docs", "on-call runbook", "vim", 3*time.Hour),
+		running("orchard/data", "clean the import", "a-very-long-name-of-a-program", day),
+		designedSession("kiln", "tidy the shell setup", being(agents.Shell, 26*time.Minute), false),
+		designedSession("quill", "print styles", being(agents.Shell, 5*day), true),
+	}
+}
+
 // A logout or a crash, which no machine's start dates.
 func sessionsStoppedFixture() *Fixture {
 	fx := sessionsRestartedFixture()

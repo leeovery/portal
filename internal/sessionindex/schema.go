@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/leeovery/portal/internal/foreground"
 )
 
 // SchemaVersion is bumped on any schema-breaking change.
@@ -94,6 +96,9 @@ type Entry struct {
 	ScreenFile     string    `json:"screen_file,omitempty"`
 	Owed           bool      `json:"owed,omitempty"`
 	Asleep         Asleep    `json:"asleep,omitzero"`
+	// Foreground is what the saver last found with the terminal of the session
+	// of this creation, zero where it isn't known.
+	Foreground foreground.State `json:"foreground,omitzero"`
 
 	// unknown holds the members this version does not model, as a JSON
 	// object, kept as a string so an Entry stays comparable.

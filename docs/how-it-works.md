@@ -55,11 +55,11 @@ A raw `zmx list` shows `_portal-saver`. The picker and `xctl list` hide it.
 
 ## Hearing agents
 
-A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, finished or idle. Claude Code reports. An agent that never does shows `$` for as long as it runs, as a shell does. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
+A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, finished or idle. Claude Code reports. One that never does shows as [any other program](#programs-portal-cant-hear), by its name. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
 
 - **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
 - **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, such as another agent it started. Portal keeps the names of those hashed.
-- **An agent already running when you upgrade from 1.1.5** is heard if it was making these reports by then. One that shows `$` is heard once you start it again.
+- **An agent already running when you upgrade from 1.1.5** is heard if it was making these reports by then. One that shows `›` is heard once you start it again.
 - **A report made as the daemon is replaced isn't heard**, as in the moment after an upgrade. The session shows what its agent said before that, until it reports again.
 - **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
 
@@ -68,6 +68,18 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 - **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
 - **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
 - **An agent that has gone is doing nothing**, unless how it ended is news to you. One that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it has finished, or been stopped by an error, that is news again.
+
+### Programs Portal can't hear
+
+Most programs report nothing. A session running one shows `›` and the program's name, such as `npm` or `vim`. The daemon reads the name from the session's processes every few seconds, and keeps it in `state/sessions.json`, so a list can be that far behind.
+
+- **It is the outermost program in the session's foreground**, the one a script or a pipeline started first, whatever that runs in turn. A shell counts for none: with nothing else there, the session is at its prompt and shows `$`.
+- **Only the name is kept, never the arguments**, which may hold a secret.
+- **A program Portal can't name shows `$`**, as one run by `sudo` does, and so does any session Portal has yet to look at.
+- **An agent's own reports always win.** Once Portal has heard from it, its session shows what it says.
+- **After you leave an agent with a [resume hook](resume.md)**, its session goes on showing its name until the hook goes, about 2 minutes. A shutdown ends an agent before its session, so Portal waits to see which it was.
+
+After a restart a session says `was running` or `was a shell` by the same record. One saved before Portal kept it says neither.
 
 ## After a restart
 

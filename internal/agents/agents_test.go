@@ -7,6 +7,7 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 )
@@ -333,6 +334,33 @@ func TestLastOfAnAgentThatHasGone(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOver(t *testing.T) {
+	npm, since := foreground.State{Program: "npm"}, minute(1)
+	for _, tt := range []struct {
+		name  string
+		doing agents.Doing
+		has   foreground.State
+		want  agents.Doing
+	}{
+		{"an agent's word wins", agents.Doing{Mark: agents.Idle, Since: since}, npm, agents.Doing{Mark: agents.Idle, Since: since}},
+		{"with none, a program is named", agents.Doing{Since: since}, npm, agents.Doing{Mark: agents.Unheard, Since: since, Program: "npm"}},
+		{"with none, a shell at its prompt is one", agents.Doing{Since: since}, foreground.AtPrompt(), agents.Doing{Since: since}},
+		{"with nothing known it is a shell untold", agents.Doing{Since: since}, foreground.State{}, agents.Doing{Since: since, Untold: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.doing.Over(tt.has); got != tt.want {
+				t.Errorf("%+v.Over(%+v) = %+v, want %+v", tt.doing, tt.has, got, tt.want)
+			}
+		})
+	}
+	t.Run("a program after an agent that has gone is named", func(t *testing.T) {
+		left := reading(t, record(at(working, "")), time.Time{}, programGone()[0])
+		if got := left.Doing(session, created, sessionPID).Over(npm); got.Mark != agents.Unheard || got.Program != "npm" {
+			t.Errorf("it shows as %+v, want npm running", got)
+		}
+	})
 }
 
 func TestWork(t *testing.T) {

@@ -3,12 +3,14 @@ package hookowner_test
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
@@ -473,4 +475,37 @@ func TestWorkDirInReadsTheProgramsOwnDirectory(t *testing.T) {
 			t.Errorf("WorkDirIn = %q, %v; want ErrTimeout", got, err)
 		}
 	})
+}
+
+// What has the terminal follows the directory: a shutdown ends the program first,
+// and the shell it leaves isn't what the session ran.
+func TestFindWorkLeavesOutTheTerminalOfAProgramLeft(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		kept bool
+		then func(tb *table)
+		want map[string]foreground.State
+	}{
+		{"read while it runs", false, func(*table) {}, map[string]foreground.State{"api": foreground.AtPrompt()}},
+		{"left out once it has gone, its command still stored", false, func(tb *table) { tb.end(agent) }, map[string]foreground.State{}},
+		{"left out while it can't be read", true, func(tb *table) { tb.unread[agent] = errors.New("sysctl refused") }, map[string]foreground.State{}},
+		{"read once its session has outlasted it, its command kept for good", true, func(tb *table) { tb.end(agent) }, map[string]foreground.State{"api": foreground.AtPrompt()}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tb := chain(running(agent, "agent"), running(hook, "portal"))
+			owner := tb.lineage(t).Owner()
+			owner.Kept = tt.kept
+			held := hooks.Snapshot{"api": {hooks.EventOnResume.String(): {Command: "agent --resume", Owner: owner}}}
+			session := backend.Session{Name: "api", Answered: true, Dir: "/srv/api", PID: shell, Created: created}
+			fake := backendtest.New(session)
+			fake.SetHasTerminal("api", foreground.AtPrompt())
+			tt.then(tb)
+
+			got, err := tb.judge().FindWork(t.Context(), fake, held, []backend.Session{session})
+
+			if err != nil || !maps.Equal(got.Foregrounds, tt.want) {
+				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, tt.want)
+			}
+		})
+	}
 }

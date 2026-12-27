@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/leeovery/portal/internal/foreground"
 )
 
 var (
@@ -288,11 +290,11 @@ func (e Entry) RecordsCreationOf(read Entry) bool {
 }
 
 // adopt makes the creation created, running pid, the entry at i's own, asleep
-// no more, recording the change as op, why it was adopted in its detail.
+// no more and with nothing known of its terminal, recording the change as op, why it was adopted in its detail.
 func (idx *Index) adopt(i int, created time.Time, pid int, op, why string) {
 	e := &idx.sessions[i]
 	detail := fmt.Sprintf("%s; pid %d, in place of %s", why, pid, creationOf(*e))
-	e.CreatedAt, e.PID = created, pid
+	e.CreatedAt, e.PID, e.Foreground = created, pid, foreground.State{}
 	idx.changes = append(idx.changes, change{op: op, session: e.Name, value: created.UTC().Format(time.RFC3339), detail: detail})
 	idx.clearAsleep(i, madeAgain)
 }

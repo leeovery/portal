@@ -30,7 +30,7 @@
                                 │  ✓            Finished, and not looked at since      │
                                 │  …            Working                                │
                                 │  ·            Idle                                   │
-                                │  $            No agent heard in it                   │
+                                │  ›/$          Running a program, or at its prompt    │
                                 │  z            Asleep: opening it brings it back      │
                                 │  !            Not answering                          │
                                 ╰──────────────────────────────────────────────────────╯

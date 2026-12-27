@@ -67,7 +67,7 @@ func newLongLister(shown shownIndex) longLister {
 }
 
 // format is name, label, attached state, folder, what the session is doing, and
-// when it was started and last used.
+// when it was started and last used, and the program with its terminal.
 func (l longLister) format(s tui.Session) string {
 	status := "detached"
 	switch {
@@ -79,6 +79,7 @@ func (l longLister) format(s tui.Session) string {
 	return strings.Join([]string{
 		s.Name, listColumn(s.DisplayName()), status, cmp.Or(listColumn(shownFolder(s)), listNone),
 		l.state(s), listTime(l.started(s)), listTime(l.lastUsed(s)),
+		cmp.Or(listColumn(s.Foreground.Program), listNone),
 	}, listColumnGap)
 }
 
@@ -92,8 +93,8 @@ func listColumn(text string) string {
 	return text
 }
 
-// state is the session's state in a word: asleep, not answering, or what its
-// program says it is doing, shell for one that has said nothing.
+// state is the session's state in a word: asleep, not answering, or what it
+// shows as.
 func (l longLister) state(s tui.Session) string {
 	switch {
 	case s.NotAnswering:
@@ -103,7 +104,7 @@ func (l longLister) state(s tui.Session) string {
 	case l.doingUnread:
 		return listNone
 	}
-	return l.doing.Doing(s.Name, s.Created, s.PID).Mark.String()
+	return l.doing.Doing(s.Name, s.Created, s.PID).Over(s.Foreground).Mark.String()
 }
 
 // started is when the session was last started, new or brought back.
@@ -197,6 +198,6 @@ func listToTTY() bool {
 
 func init() {
 	listCmd.Flags().Bool("short", false, "Output session names only")
-	listCmd.Flags().Bool("long", false, "Output each session's label, attached state, folder, state, and when it was started and last used")
+	listCmd.Flags().Bool("long", false, "Output each session's label, attached state, folder, state, when it was started and last used, and program")
 	rootCmd.AddCommand(listCmd)
 }

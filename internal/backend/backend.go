@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/programstatus"
 )
 
@@ -262,6 +263,12 @@ type Work struct {
 	Program int
 }
 
+// Found is what FindWork finds, by session name.
+type Found struct {
+	Dirs        map[string]string
+	Foregrounds map[string]foreground.State
+}
+
 // SocketFile is one socket file, == to itself alone: a session made again under
 // a name has another.
 type SocketFile struct {
@@ -393,16 +400,25 @@ type Backend interface {
 	// it is Dir's spelling. Where no process can be read it is the session's Dir,
 	// "" with no error when the session records none. It fails as Session does.
 	WorkDir(ctx context.Context, name string) (string, error)
-	// WorkDirs is the directory each of works runs in, by its session's name:
-	// its Program's own, or else as WorkDir finds the session's, in one read of
-	// the processes for them all, and asking no session. Either is spelled as
-	// WorkDir spells one. A session made in the last few seconds is where its
-	// Dir says, whatever its Program, and one that records none is left out,
-	// where WorkDir looks it up: a caller of WorkDirs keeps the directory it
-	// has for one left out. A directory that can't be read is left out too,
-	// rather than given as the session's Dir. It fails when no process can be
-	// read.
-	WorkDirs(ctx context.Context, works []Work) (map[string]string, error)
+	// FindWork is where each of works runs and what has its terminal, in one read
+	// of the processes for them all, and asking no session.
+	//
+	// The directory is its Program's own, or else as WorkDir finds the session's,
+	// and is spelled as WorkDir spells one. A session made in the last few seconds
+	// is where its Dir says, whatever its Program, and one that records none is
+	// left out, where WorkDir looks it up: a caller of FindWork keeps the
+	// directory it has for one left out. A directory that can't be read is left
+	// out too, rather than given as the session's Dir.
+	//
+	// What has the terminal is the outermost program there that is no shell,
+	// whatever the work's Program, the first started of several beside each other.
+	// With none it is the shell, at its prompt. It is not known where the program
+	// names nothing, or isn't this user's to read. A session made in the last few
+	// seconds is left out, whose login shell may still be starting, and so is one
+	// whose processes are ending or can't be read.
+	//
+	// It fails when no process can be read.
+	FindWork(ctx context.Context, works []Work) (Found, error)
 	// ReportDir tells the session that it works in dir, as a shell's prompt
 	// does, so every client attached to it, and every one that attaches
 	// later, is told too, and Session reports dir as its Dir when it fits

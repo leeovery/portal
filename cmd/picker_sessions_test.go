@@ -13,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -106,6 +107,58 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			}
 			if got := rows[0]; got.Asleep != tt.asleep || got.Doing.Mark != tt.want.Mark || !got.Doing.Since.Equal(tt.want.Since) {
 				t.Errorf("asleep %v, doing %+v; want asleep %v, doing %+v", got.Asleep, got.Doing, tt.asleep, tt.want)
+			}
+		})
+	}
+}
+
+// With no agent heard, a row says what the saver last found with its session's
+// terminal: of the session's own creation while it runs, and as it was left
+// after a stop.
+func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
+	const pid = 4242
+	made := testBoot.Add(time.Hour)
+	npm := foreground.State{Program: "npm"}
+	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
+	entry := func(has foreground.State, by sessionindex.AsleepBy) sessionindex.Entry {
+		e := sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Foreground: has}
+		if by != "" {
+			e.Owed, e.Asleep = true, sessionindex.Asleep{At: made.Add(time.Hour), By: by, CreatedAt: made, PID: pid}
+		}
+		return e
+	}
+	another := entry(npm, "")
+	another.CreatedAt, another.Owed = made.Add(-time.Minute), true
+	running, shell, untold := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}, agents.Doing{Untold: true}
+
+	for name, tt := range map[string]struct {
+		live  []backend.Session
+		entry sessionindex.Entry
+		want  agents.Doing
+	}{
+		"running a program":                         {live, entry(npm, ""), running},
+		"at its prompt":                             {live, entry(foreground.AtPrompt(), ""), shell},
+		"running, never looked at":                  {live, entry(foreground.State{}, ""), untold},
+		"running, its entry an earlier creation's":  {live, another, untold},
+		"stopped running a program":                 {nil, entry(npm, sessionindex.AsleepByStop), running},
+		"stopped at its prompt":                     {nil, entry(foreground.AtPrompt(), sessionindex.AsleepByStop), shell},
+		"stopped, saved before Portal looked at it": {nil, entry(foreground.State{}, sessionindex.AsleepByStop), untold},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := backendtest.New(tt.live...)
+			withBackendDeps(t, BackendDeps{Backend: fake})
+			seedIndex(t, tt.entry)
+			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("ListSessions = %+v, %v; want one row", rows, err)
+			}
+			want := tt.want
+			want.Since = made
+			if got := rows[0].Doing; got != want {
+				t.Errorf("doing %+v, want %+v", got, want)
+			}
+			if again := newPickerWatcher(t.TempDir()).Doing(rows)[0].Doing; again != want {
+				t.Errorf("watched, it is doing %+v, want %+v", again, want)
 			}
 		})
 	}

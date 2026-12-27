@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/harnesstest"
 )
 
@@ -30,7 +31,7 @@ type Subject interface {
 	// HoldWorkingIn holds an answering session under name, as Hold does,
 	// whose work runs in dir, an existing directory with its symlinks
 	// resolved, while the session records another, and returns, once the work
-	// runs there, the session as List should report it.
+	// runs there, the session as List should report it. The work is a sleep.
 	HoldWorkingIn(t *testing.T, name, dir string) backend.Session
 	// HoldRecordingNone holds a session as HoldWorkingIn does, but recording
 	// no directory.
@@ -898,7 +899,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("WorkDirs is WorkDir of each session listed that answers", func(t *testing.T) {
+	t.Run("FindWork is WorkDir of each session listed that answers", func(t *testing.T) {
 		s := newSubject(t)
 		dir := realDir(t, t.TempDir())
 		s.HoldWorkingIn(t, "moved", dir)
@@ -915,7 +916,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			works = append(works, backend.Work{Session: listed})
 		}
 
-		got, err := b.WorkDirs(ctx, works)
+		got, err := b.FindWork(ctx, works)
 
 		want := map[string]string{"moved": dir}
 		if stayed, err := b.WorkDir(ctx, "stayed"); err != nil {
@@ -923,26 +924,26 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		} else if stayed != "" {
 			want["stayed"] = stayed
 		}
-		if err != nil || !maps.Equal(got, want) {
-			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		if err != nil || !maps.Equal(got.Dirs, want) {
+			t.Errorf("FindWork = %v, %v; want %v", got, err, want)
 		}
 	})
 
-	t.Run("WorkDirs of a session whose program is known is that program's own, and none when it has gone", func(t *testing.T) {
+	t.Run("FindWork of a session whose program is known is that program's own, and none when it has gone", func(t *testing.T) {
 		s := newSubject(t)
 		foreground, own := realDir(t, t.TempDir()), realDir(t, t.TempDir())
 		s.HoldWorkingIn(t, "work", foreground)
 		session := agedTo(t, s, "work", longSince)
 		pid := s.RunIn(t, own)
 
-		got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: pid}})
-		if want := map[string]string{"work": own}; err != nil || !maps.Equal(got, want) {
-			t.Errorf("WorkDirs = %v, %v; want %v, not the %q in the foreground", got, err, want, foreground)
+		got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session, Program: pid}})
+		if want := map[string]string{"work": own}; err != nil || !maps.Equal(got.Dirs, want) {
+			t.Errorf("FindWork = %v, %v; want %v, not the %q in the foreground", got, err, want, foreground)
 		}
 
 		const noProcess = 1 << 30
-		if got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: noProcess}}); err != nil || len(got) != 0 {
-			t.Errorf("WorkDirs of a program gone = %v, %v; want none", got, err)
+		if got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session, Program: noProcess}}); err != nil || len(got.Dirs) != 0 {
+			t.Errorf("FindWork of a program gone = %v, %v; want none", got, err)
 		}
 	})
 
@@ -953,13 +954,13 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		{"made this moment", 0},
 		{"made just under 5 seconds ago", 5*time.Second - time.Millisecond},
 	} {
-		t.Run("WorkDir and WorkDirs of a session "+tt.name+" are the directory it records, its program known or not", func(t *testing.T) {
+		t.Run("WorkDir and FindWork of a session "+tt.name+" are the directory it records, its program known or not", func(t *testing.T) {
 			s := newSubject(t)
 			at := holdMoved(t, s)
 			session := agedTo(t, s, "work", tt.age)
 
-			assertWorkDirs(t, s.Backend(), session, 0, at.recorded)
-			assertWorkDirs(t, s.Backend(), session, at.pid, at.recorded)
+			assertFoundIn(t, s.Backend(), session, 0, at.recorded)
+			assertFoundIn(t, s.Backend(), session, at.pid, at.recorded)
 		})
 	}
 
@@ -970,13 +971,13 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		{"made 5 seconds ago", 5 * time.Second},
 		{"made after now, the clock set back since", -time.Millisecond},
 	} {
-		t.Run("WorkDir and WorkDirs of a session "+tt.name+" are where its work runs", func(t *testing.T) {
+		t.Run("WorkDir and FindWork of a session "+tt.name+" are where its work runs", func(t *testing.T) {
 			s := newSubject(t)
 			at := holdMoved(t, s)
 			session := agedTo(t, s, "work", tt.age)
 
-			assertWorkDirs(t, s.Backend(), session, 0, at.working)
-			assertWorkDirs(t, s.Backend(), session, at.pid, at.program)
+			assertFoundIn(t, s.Backend(), session, 0, at.working)
+			assertFoundIn(t, s.Backend(), session, at.pid, at.program)
 		})
 	}
 
@@ -990,7 +991,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("a session just made that records no directory is looked up by WorkDir, and left out of WorkDirs", func(t *testing.T) {
+	t.Run("a session just made that records no directory is looked up by WorkDir, and left out of FindWork", func(t *testing.T) {
 		s := newSubject(t)
 		dir := realDir(t, t.TempDir())
 		s.HoldRecordingNone(t, "work", dir)
@@ -1005,8 +1006,8 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			t.Errorf("WorkDir = %q, %v; want %q", got, err, dir)
 		}
 		for _, program := range []int{0, pid} {
-			if got, err := b.WorkDirs(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got) != 0 {
-				t.Errorf("WorkDirs with program %d = %v, %v; want it left out", program, got, err)
+			if got, err := b.FindWork(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got.Dirs) != 0 {
+				t.Errorf("FindWork with program %d = %v, %v; want it left out", program, got, err)
 			}
 		}
 	})
@@ -1028,6 +1029,21 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 		if one, other := got["together"][0], got["together"][1]; one.PID == other.PID {
 			t.Errorf("Foreground = %+v, want two programs", got["together"])
+		}
+	})
+
+	t.Run("FindWork names the program with a session's terminal, but for a session just made", func(t *testing.T) {
+		s := newSubject(t)
+		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
+		for age, want := range map[time.Duration]map[string]foreground.State{
+			longSince: {"work": {Program: "sleep"}},
+			0:         {},
+		} {
+			session := agedTo(t, s, "work", age)
+			got, err := s.Backend().FindWork(t.Context(), []backend.Work{{Session: session}, {Session: backend.Session{Name: "silent"}}})
+			if err != nil || !maps.Equal(got.Foregrounds, want) {
+				t.Errorf("made %s ago, FindWork found %+v, %v with the terminal; want %+v", age, got.Foregrounds, err, want)
+			}
 		}
 	})
 
@@ -1092,18 +1108,18 @@ func holdMoved(t *testing.T, s Subject) moved {
 	return at
 }
 
-// assertWorkDirs holds WorkDirs of session, its program known as program, to
+// assertFoundIn holds FindWork of session, its program known as program, to
 // want, and WorkDir too when none is known.
-func assertWorkDirs(t *testing.T, b backend.Backend, session backend.Session, program int, want string) {
+func assertFoundIn(t *testing.T, b backend.Backend, session backend.Session, program int, want string) {
 	t.Helper()
 	if program == 0 {
 		if got, err := b.WorkDir(t.Context(), session.Name); err != nil || got != want {
 			t.Errorf("WorkDir(%s) = %q, %v; want %q", session.Name, got, err, want)
 		}
 	}
-	got, err := b.WorkDirs(t.Context(), []backend.Work{{Session: session, Program: program}})
-	if wantDirs := map[string]string{session.Name: want}; err != nil || !maps.Equal(got, wantDirs) {
-		t.Errorf("WorkDirs with program %d = %v, %v; want %v", program, got, err, wantDirs)
+	got, err := b.FindWork(t.Context(), []backend.Work{{Session: session, Program: program}})
+	if wantDirs := map[string]string{session.Name: want}; err != nil || !maps.Equal(got.Dirs, wantDirs) {
+		t.Errorf("FindWork with program %d = %v, %v; want %v", program, got, err, wantDirs)
 	}
 }
 

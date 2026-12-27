@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -112,6 +113,35 @@ func TestHelpModalClose(t *testing.T) {
 		}
 	})
 
+}
+
+// Every mark is explained once, and the two that share a row leave the panel
+// whole in a terminal of 37 rows, as it was before there were two.
+func TestTheHelpModalExplainsEveryMark(t *testing.T) {
+	seen := map[sessionState]int{}
+	for _, row := range markMeanings {
+		for _, state := range row.marks {
+			seen[state]++
+		}
+	}
+	for state := range stateCount {
+		if seen[state] != 1 {
+			t.Errorf("the legend explains %s %d times, want once", state.look().glyph, seen[state])
+		}
+	}
+
+	m := helpModelSessions(t, theme.MemberDark)
+	m.termHeight = 37
+	m.modal = modalHelp
+	view := ansi.Strip(m.viewSessionList())
+	for _, want := range []string{"↑/↓          Move between sessions", "›/$          Running a program, or at its prompt", "!            Not answering"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("at 37 rows the help doesn't show %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "scroll") {
+		t.Errorf("at 37 rows the help scrolls:\n%s", view)
+	}
 }
 
 func TestHelpModalContent(t *testing.T) {
