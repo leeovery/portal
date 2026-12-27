@@ -319,7 +319,7 @@ func sessionsFindingNothingFixture() *Fixture {
 	return fx
 }
 
-// Letters found with others between them, the best match first.
+// Letters found with others between them.
 func sessionsFindingScatteredFixture() *Fixture {
 	fx := sessionsFindingFixture()
 	fx.name, fx.captureKeys = "sessions-finding-scattered", finding("srt")

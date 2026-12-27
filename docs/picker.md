@@ -146,7 +146,7 @@ Portal remembers what you hide. With no groups at all, everything is under `NO G
 
 `/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. It looks in a session's label, name, directory, group and project, together, so `fix portal` finds the session labelled `fix` in a `portal` directory.
 
-The matches are one list. Those that have what you typed whole come first, then those with its letters scattered, the best of each first, and the letters that matched stand out in each. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
+The matches are one list. Those that have what you typed whole come first: names that start with it, then names that have it, then sessions that have it anywhere else, each in name order. Those with its letters scattered come last, the best first. The letters that matched stand out. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
 
 While you type, no match is highlighted, and every key that types goes in the box, `?` included. An open preview beside the list shows the first match.
 
@@ -161,7 +161,7 @@ While nothing matches, the keys go on typing. They go back to the box when the l
 
 In [multi-select](#multi-select-and-new-windows) you can pick among the matches as you browse them. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it. With the preview open, one more comes first, to close it.
 
-[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, until you change it. A picker opened by a search shows each session's folder in place of its group and project for as long as it is open, whatever you type.
+[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, until you change it. A picker opened by a search shows each session's folder in place of its group and project for as long as it is open, whatever you type.
 
 ## Snoozing a session
 

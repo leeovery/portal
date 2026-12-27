@@ -28,9 +28,8 @@ func inkedRow(t *testing.T, m Model, text string) string {
 }
 
 // What 1.1.5's box found is found, wherever a session lives: its own ranking, over the
-// label, the name and the folder, is what these are held to. Its order is kept among
-// those that have the text whole, and among those that only have its letters, but the
-// first now come before the others. That is the one place the two differ.
+// label, the name and the folder, is what these are held to. Those that have the text whole
+// now come first, by name, and its order is kept among those that only have its letters.
 func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
 	const code = "/home/user/Code/"
 	sessions := []Session{
@@ -66,11 +65,16 @@ func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
 				scattered = append(scattered, names[rank.Index])
 			}
 		}
-		want = append(want, scattered...)
 		got := strings.Fields(matchesOf(finding(m, text)))
-		among := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !slices.Contains(want, name) })
-		if !slices.Equal(among, want) {
-			t.Errorf("%q finds %q, want %q in that order", text, got, want)
+		among := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !slices.Contains(slices.Concat(want, scattered), name) })
+		if len(among) != len(want)+len(scattered) {
+			t.Errorf("%q finds %q, want %q and %q among them", text, got, want, scattered)
+			continue
+		}
+		slices.Sort(among[:len(want)])
+		slices.Sort(want)
+		if !slices.Equal(among, append(want, scattered...)) {
+			t.Errorf("%q finds %q, want %q first and then %q in that order", text, got, want, scattered)
 		}
 	}
 }

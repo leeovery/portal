@@ -68,11 +68,11 @@ func TestFinding_ByTheTermOfASearch(t *testing.T) {
 	m := listModel(t, prefs.ModeAll, 120, 30, sessions, project.Catalog{})
 	m.searchForm, m.searchTerm = true, " port"
 	m.applySearchLanding()
-	if got := matchesOf(m); got != "app-port portal Sport" {
-		t.Errorf("the term finds %q, want those that hold it, in the list's own order", got)
+	if got := matchesOf(m); got != "portal app-port Sport" {
+		t.Errorf("the term finds %q, want those that hold it whole", got)
 	}
 	m, _ = pressKeys(m, keySlash, press(' '))
-	if got := matchesOf(m); got != "app-port portal Sport" {
+	if got := matchesOf(m); got != "portal app-port Sport" {
 		t.Errorf("with a space after it finds %q, want the same", got)
 	}
 	m, _ = pressKeys(m, keyBackspace, keyBackspace)
@@ -80,30 +80,38 @@ func TestFinding_ByTheTermOfASearch(t *testing.T) {
 		t.Errorf("por finds %q, want its letters scattered too", got)
 	}
 	m, _ = pressKeys(m, press('t'))
-	if got := matchesOf(m); got != "app-port portal Sport" {
+	if got := matchesOf(m); got != "portal app-port Sport" {
 		t.Errorf("the term again finds %q", got)
 	}
 
-	if got := matchesOf(finding(listModel(t, prefs.ModeAll, 120, 30, sessions, project.Catalog{}), "port")); !strings.HasPrefix(got, "portal ") || !strings.HasSuffix(got, " pale-oar-rust") {
-		t.Errorf("typed it finds %q, want the best first and the scattered last", got)
+	if got := matchesOf(finding(listModel(t, prefs.ModeAll, 120, 30, sessions, project.Catalog{}), "port")); got != "portal app-port Sport pale-oar-rust" {
+		t.Errorf("typed it finds %q, want the scattered last", got)
 	}
 }
 
-// The best match is first, judged by whichever text of a session's has it best, and those
-// as good stand in the order the list is in.
-func TestFinding_TheBestMatchFirst(t *testing.T) {
+// What is typed is looked for first in the names: those that start with it, those that have
+// it, then the sessions that have it elsewhere, each by name whatever order the list is in,
+// and last those with its letters scattered. A search from the shell goes by the same.
+func TestFinding_StandsByName(t *testing.T) {
+	const code = "/code/"
+	at := func(dir string, s Session) Session { s.Project, s.Dir = code+dir, code+dir; return s }
 	sessions := []Session{
-		{Name: "plaintiles"}, {Name: "zebra", Label: "ptl"}, {Name: "old", Project: "/code/ptl"},
-		doing("twin-b", agents.Asking, 0), doing("twin-a", agents.Working, 0),
+		at("port", doing("zebra", agents.Asking, time.Minute)), at("port", doing("Apple", agents.Working, 0)),
+		at("web", doing("the-port", agents.Idle, time.Hour)), at("web", Session{Name: "a-port", Asleep: true}),
+		at("web", Session{Name: "x1", Label: "Portal two"}), at("web", doing("portal one", agents.Finished, 0)),
+		at("port", Session{Name: "port-hidden", Label: "mast"}), at("web", doing("pale-oar-rust", agents.Asking, 0)),
 	}
-	m := listModel(t, prefs.ModeByState, 120, 30, sessions, project.Catalog{Projects: []project.Project{{Path: "/code/ptl", Name: "ptl"}}})
-	if got := matchesOf(finding(m, "ptl")); got != "zebra old plaintiles" && got != "old zebra plaintiles" {
-		t.Errorf("ptl finds %q, want those it is whole in first", got)
-	}
-	for order, want := range map[prefs.SessionListMode]string{prefs.ModeByState: "twin-b twin-a", prefs.ModeAll: "twin-a twin-b"} {
-		m := listModel(t, order, 120, 30, sessions, project.Catalog{})
-		if got := matchesOf(finding(m, "twin")); got != want {
-			t.Errorf("%s: twin finds %q, want %q", order, got, want)
+	const whole = "portal one|x1|a-port|the-port|Apple|port-hidden|zebra"
+	names := func(m Model) string { return strings.Join(visibleSessionNames(m), "|") }
+	for _, o := range orderNames {
+		m := listModel(t, o.order, 120, 30, sessions, project.Catalog{})
+		if got := names(finding(m, "port")); got != whole+"|pale-oar-rust" {
+			t.Errorf("%s: typed, port finds %q", o.name, got)
+		}
+		m.searchForm, m.searchTerm = true, "port"
+		m.applySearchLanding()
+		if got := names(m); got != whole {
+			t.Errorf("%s: x /port finds %q", o.name, got)
 		}
 	}
 }
@@ -283,15 +291,22 @@ func TestFinding_TheKeys(t *testing.T) {
 	})
 }
 
-// A match that changes state while the box is open moves, and nothing is highlighted
-// still.
+// A match keeps its place whatever its session does, and moves as that is given another
+// label. Nothing is highlighted still while the box is open.
 func TestFinding_AMatchThatMovesHighlightsNothing(t *testing.T) {
 	sessions := []Session{doing("app-one", agents.Asking, time.Minute), doing("app-two", agents.Working, time.Minute), doing("web", agents.Idle, 0)}
+	renamed := doing("app-one", agents.Idle, 0)
+	renamed.Label = "app-z"
 	running(t, prefs.ModeByState, sessions, nil, func(t *testing.T, p *runningPicker) {
 		p.press(keySlash, press('a'), press('p'))
-		p.relisted([]Session{doing("app-one", agents.Idle, 0), sessions[1], sessions[2]})
-		if got := visibleSessionNames(p.Model); !slices.Equal(got, []string{"app-two", "app-one"}) || p.highlighted() != nil {
-			t.Fatalf("the matches are %q, %v highlighted, want app-one moved under app-two and neither", got, idOf(p.highlighted()))
+		for _, tt := range []struct {
+			now  Session
+			want []string
+		}{{doing("app-one", agents.Idle, 0), []string{"app-one", "app-two"}}, {renamed, []string{"app-two", "app-one"}}} {
+			p.relisted([]Session{tt.now, sessions[1], sessions[2]})
+			if got := visibleSessionNames(p.Model); !slices.Equal(got, tt.want) || p.highlighted() != nil {
+				t.Fatalf("the matches are %q, %v highlighted, want %q and neither", got, idOf(p.highlighted()), tt.want)
+			}
 		}
 	})
 }
