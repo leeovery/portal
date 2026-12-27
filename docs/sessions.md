@@ -128,13 +128,19 @@ A shell at its prompt is snoozed at once. So is an agent that is idle, has finis
 
 `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z` or `Alt+Shift+Z`. The command can't ask, so it leaves the session running and says why, unless you give it `--force`.
 
-**What it doesn't ask about** is a job of the shell's own that runs on in the background, as with `make &`: the snooze ends it unasked. A prompt's own helpers look just the same, and a prompt with nothing running would have you asked each time. Nor does it see what the shell does itself, such as a loop between two commands, or what you suspended under `sudo`.
+**What it doesn't ask about.** The snooze ends these unasked:
+
+- a job of the shell's own that runs on in the background, as with `make &`. A prompt's own helpers look just the same, and a prompt with nothing running would have you asked each time;
+- what the shell does itself, in a subshell too, such as a loop between two commands;
+- what you suspended under `sudo`;
+- what an agent at rest started itself, such as a dev server.
 
 **When it can't.** The session runs on, and a line says why:
 
 - it isn't answering;
 - another terminal is opening it at that moment;
-- it is so new that Portal hasn't saved it yet.
+- it is so new that Portal hasn't saved it yet;
+- it asked you nothing, and a program has started there since.
 
 One that was told to end and hasn't may still go to sleep, and one that stops answering may have ended by itself. The line says which.
 

@@ -73,7 +73,7 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 Most programs report nothing. A session running one shows `›` and the program's name, such as `npm` or `vim`. The daemon reads the name from the session's processes every few seconds, and keeps it in `state/sessions.json`, so a list can be that long in naming a new one. One that has ended goes from the list at once, or in a few seconds where it ran in a shell you had started inside the session.
 
-- **It is the outermost program in the session's foreground**, the first of a pipeline, whatever that runs in turn. A shell script is one too, by its file's name, such as `deploy.sh`, from its start to its end. With nothing there but a shell at its prompt, the session shows `$`.
+- **It is the outermost program in the session's foreground**, the first of a pipeline, whatever that runs in turn. A shell script is one too, by its file's name, such as `deploy.sh`, from its start to its end. A shell fed its commands, as in `curl … | bash`, shows the one it is on, or `bash` between them. With nothing there but a shell at its prompt, the session shows `$`.
 - **Some go by another name.** An agent or tool that runs in Node or Python can show as `node` or `python3`.
 - **What the shell does itself is no program.** A loop shows the command it is on, and shows as a shell between commands, as does a `read` you typed.
 - **Only the name is kept, never the arguments**, which may hold a secret. The name of a shell's script is the one it reads.
