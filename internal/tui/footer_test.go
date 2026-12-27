@@ -190,7 +190,7 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 		{"folded", 73, groupLine("acme"), func(m *Model) { m.setFolded(groupLine("acme"), true) }, "⏎ open   s order   g groups   h hide   n new   / find"},
 		{"a state's", 108, stateLine(stateAsleep), byState, "⏎ fold   s order   g groups   n new   / find"},
 		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold   ␣ close preview   s order   g groups   h hide   n new   / find"},
-		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "⏎ fold   ↑↓ move   esc cancel"},
+		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "⏎ open   ↑↓ move   esc cancel"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := foldedList(t, tt.width)

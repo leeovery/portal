@@ -17,12 +17,12 @@
                                                │                                                         │
                                                │                                                         │
                                                │                                                         │
-                                               │                                                         │
                        ∅                       │                                                         │
                                                │                                                         │
     No sessions match "something nobody has    │                                                         │
   called anything yet, long as this one gets"  │                                                         │
-      ⌫ to widen the search · esc to clear     │                                                         │
+             ⌫ to widen the search             │                                                         │
+            esc to clear the filter            │                                                         │
                                                │                                                         │
                                                │                                                         │
                                                │                                                         │

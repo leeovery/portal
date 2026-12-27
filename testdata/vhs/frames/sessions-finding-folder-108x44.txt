@@ -1,12 +1,12 @@
 
-  P O R T A L ▌   / sites█                                                                         1 of 40
+  P O R T A L ▌   / sites█                                                                         5 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
       session                                group/project                  state                     for
     $ dev server                             ~/Sites/sundial                shell                      2m
-
-
-
-
+    … shape the importer                     ~/Code/tessera                 working                    1m
+    z sync conflicts                         ~/Code/tessera                 asleep                     2d
+    z resize the node pool                   ~/Code/harbour/k8s             asleep                     2d
+    ? new look for settings                  ~/Code/atelier                 asking                    12m
 
 
 

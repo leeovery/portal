@@ -123,7 +123,7 @@ func TestFindingLooksPastTheGroupShownAlone(t *testing.T) {
 	m := does(t, groupsStage().alone(t, "queue", "harbour"), keySlash)
 	wantShown(t, m, harbourAlone, showingHarbour)
 	m = does(t, m, press('l'), press('o'), press('o'))
-	wantShown(t, m, noGroupAlone, "")
+	wantShown(t, m, "mute shuttle", "")
 	if !strings.Contains(headerText(m), "2 of 7") {
 		t.Errorf("it finds:\n%s", drawn(m))
 	}
@@ -552,7 +552,10 @@ func TestThePickSaysHowManyMarkedAreNotShown(t *testing.T) {
 		m, _ = pressKeys(stood(m), press('m'), keyDown, keyDown, press('m'))
 		return m
 	}
-	fold := func(t *testing.T, m Model) Model { return folding(t, m, groupLine("harbour")) }
+	fold := func(_ *testing.T, m Model) Model {
+		m.setFolded(groupLine("harbour"), !m.folds[groupLine("harbour")])
+		return m
+	}
 	for name, tt := range map[string]struct {
 		keys []tea.KeyPressMsg
 		then func(*testing.T, Model) Model

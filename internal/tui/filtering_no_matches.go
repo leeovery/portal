@@ -8,7 +8,7 @@ import (
 
 const noMatchesGlyph = "∅"
 
-const noMatchesHint = "⌫ to widen the search · esc to clear"
+const noMatchesHint = "⌫ to widen the search · esc to clear the filter"
 
 // Literal quote bytes, never %q, so the query renders byte-exact.
 func formatNoMatchesMessage(query string) string {

@@ -448,7 +448,7 @@ func TestAnArrowOverNoMatchesRestsNothing(t *testing.T) {
 }
 
 // The keys go from the find box to what it found as the user saw it: a match come since
-// at the top isn't what Enter meant, nor one at the foot what an arrow up did.
+// at the top isn't what Enter meant, nor an arrow either way.
 func TestGoingToTheMatchesGoesByTheListTheUserSaw(t *testing.T) {
 	sessions := workingSessions(5)
 	for name, tt := range map[string]struct {
@@ -460,8 +460,8 @@ func TestGoingToTheMatchesGoesByTheListTheUserSaw(t *testing.T) {
 		"Enter, another come first": {keyEnter, at(sessions, "s04", agents.Asking, 0), "s00", false},
 		"tab, the same":             {keyTab, at(sessions, "s04", agents.Asking, 0), "s00", false},
 		"down, the first gone":      {keyDown, without(sessions, "s00"), "s01", true},
-		"up, another come last":     {keyUp, at(sessions, "s00", agents.Idle, 0), "s04", false},
-		"up, the last gone":         {keyUp, without(sessions, "s04"), "s03", true},
+		"up, another come first":    {keyUp, at(sessions, "s04", agents.Asking, 0), "s00", false},
+		"up, the first gone":        {keyUp, without(sessions, "s00"), "s01", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
@@ -748,9 +748,9 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 		requireKeysRest(t, m)
 	})
 	for name, taken := range map[string][]tea.KeyPressMsg{
-		"esc in the box":                    {keySlash, press('0'), press('0'), keyEsc},
-		"backspaced empty":                  {keySlash, press('0'), backspace, keyEsc},
-		"backspaced empty, its keys handed": {keySlash, press('0'), backspace, keyTab},
+		"esc in the box":                      {keySlash, press('0'), press('0'), keyEsc},
+		"backspaced empty":                    {keySlash, press('0'), backspace, keyEsc},
+		"backspaced empty, Tab doing nothing": {keySlash, press('0'), backspace, keyTab, keyEsc},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)

@@ -1,22 +1,22 @@
                                                                                                             
-  [1mP O R T A L [m[1m▌[m  [1m / [m[1mharb[m                                                                          15 of 40  
+  [1mP O R T A L [m[1m▌[m   / harb                                                                          15 of 40  
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  
       session                                group/project                  state                     for   
-  [1m▌[m [1m?[m [1mduplicate invoices[m                     [1mharb[mour/api                    [1masking[m                     4m   
-    [1m✓[m [1mmove secrets out of the cluster[m        [1mharb[mour/infra                  [1mfinished[m                  22m   
-    [1m…[m worker shutdown breaks jobs            [1mharb[mour/api                    [1mworking[m                    3m   
-    [1m…[m sign-in redirects twice                [1mharb[mour/web                    [1mworking[m                   11m   
-    · upgrade the engine                     [1mharb[mour/workflows              idle                       2h   
-    z cost alert overnight                   [1mharb[mour/infra                  asleep                     1d   
-    z resize the node pool                   [1mharb[mour/k8s                    asleep                     2d   
-    z retry failed webhooks                  [1mharb[mour/api                    asleep                     3d   
+  [1m▌[m z [1mdark mode[m                              [1mharb[mour/web                    asleep                    12d   
+    z restore drill                          [1mharb[mour/infra                  asleep                     6d   
     z new billing page                       [1mharb[mour/web                    asleep                     3d   
     z on-call runbook                        [1mharb[mour/docs                   asleep                     4d   
+    [1m?[m [1mduplicate invoices[m                     [1mharb[mour/api                    [1masking[m                     4m   
     z rate limits per key                    [1mharb[mour/api                    asleep                     5d   
-    z restore drill                          [1mharb[mour/infra                  asleep                     6d   
+    z resize the node pool                   [1mharb[mour/k8s                    asleep                     2d   
     z nightly export                         [1mharb[mour/workflows              asleep                     8d   
-    z dark mode                              [1mharb[mour/web                    asleep                    12d   
-    z search ranking                         orc[1mhar[md/la[1mb[m                    asleep                     5d   
+    z retry failed webhooks                  [1mharb[mour/api                    asleep                     3d   
+    z cost alert overnight                   [1mharb[mour/infra                  asleep                     1d   
+    [1m…[m sign-in redirects twice                [1mharb[mour/web                    [1mworking[m                   11m   
+    · upgrade the engine                     [1mharb[mour/workflows              idle                       2h   
+    [1m✓[m [1mmove secrets out of the cluster[m        [1mharb[mour/infra                  [1mfinished[m                  22m   
+    z searc[1mh[m r[1ma[mnking                         ~/Code/o[1mr[mchard/la[1mb[m             asleep                     5d   
+    [1m…[m worker shutdown breaks jobs            [1mharb[mour/api                    [1mworking[m                    3m   
                                                                                                             
                                                                                                             
                                                                                                             
@@ -41,4 +41,4 @@
                                                                                                             
                                                                                                             
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  
-  [1m⏎[m open   [1m␣[m preview   [1mz[m snooze   [1m/[m type again   [1mesc[m clear   [1mr[m rename   [1mk[m kill   [1mm[m pick several     [1m?[m help  
+  [1m⏎[m open   [1m␣[m preview   [1m/[m type again   [1mesc[m clear   [1mr[m rename   [1mk[m kill   [1mm[m pick several                [1m?[m help  

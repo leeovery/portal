@@ -157,37 +157,82 @@ func TestOnlyEnterFolds(t *testing.T) {
 	}
 }
 
-// Marked sessions are opened by Enter on any row but a heading, which it folds, there as
-// anywhere.
-func TestInAPickEnterOnAHeadingFoldsIt(t *testing.T) {
-	m, keeper, _ := byGroupModel(t)
-	m.moveSessionCursor("banner")
-	m, _ = pressKeys(m, press('m'))
-	m = folding(t, m, groupLine("acme"))
-	if len(keeper.kept) != 1 || m.Selected() != "" || !m.multiSelectMode || !m.IsSessionSelected("banner") {
-		t.Errorf("kept %+v, opened %q, picking %v; want acme folded and the pick as it was", keeper.kept, m.Selected(), m.multiSelectMode)
-	}
-	if m, _ = pressKeys(m, keyDown, keyDown, keyEnter); m.Selected() != "banner" {
-		t.Errorf("Enter on a session opened %q, want banner, the one marked", m.Selected())
-	}
-}
-
-// With the highlight moved by itself on a list with headings, an Enter meant for one line
-// isn't another's: a pick's neither folds nor opens.
-func TestInAPickEnterRestsWhereItMayHaveBeenMeantForAHeading(t *testing.T) {
+// Enter in a pick opens the marked sessions wherever the highlight is, a heading and a
+// moment after the list moved among them. There a tap folds a heading.
+func TestInAPickEnterOpensAndATapFolds(t *testing.T) {
 	m, keeper, _ := byGroupModel(t)
 	now := testNow
 	m.now = func() time.Time { return now }
 	m.moveSessionCursor("banner")
 	m, _ = pressKeys(m, press('m'))
-	m.moveSessionCursor("chart")
-	m = listed(t, m, without(orderedSessions(), "chart"))
-	if m, _ := pressKeys(m, keyEnter); m.Selected() != "" || len(keeper.kept) != 0 {
-		t.Errorf("Enter opened %q, folding %+v, as the list moved", m.Selected(), keeper.kept)
+
+	m.highlight(groupLine("acme"))
+	if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "banner" || len(keeper.kept) != 0 {
+		t.Errorf("on a heading Enter opened %q, folding %+v; want banner", opened.Selected(), keeper.kept)
 	}
-	now = now.Add(moveSettle)
-	if m, _ := pressKeys(m, keyEnter); m.Selected() != "banner" {
-		t.Errorf("a moment later Enter opened %q, want banner", m.Selected())
+	m.moveSessionCursor("chart")
+	moved := listed(t, m, without(orderedSessions(), "chart"))
+	if opened, _ := pressKeys(moved, keyEnter); opened.Selected() != "banner" {
+		t.Errorf("as the list moved Enter opened %q, want banner", opened.Selected())
+	}
+	m, _ = tapAt(t, m, screenRowOf(t, m, "ACME"))
+	if len(keeper.kept) != 1 || m.Selected() != "" || !m.multiSelectMode || !m.IsSessionSelected("banner") {
+		t.Errorf("a tap kept %+v, opened %q, picking %v; want acme folded and the pick as it was", keeper.kept, m.Selected(), m.multiSelectMode)
+	}
+}
+
+// The fold of what a restart ended is that restart's: the next opens it. Those asleep are
+// folded, or not, whether or not a restart has them asleep before it.
+func TestTheFoldOfWhatARestartEndedIsItsOwn(t *testing.T) {
+	was := func(name string, slept Slept) Session {
+		s := asleepFor(name, time.Hour)
+		s.Slept = slept
+		return s
+	}
+	sessions := []Session{was("ran", SleptAtStop), was("slept", SleptBefore)}
+	keeper := &foldKeeper{}
+	at := func(when time.Time) Model {
+		m := listModel(t, prefs.ModeByState, 100, 30, nil, project.Catalog{})
+		m.foldPersister, m.folds = keeper, foldsFrom(keeper.was)
+		return stood(asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions, Stop: restartedAt(when)}))))
+	}
+	stopped, before := section{state: stateAsleep, slept: SleptAtStop}.line(), section{state: stateAsleep, slept: SleptBefore}.line()
+	foldedIn := func(m Model) map[lineID]bool {
+		folded := map[lineID]bool{}
+		for _, item := range m.sessionList.Items() {
+			if h, ok := item.(HeadingItem); ok {
+				folded[h.id] = h.folded
+			}
+		}
+		return folded
+	}
+	first := testNow.Add(-48 * time.Hour)
+	folding(t, folding(t, at(first), stopped), before)
+
+	if got := foldedIn(at(first)); !got[stopped] || !got[before] {
+		t.Errorf("in the next picker folded are %v, want both", got)
+	}
+	again := at(testNow.Add(-time.Hour))
+	if got := foldedIn(again); got[stopped] || !got[before] {
+		t.Errorf("after another restart folded are %v, want what it ended open", got)
+	}
+	folding(t, again, stopped)
+	if states := keeper.was.States; len(states) != 2 {
+		t.Errorf("kept are %q, want the last restart's and the asleep ones' alone", states)
+	}
+	sessions = []Session{asleepFor("slept", time.Hour)}
+	if got := foldedIn(at(testNow.Add(-time.Hour))); !got[stateLine(stateAsleep)] {
+		t.Errorf("once none of the restart's is left folded are %v, want those asleep", got)
+	}
+}
+
+// Another order that hasn't the heading highlighted starts at its top.
+func TestAnotherOrderWithoutTheHeadingHighlightedStartsAtItsTop(t *testing.T) {
+	m := listModel(t, prefs.ModeByState, 100, 20, orderedSessions(), orderedCatalog())
+	m.highlight(stateLine(stateShell))
+	m, _ = pressKeys(m, keyS)
+	if got, want := selectedSessionName(t, m), "banner"; got != want || m.sessionList.offset != 0 {
+		t.Errorf("by group it is on %s, %d lines down; want %s at the top", got, m.sessionList.offset, want)
 	}
 }
 

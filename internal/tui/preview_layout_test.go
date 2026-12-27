@@ -401,7 +401,7 @@ func TestPreview_EscIsTheBoxsAgainWithNoMatchLeft(t *testing.T) {
 	m, _, _ := previewedList(t, 120, 30, true)
 	m, _ = pressKeys(m, keySlash, keyRune('b'), keyTab)
 	m = stood(listed(t, m, without(m.sessions, "bravo")))
-	if text := strings.Join(screen(m), "\n"); !strings.Contains(text, noMatchesHint) {
+	if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear the filter") {
 		t.Errorf("want the way out said:\n%s", text)
 	}
 	if m, _ = pressKeys(m, keyEsc); m.finding() || m.previewForm() != previewBeside {

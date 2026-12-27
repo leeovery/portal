@@ -595,15 +595,15 @@ var walkKeys = map[move]tea.KeyPressMsg{
 func (w *walk) arrow() {
 	by := []move{lineUp, lineDown, lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(7)]
 	is := w.frame()
-	if is.typing {
-		w.browses(walkKeys[by], by == lineUp || by == pageUp)
-		return
-	}
 	switch {
 	case is.form == previewWhole:
 		by = []move{sessionAbove, sessionBelow}[w.IntN(2)]
 	case is.form == previewBeside && by.paged():
 		by = lineDown // The keys of a page are the box's.
+	}
+	if is.typing {
+		w.browses(walkKeys[by])
+		return
 	}
 	want := w.step(w.frameOnceUnflashed(), is.high, by)
 	w.foldedIn = lineID{}
@@ -617,25 +617,17 @@ func (w *walk) arrow() {
 	w.tally["arrows"]++
 }
 
-// browses presses key, which hands the keys from the box to the first thing found, or
-// the last.
-func (w *walk) browses(key tea.KeyPressMsg, last bool) {
+// browses presses key, which hands the keys from the box to the first thing found.
+func (w *walk) browses(key tea.KeyPressMsg) {
 	was, is := w.frame(), w.frameOnceUnflashed()
-	switch {
-	case is.filter == "":
-		w.chooses(key.String()+", nothing typed", key)
-		if w.typing() {
-			w.failf("%s left an empty box open", key)
-		}
-		return
-	case len(is.lines) == 0:
+	if is.filter == "" || len(is.lines) == 0 {
 		w.chooses(key.String()+", nothing found", key)
 		if !w.typing() {
 			w.failf("%s closed the box on nothing", key)
 		}
 		return
 	}
-	want := w.hand.browses(is, last)
+	want := w.hand.browses(is)
 	w.say("%s to what was found, to %v", key, want)
 	w.send(key)
 	if got := w.frame(); got.high != want || got.typing {
@@ -712,7 +704,7 @@ func (w *walk) probe() {
 		return
 	case w.multiSelectMode:
 		if !is.typing {
-			w.probePick(is)
+			w.probePick()
 		}
 		if w.whole() {
 			w.probeTap(is)
@@ -724,19 +716,9 @@ func (w *walk) probe() {
 	w.probeRenamed()
 }
 
-// probePick holds Enter in a pick to opening those marked, but on a list with headings,
-// where it folds the one highlighted, and does nothing in a rest.
-func (w *walk) probePick(is frame) {
-	m, cmd := pressKeys(w.Model, keyEnter)
-	headed := is.form != previewWhole && w.sessionList.headed()
-	switch {
-	case !headed || !w.resting() && is.high.kind != lineGroup && is.high.kind != lineSection:
-		w.opensMarked(m, cmd)
-	case m.Selected() != "" || quits(cmd) || m.pendingBurstEnter || m.burstPending:
-		w.failf("Enter opened those marked from %v, resting %v", is.high, w.resting())
-	default:
-		w.probeFold(m, is)
-	}
+// probePick holds Enter in a pick to opening those marked, wherever the highlight is.
+func (w *walk) probePick() {
+	w.opensMarked(pressKeys(w.Model, keyEnter))
 }
 
 // probeRenamed holds esc, every match renamed so that none is left, to going back to the
@@ -873,16 +855,21 @@ func (w *walk) probeFold(m Model, is frame) {
 // folded, the highlight on it, and no other fold changed.
 func (w *walk) requireFolded(m Model, heading lineID) {
 	w.Helper()
-	want := w.folds
+	want := w.folds.at(w.stop)
 	if heading != (lineID{}) {
-		want = want.with(heading, !want[heading])
+		folded := !want[heading]
+		want = want.with(heading, folded)
+		asleep, before := section{state: stateAsleep}.line(), section{state: stateAsleep, slept: SleptBefore}.line()
+		if heading == asleep || heading == before {
+			want = want.with(asleep, folded).with(before, folded) // One fold is both's.
+		}
 		if at := idOf(m.highlighted()); at != heading {
 			w.failf("%v folded or opened, the highlight is on %v", heading, at)
 		}
 		w.tally["headings folded"]++
 	}
-	if !maps.Equal(m.folds, want) {
-		w.failf("the folds went from %v to %v, want %v", w.folds, m.folds, want)
+	if got := m.folds.at(m.stop); !maps.Equal(got, want) {
+		w.failf("the folds went from %v to %v, want %v", w.folds, got, want)
 	}
 }
 
@@ -1497,10 +1484,8 @@ func (w *walk) act() {
 		w.chooses("esc, the filter cleared", keyEsc)
 	case w.multiSelectMode && n < 90:
 		w.mark()
-	case w.multiSelectMode && n < 94:
-		w.toggles()
 	case w.multiSelectMode && n < 96:
-		w.foldsHere()
+		w.toggles()
 	case w.multiSelectMode:
 		w.chooses("esc, picking no more", keyEsc)
 	case n < 67:
@@ -1535,7 +1520,7 @@ func (w *walk) types() {
 	case keyDown, keyUp:
 		w.arrow()
 	case keyTab, keyEnter:
-		w.browses(key, false)
+		w.browses(key)
 	default:
 		text := w.sessionList.FilterValue()
 		w.chooses("typed "+key.String(), key)

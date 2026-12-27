@@ -1,5 +1,5 @@
 
-  P O R T A L ▌   / zebra█                                                                         0 of 40
+  P O R T A L ▌   / jupiter█                                                                       0 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
 
@@ -18,10 +18,10 @@
 
 
 
-                                                      ∅
+                                                     ∅
 
-                                          No sessions match "zebra"
-                                    ⌫ to widen the search · esc to clear
+                                        No sessions match "jupiter"
+                              ⌫ to widen the search · esc to clear the filter
 
 
 

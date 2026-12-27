@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/list"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -23,6 +25,46 @@ func inkedRow(t *testing.T, m Model, text string) string {
 	}
 	t.Fatalf("no row has %q:\n%s", text, listText(m))
 	return ""
+}
+
+// What 1.1.5's box found is found, and in its order, wherever a session lives: its own
+// ranking, over the label, the name and the folder, is what these are held to.
+func TestFinding_FindsAsTheBoxOf115Did(t *testing.T) {
+	const code = "/home/user/Code/"
+	sessions := []Session{
+		{Name: "portal-x7Kd9a", Label: "fix the build", Dir: code + "portal"},
+		{Name: "portal-b2", Dir: code + "portal/.claude/worktrees/picker"},
+		{Name: "site-c3", Label: "login page", Dir: code + "portal"},
+		{Name: "ledger-d4", Label: "ledger sync", Dir: code + "accounts"},
+		{Name: "accounts-e5", Label: "invoices", Dir: code + "ledger"},
+		{Name: "accounts-f6", Dir: code + "ledger"},
+		{Name: "pale-oar", Label: "Terminal", Dir: "/srv/tools/al"},
+		{Name: "bare"},
+	}
+	catalog := project.Catalog{Groups: []project.Group{{Name: "harbour", Folders: []string{code}}}}
+	for i := range sessions {
+		sessions[i].Project = sessions[i].Dir
+	}
+	m := listModel(t, prefs.ModeAll, 120, 40, sessions, catalog)
+	m.home = "/home/user"
+	m.rebuildSessionList()
+	var values, names []string
+	for _, row := range m.sessionList.all {
+		s := row.Session
+		values = append(values, strings.Join(resolver.SearchFields(m.home, resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir}), " "))
+		names = append(names, s.Name)
+	}
+	for _, text := range []string{"fix portal", "login code/portal", "portal/", "ledger", "ptl", "portal", "code", "al", "sync d4", "inv ledg", "e", "~/c", "acc", "xyz"} {
+		var want []string
+		for _, rank := range list.DefaultFilter(text, values) {
+			want = append(want, names[rank.Index])
+		}
+		got := strings.Fields(matchesOf(finding(m, text)))
+		among := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !slices.Contains(want, name) })
+		if !slices.Equal(among, want) {
+			t.Errorf("%q finds %q, want %q in that order", text, got, want)
+		}
+	}
 }
 
 func foldersHeld() ([]Session, project.Catalog) {
@@ -81,6 +123,28 @@ func TestFinding_MarksWhatMatched(t *testing.T) {
 	})
 }
 
+// A term that stands whole in the name and in where it lives is marked in both, and
+// letters that fall in two texts are marked in each, the folder standing in for where the
+// session lives where some fall in that.
+func TestFinding_MarksEachTextThatHasIt(t *testing.T) {
+	const code = "/home/user/code/"
+	in := func(dir, label string) Session {
+		return Session{Name: "x" + label[:1], Label: label, Project: code + dir, Dir: code + dir}
+	}
+	m := listModel(t, prefs.ModeAll, 120, 30, []Session{in("ledger", "ledger sync"), in("quay", "login")}, project.Catalog{})
+	m.home = "/home/user"
+	m.rebuildSessionList()
+	for text, want := range map[string]struct{ row, marked, shows string }{
+		"ledger":     {"ledger sync", "ledger|ledger", " ledger "},
+		"login quay": {"login", "login|quay", "~/code/quay"},
+	} {
+		row := inkedRow(t, finding(m, text), want.row)
+		if got := inkedAs(t, row, m.themeState.active.AccentAttention); got != want.marked || !strings.Contains(ansi.Strip(row), want.shows) {
+			t.Errorf("%q marks %q of %q, want %q and %q shown", text, got, ansi.Strip(row), want.marked, want.shows)
+		}
+	}
+}
+
 // A search from the shell marks every place its term stands whole.
 func TestFinding_MarksATermWherever(t *testing.T) {
 	sessions, catalog := foldersHeld()
@@ -109,7 +173,7 @@ func TestFinding_SaysWhatTheRowDoesNot(t *testing.T) {
 	}
 
 	deep := Session{Name: "one", Dir: "/srv/" + strings.Repeat("a-long-road/", 6) + "wharf/" + strings.Repeat("down-here/", 6) + "end"}
-	for width := placeWidth; width <= 120; width++ {
+	for width := 36; width <= 120; width++ {
 		m := finding(listModel(t, prefs.ModeAll, width, 30, []Session{deep}, project.Catalog{}), "wharf")
 		row := inkedRow(t, m, "one")
 		if got := inkedAs(t, row, m.themeState.active.AccentAttention); got != "wharf" || ansi.StringWidth(row) > m.contentWidth() {
@@ -231,7 +295,7 @@ func TestTheHeaderSaysHowManyAreHidden(t *testing.T) {
 		if got := inkedAs(t, m.sessionsHeader(), th.AccentAttention); got != "2 hidden" {
 			t.Errorf("%s: %q is in the colour of what wants attention, want 2 hidden alone", o.name, got)
 		}
-		for width := 60; width < wordWidth; width++ {
+		for width := 24; width < wordWidth; width++ {
 			got := headerText(listModel(t, o.order, width, 40, orderedSessions(), orderedCatalog("Lumen")))
 			if !strings.HasSuffix(strings.TrimRight(got, " "), " 2 hidden") || strings.Contains(got, "running") {
 				t.Errorf("%s: at %d cells the header is %q, want how many are hidden alone", o.name, width, got)
@@ -239,6 +303,17 @@ func TestTheHeaderSaysHowManyAreHidden(t *testing.T) {
 			if width >= 73 && !strings.Contains(got, "all  by state  by group  most recent") {
 				t.Errorf("%s: at %d cells the header is %q, want the four orders too", o.name, width, got)
 			}
+		}
+	}
+
+	for width := 24; width <= 120; width++ {
+		m := listModel(t, prefs.ModeMostRecent, width, 40, orderedSessions(), orderedCatalog("Lumen"))
+		if got := headerText(m); width < 41 == strings.Contains(got, "most recent") {
+			t.Errorf("at %d cells the header is %q, want the order named wherever it fits beside", width, got)
+		}
+		m, _ = pressKeys(m, press('m'))
+		if got := headerText(m); !strings.Contains(got, "2 hidden") {
+			t.Errorf("picking, at %d cells the header is %q", width, got)
 		}
 	}
 

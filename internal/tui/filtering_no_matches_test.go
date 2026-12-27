@@ -268,7 +268,7 @@ func TestAPickWhoseFilterLosesItsLastMatch(t *testing.T) {
 // Taking away a filter that has lost its last match goes back to the match the user left
 // the highlight on, wherever they put it there from, if that is on the list still.
 func TestAFilterThatLostItsLastMatchGoesBackToTheMatchTheUserLeft(t *testing.T) {
-	arrowedInTheBox := []tea.KeyPressMsg{keyUp, keyUp}
+	arrowedInTheBox := []tea.KeyPressMsg{keyDown, keyDown}
 	arrowedAfterTab := []tea.KeyPressMsg{keyTab, keyDown}
 	unlabelled := func(names ...string) func([]Session) []Session {
 		return func(sessions []Session) []Session {

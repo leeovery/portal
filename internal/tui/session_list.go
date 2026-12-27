@@ -229,8 +229,9 @@ func (l sessionList) find(id lineID) int {
 // relist gives the list its sessions arranged again. Rows that were in view stay
 // where they were on screen, as far as they can, and hold keeps the cursor on
 // what it was on, or, once that has gone, on the nearest after it still there, a
-// session's row for a session, else the last. Without hold, or from an empty list, no one has chosen a row,
-// so the cursor goes to the first.
+// session's row for a session, else the last. In another order one on a heading that
+// isn't there goes to the first session, as it does without hold, or from an empty list,
+// where no one has chosen a row.
 func (l *sessionList) relist(next arrangement, hold bool) {
 	was, held, chosen := l.lines(), l.fromCursor(), l.chosen
 	defer func() { l.chosen = chosen }()
@@ -241,9 +242,7 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 		l.focusFilter()
 	}
 	if l.SettingFilter() {
-		l.offset += l.drift(was)
-		l.scrollToCursor()
-		return
+		return // Its list is at its top.
 	}
 	if !hold || len(held) == 0 {
 		l.selectFirst()
@@ -255,6 +254,10 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 		l.offset += l.drift(was)
 	}
 	if l.moveTo(held[0]) {
+		return
+	}
+	if reordered && held[0].kind != lineSession {
+		l.selectFirst()
 		return
 	}
 	// A neighbour folded away has no line of its own to go to.
@@ -302,9 +305,9 @@ func (l sessionList) sought() sought {
 	return sought{text: l.query(), whole: l.query() == strings.TrimSpace(l.whole)}
 }
 
-// focusFilter opens the filter's box, the cursor then on nothing.
+// focusFilter opens the filter's box, the list at its top and the cursor on nothing.
 func (l *sessionList) focusFilter() {
-	l.state, l.cursor, l.away = list.Filtering, -1, lineID{}
+	l.state, l.cursor, l.away, l.offset = list.Filtering, -1, lineID{}, 0
 	l.input.CursorEnd()
 	l.input.Focus()
 }

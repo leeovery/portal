@@ -55,7 +55,7 @@ type section struct {
 	slept Slept
 }
 
-// key is what its fold is remembered by, the same whatever ended the sessions.
+// key is what its heading is told by, the same whatever ended the sessions.
 func (s section) key() string {
 	switch s.slept {
 	case SleptAtStop:

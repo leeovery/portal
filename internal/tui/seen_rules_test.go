@@ -31,9 +31,8 @@ import (
 //     gives them another list.
 //  4. The keys that act on the highlight act on its line. They rest for 300 ms once
 //     anything but the user has moved it: a change, or one behind a cover, from when that
-//     closes. Enter in a pick opens those marked, whatever is highlighted and rested or
-//     not, but on a list with headings, where it may have been meant for one, it rests
-//     too.
+//     closes. Enter in a pick opens those marked, whatever is highlighted, and rested or
+//     not.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts the
 //     highlight on a line: a tap, or a key that hands the keys to what a filter found. A
 //     key that leaves the highlight where a change put it, the band's Esc among them,
@@ -41,18 +40,16 @@ import (
 //     for 300 ms from itself, but never past 600 ms after that rest began.
 //  6. While a filter's box is open no line is highlighted, and no key is of one: each
 //     that types goes in it. Enter, Tab and the arrows hand the keys to what it found,
-//     the highlight on the first, or by an arrow up the last, of those on the list as the
-//     user saw it, in the picture. Where that is on no line now it is the first, or the
-//     last, there is, and the keys rest. With nothing found they do nothing. A tap on a
-//     line hands them over too. Once the last thing found goes the box is open again, by
-//     itself. Taking a filter away chooses no line, and ends no rest. The highlight goes
+//     the highlight on the first of those on the list as the user saw it, in the picture.
+//     Where that is on no line now it is the first there is, and the keys rest. With
+//     nothing typed, or nothing found, they do nothing. A tap on a line hands them over
+//     too. Once the last thing found goes the box is open again, by itself. Taking a filter away chooses no line, and ends no rest. The highlight goes
 //     back to the match the user left it on: the one it was on last as the keys were the
 //     list's. Where that isn't on the list, being in a hidden group or gone, or there was
 //     none, it goes to the line the filter began on. Either may be folded away under its
 //     heading, which is then where it goes. The keys rest from then where the highlight
 //     isn't on the match the user left it on or, with none, where the line the filter
-//     began on has gone, so the list picks. With nothing typed, handing the keys over is
-//     only that.
+//     began on has gone, so the list picks.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
@@ -229,14 +226,11 @@ func (f frame) stops() []lineID {
 	return stops
 }
 
-// end is the first line the highlight can be on, or the last.
-func (f frame) end(last bool) lineID {
+// first is the first line the highlight can be on.
+func (f frame) first() lineID {
 	stops := f.stops()
-	switch {
-	case len(stops) == 0:
+	if len(stops) == 0 {
 		return lineID{}
-	case last:
-		return stops[len(stops)-1]
 	}
 	return stops[0]
 }
@@ -439,14 +433,14 @@ func takenAway(was, is frame) bool {
 	return is.filter == "" && !is.typing && (typed || was.typing)
 }
 
-// browses is a key that hands the keys from a filter's box to what it found, the first
-// of that or the last, and where it takes the highlight.
-func (h *hand) browses(is frame, last bool) lineID {
-	to, seen := is.end(last), is
+// browses is a key that hands the keys from a filter's box to the first of what it found,
+// and where it takes the highlight.
+func (h *hand) browses(is frame) lineID {
+	to, seen := is.first(), is
 	if len(h.frames) > 0 {
 		seen = h.frames[0].frame
 	}
-	meant := seen.end(last)
+	meant := seen.first()
 	if is.has(meant) {
 		to = meant
 	}
@@ -455,7 +449,7 @@ func (h *hand) browses(is frame, last bool) lineID {
 		h.rest()
 	}
 	for i, f := range h.frames {
-		h.frames[i].aim, h.frames[i].aimedAt = f.end(last), h.now
+		h.frames[i].aim, h.frames[i].aimedAt = f.first(), h.now
 	}
 	return to
 }

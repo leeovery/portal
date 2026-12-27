@@ -3,6 +3,8 @@ package tui
 import (
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -47,6 +49,31 @@ func (f folds) keys(kind lineKind) []string {
 	return keys
 }
 
+// at is f as it is after stop: what ran until then folded only if it was since, and those
+// asleep before as any asleep are.
+func (f folds) at(stop Stop) folds {
+	now := f.forgetStops(section{state: stateAsleep, slept: SleptAtStop}.line())
+	for _, slept := range []Slept{SleptAtStop, SleptBefore} {
+		line := section{state: stateAsleep, slept: slept}.line()
+		now = now.with(line, f[stop.foldLine(line)])
+	}
+	return now
+}
+
+// foldLine is what the fold of heading is kept by. What a stop ended is that stop's, so
+// the next opens it, and what was asleep already is asleep still.
+func (s Stop) foldLine(heading lineID) lineID {
+	switch heading {
+	case section{state: stateAsleep, slept: SleptAtStop}.line():
+		if !s.At.IsZero() {
+			heading.key += " " + s.At.UTC().Format(time.RFC3339)
+		}
+	case section{state: stateAsleep, slept: SleptBefore}.line():
+		return section{state: stateAsleep}.line()
+	}
+	return heading
+}
+
 // with is f with heading folded, or open.
 func (f folds) with(heading lineID, folded bool) folds {
 	next := folds{}
@@ -57,6 +84,20 @@ func (f folds) with(heading lineID, folded bool) folds {
 		delete(next, heading)
 	}
 	return next
+}
+
+// forgetStops is f without the folds of what any stop ended, where line is of one: only
+// the last has a heading.
+func (f folds) forgetStops(line lineID) folds {
+	stopped := section{state: stateAsleep, slept: SleptAtStop}.line()
+	ofStop := func(id lineID) bool { return id.kind == stopped.kind && strings.HasPrefix(id.key, stopped.key) }
+	if !ofStop(line) {
+		return f
+	}
+	kept := folds{}
+	maps.Copy(kept, f)
+	maps.DeleteFunc(kept, func(id lineID, _ bool) bool { return ofStop(id) })
+	return kept
 }
 
 // renamed is f with the group n names folded as it was, under its new name. One made
@@ -104,7 +145,8 @@ func (m Model) foldHeading(h HeadingItem) Model {
 }
 
 func (m *Model) setFolded(heading lineID, folded bool) {
-	m.changeFolds(func(all folds) folds { return all.with(heading, folded) })
+	line := m.stop.foldLine(heading)
+	m.changeFolds(func(all folds) folds { return all.forgetStops(line).with(line, folded) })
 	m.rebuildSessionList()
 }
 

@@ -49,7 +49,10 @@ func orderFrom(order prefs.SessionListMode, steps int) prefs.SessionListMode {
 func (m Model) sessionsHeader() string {
 	th, w := m.themeState.active, m.contentWidth()
 	left := m.headerLead()
-	room, note := w-lipgloss.Width(left), m.sessionsNote()
+	room, note, hidden := w-lipgloss.Width(left), m.sessionsNote(), m.hiddenNote()
+	if len(hidden) > 0 {
+		room -= 1 + cellsOf(hidden)
+	}
 	if m.finding() && len(note) > 0 {
 		if beside := room - noteGap - cellsOf(note); beside >= leastFindCells {
 			room = beside
@@ -58,7 +61,7 @@ func (m Model) sessionsHeader() string {
 		}
 	}
 	left += m.shownInHeader(room)
-	if hidden := m.hiddenNote(); len(hidden) > 0 && w-lipgloss.Width(left) < 1+cellsOf(note) {
+	if len(hidden) > 0 && w-lipgloss.Width(left) < 1+cellsOf(note) {
 		note = hidden
 	}
 	return headerRow(left, m.inHeader(note), w, th, m.colourless)
@@ -74,10 +77,15 @@ func (m Model) inHeader(parts []inkedText) string {
 	return drawn.String()
 }
 
-// headerLead is the wordmark, and the gap after it.
+// headerLead is the wordmark, and the gap after it. With no room beside it for how many
+// sessions are hidden, it is the wordmark's short form.
 func (m Model) headerLead() string {
 	th := m.themeState.active
-	wordmark := headerWordmark(m.contentWidth(), headerStyle(th.AccentPrimary, th, m.colourless).Bold(true), th, m.colourless)
+	room := m.contentWidth()
+	if hidden := m.hiddenNote(); len(hidden) > 0 {
+		room -= headerGap + 1 + cellsOf(hidden)
+	}
+	wordmark := headerWordmark(room, headerStyle(th.AccentPrimary, th, m.colourless).Bold(true), th, m.colourless)
 	return wordmark + headerCanvasBg(th, m.colourless).Render(spaces(headerGap))
 }
 
@@ -131,13 +139,18 @@ type placedOrder struct {
 }
 
 // placedOrders are the orders the header names: every one, or where they don't fit
-// beside how many sessions are hidden the one in use alone, cut to the room there is.
+// beside how many sessions are hidden the one in use alone, or none. With none hidden the
+// one in use is cut to the room there is.
 func (m Model) placedOrders() []placedOrder {
 	if !m.namesOrders() {
 		return nil
 	}
 	start, end := Hinset+lipgloss.Width(m.headerLead()), Hinset+m.contentWidth()
 	at := start
+	hidden := m.hiddenNote()
+	if len(hidden) > 0 {
+		end -= 1 + cellsOf(hidden)
+	}
 	var all, inUse []placedOrder
 	for _, o := range orderNames {
 		cells := lipgloss.Width(m.orderInHeader(o))
@@ -147,11 +160,11 @@ func (m Model) placedOrders() []placedOrder {
 			inUse = append(inUse, placedOrder{o, start, min(start+cells, max(start, end))})
 		}
 	}
-	if hidden := m.hiddenNote(); len(hidden) > 0 {
-		end -= 1 + cellsOf(hidden)
-	}
-	if at <= end {
+	switch {
+	case at <= end:
 		return all
+	case len(hidden) > 0 && start+lipgloss.Width(m.orderInHeader(inUse[0].namedOrder)) > end:
+		return nil
 	}
 	return inUse
 }
@@ -233,7 +246,7 @@ func (m Model) hiddenNote() []inkedText {
 
 func (m Model) filterStyles(styles textinput.Styles) textinput.Styles {
 	th := m.themeState.active
-	styles.Focused.Text = headerStyle(th.AccentAttention, th, m.colourless).Bold(true)
+	styles.Focused.Text = headerStyle(th.AccentAttention, th, m.colourless)
 	styles.Cursor.Blink = false
 	styles.Cursor.Color = lipgloss.NoColor{}
 	if !m.colourless {

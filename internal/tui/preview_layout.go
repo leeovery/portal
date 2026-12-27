@@ -94,9 +94,16 @@ func (m Model) previewRoom() int {
 // off it, whatever the list does, and again once they step back.
 func (m Model) watchesTaken() bool { return m.watchingTaken && !m.watchedOff }
 
-// previewed is the session the preview is of: the one highlighted.
+// previewed is the session the preview is of: the one highlighted, or while the find box
+// is open, with none, the first the list shows.
 func (m Model) previewed() (s Session, ok bool) {
-	row, ok := m.highlighted().(SessionItem)
+	on := m.highlighted()
+	if items := m.sessionList.VisibleItems(); m.sessionList.SettingFilter() && on == nil {
+		if first := slices.IndexFunc(items, isSessionItem); first >= 0 {
+			on = items[first]
+		}
+	}
+	row, ok := on.(SessionItem)
 	return row.Session, ok
 }
 
@@ -144,22 +151,26 @@ func (m Model) togglePreview() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// previewScroll is a way to scroll the preview: the keys for it, and how they move it in
-// room rows.
+// previewScroll is a way to scroll the preview, by moves it, in room rows. keys do it
+// anywhere, and offBox unless a filter's box is open, which they type or edit in.
 type previewScroll struct {
-	keys []string
-	by   func(p *previewPane, room int)
+	keys, offBox []string
+	by           func(p *previewPane, room int)
 }
 
 var previewScrolls = []previewScroll{
 	{keys: []string{"shift+up"}, by: func(p *previewPane, room int) { p.scrollBy(-1, room) }},
 	{keys: []string{"shift+down"}, by: func(p *previewPane, room int) { p.scrollBy(+1, room) }},
-	{keys: []string{"pgup", "ctrl+up", "b"}, by: func(p *previewPane, room int) { p.scrollBy(-room, room) }},
-	{keys: []string{"pgdown", "ctrl+down", "f"}, by: func(p *previewPane, room int) { p.scrollBy(+room, room) }},
-	{keys: []string{"u", "ctrl+u"}, by: func(p *previewPane, room int) { p.scrollBy(-room/2, room) }},
-	{keys: []string{"d", "ctrl+d"}, by: func(p *previewPane, room int) { p.scrollBy(+room/2, room) }},
-	{keys: []string{"home"}, by: (*previewPane).scrollToTop},
-	{keys: []string{"end"}, by: func(p *previewPane, room int) { p.scrollBy(len(p.lines), room) }},
+	{keys: []string{"pgup", "ctrl+up"}, offBox: []string{"b"}, by: func(p *previewPane, room int) { p.scrollBy(-room, room) }},
+	{keys: []string{"pgdown", "ctrl+down"}, offBox: []string{"f"}, by: func(p *previewPane, room int) { p.scrollBy(+room, room) }},
+	{offBox: []string{"u", "ctrl+u"}, by: func(p *previewPane, room int) { p.scrollBy(-room/2, room) }},
+	{offBox: []string{"d", "ctrl+d"}, by: func(p *previewPane, room int) { p.scrollBy(+room/2, room) }},
+	{offBox: []string{"home"}, by: (*previewPane).scrollToTop},
+	{offBox: []string{"end"}, by: func(p *previewPane, room int) { p.scrollBy(len(p.lines), room) }},
+}
+
+func (s previewScroll) is(key string, boxOpen bool) bool {
+	return slices.Contains(s.keys, key) || !boxOpen && slices.Contains(s.offBox, key)
 }
 
 // scrollPreview moves the preview as key asks, reporting whether key is one of
@@ -169,11 +180,11 @@ func (m *Model) scrollPreview(key tea.KeyPressMsg) bool {
 	if m.previewForm() == previewNowhere {
 		return false
 	}
-	i := slices.IndexFunc(previewScrolls, func(s previewScroll) bool { return slices.Contains(s.keys, key.String()) })
+	i := slices.IndexFunc(previewScrolls, func(s previewScroll) bool { return s.is(key.String(), m.sessionList.SettingFilter()) })
 	if i < 0 {
 		return false
 	}
-	if m.chosenItem() != nil {
+	if _, on := m.previewed(); on && !m.keysRest() {
 		previewScrolls[i].by(&m.preview, m.previewRoom())
 	}
 	return true

@@ -171,7 +171,7 @@ func (m Model) aliasesByFolder() map[string][]string {
 // matches reports whether f's folder, its group or any of its names has the letters of
 // want, as the list's box finds a session, and how well the best of them does.
 func (m Model) matches(f startFolder, names []string, want string) (score int, ok bool) {
-	for _, text := range append(names, f.dir, m.shortDir(f.dir), m.places.index.Group(f.placed)) {
+	for _, text := range append(names, m.shortDir(f.dir), m.places.index.Group(f.placed)) {
 		if found, has := fuzzily(want, text); has && (!ok || found.score > score) {
 			score, ok = found.score, true
 		}

@@ -81,7 +81,7 @@ func (m Model) working(entries []keymapEntry) []keymapEntry {
 func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
 	entries = m.working(entries)
 	heading, ok := m.highlighted().(HeadingItem)
-	if !ok {
+	if !ok || m.multiSelectMode {
 		return entries
 	}
 	does := "fold"

@@ -327,6 +327,15 @@ func TestTheFoldersChangedBehindAProjectsCard(t *testing.T) {
 	}
 }
 
+// A folder is found by its path as it is shown, so the letters of the home folder are none
+// of it.
+func TestNoFolderIsFoundByTheHomeFoldersName(t *testing.T) {
+	m := typeKeys(t, newCardStage().open(t), "user")
+	if got := m.offers().dirs; len(got) != 0 {
+		t.Errorf("user offers %q, want none", got)
+	}
+}
+
 func TestASpaceTypedInTheNewSessionCardChoosesNoFolder(t *testing.T) {
 	m, _ := pressKeys(newCardStage().open(t), down(), down(), press(' '))
 	if got := m.newSession.list.at; got != "/home/user/code/harbour/web" {

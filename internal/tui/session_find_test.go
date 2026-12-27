@@ -26,8 +26,8 @@ func finding(m Model, text string) Model {
 
 func matchesOf(m Model) string { return itemsOf(m.sessionList.VisibleItems()) }
 
-// Every text a session is known by finds it, by its letters in order whatever comes
-// between and whatever their case, and nothing else does.
+// Every text a session is known by finds it, joined as one, by its letters in order
+// whatever comes between and whatever their case, and nothing else does.
 func TestFinding_ByWhatASessionShowsItselfBy(t *testing.T) {
 	sessions := []Session{
 		{Name: "api-x7Kd9a", Label: "Ledger sync", Project: acmeAPI, Dir: "/home/user/work/tree"},
@@ -44,11 +44,12 @@ func TestFinding_ByWhatASessionShowsItselfBy(t *testing.T) {
 		"x7kd":   "api-x7Kd9a",                          // its name
 		"~/work": "api-x7Kd9a", "/srv/ch": "chart-e5f6", // its folder
 		"notes": "blog-c3d4",                                                    // its project
-		"acme":  "api-x7Kd9a", "lumen": "chart-e5f6", "Lumen/app": "chart-e5f6", // its group, a hidden one's too
+		"acme/api": "api-x7Kd9a", "lumen": "chart-e5f6", "Lumen/app": "chart-e5f6", // its group, a hidden one's too
 		" blog ": "blog-c3d4",                                                // the spaces about it are no part of it
-		"lgr":    "api-x7Kd9a", "lumenapp": "chart-e5f6", "a7": "api-x7Kd9a", // scattered
-		"rgl": "", "ledgerr": "", // out of order, or not all there
-		"blog lumen": "", // each from a text of its own
+		"lgy":    "api-x7Kd9a", "lumenapp": "chart-e5f6", "a7": "api-x7Kd9a", // scattered
+		"zyx": "", "ledgerrrrrr": "", // out of order, or not all there
+		"sync x7": "api-x7Kd9a", "blog notes": "blog-c3d4", // from two of its texts, and out of order from none
+		"notes blog": "",
 	} {
 		if got := matchesOf(finding(m, text)); got != want {
 			t.Errorf("%q finds %q, want %q", text, got, want)
@@ -182,9 +183,6 @@ func TestFinding_TheKeys(t *testing.T) {
 			m := finding(list1(t), "a")
 			items := m.sessionList.VisibleItems()
 			want := items[0]
-			if key == keyUp {
-				want = items[len(items)-1]
-			}
 			m, cmd := pressKeys(m, key)
 			if m.sessionList.FilterState() != list.FilterApplied || idOf(m.highlighted()) != idOf(want) || m.selected != "" || quits(cmd) {
 				t.Errorf("the highlight is on %v, the box open %v, opened %q; want %v and nothing opened", idOf(m.highlighted()), m.sessionList.SettingFilter(), m.selected, idOf(want))
@@ -198,13 +196,31 @@ func TestFinding_TheKeys(t *testing.T) {
 		})
 	}
 
-	t.Run("with nothing typed they only close it", func(t *testing.T) {
-		for _, key := range []tea.KeyPressMsg{keyEnter, keyTab, keyDown, keyUp, keyEsc} {
-			m, cmd := pressKeys(finding(list1(t), ""), key)
-			if m.finding() || m.selected != "" || quits(cmd) {
-				t.Errorf("%s opened %q, finding %v", key, m.selected, m.finding())
+	t.Run("with nothing typed they do nothing, and Esc goes back", func(t *testing.T) {
+		for _, text := range []string{"", "  "} {
+			for _, key := range []tea.KeyPressMsg{keyEnter, keyTab, keyDown, keyUp, pageDownKey} {
+				m, cmd := pressKeys(finding(list1(t), text), key)
+				if !m.sessionList.SettingFilter() || m.highlighted() != nil || m.selected != "" || quits(cmd) {
+					t.Errorf("%q, %s opened %q, the box open %v", text, key, m.selected, m.sessionList.SettingFilter())
+				}
+				m, _ = pressKeys(m, keyEsc)
+				requireCursorRow(t, m, "hero")
 			}
-			requireCursorRow(t, m, "hero")
+		}
+	})
+
+	t.Run("it takes the list to its top", func(t *testing.T) {
+		m := listModel(t, prefs.ModeAll, 100, 16, workingSessions(40), project.Catalog{})
+		m.moveSessionCursor("s39")
+		if m.sessionList.offset == 0 {
+			t.Fatal("setup: the list isn't scrolled")
+		}
+		m, _ = pressKeys(m, keySlash)
+		if row := rowWith(t, m, "s00"); row == "" || m.sessionList.offset != 0 {
+			t.Errorf("the list is scrolled %d lines down", m.sessionList.offset)
+		}
+		if m, _ = pressKeys(m, keyEsc); selectedSessionName(t, m) != "s39" {
+			t.Errorf("esc goes back to %s, want s39", selectedSessionName(t, m))
 		}
 	})
 
@@ -241,21 +257,18 @@ func TestFinding_TheKeys(t *testing.T) {
 		requireCursorRow(t, m, "hero")
 	})
 
-	for name, m := range map[string]Model{
-		"typed, then Tab": func() Model { m, _ := pressKeys(finding(list1(t), "  "), keyTab); return m }(),
-		"opened on":       func() Model { m := list1(t); m.sessionList.filterTo("  ", list.FilterApplied); return m }(),
-	} {
-		t.Run("spaces alone, "+name+", are nothing to find", func(t *testing.T) {
-			next, _ := m.Update(SessionsMsg{Sessions: orderedSessions()})
-			got := next.(Model)
-			if got.sessionList.FilterState() != list.Unfiltered || got.sessionList.FilterValue() != "" || strings.Contains(headerText(got), "/ ") {
-				t.Errorf("after the list changed it is %v by %q, the header %q, want the list its own and nothing found by", got.sessionList.FilterState(), got.sessionList.FilterValue(), headerText(got))
-			}
-			if len(sessionsAmong(got.sessionList.VisibleItems())) != 10 {
-				t.Errorf("the list shows %q, want all of it", matchesOf(got))
-			}
-		})
-	}
+	t.Run("spaces alone, opened on, are nothing to find", func(t *testing.T) {
+		m := list1(t)
+		m.sessionList.filterTo("  ", list.FilterApplied)
+		next, _ := m.Update(SessionsMsg{Sessions: orderedSessions()})
+		got := next.(Model)
+		if got.sessionList.FilterState() != list.Unfiltered || got.sessionList.FilterValue() != "" || strings.Contains(headerText(got), "/ ") {
+			t.Errorf("after the list changed it is %v by %q, the header %q, want the list its own and nothing found by", got.sessionList.FilterState(), got.sessionList.FilterValue(), headerText(got))
+		}
+		if len(sessionsAmong(got.sessionList.VisibleItems())) != 10 {
+			t.Errorf("the list shows %q, want all of it", matchesOf(got))
+		}
+	})
 
 	t.Run("in a pick, Enter hands them back for the matches to be marked", func(t *testing.T) {
 		m, _ := pressKeys(list1(t), press('m'))

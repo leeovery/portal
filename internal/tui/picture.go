@@ -78,14 +78,11 @@ func (p picture) on(x, y int) place {
 	return place{}
 }
 
-// end is the first of what the highlight can rest on, or the last, none for none.
-func (p picture) end(last bool) lineID {
+// first is the first of what the highlight can rest on, none for none.
+func (p picture) first() lineID {
 	stops := p.stops()
-	switch {
-	case len(stops) == 0:
+	if len(stops) == 0 {
 		return lineID{}
-	case last:
-		return stops[len(stops)-1]
 	}
 	return stops[0]
 }

@@ -276,14 +276,21 @@ func TestPreview_AsksNothingOfASessionButItsHistory(t *testing.T) {
 	})
 }
 
-// While a name is typed no session is highlighted, so it shows none until one is gone to.
-func TestPreview_ShowsAMatchOnceItIsGoneTo(t *testing.T) {
+// While a name is typed it shows the first match, its name in the title, though no row is
+// highlighted, and with no match none.
+func TestPreview_ShowsTheFirstMatchWhileFinding(t *testing.T) {
 	live(t, 120, stepSessions("alpha", "bravo", "charlie"), func(p *livePicker) {
 		p.press(keySpaceMsg(), keyRune('/'), keyRune('c'), keyRune('h'))
 		p.wait(previewSettle)
 
+		p.shows("the screen of charlie")
+		if got := drawn(p.Model); !strings.Contains(got, "preview charlie") || p.highlighted() != nil {
+			t.Errorf("want charlie in the title, and no row highlighted:\n%s", got)
+		}
+		p.press(keyRune('z'))
+		p.wait(previewSettle)
 		p.shows(previewNoSession)
-		p.press(keyEnter)
+		p.press(tea.KeyPressMsg{Code: tea.KeyBackspace}, keyEnter)
 		p.wait(previewSettle)
 		p.shows("the screen of charlie")
 		if got := p.sessionList.FilterValue(); got != "ch" {
@@ -547,18 +554,29 @@ func TestPreview_ItsScrollKeysDoNothingOnceItIsClosed(t *testing.T) {
 	}
 }
 
-// While the text to find by is typed the keys are the text's, those that scroll among
-// them, and no session is highlighted to preview.
-func TestPreview_ScrollsNothingWhileFinding(t *testing.T) {
+// Home and End are the text's while it is typed, as are the letters that page and the
+// ctrl keys that edit it; shift and an arrow are not, nor a page's own keys.
+func TestPreview_ScrollsWhileFinding(t *testing.T) {
 	sessions := stepSessions("alpha", "bravo")
 	m := listModel(t, prefs.ModeMostRecent, 120, 30, sessions, project.Catalog{})
 	m.history = newPreviewHistory(historyFor(t, numbered(1, 200), sessions))
 	m, _ = pressKeys(openPreviewOn(t, m), keyRune('/'), keyRune('a'))
-	before := drawn(m)
-	for _, key := range []tea.KeyPressMsg{shiftUp, shiftDown, pgUp, pgDown} {
-		if after, _ := pressKeys(m, key); drawn(after) != before {
-			t.Errorf("%s drew\n%s", key, drawn(after))
-		}
+	foot := previewTop(m)
+
+	if m, _ = pressKeys(m, keyHome); previewTop(m) != foot {
+		t.Errorf("Home scrolled the preview to %d", previewTop(m))
+	}
+	if m, _ = pressKeys(m, shiftUp); previewTop(m) != foot-1 {
+		t.Errorf("shift+↑ left the first line in view at %d, want %d", previewTop(m), foot-1)
+	}
+	if m, _ = pressKeys(m, pgUp); previewTop(m) != foot-1-m.previewRoom() {
+		t.Errorf("PgUp left the first line in view at %d, want a page up from %d", previewTop(m), foot-1)
+	}
+	if m, _ = pressKeys(m, pgDown, pgDown); previewTop(m) != foot {
+		t.Errorf("PgDn left the first line in view at %d, want the foot, %d", previewTop(m), foot)
+	}
+	if !m.sessionList.SettingFilter() || m.sessionList.FilterValue() != "a" {
+		t.Errorf("the filter holds %q, typing %v; want it as it was", m.sessionList.FilterValue(), m.sessionList.SettingFilter())
 	}
 	if m, _ = pressKeys(m, keyEnd, keyRune('b'), keyRune('f'), keyRune('u'), keyRune('d')); m.sessionList.FilterValue() != "abfud" {
 		t.Errorf("b, f, u and d leave the box holding %q, want them typed", m.sessionList.FilterValue())

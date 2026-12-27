@@ -113,12 +113,12 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 
 By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `►` one folded. The highlight stops on headings as it does on sessions.
 
-- **`Enter`, or a tap,** folds the heading's sessions away, or opens them again.
+- **`Enter`, or a tap,** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) only a tap does.
 - **A folded one** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`. By state only the headings [after a restart](#after-a-restart) need to.
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading.
 
-Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson).
+Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson). What a restart stopped is folded until the next restart.
 
 ### After a restart
 
@@ -141,16 +141,15 @@ Portal remembers what you hide. With no groups at all, everything is under `NO G
 
 ## Finding a session
 
-`/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. A session matches on its label, name, directory, project or group, each on its own.
+`/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. It looks in a session's label, name, directory, group and project, together, so `fix portal` finds the session labelled `fix` in a `portal` directory.
 
 The matches are one list, the best first, and the letters that matched stand out in each. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
 
-While you type, no match is highlighted, and every key that types goes in the box, `?` included:
+While you type, no match is highlighted, and every key that types goes in the box, `?` included. An open preview beside the list shows the first match.
 
 | Key | Action |
 |---|---|
-| `Enter`, `Tab`, `↓` | Browse the matches, from the first |
-| `↑` | Browse them from the last |
+| `Enter`, `Tab`, `↑` / `↓` | Browse the matches, from the first |
 | `Esc` | Clear it, back to the list as it was. As you browse, `Esc` closes an open preview first |
 
 Browsing, the list's own keys work on the matches: `Enter` opens one, and `Space`, `z`, `k` and the rest do as they always do. `/` goes back to the box, and `Esc` clears it, leaving the highlight on the session it was on.
@@ -324,7 +323,7 @@ A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it,
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.
 - One that has ended renders `(session gone)`.
-- A heading renders `(no session here)`, as does the list while you type in the finding box.
+- A heading renders `(no session here)`.
 
 Each stays only until there is something to show. The preview keeps reading, so a session that comes back to life shows in it. A read that fails once the preview shows the session leaves what it shows as it was, with two exceptions:
 

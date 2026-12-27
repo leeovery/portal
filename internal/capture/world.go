@@ -310,7 +310,7 @@ func sessionsFindingPhoneFixture() *Fixture {
 
 func sessionsFindingNothingFixture() *Fixture {
 	fx := sessionsFindingFixture()
-	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("zebra")
+	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("jupiter")
 	return fx
 }
 

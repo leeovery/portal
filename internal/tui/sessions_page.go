@@ -105,7 +105,7 @@ func (m *Model) rebuildSessionList() {
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups(), m.alone), m.cursorHeld())
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds.at(m.stop), m.hiddenGroups(), m.alone), m.cursorHeld())
 	m.applySessionListSize()
 }
 
@@ -243,13 +243,13 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if keyIsCtrlC(msg) {
 			return m.quit()
 		}
+		if m.scrollPreview(msg) {
+			return m, nil
+		}
 		// While finding, a letter is text to find by, and the rune cases below all
 		// depend on this guard.
 		if m.sessionList.SettingFilter() {
 			return m.typeInFindBox(msg)
-		}
-		if m.scrollPreview(msg) {
-			return m, nil
 		}
 		if isRuneKey(msg, "?") {
 			m.modal, m.helpScroll = modalHelp, 0
@@ -329,19 +329,16 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// handleListEnter folds or opens a heading, and on any other line opens the session, or
-// in a pick those marked.
+// handleListEnter opens the sessions marked in a pick, wherever the highlight is, and
+// otherwise folds or opens a heading, and opens a session.
 func (m Model) handleListEnter() (tea.Model, tea.Cmd) {
-	heading, onHeading := m.chosenItem().(HeadingItem)
-	switch {
-	case onHeading:
-		return m.foldHeading(heading), nil
-	case !m.multiSelectMode:
-		return m.handleSessionListEnter()
-	case m.sessionList.headed() && m.keysRest():
-		return m, nil // It may have been meant for a heading.
+	if m.multiSelectMode {
+		return m.handleMultiSelectEnter()
 	}
-	return m.handleMultiSelectEnter()
+	if heading, ok := m.chosenItem().(HeadingItem); ok {
+		return m.foldHeading(heading), nil
+	}
+	return m.handleSessionListEnter()
 }
 
 // handleOrderKey puts the list in order to. Behind a filter no order shows, so it does

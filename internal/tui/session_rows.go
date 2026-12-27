@@ -300,6 +300,10 @@ func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 
 	at := r.columnsFor(look, r.width-edgeCells-max(ageCells, ansi.StringWidth(age.text))-cellGap)
 	inName, inPlace := r.sought.marked(item)
+	unsaid := len(inPlace.at) > 0 && inPlace.cell == noCell
+	if unsaid && at.place == 0 {
+		at = at.withPlace()
+	}
 	r.putFound(at.nameEnd, name, s.DisplayName(), inName)
 	if at.place > 0 {
 		place := item.Place
@@ -307,7 +311,7 @@ func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 			place.Group = ""
 		}
 		r.to(at.place)
-		if len(inPlace.at) > 0 && inPlace.cell == noCell {
+		if unsaid {
 			r.putAround(at.placeEnd, detail, inPlace)
 		} else {
 			r.putFound(at.placeEnd, detail, place.String(), inPlace.at)
@@ -352,6 +356,14 @@ func (r *rowCells) columnNames(groupSaid bool) {
 // rowColumns are where a row's cells start and end, zero for one it leaves out.
 type rowColumns struct {
 	nameEnd, place, placeEnd, word, end int
+}
+
+// withPlace is c, which has no room for where a session lives, with half its name's to say
+// what it was found by.
+func (c rowColumns) withPlace() rowColumns {
+	c.place, c.placeEnd = (nameColumn+c.nameEnd+cellGap)/2, c.nameEnd
+	c.nameEnd = c.place - cellGap
+	return c
 }
 
 // wasCells is the room the longest word on what a session was doing takes.
