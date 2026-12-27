@@ -1,6 +1,7 @@
 package zmx_test
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/foreground"
@@ -72,7 +74,7 @@ func TestJobs(t *testing.T) {
 		{"but what the last line of its startup files runs", []zmx.Process{
 			run(leading(pid, pid, "bash", ""), 0, "-bash"), run(child(inner, pid, pid, "npm", ""), 1, "npm"),
 		}, there(job("npm", inner, 1))},
-		{"but a program in the shell's own group , as a substitution's is", []zmx.Process{
+		{"but a program in the shell's own group that reads the terminal", []zmx.Process{
 			run(leading(pid, pid, "bash", ""), 0, "-bash"), run(child(inner, pid, pid, "make", ""), 60, "make"),
 		}, there(job("make", inner, 60))},
 		{"a program just started, in a session just made", []zmx.Process{behind(agent), run(child(agent, pid, agent, "node", ""), 1, "npm run dev --token=hunter2", "")}, there(job("npm", agent, 1))},
@@ -125,6 +127,19 @@ func TestJobs(t *testing.T) {
 		{"a program of no name", []zmx.Process{behind(agent), run(child(agent, pid, agent, "agent", ""), 1)}, there(job("", agent, 1))},
 		{"nothing of what Portal has a session wait under", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "state", "await-terminal")}, there()},
 		{"nothing of the Portal that asks, run in the session", []zmx.Process{behind(os.Getpid()), run(child(os.Getpid(), pid, os.Getpid(), "portal", ""), 1, "portal", "snooze", "work")}, there()},
+		{"but it there, where a shell given a command has more to run", []zmx.Process{
+			behind(inner), run(child(inner, pid, inner, "bash", ""), 1, "bash", "-c", "portal snooze work; make"), run(child(os.Getpid(), inner, inner, "portal", ""), 2, "portal", "snooze", "work"),
+		}, there(job("", os.Getpid(), 2))},
+		{"or the shell that one opened a prompt from", []zmx.Process{
+			behind(os.Getpid()), run(child(inner, pid, inner, "bash", ""), 1, "bash", "-c", "zsh; make"), run(child(agent, inner, agent, "zsh", ""), 2, "zsh"),
+			run(child(os.Getpid(), agent, os.Getpid(), "portal", ""), 3, "portal", "snooze", "work"),
+		}, there(job("", os.Getpid(), 3))},
+		{"or a subshell has", []zmx.Process{
+			behind(inner), forked(run(child(inner, pid, inner, "zsh", ""), 1, "-zsh")), run(child(os.Getpid(), inner, inner, "portal", ""), 2, "portal", "snooze", "work"),
+		}, there(job("", os.Getpid(), 2))},
+		{"or a script, by its name", []zmx.Process{
+			behind(inner), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(os.Getpid(), inner, inner, "portal", ""), 2, "portal", "snooze", "work"),
+		}, there(job("deploy.sh", os.Getpid(), 2))},
 		{"but Portal's picker, which can't be named", []zmx.Process{behind(agent), run(child(agent, pid, agent, "portal", ""), 1, "/opt/homebrew/bin/portal", "open")}, there(job("", agent, 1))},
 		{"a session whose own process is ending, a program there yet", []zmx.Process{exiting(prompt), run(child(agent, pid, pid, "make", ""), 1, "make")}, untold},
 		{"nothing of one suspended that is exiting", []zmx.Process{prompt, exiting(stopped(run(child(agent, pid, agent, "vim", ""), 1, "vim")))}, there()},
@@ -146,6 +161,20 @@ func TestJobs(t *testing.T) {
 		})
 	}
 
+	t.Run("its reads are bounded together", func(t *testing.T) {
+		b := newBackend(t, "/tmp/zx-jobs")
+		zmx.ShortenCeilings(b, 50*time.Millisecond)
+		procs := []zmx.Process{prompt}
+		for i := range 30 {
+			procs = append(procs, stopped(failing(run(child(200+i, pid, 200+i, "vim", ""), 1), errors.New("EINVAL"))))
+		}
+		zmx.FakeProcesses(b, procs, nil)
+		began := time.Now()
+		if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid}); err != nil || !got.Untold || time.Since(began) > time.Second {
+			t.Errorf("Jobs = %+v, %v after %s; want it untold within about 50 ms", got, err, time.Since(began))
+		}
+	})
+
 	t.Run("it fails with the processes' listing", func(t *testing.T) {
 		b, listing := newBackend(t, "/tmp/zx-jobs"), errors.New("sysctl failed")
 		zmx.FakeProcesses(b, nil, listing)
@@ -155,8 +184,35 @@ func TestJobs(t *testing.T) {
 	})
 }
 
-// agree holds what the row names, of a session of procs, to what a snooze of it asks
-// about: the same program, nothing at a prompt, and never nothing where the row can't
+// processesOf reads procs one at a time, and lists none.
+func processesOf(procs []zmx.Process) agents.Processes {
+	one := func(pid int) (zmx.Process, error) {
+		if i := slices.IndexFunc(procs, func(p zmx.Process) bool { return p.PID == pid }); i >= 0 {
+			return procs[i], nil
+		}
+		return zmx.Process{}, proctable.ErrGone
+	}
+	return agents.Processes{
+		Read: func(pid int) (proctable.Process, error) {
+			p, err := one(pid)
+			// The kernel says it of every process on the terminal, where leading says it of the session's own alone.
+			p.ForegroundGroup = procs[0].ForegroundGroup
+			return p.Process, err
+		},
+		ReadArgs: func(pid int) (proctable.Args, error) {
+			p, err := one(pid)
+			return p.Args, cmp.Or(err, p.Err)
+		},
+		ReadsTerminal: func(pid int) (bool, error) {
+			p, err := one(pid)
+			return p.ReadsTerminal, cmp.Or(err, p.InputErr)
+		},
+		List: func() ([]proctable.Process, error) { return nil, errors.New("listed") },
+	}
+}
+
+// agree holds what the row names, of a session of procs, as found and as judged again
+// each time it is shown, to what a snooze of it asks about: the same program, nothing at a prompt, and never nothing where the row can't
 // tell, but of a command of Portal's own.
 func agree(t *testing.T, b *zmx.Backend, procs []zmx.Process) {
 	t.Helper()
@@ -168,6 +224,15 @@ func agree(t *testing.T, b *zmx.Backend, procs []zmx.Process) {
 	}
 	row, front := found.Foregrounds["work"], slices.DeleteFunc(slices.Clone(jobs.There), func(j foreground.Job) bool { return j.Suspended })
 	waits := slices.ContainsFunc(procs, func(p zmx.Process) bool { return foreground.Own(p.Args.Argv) || p.PID == os.Getpid() })
+	judge := agents.In(t.TempDir())
+	judge.Processes = processesOf(procs)
+	sessions, err := judge.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if still := sessions.Still(s.PID, row); still != row {
+		t.Errorf("found as %+v, the row shows %+v", row, still)
+	}
 	unasked := len(jobs.There) == 0 && !jobs.Untold
 	if unasked && !waits && !row.Prompt || row.Prompt && len(front) > 0 || row.Program != "" && (len(front) == 0 || front[0].Name != row.Program) {
 		t.Errorf("the row has %+v, a snooze asks about %+v", row, jobs)

@@ -48,9 +48,13 @@ func (procs table) stopped(programs ...backend.Process) table {
 	return procs
 }
 
+// as has program run command, leading a group of its own, as a shell typed at does.
 func (procs table) as(command string, program backend.Process) table {
 	p := procs[program.PID]
-	p.Command = command
+	if p.Command = command; p.Group == p.ForegroundGroup {
+		p.ForegroundGroup = p.PID
+	}
+	p.Group = p.PID
 	procs[program.PID] = p
 	return procs
 }

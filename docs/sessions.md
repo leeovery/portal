@@ -122,7 +122,7 @@ What runs in the session ends as it does when you close a terminal window. Only 
 - a program has the terminal, such as a build, an editor or an agent Portal can't hear, and it is named;
 - a program is suspended at the prompt, as `Ctrl+Z` leaves an editor;
 - the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, or it runs on in the background;
-- Portal can't tell, as of what `sudo` runs, or of a session that isn't answering.
+- Portal can't tell, as of `top` on macOS or anything under `sudo`, or of a session that isn't answering.
 
 A shell at its prompt is snoozed at once. So is an agent that is idle, has finished, is asking or was stopped by an error, where nothing else runs beside it.
 
@@ -132,8 +132,12 @@ A shell at its prompt is snoozed at once. So is an agent that is idle, has finis
 
 - a job of the shell's own that runs on in the background, as with `make &`. A prompt's own helpers look just the same, and a prompt with nothing running would have you asked each time;
 - what the shell does itself, in a subshell too, such as a loop between two commands;
-- what you suspended under `sudo`;
+- `top` on macOS, or anything under `sudo`, that you suspended;
+- in zsh, a `$(…)` whose program reads something other than the terminal, as with `x=$(ssh -n …)`. It looks just as a plugin's helper does;
+- after `set +m`, a program that doesn't read the terminal. The shell then gives it no process group of its own to know it by;
 - what an agent at rest started itself, such as a dev server.
+
+**It can ask at a bare prompt too.** In bash, a pipeline or a `<(…)` that your startup files leave running keeps hold of the terminal, so it counts as a program there for as long as it runs. A pipeline whose first program is given `</dev/null` doesn't.
 
 **When it can't.** The session runs on, and a line says why:
 

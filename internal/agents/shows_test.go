@@ -17,7 +17,9 @@ type processes struct {
 	table
 	unread map[int]bool
 	// argv is each process's, one with none failing its read.
-	argv  map[int][]string
+	argv map[int][]string
+	// input is why a process reads no terminal, nil for none said.
+	input map[int]error
 	reads map[int]int
 	lists int
 }
@@ -43,6 +45,18 @@ func (procs *processes) readArgs(pid int) (proctable.Args, error) {
 		return proctable.Args{}, errors.New("sysctl refused")
 	}
 	return proctable.Args{Argv: argv}, nil
+}
+
+func (procs *processes) readsTerminal(pid int) (bool, error) {
+	err, elsewhere := procs.input[pid]
+	return !elsewhere, err
+}
+
+// reading has program read something other than the terminal, or fail with err as that
+// is asked.
+func (procs *processes) reading(program backend.Process, err error) *processes {
+	procs.input = map[int]error{program.PID: err}
+	return procs
 }
 
 // under is procs with the session's own process, a shell exec'd with argv, which
@@ -71,7 +85,7 @@ func (procs *processes) sessions(t *testing.T, records agents.Records) agents.Se
 	dir := t.TempDir()
 	write(t, dir, records)
 	judge := agents.In(dir)
-	judge.Processes = agents.Processes{Read: procs.read, ReadArgs: procs.readArgs, List: func() ([]proctable.Process, error) {
+	judge.Processes = agents.Processes{Read: procs.read, ReadArgs: procs.readArgs, ReadsTerminal: procs.readsTerminal, List: func() ([]proctable.Process, error) {
 		procs.lists++
 		return nil, errors.New("listed")
 	}}
@@ -89,6 +103,10 @@ func TestShows_ASessionWithNoAgentHeard(t *testing.T) {
 	running, shell := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}
 	reused := backend.Process{PID: program.PID, Started: program.Started.Add(time.Second)}
 	own := foreground.State{Program: "npm", PID: sessionPID, Started: created}
+	piped := table{}.running(front, program).as("bash", program)
+	inPipe := piped[program.PID]
+	inPipe.Group, inPipe.ForegroundGroup = front, front
+	piped[program.PID] = inPipe
 	unreadProgram := (&processes{unread: map[int]bool{program.PID: true}}).under(front, "-zsh")
 	unread := (&processes{}).under(front, "-zsh")
 	unread.unread = map[int]bool{sessionPID: true}
@@ -105,6 +123,9 @@ func TestShows_ASessionWithNoAgentHeard(t *testing.T) {
 		{"a script", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash", "./npm"), npm, running},
 		{"a shell given a command", (&processes{}).under(front, "sh", "-c", "read answer"), own, running},
 
+		{"a shell fed its commands", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash").reading(program, nil), npm, running},
+		{"one fed them by a pipe, at a line that reads the terminal", (&processes{table: piped}).exec(program, "bash"), npm, running},
+		{"one whose input can't be read", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash").reading(program, errors.New("EPERM")), npm, running},
 		{"a shell whose arguments can't be read", &processes{table: table{}.running(front, program).as("bash", program)}, npm, running},
 		{"a program whose arguments read as a shell's at its prompt", (&processes{table: table{}.running(front, program)}).exec(program, "npm"), npm, running},
 

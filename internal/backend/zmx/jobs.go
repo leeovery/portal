@@ -36,7 +36,8 @@ type look struct {
 	front, commands, suspended []found
 	// prompt and own are that a shell at its prompt has the terminal, or Portal's own
 	// program, which is nothing of the user's: what a session waits under, or whoever
-	// looks, snoozing the session it runs in.
+	// looks, typed at a prompt to snooze the session it runs in. Under any other shell
+	// there may be more to run.
 	prompt, own bool
 	// lost is that what has the terminal couldn't be read, ending that something
 	// there is on its way out, and unread that a process running still couldn't be.
@@ -49,20 +50,23 @@ type found struct {
 	as foreground.State
 }
 
-// below is a process on the way down, and the outermost script above it, if any.
+// below is a process on the way down, the outermost script above it, if any, and
+// whether only shells that prompt are.
 type below struct {
 	proctable.Process
 	script foreground.State
+	typed  bool
 }
 
-// look looks at what the session whose own process is pid runs. A listing holds no
-// cycle, but the look takes at most a step per process all the same.
+// look looks at what the session whose own process is pid runs. The kernel lists the
+// processes one after another, so a pid used again meanwhile could close a ring of
+// parents: the look takes at most a step per process.
 func (j jobs) look(ctx context.Context, pid int) *look {
 	own, listed := j.byPID[pid]
 	l := &look{jobs: j, having: j.byPID.HavingTerminal(own), lost: !listed || own.Gone}
 	l.ending = slices.ContainsFunc(j.procs, func(p proctable.Process) bool { return p.Gone && p.Group == own.ForegroundGroup })
 	if !l.lost {
-		l.down(ctx, []below{{Process: own}})
+		l.down(ctx, []below{{Process: own, typed: true}})
 	}
 	return l
 }
@@ -76,7 +80,7 @@ func (l *look) down(ctx context.Context, left []below) {
 
 // hasTerminal is what has the session's terminal, false while that is ending or can't
 // be read: the outermost program there, or else a shell. It is not known where the
-// listing doesn't show it, as it doesn't another user's program, one under sudo say.
+// listing doesn't show it, as it doesn't another user's program, top or one under sudo say.
 func (l *look) hasTerminal() (foreground.State, bool) {
 	switch {
 	case l.lost:
@@ -118,7 +122,7 @@ func (l *look) at(ctx context.Context, p below) []below {
 	var under []below
 	runs := false
 	for _, c := range is.under {
-		under = append(under, below{c, p.script})
+		under = append(under, below{c, p.script, p.typed && is.prompts})
 		runs = runs || away || l.having[c.PID]
 	}
 	switch {
@@ -141,7 +145,7 @@ func (l *look) add(p below, is what, away bool) {
 	switch {
 	case !scripted && is.role == foreground.Prompt:
 		l.prompt = l.prompt || l.having[p.PID]
-	case !scripted && is.own:
+	case !scripted && is.own, p.typed && p.PID == os.Getpid():
 		l.own = true
 	case away:
 		l.suspended = append(l.suspended, f)
@@ -159,30 +163,23 @@ type what struct {
 	own   bool
 	role  foreground.Role
 	under []proctable.Process
+	// prompts is that it is a shell which prompts, and no part of one.
+	prompts bool
 }
 
-// read reads what p is. A shell given nothing to run is at a prompt only while it reads
-// the terminal, and in a process group it leads: any other is running what it reads, as
-// "curl … | bash" has it do, a line of which may read the terminal in its place. One
-// forked from another leads none, and runs nothing but what the shell does itself.
+// read reads what p is. A shell forked from another, as a subshell is, has no prompt.
 func (l *look) read(ctx context.Context, p proctable.Process) (what, error) {
 	args, err := l.table.args(ctx, p.PID)
-	is := what{name: foreground.Program(args.Path, args.Argv), own: foreground.Own(args.Argv) || p.PID == os.Getpid(), role: foreground.Script}
+	is := what{name: foreground.Program(args.Path, args.Argv), own: foreground.Own(args.Argv), role: foreground.Script}
 	if err != nil || !p.Shell() {
 		return is, err
 	}
-	role, script := foreground.Shell(p.Command, args.Argv)
-	is.role, is.name = role, cmp.Or(script, is.name)
-	if role == foreground.Prompt {
-		typed, err := l.table.readsTerminal(p.PID)
-		if err != nil {
-			return is, err
-		}
-		if !typed || !p.Forked && p.Group != p.PID {
-			is.role = foreground.Wrapper
-		}
+	role, script, err := foreground.Shell(p.Command, args.Argv, func() (bool, error) { return p.TypedAt(l.table.readsTerminal) })
+	if err != nil {
+		return is, err
 	}
-	is.under, err = l.under(p, is.role == foreground.Prompt && !p.Forked)
+	is.role, is.name, is.prompts = role, cmp.Or(script, is.name), role == foreground.Prompt && !p.Forked
+	is.under, err = l.under(p, is.prompts)
 	return is, err
 }
 
@@ -191,7 +188,9 @@ func (l *look) read(ctx context.Context, p proctable.Process) (what, error) {
 // process group of its own, so what shares the shell's was begun by its startup files,
 // or for a substitution. Only what reads the terminal of those is there: bash, which
 // has no job control as it starts, gives what it puts in the background /dev/null to
-// read. A shell forked from another, as a subshell is, has no prompt.
+// read. Not all of it: a pipeline's first program there, or a <(…)'s, keeps the
+// terminal, so it counts for as long as it runs. Nor does a zsh's $(cmd </dev/null)
+// count, which looks just as a helper does.
 func (l *look) under(p proctable.Process, atPrompt bool) ([]proctable.Process, error) {
 	var under []proctable.Process
 	for _, c := range l.children[p.PID] {

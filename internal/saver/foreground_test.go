@@ -329,6 +329,7 @@ func TestARowKeepsItsPlaceAsCommandsComeAndGo(t *testing.T) {
 					ReadArgs: func(pid int) (proctable.Args, error) {
 						return argv[pid], nil
 					},
+					ReadsTerminal: func(int) (bool, error) { return true, nil },
 				}
 				sessions, err := judge.Read()
 				if err != nil {

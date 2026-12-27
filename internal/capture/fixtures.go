@@ -521,7 +521,7 @@ func sessionsSnoozeAskSuspendedFixture() *Fixture {
 	return snoozeAskOfShell("sessions-snooze-ask-suspended", agents.Runs(foreground.Job{Name: "vim", Suspended: true}))
 }
 
-// The same question where nothing can tell what runs, as under sudo.
+// The same question where nothing can tell what runs, as of top, or under sudo.
 func sessionsSnoozeAskUnknownFixture() *Fixture {
 	return snoozeAskOfShell("sessions-snooze-ask-unknown", agents.RunsUntold)
 }

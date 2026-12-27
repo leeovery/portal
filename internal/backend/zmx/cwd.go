@@ -262,8 +262,8 @@ func (j jobs) foreground(pid int) []backend.Process {
 }
 
 // programs is each program in the foreground of the terminal of pid, the
-// session's own, the outermost first, a script being what it runs. A listing holds
-// no cycle, but each is looked at once at most all the same.
+// session's own, the outermost first, a script being what it runs. It takes at
+// most a step per process, as look does.
 func (j jobs) programs(pid int) []proctable.Process {
 	program, listed := j.byPID[pid]
 	if !listed {
@@ -291,8 +291,8 @@ func (j jobs) programs(pid int) []proctable.Process {
 // has, or at any process that is not a shell. A child on the way is one in that
 // group, or the ancestor of one, as a shell nested in another's job is; so a job
 // in a group of its own, stopped or in the background, a zombie or a process
-// exiting is not followed. A listing holds no cycle, but the walk takes at most
-// a step per process all the same.
+// exiting is not followed. The walk takes at most a step
+// per process, as look does.
 func (j jobs) walk(pid int) []int {
 	onTheWay := j.byPID.HavingTerminal(j.byPID[pid])
 	walked := []int{pid}

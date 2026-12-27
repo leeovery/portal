@@ -54,9 +54,24 @@ func optionsOf(command string) options {
 var unknownOptions = []string{"nu", "pwsh", "elvish"}
 
 // Shell is what the shell the kernel calls command was started for, by the argv
-// it was exec'd with, and the name of its script. The script is the one argument
-// used, and nothing after it is looked at.
-func Shell(command string, argv []string) (Role, string) {
+// it was exec'd with, and the name of its script. One given nothing to run is at a
+// prompt only where typed says that it is typed at: any other runs what it reads,
+// as "curl … | bash" has it do. It fails as typed does.
+func Shell(command string, argv []string, typed func() (bool, error)) (Role, string, error) {
+	role, script := givenBy(command, argv)
+	if role != Prompt {
+		return role, script, nil
+	}
+	at, err := typed()
+	if err == nil && !at {
+		role = Wrapper
+	}
+	return role, "", err
+}
+
+// givenBy is Shell by argv alone. The script is the one argument used, and nothing
+// after it is looked at.
+func givenBy(command string, argv []string) (Role, string) {
 	if len(argv) == 0 {
 		return Prompt, ""
 	}

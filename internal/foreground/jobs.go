@@ -9,7 +9,7 @@ import "time"
 type Jobs struct {
 	There []Job
 	// Untold is that nothing says what has the terminal, as of another user's
-	// program, which one under sudo is.
+	// program, which top is on macOS, and one under sudo.
 	Untold bool
 }
 

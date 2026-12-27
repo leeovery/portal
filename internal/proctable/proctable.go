@@ -100,6 +100,18 @@ func (t Table) HavingTerminal(p Process) map[int]bool {
 // Shell reports whether the process runs a shell, a shell script's included.
 func (p Process) Shell() bool { return shells[p.Command] }
 
+// TypedAt reports whether the process, a shell given nothing to run, is one typed at,
+// by reads, which is ReadsTerminal: it reads the terminal and leads its process group,
+// as a shell at a prompt does. Any other runs what it reads, as "curl … | bash" has it
+// do, a line of which may read the terminal in its place. One forked from another
+// leads no group that says so, and runs only what the shell does itself.
+func (p Process) TypedAt(reads func(pid int) (bool, error)) (bool, error) {
+	if !p.Forked && p.Group != p.PID {
+		return false, nil
+	}
+	return reads(p.PID)
+}
+
 // Describe names pid for an error or the log, by the kernel's name for what it
 // runs while it can be read. It says nothing of its arguments, which are
 // somebody's own command and may hold a secret.

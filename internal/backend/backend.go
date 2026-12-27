@@ -422,8 +422,9 @@ type Backend interface {
 	FindWork(ctx context.Context, works []Work) (Found, error)
 	// Jobs is what the session s, as last read, runs now that ending it would end,
 	// in one read of the processes and asking no session. Unlike FindWork it leaves
-	// out no session for being new. What a shell starts as it starts itself, and
-	// Portal's own programs, are none of it. A session whose own process has gone
+	// out no session for being new. None of it is what a shell starts as it starts
+	// itself, what Portal has a session wait under, or the Portal that asks, typed
+	// at the session's prompt. Portal's picker is a program like any other. A session whose own process has gone
 	// is Untold, as is whatever can't be read. It fails when no process can be read.
 	Jobs(ctx context.Context, s Session) (foreground.Jobs, error)
 	// ReportDir tells the session that it works in dir, as a shell's prompt

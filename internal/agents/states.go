@@ -152,12 +152,14 @@ type Judge struct {
 type Processes struct {
 	Read     func(pid int) (proctable.Process, error)
 	ReadArgs func(pid int) (proctable.Args, error)
-	List     func() ([]proctable.Process, error)
+	// ReadsTerminal reports whether a process's input is a terminal.
+	ReadsTerminal func(pid int) (bool, error)
+	List          func() ([]proctable.Process, error)
 }
 
 // Running is the kernel's own Processes.
 func Running() Processes {
-	return Processes{Read: proctable.Read, ReadArgs: proctable.ReadArgs, List: proctable.List}
+	return Processes{Read: proctable.Read, ReadArgs: proctable.ReadArgs, ReadsTerminal: proctable.ReadsTerminal, List: proctable.List}
 }
 
 // In judges by the state directory dir and the processes running now.
@@ -170,12 +172,13 @@ func In(dir string) Judge { return Judge{dir: dir, Processes: Running()} }
 type Reading struct {
 	read  func(pid int) (proctable.Process, error)
 	args  func(pid int) (proctable.Args, error)
+	reads func(pid int) (bool, error)
 	table func() (proctable.Table, error)
 }
 
 // Reading begins one.
 func (procs Processes) Reading() *Reading {
-	return &Reading{read: onceEach(procs.Read), args: onceEach(procs.ReadArgs), table: sync.OnceValues(func() (proctable.Table, error) {
+	return &Reading{read: onceEach(procs.Read), args: onceEach(procs.ReadArgs), reads: onceEach(procs.ReadsTerminal), table: sync.OnceValues(func() (proctable.Table, error) {
 		listed, err := procs.List()
 		return proctable.TableOf(listed), err
 	})}
@@ -321,7 +324,11 @@ func (now *Reading) promptOr(p proctable.Process, has foreground.State) foregrou
 		return has
 	}
 	args, err := now.args(p.PID)
-	if role, _ := foreground.Shell(p.Command, args.Argv); err != nil || role != foreground.Prompt {
+	if err != nil {
+		return has
+	}
+	role, _, err := foreground.Shell(p.Command, args.Argv, func() (bool, error) { return p.TypedAt(now.reads) })
+	if err != nil || role != foreground.Prompt {
 		return has
 	}
 	return foreground.AtPrompt()

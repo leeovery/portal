@@ -211,7 +211,7 @@ xctl snooze "api tests" --force
 
 - **A session goes by its exact name or its exact label**, never by part of one or by a pattern. A label several sessions share snoozes none of them, and the error names them.
 - **One the picker would [ask about](sessions.md#snoozing-a-session) is left running**, since the command can't ask: one running a program, one with a program suspended at its prompt, one whose agent is working, and one where Portal can't tell. The line names the program, never its arguments. The command looks as it is about to snooze the session, not when you ran it. `--force` snoozes them all. One that isn't answering can't be snoozed at all, and is left running.
-- **The session it is run in** sleeps only if you name it, and goes last.
+- **The session it is run in** sleeps only if you name it, and goes last. Typed at its prompt, the command itself counts for nothing. In a script, or piped on as in `xctl snooze api-Rf4TmZ | tee log`, it needs `--force`, since something else runs there too.
 - It prints one line for each session, tab-separated: the name, then `snoozed` or `already asleep`. Why one wasn't snoozed goes to standard error and stops none of the rest. It exits `0` only if every session you named is asleep.
 
 ### `xctl kill`

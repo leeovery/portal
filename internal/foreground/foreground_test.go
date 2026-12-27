@@ -105,8 +105,11 @@ func TestShell(t *testing.T) {
 		{"bash", []string{"bash", "--"}, prompt, ""},
 	} {
 		t.Run(strings.Join(append([]string{tt.command}, tt.argv...), " "), func(t *testing.T) {
-			if got, names := foreground.Shell(tt.command, tt.argv); got != tt.want || names != tt.names {
-				t.Errorf("Shell(%q, %q) = %v, %q; want %v, %q", tt.command, tt.argv, got, names, tt.want, tt.names)
+			for typed, want := range map[bool]foreground.Role{true: tt.want, false: max(tt.want, wrapper)} {
+				got, names, err := foreground.Shell(tt.command, tt.argv, func() (bool, error) { return typed, nil })
+				if got != want || names != tt.names || err != nil {
+					t.Errorf("Shell(%q, %q), typed at %v = %v, %q, %v; want %v, %q", tt.command, tt.argv, typed, got, names, err, want, tt.names)
+				}
 			}
 		})
 	}
