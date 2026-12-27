@@ -12,6 +12,7 @@ import (
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -207,6 +208,7 @@ func TestAgentEndedByAShutdownComesBackAgainstZmx(t *testing.T) {
 	w.assertStored(t, a.session, a.resumes(id))
 	w.portal(t, "list")
 	w.assertRunning(t)
+	w.listBy(t, prefs.ModeByState)
 	picker := w.terminal(t, "open")
 	picker.awaitAfter(t, 0, "was running")
 	picker.typeIn(t, "q")

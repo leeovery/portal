@@ -56,7 +56,7 @@ func (w *bootWorld) requireForgotten(t *testing.T, name string) {
 // A window closed as the picker kills a session never leaves that between the session
 // and its entry, which would bring it back, nor leaves Portal running.
 func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
-	const help, asleep, up, down = "?", "kept-saved", "\x1b[A", "\x1b[B"
+	const help, asleep = "?", "kept-saved"
 	w := newBootWorld(t)
 	w.keepEnded() // So that no saver takes an entry away.
 	w.portal(t, "list")
@@ -81,9 +81,8 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		w.requireForgotten(t, name)
 	})
 
-	// killAsleep has a picker kill a session asleep, listed below any that runs, which
-	// waits for what it returns.
-	killAsleep := func(t *testing.T, then string) (p *portalTerm, release func()) {
+	// killAsleep has a picker kill a session asleep, which waits for what it returns.
+	killAsleep := func(t *testing.T) (p *portalTerm, release func()) {
 		t.Helper()
 		w.save(t, asleep)
 		p = w.terminal(t, "open")
@@ -93,13 +92,21 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(release)
-		p.typeIn(t, down+"ky"+then)
+		p.find(t, asleep)
+		p.typeIn(t, "k")
+		p.awaitAfter(t, 0, killPrompt)
+		answered := p.mark()
+		p.typeIn(t, "y")
+		// The prompt stood over a cleared list, so its row comes back with the kill begun.
+		p.awaitAfter(t, answered, asleep)
 		return p, release
 	}
 
 	t.Run("sees one through that an attach since has run beside", func(t *testing.T) {
 		name := w.open(t)
-		p, release := killAsleep(t, up+"\r")
+		p, release := killAsleep(t)
+		p.find(t, name)
+		p.typeIn(t, "\r")
 		p.awaitClients(t, name, 1)
 
 		p.closeWindow(t, "x")
@@ -118,7 +125,7 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 	})
 
 	t.Run("and waits no longer than it may take", func(t *testing.T) {
-		p, _ := killAsleep(t, "")
+		p, _ := killAsleep(t)
 
 		p.closeWindow(t, help)
 		closed := time.Now()

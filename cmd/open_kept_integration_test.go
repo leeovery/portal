@@ -11,7 +11,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/xdg"
 )
 
 // keptLine is the row the asleep session's saved transcript ends on.
@@ -115,6 +117,16 @@ func (w *bootWorld) terminal(t *testing.T, args ...string) *portalTerm {
 	t.Helper()
 	world := &portalWorld{binary: w.binary, env: append(w.env, "TERM=xterm-256color"), b: w.dir.Backend, stateDir: w.dir.StateDir}
 	return world.portal(t, args...)
+}
+
+// listBy has every picker of w's from here on open in the order mode.
+func (w *bootWorld) listBy(t *testing.T, mode prefs.SessionListMode) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "prefs.json")
+	if err := prefs.NewStore(file).Save(mode); err != nil {
+		t.Fatal(err)
+	}
+	w.env = append(w.env, xdg.PrefsFile.EnvVar+"="+file)
 }
 
 // A restart brings back the sessions whose resume command is eager, and

@@ -4,12 +4,12 @@ package cmd_test
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/cmd"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // A session made in a worktree keeps its repository as its project, and so its
@@ -18,11 +18,7 @@ import (
 func TestAsleepSessionKeepsItsProjectAndGroupAgainstZmx(t *testing.T) {
 	repo, worktree := cmd.RepoWithWorktree(t)
 	w := newBootWorld(t)
-	prefs := filepath.Join(t.TempDir(), "prefs.json")
-	if err := os.WriteFile(prefs, []byte(`{"session_list_mode":"by-group"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	w.env = append(w.env, "PORTAL_PREFS_FILE="+prefs)
+	w.listBy(t, prefs.ModeByGroup)
 	w.portal(t, "group", "link", "evening work", repo)
 	name := w.openIn(t, worktree)
 	w.awaitDrawn(t, name)
@@ -33,10 +29,10 @@ func TestAsleepSessionKeepsItsProjectAndGroupAgainstZmx(t *testing.T) {
 			t.Errorf("entry for %s = %+v, %v; want it of %s, asleep %v", name, e, held, repo, asleep)
 		}
 		picker := w.terminal(t, "open")
-		picker.awaitAfter(t, 0, "evening work")
-		counted := "$ 1"
+		picker.awaitAfter(t, 0, "EVENING WORK  1")
+		counted := "1 running"
 		if asleep {
-			counted = "z 1"
+			counted = "1 asleep"
 		}
 		picker.awaitAfter(t, 0, counted)
 		return picker

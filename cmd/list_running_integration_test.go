@@ -11,6 +11,7 @@ import (
 
 	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
@@ -125,6 +126,7 @@ func TestAProgramEndedByAShutdownWasRunningAgainstZmx(t *testing.T) {
 
 	w.portal(t, "list")
 	w.assertRunning(t)
+	w.listBy(t, prefs.ModeByState)
 	w.terminal(t, "open").awaitAfter(t, 0, "was running")
 }
 
