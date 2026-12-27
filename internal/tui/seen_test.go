@@ -886,15 +886,15 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 		before, close []tea.Msg
 		// opens is whether tt.close would leave for the session, were it still there.
 		opens bool
-		// wait is how long the prompt takes no key for, having come up by itself.
+		// wait is how long the screen takes no key for, having turned by itself.
 		wait time.Duration
 	}{
 		"the kill key's prompt":   {func(m *Model) { m.killAsk = "s02" }, nil, []tea.Msg{press('d')}, false, 0},
-		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = "s02" }, nil, []tea.Msg{press('y')}, false, 0},
-		"the taken screen":        {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, 0},
-		"the taken screen, esc":   {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, 0},
+		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = SnoozeAsk{Session: "s02"} }, nil, []tea.Msg{press('y')}, false, 0},
+		"the taken screen":        {func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, moveSettle},
+		"the taken screen, esc":   {func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, moveSettle},
 		"the watch over the taken screen": {
-			func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true, moveSettle,
+			func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true, moveSettle,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

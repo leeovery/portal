@@ -235,7 +235,7 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
 
 - **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list.
 - **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
-- **`Alt+Z` snoozes the session you're in,** so it no longer reaches the program there. If you had bound it to another action, that action is back on its default key until you [bind `snooze`](docs/configuration.md) to something else.
+- **`Alt+Z` snoozes the session you're in,** and so does `Alt+Shift+Z`, which goes to the shell. Neither reaches the program there any more. If you had bound one to another action, that action is back on its default key until you [bind `snooze` or `snooze_to_shell`](docs/configuration.md) to something else.
 - **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](docs/resume.md) there. Leave both in, and whichever runs last wins.
 - **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.
 

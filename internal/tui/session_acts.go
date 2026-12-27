@@ -45,13 +45,7 @@ type sessionActedMsg struct {
 // once. One that left it already, as it went from behind a prompt, stays where it is.
 // An open of the session under way is dropped, or it would wake one just snoozed.
 func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
-	var before *underWay
-	for _, asked := range m.acts {
-		if asked.session.Name == a.session.Name {
-			before = &asked.underWay
-		}
-	}
-	a.begin(before, do)
+	a.begin(lastOn(m.acts, a.session.Name), do)
 	m.acts = append(slices.Clone(m.acts), a)
 	if m.opening.name == a.session.Name {
 		m.dropOpen()
@@ -60,6 +54,16 @@ func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
 		m.step(onward)
 	}
 	return m, m.awaitAct(a)
+}
+
+// lastOn is the last of acts asked of the session name, nil for none.
+func lastOn(acts []*sessionAct, name string) *underWay {
+	for _, a := range slices.Backward(acts) {
+		if a.session.Name == name {
+			return &a.underWay
+		}
+	}
+	return nil
 }
 
 func (m Model) awaitAct(a *sessionAct) tea.Cmd {

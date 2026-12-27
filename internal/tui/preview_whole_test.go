@@ -372,11 +372,11 @@ func TestWholePreview_ClosesOnceThereIsNoSessionToShow(t *testing.T) {
 
 // The taken session is watched over the whole screen, whatever the terminal's
 // width, whatever hides its row.
-func TestTaken_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
+func TestSignpost_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
 	m, _, _ := byGroupModel(t, "Lumen")
 	m.history = newPreviewHistory(keymapParityHistory{})
 	m = resizedTo(t, m, 160, 40)
-	m.takenSession, m.modal = m.rowOf("chart"), modalTaken
+	m.signpost.session, m.modal = m.rowOf("chart"), modalSignpost
 	at := idOf(m.sessionList.SelectedItem())
 
 	m, _ = pressKeys(m, keySpaceMsg())
@@ -387,7 +387,7 @@ func TestTaken_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
 		t.Errorf("Enter opened %q, want the session watched", opened.Selected())
 	}
 	m, _ = pressKeys(m, keyEsc)
-	if m.modal != modalTaken || m.takenSession.Name != "chart" || idOf(m.sessionList.SelectedItem()) != at {
-		t.Errorf("esc led to modal %v on %q, the cursor on %+v; want the taken modal again", m.modal, m.takenSession.Name, idOf(m.sessionList.SelectedItem()))
+	if m.modal != modalSignpost || m.signpost.session.Name != "chart" || idOf(m.sessionList.SelectedItem()) != at {
+		t.Errorf("esc led to modal %v on %q, the cursor on %+v; want the taken modal again", m.modal, m.signpost.session.Name, idOf(m.sessionList.SelectedItem()))
 	}
 }

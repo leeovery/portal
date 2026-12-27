@@ -142,12 +142,14 @@ func (m Model) nextReading() time.Time {
 	return next
 }
 
-// StopWatching ends the watch of the list, and of the session previewed, where
-// any is under way. The picker's caller calls it once the picker has ended, since
-// nothing within one sees that, and Portal may run on for days under an attach.
+// StopWatching ends the watch of the list, of the session previewed and of a
+// signpost's, where any is under way. The picker's caller calls it once the picker has
+// ended, since nothing within one sees that, and Portal may run on for days under an
+// attach.
 func (m *Model) StopWatching() {
 	m.stopListWatch()
 	m.preview.rest()
+	m.signpostWatch.rest()
 }
 
 func (m *Model) stopListWatch() {

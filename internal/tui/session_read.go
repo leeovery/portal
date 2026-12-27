@@ -15,8 +15,7 @@ type SessionReader interface {
 }
 
 // WithSessionReader has the picker read one session afresh through reader:
-// the taken screen's watch does, and so does an open of a session its
-// listing found not answering, since a listing is read once and a session it
+// an open of a session its listing found not answering does, since a listing is read once and a session it
 // caught not answering may answer a moment later.
 func WithSessionReader(reader SessionReader) Option {
 	return func(m *Model) {

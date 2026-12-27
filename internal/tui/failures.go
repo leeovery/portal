@@ -105,7 +105,7 @@ func (f *failures) settle() bool {
 func (f failures) escFirst() bool { return len(f.untold) > 0 && !f.escaped }
 
 // failureOnScreen reports whether a failure is where the user can read it: in the
-// card open, or in the band over the list or the whole-screen preview.
+// card open, on a signpost, or in the band over the list or the whole-screen preview.
 func (m Model) failureOnScreen() bool {
 	said := m.failures.said()
 	if said == "" {
@@ -113,6 +113,9 @@ func (m Model) failureOnScreen() bool {
 	}
 	if kind, ok := cardOf(m.modal); ok {
 		return kind.note != nil && m.cardSays(*kind.note(&m)).text == said
+	}
+	if m.modal == modalSignpost {
+		return m.signpostNote().text == said
 	}
 	if m.modal != modalNone || m.themePanel.open || m.activePage != PageSessions {
 		return false

@@ -194,36 +194,25 @@ type Model struct {
 	acts []*sessionAct
 	// leaving is that the picker is on its way out.
 	leaving bool
-	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
-	// list is first drawn; empty once it has.
-	snoozeAsk string
+	// snoozeAsk is what a snooze key asked for, done as the list is first drawn;
+	// empty once it is.
+	snoozeAsk SnoozeAsk
 	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
-	// can be told of its work, and snoozeFromInside set while the snooze key asked,
-	// whose Esc attaches it again.
-	pendingSnooze    Session
-	pendingWork      agents.Work
-	snoozeFromInside bool
-	// takenAsk is the session another terminal took, whose modal opens as the
-	// list is first drawn; empty once it has.
-	takenAsk Taken
-	// takenSession is the session the taken modal shows, and takenBy where it
-	// went. watchingTaken is set while its preview, opened from the modal, is
-	// up: closing it goes back to the modal. watchedOff is set once the user has
-	// stepped off it to another session. takenEnded is set once the session has
-	// ended, which the modal then says instead.
-	takenSession  Session
-	takenBy       string
-	watchingTaken bool
-	watchedOff    bool
-	takenEnded    bool
-	// takenWatch reads the taken session again while its modal is open.
-	takenWatch takenWatch
-	// sessionReader reads one session afresh: the taken watch's reads, and
-	// an open of a session the listing found not answering.
+	// can be told of its work, and pendingAsk the snooze key's ask, whose Esc attaches
+	// the session again; none where z asked.
+	pendingSnooze Session
+	pendingWork   agents.Work
+	pendingAsk    SnoozeAsk
+	// signpostAsk is the session that left this terminal, whose signpost opens as the
+	// list is first drawn; empty once it has. signpost is that screen, and
+	// signpostWatch what follows its session while it is up.
+	signpostAsk   Signpost
+	signpost      signpost
+	signpostWatch signpostWatch
+	// sessionReader reads one session afresh, for an open of one the listing
+	// found not answering.
 	sessionReader SessionReader
 	opening       waitingOpen
-	// initialTakenEnded lands the taken modal ended: a capture seed.
-	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
 	askedKiller  SessionKiller
 	renameInput  textinput.Model
@@ -493,7 +482,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	reads := next.followPreview()
 	next.noteChange(was, msg)
 	asks := next.settleCard(msg)
-	return next, tea.Batch(cmd, lasting, reads, asks)
+	follows := next.followSignpost(m)
+	return next, tea.Batch(cmd, lasting, reads, asks, follows)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -592,10 +582,8 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case openingLateMsg:
 		m.sayOpening(msg)
 		return m, nil
-	case takenWatchTickMsg:
-		return m, m.readTaken(msg)
-	case takenReadMsg:
-		cmd := m.applyTakenRead(msg)
+	case signpostSeenMsg:
+		cmd := m.landSighting(msg)
 		return m, cmd
 	case sessionActedMsg:
 		return m.landSessionActed(msg)
@@ -704,8 +692,7 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 // dispatchInput hands a message no one arm of Update takes to whatever owns the
 // keyboard and the pointer.
 func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Until the first listing opens the kill key's prompt or a taken session's
-	// modal, or snoozes the snooze key's session, or finds its session gone, a
+	// Until the first listing opens the kill key's prompt or a signpost, or snoozes the snooze key's session, or finds its session gone, a
 	// key would act on rows the user hasn't seen, Enter on the wrong one: typed
 	// ahead, it is dropped.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.landingPending() {

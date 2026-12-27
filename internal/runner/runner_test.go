@@ -96,6 +96,7 @@ func TestRun_BoundKey(t *testing.T) {
 		{"detach to shell goes to the shell", keyDetachToShell, attachkeys.DetachToShell, false, false, false, "detach_to_shell"},
 		{"kill detaches to the picker, asking for the kill", keyKill, attachkeys.Kill, true, true, false, "kill"},
 		{"snooze detaches to the picker, asking for the snooze", keySnooze, attachkeys.Snooze, true, false, true, "snooze"},
+		{"snooze to shell asks for the snooze too", keySnoozeToShell, attachkeys.SnoozeToShell, true, false, true, "snooze_to_shell"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sink := logtest.Install(t)

@@ -122,7 +122,7 @@ func TestDestructiveConsequenceRows_WordWrapAt52(t *testing.T) {
 	}
 }
 
-func TestDestructiveConfirmSpec_ReportRowsAndWidth(t *testing.T) {
+func TestDestructiveConfirmSpec_NoteAndWidth(t *testing.T) {
 	th := testDarkTheme(t)
 	base := destructiveConfirmSpec{
 		title:        "Discard resume?",
@@ -132,19 +132,19 @@ func TestDestructiveConfirmSpec_ReportRowsAndWidth(t *testing.T) {
 		confirmLabel: "discard",
 	}
 
-	t.Run("it appends reportRows after the consequence rows", func(t *testing.T) {
+	t.Run("it says its note after the consequence, a blank row between", func(t *testing.T) {
 		spec := base
-		spec.reportRows = []string{headerStyle(th.AccentAttention, th, true).Render("the store refused")}
+		spec.note = cardNote{text: "the store refused", amiss: true}
 		body := destructiveConfirmCompartments(spec, destructiveBodyWidth, th, true)[1]
-		if got := ansi.Strip(body[len(body)-1]); got != "the store refused" {
-			t.Errorf("the body ends with %q, want the report row", got)
+		if got := ansi.Strip(body[len(body)-1]); got != flashWarningGlyph+" the store refused" {
+			t.Errorf("the body ends with %q, want the note", got)
 		}
-		if got, want := ansi.Strip(body[len(body)-2]), "your sessions and your files stay."; got != want {
-			t.Errorf("the row above the report reads %q, want the consequence's last row %q", got, want)
+		if got, want := ansi.Strip(body[len(body)-3]), "your sessions and your files stay."; got != want || ansi.Strip(body[len(body)-2]) != "" {
+			t.Errorf("above the note is %q, want the consequence's last row %q, and a blank one", got, want)
 		}
 		quiet := destructiveConfirmCompartments(base, destructiveBodyWidth, th, true)[1]
-		if len(body) != len(quiet)+1 {
-			t.Errorf("the report adds %d body rows, want exactly 1", len(body)-len(quiet))
+		if len(body) != len(quiet)+2 {
+			t.Errorf("the note adds %d body rows, want 2", len(body)-len(quiet))
 		}
 	})
 
@@ -173,10 +173,10 @@ func TestEveryPromptDrawsItsNameWholeAtEveryWidth(t *testing.T) {
 		"kill, asked": func(w int) string { return renderKillModalOnClearedCanvas(s, true, w, 40, th, true) },
 		"snooze":      func(w int) string { return renderSnoozeModalOnClearedCanvas(s, agents.AtWork, w, 40, th, true) },
 		"taken": func(w int) string {
-			return renderTakenModalOnClearedCanvas(long, "Ghostty on this Mac", false, w, 40, th, true)
+			return renderSignpostOnClearedCanvas(signpost{Signpost: Signpost{By: "Ghostty on this Mac"}, session: Session{Name: long}}, testNow, cardNote{}, w, 40, th, true)
 		},
 		"taken, ended": func(w int) string {
-			return renderTakenModalOnClearedCanvas(long, "Ghostty on this Mac", true, w, 40, th, true)
+			return renderSignpostOnClearedCanvas(signpost{Signpost: Signpost{By: "Ghostty on this Mac", Where: Ended}, session: Session{Name: long}}, testNow, cardNote{}, w, 40, th, true)
 		},
 		"a removal": func(w int) string {
 			m := groupsStage().openGroups(t, "invoices")

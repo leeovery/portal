@@ -464,9 +464,9 @@ func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolutio
 func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.Model {
 	deps.CreateFatal = createFatal
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
-	deps.TakenRecheck = tui.TakenRecheckEvery
+	deps.SignpostEvery = tui.SignpostEvery
 	deps.Command = command
-	deps.KillAsk, deps.SnoozeAsk, deps.Taken = landing.kill, landing.snooze, landing.taken
+	deps.KillAsk, deps.SnoozeAsk, deps.Signpost = landing.kill, landing.snooze, landing.signpost
 	if landing.search != nil {
 		deps.Search = landing.search
 	} else {
@@ -585,39 +585,40 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	stops := &pickerStops{}
 	lister := pickerLister{ctx: cmd.Context(), b: b}
 	deps := tui.Deps{
-		Lister:        lister,
-		SessionReader: lister,
-		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
-		Restorer:      pickerRestorer{ctx: cmd.Context()},
-		AskedKiller:   askedKiller(cmd.Context(), b),
-		Snoozer:       pickerSnoozer{ctx: cmd.Context(), b: b},
-		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
-		ProjectStore:  store,
-		ProjectEditor: store,
-		GroupEditor:   store,
-		StopKeeper:    stops,
-		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ())),
-		WatchEvery:    tui.WatchSessionsEvery,
-		Folds:         folds,
-		AliasEditor:   aliasStore,
-		Folders:       pickerFolders{},
-		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
-		History:       b,
-		PreviewOpen:   previewOpen,
-		DirRunner:     resolver.NewGitRunner(cmd.Context()),
-		InitialMode:   initialMode,
-		Theme:         resolution.Nomination,
-		ThemeKeys:     themeKeys,
-		ThemeSource:   newThemeSource(themeLoader),
-		CWD:           cwd,
-		Detector:      spawnSeams.Detector,
-		Resolve:       spawnSeams.Resolve,
-		Presence:      openPresence(cmd.Context(), spawnSeams.Presence),
-		AckChannel:    spawnSeams.Ack,
-		SpawnExe:      spawnSeams.Exe,
-		SpawnEnv:      spawnSeams.Env,
-		SpawnLogger:   spawnSeams.Logger,
-		NoColor:       noColorEnabled(),
+		Lister:         lister,
+		SessionReader:  lister,
+		SignpostReader: signpostReader{ctx: cmd.Context(), b: b, runners: openRunners()},
+		Killer:         pickerKiller{ctx: cmd.Context(), b: b},
+		Restorer:       pickerRestorer{ctx: cmd.Context()},
+		AskedKiller:    askedKiller(cmd.Context(), b),
+		Snoozer:        pickerSnoozer{ctx: cmd.Context(), b: b},
+		Labeller:       pickerLabeller{ctx: cmd.Context(), b: b},
+		ProjectStore:   store,
+		ProjectEditor:  store,
+		GroupEditor:    store,
+		StopKeeper:     stops,
+		Watcher:        newPickerWatcher(zmx.DirFor(os.Environ())),
+		WatchEvery:     tui.WatchSessionsEvery,
+		Folds:          folds,
+		AliasEditor:    aliasStore,
+		Folders:        pickerFolders{},
+		Creator:        newIndexingCreator(cmd.Context(), store, b, "tui"),
+		History:        b,
+		PreviewOpen:    previewOpen,
+		DirRunner:      resolver.NewGitRunner(cmd.Context()),
+		InitialMode:    initialMode,
+		Theme:          resolution.Nomination,
+		ThemeKeys:      themeKeys,
+		ThemeSource:    newThemeSource(themeLoader),
+		CWD:            cwd,
+		Detector:       spawnSeams.Detector,
+		Resolve:        spawnSeams.Resolve,
+		Presence:       openPresence(cmd.Context(), spawnSeams.Presence),
+		AckChannel:     spawnSeams.Ack,
+		SpawnExe:       spawnSeams.Exe,
+		SpawnEnv:       spawnSeams.Env,
+		SpawnLogger:    spawnSeams.Logger,
+		NoColor:        noColorEnabled(),
 	}
 	// The concurrent route: the picker opens on its loading page, and the
 	// channel owns the terminal BootstrapCompleteMsg.

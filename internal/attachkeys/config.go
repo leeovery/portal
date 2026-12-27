@@ -15,6 +15,7 @@ var defaultKeys = map[Action]Key{
 	DetachToShell: {mods: modAlt | modShift, char: 'd'},
 	Kill:          {mods: modAlt, char: 'q'},
 	Snooze:        {mods: modAlt, char: 'z'},
+	SnoozeToShell: {mods: modAlt | modShift, char: 'z'},
 }
 
 // Bindings holds the keys bound to each action. An action bound to none is

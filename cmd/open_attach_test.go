@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -27,15 +28,18 @@ import (
 )
 
 // pickerScript stands in for the picker an attach's end asks for: it records
-// why the attach before each failed, and the session whose kill prompt or taken screen
+// why the attach before each failed, and the session whose kill prompt or signpost
 // it opens on or that it opens to snooze, and answers with picks in turn, quitting once they run out.
 type pickerScript struct {
 	picks   []string
 	failed  []string
 	kills   []string
-	snoozes []string
-	taken   []tui.Taken
-	err     error
+	snoozes []tui.SnoozeAsk
+	// signposts are the signposts opened on, but for since when each session was
+	// shown, which since holds.
+	signposts []tui.Signpost
+	since     []time.Time
+	err       error
 	// onOpen runs as each picker opens.
 	onOpen func()
 }
@@ -54,7 +58,9 @@ func stagePicker(t *testing.T, picks ...string) *pickerScript {
 		p.failed = append(p.failed, whyOf(landing.failed))
 		p.kills = append(p.kills, landing.kill)
 		p.snoozes = append(p.snoozes, landing.snooze)
-		p.taken = append(p.taken, landing.taken)
+		p.since = append(p.since, landing.signpost.Since)
+		landing.signpost.Since = time.Time{}
+		p.signposts = append(p.signposts, landing.signpost)
 		if p.onOpen != nil {
 			p.onOpen()
 		}

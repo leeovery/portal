@@ -246,11 +246,11 @@ func WithKillAsk(name string) Option {
 	}
 }
 
-// WithTaken opens the picker on the modal for the session another terminal
-// took from this one, once its row is listed.
-func WithTaken(taken Taken) Option {
+// WithSignpost opens the picker on the signpost of the session at names, once its row
+// is listed.
+func WithSignpost(at Signpost) Option {
 	return func(m *Model) {
-		m.takenAsk = taken
+		m.signpostAsk = at
 	}
 }
 

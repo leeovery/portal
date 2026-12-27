@@ -101,14 +101,15 @@ See [Privacy](#privacy) for what the saved state can hold.
 
 ## Rebinding the attach keys
 
-Set `keys` in `prefs.json` to rebind the keys Portal watches while you're attached. The actions are `detach`, `detach_to_shell`, `kill` and `snooze`, and [Keys in a session](sessions.md#keys-in-a-session) has their default keys. Each takes one key or a list. An empty list turns an action off, and one you leave out keeps its default:
+Set `keys` in `prefs.json` to rebind the keys Portal watches while you're attached. The actions are `detach`, `detach_to_shell`, `kill`, `snooze` and `snooze_to_shell`, and [Keys in a session](sessions.md#keys-in-a-session) has their default keys. Each takes one key or a list. An empty list turns an action off, and one you leave out keeps its default:
 
 ```json
 "keys": {
   "detach": ["alt+d", "ctrl+o"],
   "detach_to_shell": "alt+shift+d",
   "kill": [],
-  "snooze": "alt+s"
+  "snooze": "alt+s",
+  "snooze_to_shell": "alt+shift+s"
 }
 ```
 
@@ -122,7 +123,7 @@ A key is one or more of `ctrl`, `alt` and `shift`, then a letter, a digit, a pun
 - the few letters whose `ctrl` is another key (`ctrl+h`, `ctrl+i`, `ctrl+j` and `ctrl+m` are Backspace, Tab, Linefeed and Enter);
 - the few keys that begin an escape sequence, such as `alt+[`.
 
-A key Portal refuses or can't read puts its whole action back to the default, any other keys in its list included. So does a key bound to two actions. That counts the default of an action you haven't set, so to use `alt+z` for something else, bind `snooze` to another key too. The log and `xctl doctor` say why. Changes apply from the next attach.
+A key Portal refuses or can't read puts its whole action back to the default, any other keys in its list included. So does a key bound to two actions. That counts the default of an action you haven't set, so to use `alt+z` for something else, bind `snooze` to another key too, and `snooze_to_shell` for `alt+shift+z`. The log and `xctl doctor` say why. Changes apply from the next attach.
 
 ## Theme
 

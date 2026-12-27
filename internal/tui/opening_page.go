@@ -74,18 +74,18 @@ func (m *Model) applyInitialCursor() {
 
 // applyLanding does what the picker was opened to, as its list is first drawn,
 // returning what it starts: the kill key's prompt; the snooze key's snooze; or a
-// taken session's modal, and its watch.
+// signpost.
 func (m *Model) applyLanding() tea.Cmd {
 	if !m.sessionsLoaded || !m.listReady() {
 		return nil
 	}
-	return tea.Batch(m.applyKillAsk(), m.applySnoozeAsk(), m.applyTakenAsk())
+	return tea.Batch(m.applyKillAsk(), m.applySnoozeAsk(), m.applySignpostAsk())
 }
 
 // landingPending reports whether what the picker was opened to do is still to
 // come.
 func (m Model) landingPending() bool {
-	return m.killAsk != "" || m.snoozeAsk != "" || m.takenAsk.Session != ""
+	return m.killAsk != "" || m.snoozeAsk.Session != "" || m.signpostAsk.Session != ""
 }
 
 // The asked session's row takes the cursor and the prompt opens. A session no
@@ -111,18 +111,17 @@ func (m *Model) applyKillAsk() (cmd tea.Cmd) {
 	return nil
 }
 
-// The taken modal lands as the kill key's prompt does, and a session gone
-// meanwhile shows none. One that lands starts the watch of its session.
-func (m *Model) applyTakenAsk() tea.Cmd {
-	ask := m.takenAsk
-	m.takenAsk = Taken{}
+// A signpost lands as the kill key's prompt does, holding to what the listing says of
+// its session, and one gone meanwhile shows none.
+func (m *Model) applySignpostAsk() tea.Cmd {
+	ask := m.signpostAsk
+	m.signpostAsk = Signpost{}
 	s, ok := m.landingRow(ask.Session)
 	if !ok {
 		return nil
 	}
-	m.modal = modalTaken
-	m.takenSession, m.takenBy, m.takenEnded = s, ask.By, m.initialTakenEnded
-	return m.startTakenWatch()
+	m.modal, m.signpost = modalSignpost, signpost{Signpost: ask, session: s}
+	return m.reconcileSignpost()
 }
 
 // landingRow is the listed session name, whose row takes the cursor, for what

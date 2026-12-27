@@ -58,7 +58,7 @@ func (m Model) openMarked() previewKey {
 // last, the way back.
 func (m Model) wholePreviewKeys() []previewKey {
 	switch {
-	case m.watchingTaken:
+	case m.signpost.watching:
 		return []previewKey{openPreviewed, stepPreviewed, leaveWatch}
 	case m.multiSelectMode:
 		return []previewKey{m.openMarked(), stepPreviewed, leavePreview}
@@ -156,7 +156,7 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.modal, m.helpScroll = modalHelp, 0
 		return m, nil
 	case keyIsCode(key, tea.KeySpace), keyIsCode(key, tea.KeyEscape):
-		if m.watchingTaken {
+		if m.signpost.watching {
 			m.closeWatch()
 			return m, nil
 		}
@@ -171,33 +171,37 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleMultiSelectEnter()
 	case keyIsCode(key, tea.KeyEnter):
 		return m.openPreviewed()
-	case isRuneKey(key, snoozeKey) && !m.watchingTaken && !m.multiSelectMode:
+	case isRuneKey(key, snoozeKey) && !m.signpost.watching && !m.multiSelectMode:
 		return m.handleSnoozeKey()
 	}
 	return m, nil
 }
 
-// openPreviewed opens the session previewed. One watched from the taken modal is
-// taken back, so the modal is done with.
+// openPreviewed opens the session previewed. A signpost's own is opened from the
+// screen, which stays up until it has; opening any other is done with that.
 func (m Model) openPreviewed() (tea.Model, tea.Cmd) {
 	shown, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
-	if m.watchingTaken {
-		m = m.closeTaken()
+	switch {
+	case !m.signpost.watching:
+	case shown.Session.Name == m.signpost.session.Name:
+		m.closeWatch()
+	default:
+		m = m.closeSignpost()
 	}
 	return m.openSession(shown.Session.Name)
 }
 
-// closeWatch goes back from the watch of a taken session to its modal, the
+// closeWatch goes back from the watch of a signpost's session to the screen, the
 // cursor on that session's row. Once it has ended, its row is on its way out, so
 // the cursor stays where the watch left it.
 func (m *Model) closeWatch() {
-	m.watchingTaken = false
-	m.modal = modalTaken
+	m.signpost.watching = false
+	m.modal = modalSignpost
 	m.preview.open(false)
-	if !m.takenEnded {
-		m.moveSessionCursor(m.takenSession.Name)
+	if m.signpost.follows() {
+		m.moveSessionCursor(m.signpost.session.Name)
 	}
 }

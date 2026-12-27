@@ -30,6 +30,8 @@ type look struct {
 	// is over it, prompt being which.
 	read, covered bool
 	prompt        modalState
+	// where is what a signpost says has become of its session.
+	where Whereabouts
 }
 
 // renamed is l with its lines of the group n names being that group's under its new
@@ -45,7 +47,7 @@ func (l look) renamed(n naming) look {
 }
 
 func (m Model) look() look {
-	l := look{highlighted: idOf(m.highlighted()), prompt: m.modal}
+	l := look{highlighted: idOf(m.highlighted()), prompt: m.modal, where: m.signpost.Where}
 	if m.activePage == PageSessions {
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
 		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
@@ -77,7 +79,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 		m.unheard = m.clock().Add(moveSettle)
 	}
 	switch {
-	case now.takenUp(was) && m.lastDrawn != nil:
+	case now.signpostUp(was) && m.lastDrawn != nil:
 		m.cover(*m.lastDrawn, now, own)
 	case now.covered && !was.covered:
 		m.cover(was, now, own)
@@ -85,18 +87,19 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	m.uncover()
 }
 
-// takenUp is whether the prompt of a session taken elsewhere has come up since was.
-func (l look) takenUp(was look) bool {
-	return l.prompt == modalTaken && was.prompt != modalTaken
+// signpostUp is whether a signpost has come up since was.
+func (l look) signpostUp(was look) bool {
+	return l.prompt == modalSignpost && was.prompt != modalSignpost
 }
 
 // cameUp is whether a screen whose keys mean other things came up in place of
-// was: the prompt of a session taken elsewhere, or the list as a preview over the
-// whole of it went. The other prompts are the user's asking, the kill and snooze
+// was: a signpost, one that says something else has become of its session, or the list
+// as a preview over the whole of it went. The other prompts are the user's asking, the kill and snooze
 // keys' among them, though it is the listing that opens those.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
-	return gone || l.takenUp(was)
+	turned := l.prompt == modalSignpost && l.where != was.where
+	return gone || turned || l.signpostUp(was)
 }
 
 // noteOwn notes what the user's own key or tap changed. One that gives them another
@@ -156,12 +159,12 @@ func (m *Model) noteOwnBehind(was, now look) {
 // cover keeps the list as it was last drawn, under what has just covered it. One the
 // picker opens on covers a list no one has seen, and one a watch closes to covers a
 // list seen too long ago: only its highlight says anything, since what covers it
-// names that. The taken prompt names a session that may have no line, and the list's
+// names that. A signpost names a session that may have no line, and the list's
 // cursor is then the last one seen.
 func (m *Model) cover(was, now look, own bool) {
 	seen := now.highlighted
-	if now.prompt == modalTaken {
-		switch line := m.sessionList.lineOf(lineID{lineSession, m.takenSession.Name}); {
+	if now.prompt == modalSignpost {
+		switch line := m.sessionList.lineOf(lineID{lineSession, m.signpost.session.Name}); {
 		case line != lineID{}:
 			seen = line
 		case !own && was.read:
@@ -260,13 +263,13 @@ func replacedSince(at time.Time, pictures []picture) []picture {
 }
 
 // highlighted is what the keys act on: what the cursor of the list on screen is on,
-// or the taken session a watch is of, which may have no line; nil for none.
+// or the signpost's session a watch is of, which may have no line; nil for none.
 func (m Model) highlighted() list.Item {
 	switch {
 	case m.activePage != PageSessions:
 		return nil
-	case m.watchesTaken():
-		return SessionItem{Session: m.takenSession}
+	case m.watchesSignposted():
+		return SessionItem{Session: m.signpost.session}
 	}
 	return m.sessionList.SelectedItem()
 }
@@ -329,7 +332,7 @@ func (m *Model) step(by move) {
 	seen, now := m.seen(), m.look()
 	from := now.highlighted
 	if !now.holds(from) {
-		// A taken session whose group is hidden is watched from no line.
+		// A signpost's session whose group is hidden is watched from no line.
 		from = now.cursor
 	}
 	to, meant := now.after(from, by), seen.after(from, by)
@@ -348,6 +351,6 @@ func (m *Model) step(by move) {
 		return
 	}
 	if m.highlight(to) && to.kind == lineSession {
-		m.watchedOff = to.key != m.takenSession.Name
+		m.signpost.steppedOff = to.key != m.signpost.session.Name
 	}
 }

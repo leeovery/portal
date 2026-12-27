@@ -71,7 +71,7 @@ func (l *leftDir) leave(b backend.Backend, name, found string) {
 
 // write writes the directory of the last session left to the cwd file, once,
 // for the x function to change to: the directory its work runs in now, read
-// within reportDirWait, else the one found as its attach began; home when
+// within reportDirWait, else the last one known (see dirNow); home when
 // that no longer exists; and nothing when no session was left, there is no
 // directory to name, or whether it exists can't be told (see judgeDir).
 // A write that fails is logged and changes nothing else.
@@ -98,14 +98,19 @@ func (l *leftDir) write(ctx context.Context) {
 	}
 }
 
-// dirNow is the directory the last session left's work runs in now, or the
-// one found as its attach began when the read finds none, as for a session
-// that has ended.
+// dirNow is the directory the last session left's work runs in now. When the
+// read finds none, as for a session that has ended, it is the one a snooze since
+// recorded, or else the one found as its attach began.
 func (l *leftDir) dirNow(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, reportDirWait)
 	defer cancel()
 	if dir, err := l.backend.WorkDir(ctx, l.session); err == nil && dir != "" {
 		return dir
+	}
+	if shown, err := readShownIndex(); err == nil {
+		if e, _ := shown.idx.Lookup(l.session); e.Snoozed() && e.Cwd != "" {
+			return e.Cwd
+		}
 	}
 	return l.found
 }

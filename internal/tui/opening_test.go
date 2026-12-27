@@ -236,7 +236,7 @@ func TestOpening_StandsAsTheListChanges(t *testing.T) {
 func TestOpening_AReadOfASessionNotAnsweringIsDroppedToo(t *testing.T) {
 	sessions := []Session{{Name: "alpha", NotAnswering: true}, {Name: "bravo"}}
 	m := listModel(t, prefs.ModeMostRecent, 120, 30, sessions, orderedCatalog())
-	m.sessionReader = &takenReader{found: true}
+	m.sessionReader = &sessionReaderStub{found: true}
 	m.moveSessionCursor("alpha")
 	m, cmd := pressKeys(m, keyEnter)
 	m, _ = pressKeys(m, keyUp)

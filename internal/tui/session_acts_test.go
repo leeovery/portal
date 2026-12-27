@@ -324,7 +324,7 @@ func TestAnOpenThatFailedIsToldUntilItIsRead(t *testing.T) {
 		"one not answering when read again": {func(p *livePicker) {
 			p.sessions = slices.Clone(p.sessions)
 			p.sessions[0].NotAnswering = true
-			p.sessionReader = &takenReader{err: errDisk}
+			p.sessionReader = &sessionReaderStub{err: errDisk}
 		}, notAnswering},
 	} {
 		t.Run(name, func(t *testing.T) {

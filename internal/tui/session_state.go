@@ -94,15 +94,15 @@ func (s Session) since() time.Time {
 
 const day = 24 * time.Hour
 
-// ageUnit is the unit an age is given in.
-func ageUnit(age time.Duration) (unit time.Duration, letter string) {
+// ageUnit is the unit an age is given in, as its word.
+func ageUnit(age time.Duration) (unit time.Duration, word string) {
 	switch {
 	case age < time.Hour:
-		return time.Minute, "m"
+		return time.Minute, "minute"
 	case age < day:
-		return time.Hour, "h"
+		return time.Hour, "hour"
 	default:
-		return day, "d"
+		return day, "day"
 	}
 }
 
@@ -120,8 +120,24 @@ func agoLabel(since, now time.Time) string {
 	if age < time.Minute {
 		return "now"
 	}
-	unit, letter := ageUnit(age)
-	return fmt.Sprintf("%d%s", age/unit, letter)
+	unit, word := ageUnit(age)
+	return fmt.Sprintf("%d%s", age/unit, word[:1])
+}
+
+// agoWords is agoLabel as it is said in a sentence.
+func agoWords(since, now time.Time) string {
+	if since.IsZero() {
+		return ""
+	}
+	age := now.Sub(since)
+	if age < time.Minute {
+		return "just now"
+	}
+	unit, word := ageUnit(age)
+	if age/unit > 1 {
+		word += "s"
+	}
+	return fmt.Sprintf("%d %s ago", age/unit, word)
 }
 
 // nextAge is when the first of sessions' ages, as drawn at from, next reads

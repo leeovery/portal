@@ -157,7 +157,7 @@ func (f fakeSnoozer) Work(s tui.Session) agents.Work {
 
 func (f fakeSnoozer) Snooze(s tui.Session) error {
 	f.lister.change(s.Name, func(s *tui.Session) {
-		s.Asleep, s.Slept, s.Doing = true, tui.SleptSince, being(agents.Shell, 0)
+		s.Asleep, s.Snoozed, s.Slept, s.Doing = true, true, tui.SleptSince, being(agents.Shell, 0)
 	})
 	return nil
 }
