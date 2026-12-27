@@ -2,7 +2,7 @@
   P O R T A L ▌   by state  by group  most recent                                                12 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ ⚠ unsupported terminal — Apple Terminal · com.apple.Terminal                                              see docs
+  ⚠ unsupported terminal — Apple Terminal · com.apple.Terminal                                                see docs
 
     ASKING  3
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m

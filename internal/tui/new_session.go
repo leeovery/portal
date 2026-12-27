@@ -51,9 +51,14 @@ const (
 	startingNote    = "Starting a session in %s"
 )
 
-var newSessionKeys = []keymapEntry{
-	{Key: "⏎", Action: "start"}, {Key: "↑↓", Action: "move"},
-	{Key: "⇥", Action: "edit project"}, {Key: "esc", Action: "back"},
+// Esc on the card of a command cancels the command, and otherwise goes back.
+var newSessionKeys, commandSessionKeys = newSessionKeysTo("back"), newSessionKeysTo("cancel")
+
+func newSessionKeysTo(leave string) []keymapEntry {
+	return []keymapEntry{
+		{Key: "⏎", Action: "start"}, {Key: "↑↓", Action: "move"},
+		{Key: "⇥", Action: "edit project"}, {Key: "esc", Action: leave},
+	}
 }
 
 func (m Model) handleNewSessionKey() (tea.Model, tea.Cmd) {
@@ -106,8 +111,7 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
 	if isKey {
 		if keyIsCode(pressed, tea.KeyEscape) {
-			cmd := m.closeCard()
-			return m, cmd
+			return m.leaveNewSession()
 		}
 		if m.newSession.start.dir != "" {
 			return m, nil
@@ -128,6 +132,17 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.typeInNewSession(msg)
+}
+
+// leaveNewSession is Esc on the card, which goes back to what it was opened over. A
+// command's card was opened over nothing, so leaving that leaves Portal, a session
+// already starting seen through as at any quit.
+func (m Model) leaveNewSession() (tea.Model, tea.Cmd) {
+	if len(m.command) > 0 {
+		return m.quit()
+	}
+	cmd := m.closeCard()
+	return m, cmd
 }
 
 func (m Model) typeInNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -235,7 +250,8 @@ func (m Model) newSessionCard(pen cardPen) card {
 		most: mostStarts, keys: newSessionKeys,
 	}
 	if len(m.command) > 0 {
-		c.title = append(c.title, inkedText{plain(textMuted), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})
+		c.keys = commandSessionKeys
+		c.title = append(c.title, inkedText{bold(textPrimary), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})
 	}
 	c.note = m.cardSaysOfProjects(s.note)
 	if len(offered.folders) == 0 {

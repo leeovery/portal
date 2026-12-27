@@ -244,6 +244,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsTakenEndedFixture,
 		sessionsMultiSelectActiveFixture,
 		sessionsUnsupportedTerminalFixture,
+		sessionsPickRefusedFixture,
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
@@ -535,6 +536,13 @@ func sessionsUnsupportedTerminalFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-unsupported-terminal"
 	fx.initialDetection = &spawn.Identity{Name: "Apple Terminal", BundleID: "com.apple.Terminal"}
+	return fx
+}
+
+// m there says there is no picking several, over the band that names the terminal.
+func sessionsPickRefusedFixture() *Fixture {
+	fx := sessionsUnsupportedTerminalFixture()
+	fx.name, fx.captureKeys = "sessions-pick-refused", keysTyping("m")
 	return fx
 }
 

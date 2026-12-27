@@ -61,7 +61,7 @@ func (m Model) groupCard(pen cardPen) card {
 	if m.group.name == "" {
 		c.title = []inkedText{{bold(textPrimary), newGroupTitle}}
 	} else {
-		c.title = []inkedText{{bold(textPrimary), editGroupTitle}, {bold(accentPrimary), m.group.name}}
+		c.title = []inkedText{{bold(textPrimary), editGroupTitle}, {plain(textMuted), m.group.name}}
 		fields = append(fields, m.foldersField(pen))
 	}
 	c.fields(pen, fields, int(m.group.focus))

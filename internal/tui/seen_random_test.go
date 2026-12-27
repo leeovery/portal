@@ -1423,7 +1423,7 @@ var mustCover = []string{
 	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
-	"opened on the card", "opened on the card typed in",
+	"opened on the card", "opened on the card typed in", "commands cancelled",
 	"arrows in the box", "opened from the box", "help over the box", "bands",
 	"filters cleared", "left the match", "last matches gone", "back to a match renamed",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",

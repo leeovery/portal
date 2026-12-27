@@ -2,7 +2,9 @@ package tui_test
 
 import (
 	"errors"
+	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -107,7 +109,6 @@ func TestACommandRunsInTheSessionTheCardStarts(t *testing.T) {
 		"in the folder Portal is run from": {want: "/tmp/cwd"},
 		"in a project":                     {keys: []tea.Msg{pressDown}, want: "/tmp/alpha"},
 		"in what was typed for it":         {filter: "bet", want: "/tmp/beta"},
-		"from the card opened again":       {keys: []tea.Msg{pressEsc, tui.SessionsMsg{}, tea.KeyPressMsg{Code: 'n', Text: "n"}}, want: "/tmp/cwd"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			creator := &mockSessionCreator{sessionName: "made"}
@@ -126,22 +127,6 @@ func TestACommandRunsInTheSessionTheCardStarts(t *testing.T) {
 				t.Errorf("selected %q, quit %v; want the session attached", model.(tui.Model).Selected(), quit)
 			}
 		})
-	}
-}
-
-// A session there already is opened as it is: the command is for one Portal makes.
-func TestACommandNeverRunsInASessionAlreadyThere(t *testing.T) {
-	creator := &mockSessionCreator{sessionName: "made"}
-	now := time.Now()
-	model := openedAt(t, &now, commandDeps(creator, nil))
-	model, _ = update(model, tui.SessionsMsg{Sessions: []tui.Session{{Name: "there"}}}, pressEsc)
-	now = now.Add(time.Second)
-	model, cmd := model.Update(pressEnter)
-	if _, quit := runCmd(cmd).(tea.QuitMsg); !quit || model.(tui.Model).Selected() != "there" {
-		t.Fatalf("selected %q, want the session on the list opened", model.(tui.Model).Selected())
-	}
-	if creator.createdDir != "" {
-		t.Errorf("the command was run in a session made in %q", creator.createdDir)
 	}
 }
 
@@ -192,12 +177,11 @@ func TestTheCardOverABootstrap(t *testing.T) {
 		}
 	})
 
-	t.Run("esc goes to the loading page, and gives up what was asked for", func(t *testing.T) {
+	t.Run("esc leaves Portal, and gives up what was asked for", func(t *testing.T) {
 		creator := &mockSessionCreator{sessionName: "made"}
-		model, _ := update(cold(t, creator), pressEnter, pressEsc)
-		got := model.(tui.Model)
-		if got.StartingSession() || got.ActivePage() != tui.PageLoading {
-			t.Fatalf("card open %v on page %d, want the loading page", got.StartingSession(), got.ActivePage())
+		model, cmd := update(cold(t, creator), pressEnter, pressEsc)
+		if _, quit := runCmd(cmd).(tea.QuitMsg); !quit {
+			t.Fatalf("esc didn't quit:\n%s", visible(model))
 		}
 		_, _ = update(model, tui.LoadingMinElapsedMsg{}, tui.BootstrapCompleteMsg{})
 		if creator.createdDir != "" {
@@ -253,18 +237,88 @@ func TestAListThatCouldntBeReadLeavesTheCardUp(t *testing.T) {
 	})
 }
 
-// Esc on the card a command opens reaches the list, whatever was typed in it.
-func TestEscOnTheCardACommandOpensReachesTheList(t *testing.T) {
+// Esc on the card a command opens leaves Portal, whatever was typed in it, and the card
+// says so.
+func TestEscOnTheCardACommandOpensLeavesPortal(t *testing.T) {
 	for _, text := range []string{"", "bet"} {
 		creator := &mockSessionCreator{sessionName: "made"}
 		deps := commandDeps(creator, nil)
 		deps.InitialFilter = text
-		model, _ := update(opened(t, deps), tui.SessionsMsg{Sessions: []tui.Session{{Name: "there"}}}, pressEsc)
-		if model.(tui.Model).StartingSession() {
-			t.Errorf("with %q typed, esc left a card up:\n%s", text, visible(model))
+		model, _ := update(opened(t, deps), tui.SessionsMsg{Sessions: []tui.Session{{Name: "there"}}})
+		if !strings.Contains(visible(model), "esc cancel") {
+			t.Errorf("with %q typed, the card doesn't say what esc does:\n%s", text, visible(model))
 		}
-		if model.Update(pressEnter); creator.createdDir != "" {
-			t.Errorf("with %q typed, Enter after esc ran the command in %q", text, creator.createdDir)
+		model, cmd := update(model, pressEsc)
+		if _, quit := runCmd(cmd).(tea.QuitMsg); !quit {
+			t.Errorf("with %q typed, esc didn't quit:\n%s", text, visible(model))
 		}
+		model, _ = update(model, pressEnter)
+		if failed, _ := model.(tui.Model).SeeThrough(io.Discard); creator.createdDir != "" || model.(tui.Model).Selected() != "" || len(failed) != 0 {
+			t.Errorf("with %q typed, it left with %q selected, a session made in %q and %v to tell", text, model.(tui.Model).Selected(), creator.createdDir, failed)
+		}
+	}
+}
+
+// slowCreator makes a session once it is let.
+type slowCreator struct {
+	begun, let chan struct{}
+	made       atomic.Bool
+	err        error
+}
+
+func (c *slowCreator) CreateFromDir(string, []string) (string, error) {
+	close(c.begun)
+	<-c.let
+	c.made.Store(true)
+	return "made", c.err
+}
+
+// A session already starting as the card is left is seen through, as at any quit: made,
+// and not attached, or its failure told.
+func TestLeavingTheCardACommandOpensWaitsForASessionStarting(t *testing.T) {
+	refused := errors.New("no zmx")
+	for name, err := range map[string]error{"one made": nil, "one that couldn't be": refused} {
+		t.Run(name, func(t *testing.T) {
+			creator := &slowCreator{begun: make(chan struct{}), let: make(chan struct{}), err: err}
+			model, _ := update(opened(t, commandDeps(creator, nil)), pressEnter)
+			<-creator.begun
+			model, cmd := update(model, pressEsc)
+			if _, quit := runCmd(cmd).(tea.QuitMsg); !quit {
+				t.Fatalf("esc didn't quit:\n%s", visible(model))
+			}
+
+			seen := make(chan []error)
+			go func() {
+				failed, _ := model.(tui.Model).SeeThrough(io.Discard)
+				seen <- failed
+			}()
+			select {
+			case <-seen:
+				t.Fatal("Portal left before the session was made")
+			case <-time.After(20 * time.Millisecond):
+			}
+			close(creator.let)
+			failed := <-seen
+			if !creator.made.Load() || model.(tui.Model).Selected() != "" {
+				t.Errorf("made %v, selected %q; want it made and not attached", creator.made.Load(), model.(tui.Model).Selected())
+			}
+			if told := errors.Join(failed...); (told != nil) != (err != nil) || err != nil && !strings.Contains(told.Error(), err.Error()) {
+				t.Errorf("it told of %v, want %v", told, err)
+			}
+		})
+	}
+}
+
+// A project's card is over it, so esc there only goes back.
+func TestEscOnACardOverTheOneACommandOpensGoesBackToIt(t *testing.T) {
+	deps := commandDeps(&mockSessionCreator{}, nil)
+	deps.ProjectEditor, deps.AliasEditor = &mockProjectEditor{}, &mockAliasEditor{}
+	model, _ := update(opened(t, deps), pressDown, tea.KeyPressMsg{Code: tea.KeyTab})
+	if !strings.Contains(visible(model), "Edit project alpha") {
+		t.Fatalf("tab opened no project's card:\n%s", visible(model))
+	}
+	model, cmd := update(model, pressEsc)
+	if runCmd(cmd) != nil || !model.(tui.Model).StartingSession() {
+		t.Errorf("esc went past the card a command opened:\n%s", visible(model))
 	}
 }

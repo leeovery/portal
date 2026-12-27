@@ -251,12 +251,12 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, group headings, the mark of a session picked, a focused field's label, the active page dot, the loading bar. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, group headings, the mark of a session picked, a focused field's label and box, the bar of a notice that warns of nothing, the active page dot, the loading bar. |
 | `accent.key` | The keys named in the footer, the help and the cards. |
 | `accent.mode` | The preview's frame and its `◉ preview`, and something under way: a working session, the loading step in progress. |
-| `accent.attention` | The warm one. A session asking you something, a notice's bar, the `⚠` warning glyph. |
+| `accent.attention` | The warm one. A session asking you something, a warning's bar, the `⚠` warning glyph, a box being typed in. |
 | `state.positive` | Finished. A session whose agent has finished, a loading step ticked off. |
-| `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed. |
+| `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed, why the sessions you picked didn't open. |
 
 ### Surfaces
 
@@ -265,7 +265,7 @@ Backgrounds, the one border role, and the text that sits on a tint.
 | Token | Role |
 |---|---|
 | `canvas` | The backdrop Portal paints on every cell, window gutter included. This is the value that makes a theme light or dark, and every other role is chosen to read against it. |
-| `bg.selection` | The tint behind the selected row, the order in use, and some notices. |
+| `bg.selection` | The tint behind the selected row, the order in use, and a notice that warns of nothing. |
 | `bg.attention` | The band behind a warning flash. |
 | `bg.subtle` | A low neutral fill — the unfilled part of the loading bar. Nothing is drawn on top of it. |
 | `border` | One role for every rule and frame: the title rule, the footer rule, modal panel frames, and edit-modal chips. |

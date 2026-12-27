@@ -66,7 +66,7 @@ func TestProjectCardFixture_DrawsItsProjectsFields(t *testing.T) {
 	assertLineHolds(t, frame, "Edit project relay")
 	assertLineHolds(t, frame, "│ relay", "│")
 	assertLineHolds(t, frame, "│ rl │", "+ add")
-	assertLineHolds(t, frame, "│ harbour │", "┃ orchard ┃", "+ new")
+	assertLineHolds(t, frame, "│ harbour │", "│ orchard │", "+ new")
 }
 
 func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {

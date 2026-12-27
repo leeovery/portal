@@ -191,7 +191,7 @@ func (m Model) linkView() cardView {
 func (m Model) linkCard(pen cardPen) card {
 	l := m.link
 	c := card{
-		title: []inkedText{{bold(textPrimary), linkTitle}, {bold(accentPrimary), m.group.name}},
+		title: []inkedText{{bold(textPrimary), linkTitle}, {plain(textMuted), m.group.name}},
 		head:  []string{pen.promptBox(l.input, linkPlaceholder)},
 		most:  mostLinks, note: m.cardSays(l.note), keys: linkKeys,
 	}

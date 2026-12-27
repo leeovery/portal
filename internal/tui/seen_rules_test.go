@@ -88,9 +88,8 @@ import (
 //     picture as the card closes. One it only moved on the screen, a band over it come
 //     or gone, leaves a picture that says nothing of a row, as in 8. The highlight it
 //     moved is where they left it, but for one that anything else had moved behind the
-//     card before. The card a
-//     command opens is up before there is a list, so no line was highlighted as it
-//     opened (2), and the keys rest as it closes.
+//     card before. The card a command opens covers nothing, being all there is of its
+//     picker: Esc there ends that.
 //  14. The new-session card has a list of its own, and what a key or a tap means there
 //     goes by that alone. The folder highlighted stays so for as long as it is offered.
 //     Where it is no more, or none was, the first is, and Enter and Tab, which act on
