@@ -43,6 +43,8 @@ func previewedList(t *testing.T, w, h int, kept bool) (Model, *previewKeeper, *t
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{})))), keeper, &now
 }
 
+func first(m Model, _ tea.Cmd) Model { return m }
+
 // screen is what m draws, as text.
 func screen(m Model) []string { return strings.Split(ansi.Strip(m.View().Content), "\n") }
 
@@ -55,7 +57,7 @@ func TestPreview_SharesTheScreenByItsWidth(t *testing.T) {
 			m = openPreviewOn(t, m)
 
 			rows := screen(m)
-			top := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "╭─ preview alpha ") })
+			top := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "╭─ ◉ preview alpha ") })
 			if top < 0 {
 				t.Fatalf("no box in:\n%s", strings.Join(rows, "\n"))
 			}
@@ -383,8 +385,11 @@ func TestPreview_AFilterNothingMatchesKeepsToTheList(t *testing.T) {
 					t.Errorf("at %d cells, filtering for %q, row %d is %d cells", width, query, i, w)
 				}
 			}
-			if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear") {
-				t.Errorf("at %d cells the way out isn't said:\n%s", width, text)
+			for _, at := range []Model{m, first(pressKeys(m, keyEsc))} {
+				text := strings.Join(screen(at), "\n")
+				if says := strings.Contains(text, "esc to clear"); at.sessionListNoMatches() && (says == (at.previewForm() == previewBeside) || !strings.Contains(text, "⌫ to widen the search")) {
+					t.Errorf("at %d cells, the preview in form %d, it says esc clears %v:\n%s", width, at.previewForm(), says, text)
+				}
 			}
 		}
 	}

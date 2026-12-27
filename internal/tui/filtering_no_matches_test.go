@@ -278,8 +278,8 @@ func TestAPickWhoseFilterLostItsLastMatch(t *testing.T) {
 	p.Model, _ = pressKeys(p.Model, press('m'), keySlash, press('1'), keyEnter)
 	p.Model = listed(t, p.Model, without(sessions, "s01"))
 	view := strings.Join(screen(p.Model), "\n")
-	if !strings.Contains(view, noMatchesPickHint) || strings.Contains(view, "to clear") {
-		t.Errorf("want the screen to say %q and no more:\n%s", noMatchesPickHint, view)
+	if !strings.Contains(view, noMatchesLeftHint) || strings.Contains(view, "to clear") {
+		t.Errorf("want the screen to say %q and no more:\n%s", noMatchesLeftHint, view)
 	}
 	if m, _ := pressKeys(p.Model, keySlash); !m.sessionList.SettingFilter() {
 		t.Error("/ didn't open the box again")

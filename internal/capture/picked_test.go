@@ -24,8 +24,21 @@ var picked = []string{
 }
 
 // refooted are those whose footer has since come to name other keys, ⇥ in the find
-// box and no z on an asleep session, so that row is held by their golden frames alone.
-var refooted = []string{"sessions-finding", "sessions-finding-phone", "sessions-restarted"}
+// box, no z on an asleep session, and over the preview 1.1.5's own, so that row is held by
+// their golden frames alone.
+var refooted = []string{"sessions-finding", "sessions-finding-phone", "sessions-restarted", "preview-phone"}
+
+// reframed are those with a preview, whose box has since gone back to 1.1.5's colour and
+// marker, by the row its title is on, from 1. That is held by their golden frames alone,
+// and the rest of its edge to be as it was but for its colour.
+var reframed = map[string]int{"preview-beside": 5, "preview-beside-tablet": 5, "preview-phone": 1}
+
+// ofTheNewFrame is whether diff is of the preview's box having gone back so.
+func ofTheNewFrame(diff difference, title int, mode colour) bool {
+	recoloured := diff.frame
+	recoloured.fg = mode
+	return diff.row == title || strings.Contains("│╰─╯", diff.frame.glyph) && diff.drawn == recoloured
+}
 
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
 	result, rejection, found := theme.NewSilentLoader().LoadBuiltin(pickedThemeSlug)
@@ -47,6 +60,10 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			if slices.Contains(refooted, name) {
 				footer := len(frame.text())
 				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return diff.row == footer })
+			}
+			if title, ok := reframed[name]; ok {
+				mode := colourOf(result.Theme.AccentMode.Color())
+				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheNewFrame(diff, title, mode) })
 			}
 			if len(diffs) > 0 {
 				t.Error(describe(d.Stem(), diffs))

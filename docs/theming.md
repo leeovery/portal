@@ -253,7 +253,7 @@ one means knowing what the colour signifies.
 |---|---|
 | `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, group headings, the mark of a session picked, a focused field's label, the active page dot, the loading bar. |
 | `accent.key` | The keys named in the footer, the help and the cards. |
-| `accent.mode` | Something under way. A working session, the loading step in progress. |
+| `accent.mode` | The preview's frame and its `◉ preview`, and something under way: a working session, the loading step in progress. |
 | `accent.attention` | The warm one. A session asking you something, a notice's bar, the `⚠` warning glyph. |
 | `state.positive` | Finished. A session whose agent has finished, a loading step ticked off. |
 | `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed. |
@@ -268,7 +268,7 @@ Backgrounds, the one border role, and the text that sits on a tint.
 | `bg.selection` | The tint behind the selected row, the order in use, and some notices. |
 | `bg.attention` | The band behind a warning flash. |
 | `bg.subtle` | A low neutral fill — the unfilled part of the loading bar. Nothing is drawn on top of it. |
-| `border` | One role for every rule and frame: the title rule, the footer rule, the preview's box, modal panel frames, and edit-modal chips. |
+| `border` | One role for every rule and frame: the title rule, the footer rule, modal panel frames, and edit-modal chips. |
 | `text.on-attention` | The message inside a warning flash. Choose it to read against `bg.attention`, the tint it sits on. |
 
 ## Example theme

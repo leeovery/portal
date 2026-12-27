@@ -2,7 +2,7 @@
   P O R T A L ▌   / something nobody has called anything yet, long as this one gets█               0 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-                                               ╭─ preview ───────────────────────────────────────────────╮
+                                               ╭─ ◉ preview ─────────────────────────────────────────────╮
                                                │ (no session here)                                       │
                                                │                                                         │
                                                │                                                         │
@@ -22,7 +22,7 @@
                                                │                                                         │
     No sessions match "something nobody has    │                                                         │
   called anything yet, long as this one gets"  │                                                         │
-      ⌫ to widen the search · esc to clear     │                                                         │
+             ⌫ to widen the search             │                                                         │
                                                │                                                         │
                                                │                                                         │
                                                │                                                         │
@@ -41,4 +41,4 @@
                                                ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  esc clear                                                                                         ? help
+  esc close preview                                                                                 ? help

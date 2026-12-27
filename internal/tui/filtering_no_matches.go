@@ -9,10 +9,9 @@ import (
 const noMatchesGlyph = "∅"
 
 const (
-	noMatchesHint     = "⌫ to widen the search · esc to clear"
-	noMatchesLeftHint = "/ to type again · esc to clear"
-	// Esc is for the pick there, not the filter.
-	noMatchesPickHint = "/ to type again"
+	noMatchesHint     = "⌫ to widen the search"
+	noMatchesLeftHint = "/ to type again"
+	noMatchesEscHint  = "esc to clear"
 )
 
 // Literal quote bytes, never %q, so the query renders byte-exact.
@@ -27,13 +26,16 @@ func (m Model) sessionListNoMatches() bool {
 
 // noMatchesWayOut is how to have matches again, as the keys are now.
 func (m Model) noMatchesWayOut() string {
-	switch {
-	case m.sessionList.SettingFilter():
-		return noMatchesHint
-	case m.multiSelectMode:
-		return noMatchesPickHint
+	finding := m.sessionList.SettingFilter()
+	hint := noMatchesLeftHint
+	if finding {
+		hint = noMatchesHint
 	}
-	return noMatchesLeftHint
+	// Otherwise Esc is for the pick, or for the preview.
+	if (finding || !m.multiSelectMode) && !m.escClosesPreview() {
+		hint += footerEntrySeparator + noMatchesEscHint
+	}
+	return hint
 }
 
 func renderNoMatchesBody(query, hint string, width, height int, th theme.Theme, colourless bool) string {

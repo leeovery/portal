@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"charm.land/bubbles/v2/list"
@@ -57,8 +58,8 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 			return m.sessionList.Index() == start+1
 		}},
-		"⇧↑/↓":     previewScrollProbe(shiftDown, shiftUp, previewBeside),
-		"Home/End": previewScrollProbe(keyEnd, keyHome, previewBeside),
+		"⇧↑/↓":      everyProbe(previewScrollProbe(shiftDown, shiftUp, previewBeside), previewScrollProbe(keyEnd, keyHome, previewBeside)),
+		"PgUp/PgDn": everyProbe(previewScrollProbe(pgDown, pgUp, previewBeside), previewScrollProbe(keyRune('f'), keyRune('b'), previewBeside), previewScrollProbe(keyRune('d'), keyRune('u'), previewBeside)),
 		"^↑/↓": {press: ctrlDown, honour: func(t *testing.T) bool {
 			if !previewScrollProbe(ctrlDown, ctrlUp, previewBeside).honour(t) {
 				return false
@@ -182,9 +183,11 @@ func TestHelpModalDescriptorDispatchParity(t *testing.T) {
 
 func TestPreviewDescriptorDispatchParity(t *testing.T) {
 	probes := map[string]dispatchProbe{
-		"⇧↑/↓":     previewScrollProbe(shiftDown, shiftUp, previewWhole),
-		"^↑/↓":     previewScrollProbe(ctrlDown, ctrlUp, previewWhole),
-		"Home/End": previewScrollProbe(keyEnd, keyHome, previewWhole),
+		"⇧↑/↓":      previewScrollProbe(shiftDown, shiftUp, previewWhole),
+		"^↑/↓":      previewScrollProbe(ctrlDown, ctrlUp, previewWhole),
+		"PgUp/PgDn": everyProbe(previewScrollProbe(pgDown, pgUp, previewWhole), previewScrollProbe(keyRune('f'), keyRune('b'), previewWhole)),
+		"u/d":       previewScrollProbe(keyRune('d'), keyRune('u'), previewWhole),
+		"Home/End":  previewScrollProbe(keyEnd, keyHome, previewWhole),
 		"↑↓": {press: keyDown, honour: func(t *testing.T) bool {
 			m, _ := pressKeys(scrolledUpGuardModel(t, previewWhole), keyDown)
 			stepped := m.preview.session
@@ -224,6 +227,13 @@ func previewScrollProbe(down, up tea.KeyPressMsg, form previewForm) dispatchProb
 		m = pressSession(t, m, down)
 		moved := previewTop(m)
 		return moved > from && previewTop(pressSession(t, m, up)) < moved
+	}}
+}
+
+// everyProbe is of an entry that names more keys than its own, honoured where each is.
+func everyProbe(probes ...dispatchProbe) dispatchProbe {
+	return dispatchProbe{press: probes[0].press, honour: func(t *testing.T) bool {
+		return !slices.ContainsFunc(probes, func(p dispatchProbe) bool { return !p.honour(t) })
 	}}
 }
 

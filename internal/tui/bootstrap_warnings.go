@@ -54,7 +54,8 @@ func warningText(w BootstrapWarning) string { return strings.Join(w.Lines, "\n")
 // fittedWarnings is the start-up warnings as the notice band draws them.
 type fittedWarnings struct {
 	rows []string
-	hint string
+	// more is how many warnings there are than rows shows.
+	more int
 	// cut is that some of the warnings' text is not among rows.
 	cut bool
 }
@@ -82,11 +83,11 @@ const readableWarning = 16
 func fitWarnings(warnings []BootstrapWarning, width, rows int) fittedWarnings {
 	shown, cut := wholeWarnings(warnings, width-hintColumn(0, width), rows)
 	if len(shown) == len(warnings) {
-		return fittedWarnings{rows: slices.Concat(shown...), hint: startupHint(0, width), cut: cut}
+		return fittedWarnings{rows: slices.Concat(shown...), cut: cut}
 	}
 	// The hint grows by its count, so the text is wrapped again beside it.
 	shown, _ = wholeWarnings(warnings, width-hintColumn(len(warnings)-1, width), rows)
-	return fittedWarnings{rows: slices.Concat(shown...), hint: startupHint(len(warnings)-len(shown), width), cut: true}
+	return fittedWarnings{rows: slices.Concat(shown...), more: len(warnings) - len(shown), cut: true}
 }
 
 // wholeWarnings wraps the warnings that fit rows of width, one after the other.
@@ -109,17 +110,21 @@ func wholeWarnings(warnings []BootstrapWarning, width, rows int) (shown [][]stri
 	return shown, cut
 }
 
-// startupHint names the key that dismisses the warnings, and how many more
-// there are than show, in as few words as a narrow band has room for.
-func startupHint(more, width int) string {
+// startupHint is how many more warnings there are than show and, where Esc dismisses
+// them, that key, in as few words as a narrow band has room for.
+func startupHint(more, width int, dismisses bool) string {
 	dismiss, others := escDismissHint, " more"
 	if width < narrowStartupBand {
 		dismiss, others = "esc", ""
 	}
-	if more == 0 {
-		return dismiss
+	var hints []string
+	if more > 0 {
+		hints = append(hints, fmt.Sprintf("+%d%s", more, others))
 	}
-	return fmt.Sprintf("+%d%s%s%s", more, others, footerEntrySeparator, dismiss)
+	if dismisses {
+		hints = append(hints, dismiss)
+	}
+	return strings.Join(hints, footerEntrySeparator)
 }
 
 // narrowStartupBand is the text width under which the long hint would leave the
@@ -127,9 +132,9 @@ func startupHint(more, width int) string {
 const narrowStartupBand = 48
 
 // hintColumn is the width the hint takes from the text beside it, their gap
-// included.
+// included, whether or not Esc is named in it now.
 func hintColumn(more, width int) int {
-	return ansi.StringWidth(startupHint(more, width)) + 2
+	return ansi.StringWidth(startupHint(more, width, true)) + 2
 }
 
 // clearNotice takes down what the notice band shows, as key asks: any
@@ -162,8 +167,12 @@ func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 
 // escAnswersStanding reports whether Esc answers what the band says, or would with
 // nothing that passes over it. One group's band, there while Esc has another use, keeps
-// what is under it from being answered unseen.
+// what is under it from being answered unseen, and the preview beside the list has Esc
+// before any band.
 func (m Model) escAnswersStanding() bool {
+	if m.escClosesPreview() {
+		return false
+	}
 	if _, _, alone := m.aloneClaim(); alone {
 		return m.escShowsEvery()
 	}

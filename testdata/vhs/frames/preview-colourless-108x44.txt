@@ -2,7 +2,7 @@
   P O R T A L ▌  [by state] by group  most recent                                   16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ASKING  3                                  ╭─ preview duplicate invoices ────────────── ? asking 4m ─╮
+    ASKING  3                                  ╭─ ◉ preview duplicate invoices ──────────── ? asking 4m ─╮
   ▌ ? duplicate invoices                   4m  │   invoice gets made.                                    │
     ? new look for settings               12m  │                                                         │
     ? checkout on small screens            1h  │ ✻ Worked for 24s · done 15:14                           │

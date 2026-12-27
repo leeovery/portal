@@ -273,25 +273,20 @@ func (w *walk) readFoot() []footKey {
 	bare.modal, bare.themePanel.open = modalNone, false
 	rows := strings.Split(ansi.Strip(bare.View().Content), "\n")
 	row := strings.TrimRight(rows[len(rows)-1], " ")
-	enter := "⏎ open"
+	enter := "⏎ attach"
 	if n := len(w.selectedSessions); w.multiSelectMode && n > 0 {
 		enter = fmt.Sprintf("⏎ open %d selected", n)
 	} else if w.multiSelectMode {
 		enter = "⏎ stop picking"
 	}
 	var foot []footKey
-	for name, drawn := range map[string]string{"open": enter, "next": "↑↓ next session", "snooze": "z snooze", "back": "␣ back"} {
+	for name, drawn := range map[string]string{"open": enter, "next": "↑↓ session", "snooze": "z snooze", "back": "␣ back"} {
 		before, _, on := strings.Cut(row, drawn)
 		if !on {
 			continue
 		}
 		from := len([]rune(before))
-		k := footKey{name, from, from + len([]rune(drawn))}
-		if name == "back" { // It goes on to say where to.
-			to, _, _ := strings.Cut(row[len(before):], "   ")
-			k.to = from + len([]rune(to))
-		}
-		foot = append(foot, k)
+		foot = append(foot, footKey{name, from, from + len([]rune(drawn))})
 	}
 	slices.SortFunc(foot, func(a, b footKey) int { return a.from - b.from })
 	return foot
@@ -312,7 +307,7 @@ func (w *walk) requireDrawn(f frame) {
 	rows := strings.Split(ansi.Strip(w.View().Content), "\n")
 	if f.form == previewWhole {
 		titled := slices.ContainsFunc(rows, func(row string) bool {
-			return strings.Contains(row, "─ preview ") && strings.Contains(row, f.high.key+" ")
+			return strings.Contains(row, "─ ◉ preview ") && strings.Contains(row, f.high.key+" ")
 		})
 		if !titled || !slices.ContainsFunc(f.foot, func(k footKey) bool { return k.name == "back" }) {
 			w.failf("the preview of %v is drawn, with %v\n%s", f.high, f.foot, strings.Join(rows, "\n"))
@@ -505,9 +500,34 @@ func (w *walk) escs() tea.Cmd {
 	return w.send(keyEsc)
 }
 
+// closesBeside is Esc with the preview beside the list, but for the first on a failure:
+// it closes that, and changes nothing else. It reports whether it was so.
+func (w *walk) closesBeside() bool {
+	is := w.frame()
+	if is.form != previewBeside || w.failing() && w.escaped == "" {
+		return false
+	}
+	w.say("esc, the preview beside the list")
+	stop, picking, alone := w.tellsOfStop(), w.multiSelectMode, w.alone
+	cmd := w.escs()
+	now := w.frame()
+	if now.form != previewNowhere || quits(cmd) {
+		w.failf("esc left the preview in form %d, quitting %v", now.form, quits(cmd))
+	}
+	if now.high != is.high || now.filter != is.filter || now.typing != is.typing || !slices.Equal(now.lines, is.lines) || w.tellsOfStop() != stop || w.multiSelectMode != picking || w.alone != alone {
+		w.failf("esc closing the preview did more, from %v to %v", is.high, now.high)
+	}
+	w.chose(is, now, lineID{})
+	w.tally["previews closed by esc"]++
+	return true
+}
+
 // answers is Esc on the band that tells of the stop, or on what is said over it, which
 // is all it then answers.
 func (w *walk) answers() {
+	if w.closesBeside() {
+		return
+	}
 	is := w.frame()
 	if w.saidOver() {
 		w.say("esc, on what is over the band")
@@ -1069,7 +1089,7 @@ func (w *walk) clears() bool {
 	is, picking := w.frame(), w.multiSelectMode
 	w.say("esc, on %q", w.failures.said())
 	w.escs()
-	if w.escaped != "" && w.only == nil && !w.finding() && !picking {
+	if w.escaped != "" && w.only == nil && !w.finding() && !picking && is.form != previewBeside {
 		if _, cmd := pressKeys(w.Model, keyEsc); !quits(cmd) {
 			w.failf("a second esc on a failure doesn't quit")
 		}
@@ -1084,7 +1104,7 @@ func (w *walk) clears() bool {
 
 // chooses is a key of the user's that may give them another list.
 func (w *walk) chooses(name string, key tea.KeyPressMsg) {
-	if key == keyEsc && w.clears() {
+	if key == keyEsc && (w.clears() || w.closesBeside()) {
 		return
 	}
 	was := w.frame()
@@ -1400,7 +1420,7 @@ func (w *walk) types() {
 var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "asked", "renames",
 	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
-	"previews", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
+	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",

@@ -219,6 +219,14 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
+		// The preview is the uppermost thing on the page, but for a failure still to be
+		// read, which has the first Esc.
+		if keyIsCode(msg, tea.KeyEscape) && m.escClosesPreview() {
+			if m.clearNotice(msg) {
+				return m, nil
+			}
+			return m.togglePreview()
+		}
 		if m.answersAlone(msg) {
 			m.showAlone(groupAlone{})
 			return m, nil

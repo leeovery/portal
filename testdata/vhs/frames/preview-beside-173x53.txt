@@ -2,7 +2,7 @@
   P O R T A L ▌   by state  by group  most recent                                                                                                    16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ASKING  3                                                    ╭─ preview duplicate invoices ───────────────────────────────────────────────────────────── ? asking 4m ─╮
+    ASKING  3                                                    ╭─ ◉ preview duplicate invoices ─────────────────────────────────────────────────────────── ? asking 4m ─╮
   ▌ ? duplicate invoices               harbour/api           4m  │ ❯ what changed in billing this week?                    │                                              │
     ? new look for settings            personal/atelier     12m  │                                                         │   Duplicate invoices  1   All projects 9     │
     ? checkout on small screens        orchard/shop          1h  │ ● Three things went out:                                │  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  │

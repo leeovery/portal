@@ -1,4 +1,4 @@
-╭─ preview duplicate invoices ──────────────────────────── ? asking 4m ─╮
+╭─ ◉ preview duplicate invoices ────────────────────────── ? asking 4m ─╮
 │ ✻ Worked for 24s · done 15:14                                         │
 │                                                                       │
 │ ❯ one order is getting two invoices. can you find                     │
@@ -33,4 +33,4 @@
 │  ▸▸ auto mode on (shift+tab to cycle)                                 │
 │                                                                       │
 ╰───────────────────────────────────────────────────────────────────────╯
-  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list
+  ↑↓ session  ⏎ attach  ␣ back  z snooze

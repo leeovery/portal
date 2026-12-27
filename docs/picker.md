@@ -19,7 +19,7 @@ The TUI is one page: the list of your sessions. A scrollback preview opens besid
 
 ## Keys
 
-The lists move with the **arrows only**, with no vim or page-jump aliases. The bottom line names the keys that work on the line you're on. Press **`?`** on the list, or on a preview that has the whole screen, for a help modal listing its keys. A card names its own along its foot.
+The lists move with the **arrows only**, with no vim or page-jump aliases. The bottom line names the keys that work on the line you're on. Press **`?`** on the list, or on a preview that has the whole screen, for a help modal listing its keys. Over that preview it leaves what's behind in view. A card names its own along its foot.
 
 | Key | Action |
 |---|---|
@@ -27,7 +27,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful, in the preview while it's open |
 | `Enter` | Attach to / open the highlighted session |
 | `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session |
-| `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot |
+| `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot. [More keys](#scrollback-preview) page it |
 | `/` | [Find a session](#finding-a-session) |
 | `s`, `Tab` | Change the [order](#the-session-list): by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
 | `Shift+Tab` | Go back an order (not while finding) |
@@ -43,7 +43,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `n` | [Start a session](#starting-a-session) |
 | `?` | Show the keys |
 | `q` | Quit |
-| `Esc` | Clear what you're finding by, show every group again after [one alone](#one-group-alone), or clear a [restart's band](#after-a-restart) or a line saying what failed; with none of those, quit |
+| `Esc` | Close the preview, and nothing else. With it closed: clear what you're finding by, show every group again after [one alone](#one-group-alone), or clear a [restart's band](#after-a-restart) or a line saying what failed; with none of those, quit |
 
 ## Mouse and touch
 
@@ -62,7 +62,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
 | A heading, or the preview beside the list | Nothing |
-| A key named on the last line of a preview that has the whole screen | Presses it, `␣ back to the list` among them |
+| A key named on the last line of a preview that has the whole screen | Presses it, `␣ back` among them |
 
 Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
 
@@ -108,7 +108,7 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 
 ### After a restart
 
-After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`.
+After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`, once the preview is closed.
 
 By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing, such as `was running`, where Portal knows. Those that were asking you something come first. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
 
@@ -138,12 +138,12 @@ The matches are one list, in the order by state has them, each saying where it l
 | `↑` / `↓`, `Ctrl+↑` / `Ctrl+↓` | Move over the matches, while the letters go on typing |
 | `Enter` | Open the highlighted match |
 | `Tab` | Hand the keys back to the list, so `Space`, `z`, `k` and the rest work on the matches. The bottom line then names them, and `/` goes back to the box |
-| `Esc` | Clear it, back to the list as it was |
+| `Esc` | Clear it, back to the list as it was. With the preview open, `Esc` closes that first |
 | `?` | Show the keys |
 
 While nothing in the box matches, `Tab` and `Enter` do nothing, and the keys go on typing. Once you've handed the keys back they stay the list's, even when the last match goes, as when you kill it: `/` types again, `Esc` clears it and `q` quits.
 
-In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, so you can pick among the matches. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it.
+In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, so you can pick among the matches. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it. With the preview open, one more comes first, to close it.
 
 [`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's, or in the box where nothing matches it.
 
@@ -258,7 +258,7 @@ A new name counts once it's saved. Until then the card says it is still saving, 
 
 `Enter` on a group shows only its sessions, in any order, even where the group is hidden. The top right counts those alone, and a group you had [folded](#by-group) opens. `no group` can be shown alone too.
 
-- A band says `Showing harbour only.` until `Esc` shows every group again. Closing the picker ends it too.
+- A band says `Showing harbour only.` until `Esc` shows every group again. With the preview open, `Esc` closes that first. Closing the picker ends it too.
 - [Finding](#finding-a-session) still looks in every group, and goes back to the one shown.
 - A session you start for another group is made, and waits off the list until every group is shown.
 - Hide the group shown alone, and it goes off the list and the others come back. Delete it, and every group is shown.
@@ -280,14 +280,17 @@ It has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`�
 
 The preview is read-only: it changes nothing about the session, and doesn't count as looking at one that has finished.
 
-- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` closes it. Leave it open, and the next picker opens with it too.
-- **In a narrower one,** it takes the whole screen, and `Space` goes back to the list. The picker always opens on its list there.
+- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` or `Esc` closes it, and `Esc` does nothing else as it does: what you're finding by, what you've picked and one group shown alone stay as they were. Only a line saying what failed has `Esc` first. Leave it open, and the next picker opens with it too.
+- **In a narrower one,** it takes the whole screen, and `Space` or `Esc` goes back to the list. The picker always opens on its list there.
 
 | Key | Action |
 |---|---|
 | `Shift+↑` / `Shift+↓` | Scroll a line |
-| `Ctrl+↑` / `Ctrl+↓` | Scroll a screenful |
+| `Ctrl+↑` / `Ctrl+↓`, `PgUp` / `PgDn`, `b` / `f` | Scroll a page |
+| `u` / `d`, with `Ctrl` or without | Scroll half a page |
 | `Home` / `End` | Go to the top of the history, or the foot |
+
+While you type what to find by, the letters, `Ctrl+U`, `Ctrl+D`, `Home` and `End` are for the text. The others scroll the preview still.
 
 Over the whole screen it has these too, and the list's other keys do nothing until you're back on it:
 
@@ -298,7 +301,7 @@ Over the whole screen it has these too, and the list's other keys do nothing unt
 | `z` | Snooze this session, and go on to the next. Not in multi-select |
 | `Space` / `Esc` | Back to the list |
 
-It shows the session's screen as its own terminal has it, from its left edge and its foot. A session at work in a wider terminal is cut at the edge of the box, never wrapped or scaled. Above the screen is up to 10,000 lines of history, all that zmx keeps. The box's title is the session's label, what it is doing, and how long it has been so.
+It shows the session's screen as its own terminal has it, from its left edge and its foot. A session at work in a wider terminal is cut at the edge of the box, never wrapped or scaled. Above the screen is up to 10,000 lines of history, all that zmx keeps. The box is drawn in a colour no other frame has. Its title is `◉ preview`, the session's label, what it is doing, and how long it has been so.
 
 A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it, and previewing it doesn't bring it back. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
 
@@ -327,7 +330,7 @@ Press **`Enter`** to open all you've picked at once, each in its own window. The
 | `Space` | Open or close the preview |
 | `/` | [Find](#finding-a-session) |
 | `Enter` | Open every session picked. One alone opens in this window, and with none you leave the mode |
-| `Esc` | Unpick them all, and leave the mode |
+| `Esc` | Close the preview, or with it closed, unpick them all and leave the mode |
 | `z`, `r`, `k`, `n`, `e` | Nothing, until you leave the mode |
 
 What you've picked stays picked as you find, scroll, reorder, hide a group, [show one alone](#one-group-alone) or open the preview. `Enter` opens every one, shown or not, and the top left says how many aren't, as `2 selected, 1 not shown`. One killed elsewhere meanwhile is unpicked.

@@ -103,6 +103,9 @@ func (w *walk) goesOver(held lineID, is frame) {
 // showsEvery is Esc with one group alone, or on what is said over its band, which it
 // takes down alone.
 func (w *walk) showsEvery() {
+	if w.closesBeside() {
+		return
+	}
 	is := w.frame()
 	held, over := cmp.Or(w.foldedIn, is.cursor), w.flashed() || w.failing() && w.escaped == ""
 	w.say("esc, with %q alone, something said over it %v", *w.only, over)
