@@ -21,6 +21,8 @@ import (
 type pickerLister struct {
 	ctx context.Context
 	b   backend.Backend
+	// terminals is what the picker knows of them, nil for nothing.
+	terminals *terminalWatch
 }
 
 func (l pickerLister) ListSessions() ([]tui.Session, error) {
@@ -29,7 +31,9 @@ func (l pickerLister) ListSessions() ([]tui.Session, error) {
 		return nil, err
 	}
 	shown, _ := readShownIndex()
-	return shown.doing(readAgents(), shown.all(l.ctx, l.b, live)), nil
+	sessions := shown.runningAndAsleep(l.ctx, l.b, live)
+	cmp.Or(l.terminals, &terminalWatch{b: l.b}).list(sessions)
+	return shown.doing(readAgents(), sessions), nil
 }
 
 // ReadSession reads the one session name as its row shows it, but for whether a
@@ -120,8 +124,8 @@ type pickerWatcher struct {
 	terminals *terminalWatch
 }
 
-func newPickerWatcher(zmxDir string, b terminalCounter) pickerWatcher {
-	return pickerWatcher{zmxDir: zmxDir, terminals: &terminalWatch{b: b}}
+func newPickerWatcher(zmxDir string, terminals *terminalWatch) pickerWatcher {
+	return pickerWatcher{zmxDir: zmxDir, terminals: terminals}
 }
 
 type terminalCounter interface {
@@ -140,6 +144,38 @@ type terminalWatch struct {
 	// has the terminal.
 	runners string
 	again   bool
+	// on is which sessions had one when that could last be told.
+	on map[string]bool
+}
+
+// count takes in which sessions a terminal is on. One that fails tells of some: any other
+// stays as it was.
+func (w *terminalWatch) count() error {
+	attached, err := w.b.Attached()
+	if err == nil || w.on == nil {
+		w.on = make(map[string]bool, len(attached))
+	}
+	for name, n := range attached {
+		w.on[name] = n > 0
+	}
+	return err
+}
+
+func (w *terminalWatch) set(sessions []tui.Session) {
+	for i, s := range sessions {
+		sessions[i].Attached = w.on[s.Name] && !s.NotAnswering
+	}
+}
+
+// list sets which of sessions, just listed, a terminal is on. One whose count fails has
+// the next look count again.
+func (w *terminalWatch) list(sessions []tui.Session) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.count(); err != nil {
+		w.again = true
+	}
+	w.set(sessions)
 }
 
 // mark sets which of sessions a terminal is on, where that may have changed. What can't
@@ -157,12 +193,8 @@ func (w *terminalWatch) mark(sessions []tui.Session) {
 		return
 	}
 	w.runners, w.again = runners, changed
-	attached, err := w.b.Attached()
-	for i, s := range sessions {
-		if on := attached[s.Name] > 0; on || err == nil {
-			sessions[i].Attached = on && !s.NotAnswering
-		}
-	}
+	_ = w.count()
+	w.set(sessions)
 }
 
 func (w pickerWatcher) Stamp() tui.Stamp {

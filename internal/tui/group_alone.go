@@ -95,7 +95,7 @@ func (m *Model) tellAloneGone(was groupAlone) {
 // escShowsEvery reports whether Esc, with nothing said over the band, shows every
 // group again. Finding, a pick and the preview beside the list have their own use for it.
 func (m Model) escShowsEvery() bool {
-	return m.alone.on && !m.finding() && !m.multiSelectMode && !m.escClosesPreview()
+	return m.alone.on && !m.finding() && !m.multiSelectMode && !m.escIsPreviews()
 }
 
 // answersAlone reports whether pressed does, or would but for a failure over the band

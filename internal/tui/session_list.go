@@ -147,7 +147,7 @@ const (
 	groupAndProject placeKind = iota
 	// projectAlone is under something that says the group already.
 	projectAlone
-	// folderMade is a session search's, which finds by the folder a session was made in.
+	// folderMade is that of a picker a session search opened, for as long as it is open.
 	folderMade
 )
 
@@ -157,7 +157,7 @@ func (k placeKind) String() string {
 
 func (l sessionList) places() placeKind {
 	switch {
-	case l.search && l.query() == strings.TrimSpace(l.whole):
+	case l.search:
 		return folderMade
 	case l.byGroup() || l.alone.on && !l.searching():
 		return projectAlone

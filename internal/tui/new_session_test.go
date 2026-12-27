@@ -766,3 +766,32 @@ func TestAFolderOfThousandsHoldsNoKey(t *testing.T) {
 		t.Errorf("%d of them are drawn, want %d", rows, mostStarts)
 	}
 }
+
+// Esc clears what is typed before it closes the card, and while a session is starting is
+// that session's, whatever is typed.
+func TestEscInTheNewSessionCardClearsWhatIsTypedFirst(t *testing.T) {
+	for _, text := range []string{"loo", " "} {
+		m := typeInCard(t, newCardStage().open(t), text)
+		if !strings.Contains(drawn(m), "esc clear") {
+			t.Errorf("with %q typed the card doesn't say what esc does:\n%s", text, drawn(m))
+		}
+		m, _ = pressKeys(m, keyEsc)
+		if m.modal != modalNewSession || m.newSession.input.Value() != "" || !slices.Contains(startNames(m), "api") || !strings.Contains(drawn(m), "esc back") {
+			t.Fatalf("esc went to modal %v with %q typed:\n%s", m.modal, m.newSession.input.Value(), drawn(m))
+		}
+		if m, _ = pressKeys(m, keyEsc); m.modal != modalNone {
+			t.Errorf("the next esc left modal %v, want the list", m.modal)
+		}
+	}
+
+	s := newCardStage()
+	m := typeInCard(t, s.open(t), "loo")
+	s.later()
+	m, _ = pressKeys(m, keyEnter)
+	if m.newSession.start.dir == "" || !strings.Contains(drawn(m), "esc back") {
+		t.Fatalf("fixture: starting in %q:\n%s", m.newSession.start.dir, drawn(m))
+	}
+	if m, _ = pressKeys(m, keyEsc); m.modal != modalNone {
+		t.Errorf("esc with a session starting left modal %v, want the list", m.modal)
+	}
+}

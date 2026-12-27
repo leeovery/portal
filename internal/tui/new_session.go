@@ -51,15 +51,25 @@ const (
 	startingNote    = "Starting a session in %s"
 )
 
-// Esc on the card of a command cancels the command, and otherwise goes back.
-var newSessionKeys, commandSessionKeys = newSessionKeysTo("back"), newSessionKeysTo("cancel")
-
-func newSessionKeysTo(leave string) []keymapEntry {
+// newSessionKeys are the keys the card names. Esc first clears what is typed, and then on
+// the card of a command cancels the command, and otherwise goes back.
+func (m Model) newSessionKeys() []keymapEntry {
+	leave := "back"
+	switch {
+	case m.newSession.clears():
+		leave = "clear"
+	case len(m.command) > 0:
+		leave = "cancel"
+	}
 	return []keymapEntry{
 		{Key: "⏎", Action: "start"}, {Key: "↑↓", Action: "move"},
 		{Key: "⇥", Action: "edit project"}, {Key: "esc", Action: leave},
 	}
 }
+
+// clears is whether Esc clears what is typed. With a session starting it is that the user
+// turns their back on.
+func (s newSession) clears() bool { return s.input.Value() != "" && s.start.dir == "" }
 
 func (m Model) handleNewSessionKey() (tea.Model, tea.Cmd) {
 	if m.sessionCreator == nil {
@@ -111,6 +121,10 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
 	if isKey {
 		if keyIsCode(pressed, tea.KeyEscape) {
+			if m.newSession.clears() {
+				m.clearNewSession()
+				return m, nil
+			}
 			return m.leaveNewSession()
 		}
 		if m.newSession.start.dir != "" {
@@ -134,7 +148,21 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m.typeInNewSession(msg)
 }
 
-// leaveNewSession is Esc on the card, which goes back to what it was opened over. A
+func (m *Model) clearNewSession() {
+	was := m.newSession.input.Value()
+	m.newSession.input.SetValue("")
+	m.newSession.note = cardNote{}
+	m.newSession.askSince(was)
+}
+
+// askSince has the folders offered anew where what is typed is no longer was.
+func (s *newSession) askSince(was string) {
+	if strings.TrimSpace(s.input.Value()) != strings.TrimSpace(was) {
+		s.list.ask()
+	}
+}
+
+// leaveNewSession is Esc on the card with nothing typed, which goes back to what it was opened over. A
 // command's card was opened over nothing, so leaving that leaves Portal, a session
 // already starting seen through as at any quit.
 func (m Model) leaveNewSession() (tea.Model, tea.Cmd) {
@@ -150,9 +178,7 @@ func (m Model) typeInNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	was := s.input.Value()
 	var cmd tea.Cmd
 	s.input, cmd = s.input.Update(msg)
-	if strings.TrimSpace(s.input.Value()) != strings.TrimSpace(was) {
-		s.list.ask()
-	}
+	s.askSince(was)
 	return m, cmd
 }
 
@@ -247,10 +273,9 @@ func (m Model) newSessionCard(pen cardPen) card {
 	s, offered := m.newSession, m.offers()
 	c := card{
 		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{pen.promptBox(s.input, newSessionPlaceholder)},
-		most: mostStarts, keys: newSessionKeys,
+		most: mostStarts, keys: m.newSessionKeys(),
 	}
 	if len(m.command) > 0 {
-		c.keys = commandSessionKeys
 		c.title = append(c.title, inkedText{bold(textPrimary), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})
 	}
 	c.note = m.cardSaysOfProjects(s.note)

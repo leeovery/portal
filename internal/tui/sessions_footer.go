@@ -41,15 +41,14 @@ const foundKeyGlyph = "↵"
 
 // footerEntries are the keys the footer names now.
 func (m Model) footerEntries() []keymapEntry {
-	entries := m.keysForNow()
-	if m.previewForm() != previewBeside {
-		return entries
+	words := map[string]string{}
+	if m.previewForm() == previewBeside {
+		words[previewKeyGlyph] = "close preview"
 	}
-	words := map[string]string{previewKeyGlyph: "close preview"}
-	if m.escClosesPreview() {
-		words["esc"] = "close preview"
+	if word := m.escDoes().word(); word != "" {
+		words["esc"] = word
 	}
-	return reworded(entries, words)
+	return reworded(m.keysForNow(), words)
 }
 
 // reworded is entries with what each key of words does called what words has.

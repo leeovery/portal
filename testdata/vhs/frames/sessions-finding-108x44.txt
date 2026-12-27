@@ -16,7 +16,7 @@
     · upgrade the engine                     harbour/workflows              idle                      2h
     ✓ move secrets out of the cluster        harbour/infra                  finished                 22m
     … worker shutdown breaks jobs            harbour/api                    working                   3m ●
-    z search ranking                         ~/Code/orchard/lab             asleep                    5d
+    z search ranking                         orchard/lab                    asleep                    5d
 
 
 

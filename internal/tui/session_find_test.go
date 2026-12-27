@@ -298,8 +298,8 @@ func TestFinding_AMatchThatMovesHighlightsNothing(t *testing.T) {
 }
 
 // A session search's rows say the folder each session was made in, cut from its left, in
-// every order and at every width, for as long as the box holds the term; then they say
-// where it lives again. Any other picker's never do.
+// every order and at every width, for as long as that picker is open: with the term edited,
+// and with it cleared. Any other picker's never do.
 func TestASearchsRowsSayTheirFolders(t *testing.T) {
 	const deep = "/home/user/work/a/folder/a/long/way/down/below/the/others/portal"
 	sessions := []Session{
@@ -334,10 +334,24 @@ func TestASearchsRowsSayTheirFolders(t *testing.T) {
 		if got := ansi.Strip(m.columnNamesRow()); !strings.Contains(got, "  folder ") {
 			t.Errorf("%s: the columns are named %q", o.name, got)
 		}
-		if edited, _ := pressKeys(m, keySlash, keyBackspace); strings.Contains(rowWith(t, edited, "Ledger"), "~/work") || !strings.Contains(rowWith(t, edited, "Ledger"), "acme/api") {
-			t.Errorf("%s: with the term changed the row reads %q", o.name, rowWith(t, edited, "Ledger"))
-		} else if back, _ := pressKeys(edited, press('l')); !strings.Contains(rowWith(t, back, "Ledger"), "~/work/portal") {
-			t.Errorf("%s: with the term back the row reads %q", o.name, rowWith(t, back, "Ledger"))
+		edited, _ := pressKeys(m, keySlash, keyBackspace)
+		cleared, _ := pressKeys(m, keyEsc)
+		if cleared.finding() {
+			t.Fatalf("%s: esc left %q", o.name, cleared.sessionList.query())
+		}
+		for how, m := range map[string]Model{"the term edited": edited, "the term cleared": cleared} {
+			if row := rowWith(t, m, "Ledger"); strings.Contains(row, "acme") || !strings.Contains(row+" ", "  ~/work/portal ") {
+				t.Errorf("%s: with %s the row reads %q", o.name, how, row)
+			}
+		}
+		plain := open(173, o.order, nil)
+		for _, text := range []string{"ap", "ptl", "o"} {
+			if got, want := matchesOf(finding(cleared, text)), matchesOf(finding(plain, text)); got != want {
+				t.Errorf("%s: %q finds %q in that order, want %q as in any other picker", o.name, text, got, want)
+			}
+		}
+		if got := ansi.Strip(edited.columnNamesRow()); !strings.Contains(got, "  folder ") {
+			t.Errorf("%s: with the term edited the columns are named %q", o.name, got)
 		}
 		if row := rowWith(t, open(173, o.order, nil), "Ledger"); strings.Contains(row, "~/work") {
 			t.Errorf("%s: opened by no search the row reads %q", o.name, row)

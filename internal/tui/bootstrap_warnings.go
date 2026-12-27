@@ -149,11 +149,11 @@ func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	}
 	esc := keyIsCode(key, tea.KeyEscape)
 	if m.failureOnScreen() {
-		spent = esc && m.failures.escFirst()
+		spent = esc && m.escAnswersNotice()
 		m.failures.escaped = m.failures.escaped || esc
 		return spent
 	}
-	spent = esc && (m.failures.escFirst() || m.escAnswersStanding())
+	spent = esc && m.escAnswersNotice()
 	switch role, _, _ := m.flashSlotClaim(); {
 	case m.flashText != "":
 		m.clearFlash()
@@ -165,12 +165,17 @@ func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	return spent
 }
 
+// escAnswersNotice reports whether answering the notice band is all an Esc would do.
+func (m Model) escAnswersNotice() bool {
+	return m.failures.escFirst() || !m.failureOnScreen() && m.escAnswersStanding()
+}
+
 // escAnswersStanding reports whether Esc answers what the band says, or would with
 // nothing that passes over it. One group's band, there while Esc has another use, keeps
 // what is under it from being answered unseen, and the preview beside the list has Esc
 // before any band.
 func (m Model) escAnswersStanding() bool {
-	if m.escClosesPreview() {
+	if m.escIsPreviews() {
 		return false
 	}
 	if _, _, alone := m.aloneClaim(); alone {

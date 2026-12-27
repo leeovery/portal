@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -202,37 +203,76 @@ func TestTheSessionPortalWasRunInIsLeftOut(t *testing.T) {
 	}
 }
 
-// The session the picker runs in is named at the top, cut to fit. As that narrows, how
-// many sessions there are goes first, then the name, then how many are hidden.
+// The session the picker runs in is named at the top at every width a terminal is likely
+// to have. What gives way to it goes in turn: how many sessions there are, the wide
+// PORTAL, the end of its name, and the orders not in use, and then it does itself, before
+// how many are hidden.
 func TestTheHeaderNamesTheSessionPortalWasRunIn(t *testing.T) {
-	at := func(width int, label string, hidden ...string) string {
+	inside := func(width int, label string, hidden ...string) Model {
 		m := listModel(t, prefs.ModeByState, width, 40, nil, orderedCatalog(hidden...))
 		m.currentSession = "here"
 		m.applySessions(append(orderedSessions(), Session{Name: "here", Label: label}))
-		return strings.TrimRight(headerText(m), " ")
+		return m
+	}
+	at := func(width int, label string, hidden ...string) string {
+		return strings.TrimRight(headerText(inside(width, label, hidden...)), " ")
 	}
 	const long = "a label that goes on for a good while longer than most"
+	const orders = "all  by state  by group  most recent"
 	for name, tt := range map[string]struct{ got, want string }{
-		"beside the rest":            {at(120, "tidy up", "Lumen"), "  current: tidy up  7 running · 1 asleep · 2 hidden"},
-		"cut":                        {at(120, long), "  8 running · 2 asleep"},
-		"with no name, by its own":   {at(120, ""), "  current: here  8 running · 2 asleep"},
-		"where the counts are not":   {at(99, "tidy up"), "  current: tidy up"},
-		"and hidden sessions are":    {at(99, "tidy up", "Lumen"), "  current: tidy up  2 hidden"},
-		"in the place of the counts": {at(100, "tidying up", "Lumen"), " current: tidying up  2 hidden"},
-		"gone before those hidden":   {at(66, long, "Lumen"), " 2 hidden"},
+		"beside the rest":          {at(120, "tidy up", "Lumen"), "  current: tidy up  7 running · 1 asleep · 2 hidden"},
+		"with no name, by its own": {at(120, ""), "  current: here  8 running · 2 asleep"},
+		"with four orders at 73":   {at(73, "tidy up the list"), "PORTAL ▌   " + orders + "  current: tidy up th…"},
 	} {
 		if !strings.HasSuffix(tt.got, tt.want) {
 			t.Errorf("%s: the header is %q, want it to end %q", name, tt.got, tt.want)
 		}
 	}
-	if got := at(120, long); !strings.Contains(got, "current: a label") || !strings.Contains(got, "…") {
-		t.Errorf("the header is %q, want a long label cut", got)
+	for _, hidden := range [][]string{nil, {"Lumen"}} {
+		for _, label := range []string{"tidy", "tidy up the list", long} {
+			// Each is whether the header has what gives way, first to go first.
+			var was [5]bool
+			for width := 173; width >= 24; width-- {
+				got := at(width, label, hidden...)
+				has := [5]bool{
+					strings.Contains(got, "running"), strings.Contains(got, "P O R T A L"), strings.Contains(got, "current: "+label),
+					strings.Contains(got, "most recent"), strings.Contains(got, "current: "),
+				}
+				if !has[4] { // Gone, it takes no room from the rest.
+					if width >= 53 {
+						t.Fatalf("at %d cells the header is %q, want %q named", width, got, label)
+					}
+					break
+				}
+				if len(hidden) > 0 && !strings.HasSuffix(got, " 2 hidden") {
+					t.Fatalf("at %d cells the header is %q, want how many are hidden", width, got)
+				}
+				for i := range has[:2] {
+					if has[i] && !has[i+1] {
+						t.Fatalf("at %d cells the header is %q, one out of its turn", width, got)
+					}
+				}
+				if !has[3] && (has[0] || has[1]) || has[0] && !was[0] && width < 173 {
+					t.Fatalf("at %d cells the header is %q, one out of its turn", width, got)
+				}
+				if _, named, _ := strings.Cut(got, "current: "); !has[2] && ansi.StringWidth(strings.TrimSuffix(named, "  2 hidden")) < leastCurrentCells {
+					t.Fatalf("at %d cells the header is %q, its name cut to under %d", width, got, leastCurrentCells)
+				}
+				if ansi.StringWidth(headerText(inside(width, label, hidden...))) != width-2*Hinset {
+					t.Fatalf("at %d cells the header is %q", width, got)
+				}
+				was = has
+			}
+		}
 	}
-	for width := 24; width <= 160; width++ {
-		wide, named, counted := at(width, long, "Lumen"), false, false
-		named, counted = strings.Contains(wide, "current: "), strings.Contains(wide, "running")
-		if !strings.HasSuffix(wide, "2 hidden") || counted && !named {
-			t.Errorf("at %d cells the header is %q", width, wide)
+	// What can be tapped is what is drawn.
+	for width := 40; width <= 120; width++ {
+		m := inside(width, long)
+		row := []rune(strings.Repeat(" ", Hinset) + headerText(m))
+		for _, o := range m.placedOrders() {
+			if got := string(row[o.from:o.to]); got != " "+o.name+" " {
+				t.Fatalf("at %d cells a tap on %q has %q", width, got, o.name)
+			}
 		}
 	}
 	if got := headerText(listModel(t, prefs.ModeByState, 120, 40, orderedSessions(), orderedCatalog())); strings.Contains(got, "current") {

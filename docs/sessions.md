@@ -61,7 +61,7 @@ A flag says which kind of target you mean, and nothing else is tried: `-s` a ses
 
 It looks for the term, whatever its case, in the label, name and directory of every session but the one you're in, running or asleep. The directory is the one Portal made the session in, with your home written `~`, so a session made outside Portal has none.
 
-The picker it opens finds sessions by their project and group too, and each row shows its session's folder until you change the term. So it opens on a session that only its project or its group matches, for you to choose. It opens as well when Portal can't read your labels.
+The picker it opens finds sessions by their project and group too, and each row shows its session's folder for as long as it is open. So it opens on a session that only its project or its group matches, for you to choose. It opens as well when Portal can't read your labels.
 
 **`x /`**, with no term, opens the picker with its finding box empty and ready.
 

@@ -373,3 +373,59 @@ func TestWholePreview_AFailureIsNotTakenForReadUnderItsHelp(t *testing.T) {
 		}
 	})
 }
+
+// The footer says what Esc does, which with the preview beside the list isn't always to
+// close it.
+func TestTheFooterSaysWhatEscDoesNext(t *testing.T) {
+	picking := func(t *testing.T) Model {
+		t.Helper()
+		return first(pressKeys(besideStage(t), keyRune('m')))
+	}
+	for name, tt := range map[string]struct {
+		stage func(t *testing.T) Model
+		word  string
+		// done is whether that, and no more, is done.
+		done func(m Model) bool
+	}{
+		"the preview": {picking, "close preview", func(m Model) bool { return !previewing(m) && m.multiSelectMode }},
+		"windows opening": {
+			func(t *testing.T) Model {
+				t.Helper()
+				m := picking(t)
+				m.burstPending, m.burstTotal = true, 2
+				return m
+			},
+			"cancel", func(m Model) bool { return previewing(m) && m.burstCancelled },
+		},
+		"an open waiting": {
+			func(t *testing.T) Model {
+				t.Helper()
+				m := picking(t)
+				m.opening = waitingOpen{name: "queue", said: true}
+				return m
+			},
+			"cancel", func(m Model) bool { return previewing(m) && m.opening.name == "" },
+		},
+		"a refused pick": {
+			func(t *testing.T) Model { t.Helper(); m := picking(t); m.abortBannerText = "nothing opened"; return m },
+			"dismiss", func(m Model) bool { return previewing(m) && m.abortBannerText == "" && m.multiSelectMode },
+		},
+		"a failure to be read": {
+			func(t *testing.T) Model { t.Helper(); m := picking(t); m.failures.add(errDisk); return m },
+			"dismiss", func(m Model) bool { return previewing(m) && !m.failures.escFirst() },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := tt.stage(t)
+			if m.previewForm() != previewBeside {
+				t.Fatalf("fixture: the preview is in form %d", m.previewForm())
+			}
+			if got := ansi.Strip(m.sessionsFooter()); !strings.Contains(got, "esc "+tt.word) {
+				t.Errorf("the footer is %q, want esc %s", got, tt.word)
+			}
+			if m, _ = pressKeys(m, keyEsc); !tt.done(m) {
+				t.Errorf("esc didn't %s alone: previewing %v, picking %v", tt.word, previewing(m), m.multiSelectMode)
+			}
+		})
+	}
+}

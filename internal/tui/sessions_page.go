@@ -202,7 +202,11 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		if _, said := m.openingClaim(); said && keyIsCode(msg, tea.KeyEscape) {
+		escDoes := escOwn
+		if keyIsCode(msg, tea.KeyEscape) {
+			escDoes = m.escDoes()
+		}
+		if escDoes == escDropsOpen {
 			m.dropOpen()
 			return m, nil
 		}
@@ -213,15 +217,12 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// so a second Esc exits the mode; every other actionable key clears the
 		// banner and continues to its handler.
 		if m.abortBannerText != "" && isActionableKey(msg) {
-			dismissEsc := keyIsCode(msg, tea.KeyEscape)
 			(&m).clearAbortBanner()
-			if dismissEsc {
+			if escDoes == escDismissesRefusal {
 				return m, nil
 			}
 		}
-		// The preview is the uppermost thing on the page, but for a filter's box, which
-		// has the keys, and a failure still to be read, which has the first Esc.
-		if keyIsCode(msg, tea.KeyEscape) && m.escClosesPreview() {
+		if escDoes != escOwn && m.escIsPreviews() {
 			if m.clearNotice(msg) {
 				return m, nil
 			}

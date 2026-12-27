@@ -35,9 +35,9 @@ var redrawn = map[string][]int{
 	"sessions-most-recent":    {2, 4, 44},
 	"sessions-snoozed":        {2, 7, 12, 18, 24, 29, 32, 44},
 	"new-session":             {14},
-	"new-session-typing":      {14, 22},
-	"preview-beside":          {2, 5, 10, 16, 22, 28, 31, 53},
-	"preview-beside-tablet":   {2, 5, 10, 16, 22, 28, 31, 44},
+	"new-session-typing":      {14, 32},
+	"preview-beside":          {2, 10, 16, 22, 28, 31, 53},
+	"preview-beside-tablet":   {2, 10, 16, 22, 28, 31, 44},
 	"preview-phone":           {36},
 	"sessions-restarted":      {2, 7, 25, 44},
 }

@@ -197,7 +197,7 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 			if got := rows[0].Doing; got != want {
 				t.Errorf("doing %+v, want %+v", got, want)
 			}
-			if again := newPickerWatcher(t.TempDir(), backendtest.New()).Doing(rows)[0].Doing; again != want {
+			if again := newPickerWatcher(t.TempDir(), &terminalWatch{b: backendtest.New()}).Doing(rows)[0].Doing; again != want {
 				t.Errorf("watched, it is doing %+v, want %+v", again, want)
 			}
 		})
@@ -238,7 +238,7 @@ func TestPickerWatcher_Doing(t *testing.T) {
 	}
 	before := slices.Clone(given)
 
-	got := newPickerWatcher(t.TempDir(), backendtest.New()).Doing(given)
+	got := newPickerWatcher(t.TempDir(), &terminalWatch{b: backendtest.New()}).Doing(given)
 
 	want := slices.Clone(given)
 	want[0].Doing = agents.Doing{Mark: agents.Asking, Since: made.Add(time.Minute)}
@@ -259,7 +259,7 @@ func TestPickerWatcher_Doing(t *testing.T) {
 func TestPickerWatcher_CountsTerminalsAsRunnersComeAndGo(t *testing.T) {
 	dir := isolateStateDir(t)
 	fake := backendtest.New(backend.Session{Name: "dock", Created: joinCreated}, backend.Session{Name: "mute", Created: joinCreated})
-	w := newPickerWatcher(t.TempDir(), fake)
+	w := newPickerWatcher(t.TempDir(), &terminalWatch{b: fake})
 	sessions := []tui.Session{{Name: "dock", Created: joinCreated}, {Name: "mute", NotAnswering: true}}
 	look := func(want bool) {
 		t.Helper()
@@ -297,6 +297,44 @@ func TestPickerWatcher_CountsTerminalsAsRunnersComeAndGo(t *testing.T) {
 	look(false)
 }
 
+// A listing whose terminals can't all be counted keeps what was last known of the rest, and
+// the next look counts them again.
+func TestPickerLister_KeepsTheTerminalsItCantCount(t *testing.T) {
+	isolateStateDir(t)
+	named := func(name string) backend.Session { return backend.Session{Name: name, Created: joinCreated} }
+	fake := backendtest.New(named("chart"), named("dock"))
+	terminals := &terminalWatch{b: fake}
+	lister, w := pickerLister{ctx: t.Context(), b: fake, terminals: terminals}, newPickerWatcher(t.TempDir(), terminals)
+	on := func(sessions []tui.Session) string {
+		var names []string
+		for _, s := range sessions {
+			if s.Attached {
+				names = append(names, s.Name)
+			}
+		}
+		slices.Sort(names)
+		return strings.Join(names, " ")
+	}
+	list := func(want string) []tui.Session {
+		t.Helper()
+		sessions, err := lister.ListSessions()
+		if err != nil || on(sessions) != want {
+			t.Fatalf("listed with terminals on %q, %v; want them on %q", on(sessions), err, want)
+		}
+		return sessions
+	}
+	fake.SetAttached("dock", 1)
+	w.Doing(w.Doing(list("dock"))) // The first two looks count, as a picker opens.
+
+	fake.Fail(backendtest.OpAttached, errListBoom)
+	fake.SetAttached("dock", 0)
+	sessions := list("dock")
+	fake.Fail(backendtest.OpAttached, nil)
+	if got := on(w.Doing(sessions)); got != "" {
+		t.Errorf("the next look has terminals on %q, want them counted again", got)
+	}
+}
+
 // A stamp is the same until something the list shows may have changed, and tells
 // the sessions from the projects.
 func TestPickerWatcher_Stamp(t *testing.T) {
@@ -310,7 +348,7 @@ func TestPickerWatcher_Stamp(t *testing.T) {
 			}
 		}
 	}
-	w := newPickerWatcher(zmxDir, backendtest.New())
+	w := newPickerWatcher(zmxDir, &terminalWatch{b: backendtest.New()})
 
 	for _, step := range []struct {
 		name               string

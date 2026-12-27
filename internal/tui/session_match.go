@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/sahilm/fuzzy"
 )
@@ -76,6 +77,17 @@ type foundIn struct {
 	at   []resolver.Span
 	cell rowCell
 	text string
+	// lives is that it says where the session lives.
+	lives bool
+}
+
+// cells is how much of it is what is sought, spaces aside.
+func (f foundIn) cells() int {
+	n := 0
+	for _, at := range f.at {
+		n += ansi.StringWidth(strings.ReplaceAll(f.text[at.From:at.To], " ", ""))
+	}
+	return n
 }
 
 // texts are what i is found by, in the order they are joined to be: its label, where it
@@ -86,16 +98,18 @@ func (i SessionItem) texts(places placeKind) []foundIn {
 	if places == folderMade {
 		folderIn, placeIn = placeCell, noCell
 	}
-	name, shown := i.Session.Name, i.Session.DisplayName()
-	texts := []foundIn{{cell: nameCell, text: shown}}
-	if name != shown {
-		texts = append(texts, foundIn{cell: noCell, text: name})
+	s := i.Session
+	fields := resolver.SearchFields(i.Home, resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir})
+	texts := make([]foundIn, len(fields), len(fields)+1)
+	for n, field := range fields {
+		texts[n] = foundIn{cell: noCell, text: field}
 	}
-	if folder := i.folder(); folder != "" {
-		texts = append(texts, foundIn{cell: folderIn, text: folder})
+	texts[0].cell = nameCell
+	if last := len(fields) - 1; s.Dir != "" {
+		texts[last] = foundIn{cell: folderIn, text: i.folder()}
 	}
 	if place := i.Place.String(); place != "" {
-		texts = append(texts, foundIn{cell: placeIn, text: place})
+		texts = append(texts, foundIn{cell: placeIn, text: place, lives: true})
 	}
 	return texts
 }
@@ -114,22 +128,23 @@ const textGap = " "
 // among is where texts, joined, have what is sought. Its score goes by where the session
 // lives only for what nothing else says.
 func among(texts []foundIn, sought string) (match, bool) {
+	m, ok := found(sought, joinedTexts(texts))
+	last := len(texts) - 1
+	if !ok || !texts[last].lives {
+		return m, ok
+	}
+	if unplaced, scattered := fuzzily(sought, joinedTexts(texts[:last])); scattered {
+		m.score = unplaced.score
+	}
+	return m, true
+}
+
+func joinedTexts(texts []foundIn) string {
 	all := make([]string, len(texts))
 	for i, t := range texts {
 		all[i] = t.text
 	}
-	m, ok := found(sought, strings.Join(all, textGap))
-	last := len(texts) - 1
-	if !ok || texts[last].cell != placeCell {
-		return m, ok
-	}
-	if unplaced, scattered := fuzzily(sought, strings.Join(all[:last], textGap)); scattered {
-		m.score = unplaced.score
-		if !m.whole {
-			m = unplaced
-		}
-	}
-	return m, true
+	return strings.Join(all, textGap)
 }
 
 // in is where i has what is sought, its texts joined, and how well. Whole text is held or
@@ -172,29 +187,51 @@ func lettered(texts []foundIn, m match) []foundIn {
 }
 
 // marked is what i's row marks of s: where its name and its place have it, and in place of
-// the place the text that has the most of it, where the row shows that nowhere. A cell
-// that has all of it together says enough, so nothing else then is marked.
+// the place the text the row shows nowhere that has more of it than anything it does show.
 func (s sought) marked(i SessionItem) (name []resolver.Span, place foundIn) {
 	m, ok := s.in(i)
 	if s.text == "" || !ok {
 		return nil, foundIn{}
 	}
+	texts := i.texts(s.places)
 	hidden := func(f foundIn) bool { return f.cell == noCell }
-	found := s.together(i.texts(s.places))
-	if shown := slices.DeleteFunc(slices.Clone(found), hidden); len(shown) > 0 {
-		found = shown
-	} else if len(found) == 0 {
-		found = lettered(i.texts(s.places), m)
-	}
-	for _, f := range found {
-		switch {
-		case f.cell == nameCell:
+	shown := slices.DeleteFunc(slices.Clone(texts), hidden)
+	most, replaces := 0, foundIn{}
+	for _, f := range s.marks(texts, shown, m) {
+		switch f.cell {
+		case nameCell:
 			name = f.at
-		case place.at == nil, hidden(f) && !hidden(place), len(f.at) > len(place.at) && hidden(f) == hidden(place):
+		case placeCell:
 			place = f
+		case noCell:
+			if f.cells() > replaces.cells() {
+				replaces = f
+			}
+			continue
 		}
+		most = max(most, f.cells())
+	}
+	placed := slices.ContainsFunc(shown, func(f foundIn) bool { return f.cell == placeCell })
+	if n := replaces.cells(); n > most || n > 0 && !placed {
+		place = replaces
 	}
 	return name, place
+}
+
+// marks are those of texts that have what is sought, m being where they have it joined,
+// and shown those the row shows. One of those that has all of it together says enough, as
+// does any other that does; then those shown, where they have its letters between them.
+func (s sought) marks(texts, shown []foundIn, m match) []foundIn {
+	if whole := s.together(shown); len(whole) > 0 {
+		return whole
+	}
+	if whole := s.together(texts); len(whole) > 0 {
+		return whole
+	}
+	if in, ok := found(s.text, joinedTexts(shown)); ok {
+		return lettered(shown, in)
+	}
+	return lettered(texts, m)
 }
 
 // find is those of rows that s finds: the best found first, or for a whole text in the

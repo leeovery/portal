@@ -272,7 +272,7 @@ func (m Model) renderBand(role noticeBandRole, said notice) string {
 	switch role {
 	case bandStartup:
 		fitted, _ := m.fittedStartupWarnings()
-		hint := startupHint(fitted.more, noticeBandTextWidth(role, width), !m.escClosesPreview())
+		hint := startupHint(fitted.more, noticeBandTextWidth(role, width), !m.escIsPreviews())
 		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: hint}, width, th, m.colourless)
 	case bandStopped:
 		text := noticeBandTextWidth(role, width)

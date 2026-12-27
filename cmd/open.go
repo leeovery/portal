@@ -583,7 +583,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	spawnSeams := buildProductionSpawnSeams(cmd.Context(), b, stateRunners{})
 
 	stops := &pickerStops{}
-	lister := pickerLister{ctx: cmd.Context(), b: b}
+	terminals := &terminalWatch{b: b}
+	lister := pickerLister{ctx: cmd.Context(), b: b, terminals: terminals}
 	deps := tui.Deps{
 		Lister:        lister,
 		SessionReader: lister,
@@ -596,7 +597,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		ProjectEditor: store,
 		GroupEditor:   store,
 		StopKeeper:    stops,
-		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ()), b),
+		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ()), terminals),
 		WatchEvery:    tui.WatchSessionsEvery,
 		Folds:         folds,
 		AliasEditor:   aliasStore,

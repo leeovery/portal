@@ -149,8 +149,7 @@ func TestFinding_MarksWhatMatched(t *testing.T) {
 }
 
 // A term that stands whole in the name and in where it lives is marked in both, and
-// letters that fall in two texts are marked in each, the folder standing in for where the
-// session lives where some fall in that.
+// letters that fall in two texts are marked in each, where the row shows both.
 func TestFinding_MarksEachTextThatHasIt(t *testing.T) {
 	const code = "/home/user/code/"
 	in := func(dir, label string) Session {
@@ -161,7 +160,29 @@ func TestFinding_MarksEachTextThatHasIt(t *testing.T) {
 	m.rebuildSessionList()
 	for text, want := range map[string]struct{ row, marked, shows string }{
 		"ledger":     {"ledger sync", "ledger|ledger", " ledger "},
-		"login quay": {"login", "login|quay", "~/code/quay"},
+		"login quay": {"login", "login|quay", "  quay "},
+	} {
+		row := inkedRow(t, finding(m, text), want.row)
+		if got := inkedAs(t, row, m.themeState.active.AccentAttention); got != want.marked || !strings.Contains(ansi.Strip(row), want.shows) {
+			t.Errorf("%q marks %q of %q, want %q and %q shown", text, got, ansi.Strip(row), want.marked, want.shows)
+		}
+	}
+}
+
+// A text the row shows nowhere takes the place's cell only with more of what matched than
+// all the row does show.
+func TestFinding_TheProjectStandsAgainstAStrayLetter(t *testing.T) {
+	const code = "/home/user/code/"
+	sessions := []Session{
+		{Name: "hub-x7Kd9a", Label: "Sign in", Project: code + "harbour", Dir: "/srv/one"},
+		{Name: "quayside-wk1", Label: "One w", Project: code + "loom", Dir: "/srv/two"},
+	}
+	m := listModel(t, prefs.ModeAll, 120, 30, sessions, project.Catalog{})
+	for text, want := range map[string]struct{ row, marked, shows string }{
+		"hrbour":     {"Sign in", "h|rbour", " harbour "},
+		"wqysde":     {"One w", "w|q|ys|de", " quayside-wk1 "},
+		"w quayside": {"One w", "w|quayside", " quayside-wk1 "},
+		"one qua":    {"One w", "One ", " loom "},
 	} {
 		row := inkedRow(t, finding(m, text), want.row)
 		if got := inkedAs(t, row, m.themeState.active.AccentAttention); got != want.marked || !strings.Contains(ansi.Strip(row), want.shows) {

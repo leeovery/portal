@@ -49,6 +49,9 @@ func orderFrom(order prefs.SessionListMode, steps int) prefs.SessionListMode {
 // list shows, and how many sessions there are where there is room.
 func (m Model) sessionsHeader() string {
 	th, w := m.themeState.active, m.contentWidth()
+	if h, ok := m.withCurrent(); ok {
+		return headerRow(h.lead+h.shown, m.inHeader(h.note), w, th, m.colourless)
+	}
 	left := m.headerLead()
 	room, note, hidden := w-lipgloss.Width(left), m.sessionsNote(), m.hiddenNote()
 	switch beside := room - noteGap - cellsOf(note); {
@@ -64,32 +67,59 @@ func (m Model) sessionsHeader() string {
 	if len(hidden) > 0 && beside < cellsOf(note) {
 		note = hidden
 	}
-	return headerRow(left, m.inHeader(m.withCurrent(note, hidden, beside)), w, th, m.colourless)
+	return headerRow(left, m.inHeader(note), w, th, m.colourless)
 }
 
-// leastCurrentCells is what the name of the session the picker runs inside keeps before
-// something has to give way.
-const leastCurrentCells = 12
+const (
+	currentPrefix = "current: "
+	// leastCurrentCells is what the name of the session the picker runs inside is cut to
+	// before anything gives way to it that is of more use.
+	leastCurrentCells = 8
+)
 
-// withCurrent is note with the session the picker runs inside named before it, cut to
-// room. How many sessions there are gives way to that, and it to how many are hidden.
-func (m Model) withCurrent(note, hidden []inkedText, room int) []inkedText {
+// headerWithCurrent is what the header holds with the session the picker runs inside
+// named in it: the wordmark, the orders named, and what stands at the right.
+type headerWithCurrent struct {
+	lead   string
+	orders []placedOrder
+	shown  string
+	note   []inkedText
+}
+
+// withCurrent is the header naming the session the picker runs inside, ok false outside
+// one and where there is no room. What gives way to that name, in turn: how many
+// sessions there are, the wide wordmark, the end of the name, and the orders not in use.
+func (m Model) withCurrent() (h headerWithCurrent, ok bool) {
 	current := m.currentShown()
 	if current == "" || m.finding() {
-		return note
+		return headerWithCurrent{}, false
 	}
-	const said = "current: "
-	least := len(said) + min(leastCurrentCells, ansi.StringWidth(current))
-	for _, note := range [][]inkedText{note, hidden} {
+	w, hidden := m.contentWidth(), m.hiddenNote()
+	wide, short := m.headerLeadIn(w), m.headerLeadIn(0)
+	whole := len(currentPrefix) + ansi.StringWidth(current)
+	least := len(currentPrefix) + min(leastCurrentCells, ansi.StringWidth(current))
+	for _, try := range []struct {
+		lead  string
+		inUse bool
+		note  []inkedText
+		least int
+	}{{wide, false, m.sessionsNote(), whole}, {wide, false, hidden, whole}, {short, false, hidden, whole}, {short, false, hidden, least}, {short, true, hidden, least}} {
+		h = headerWithCurrent{lead: try.lead, orders: m.ordersFrom(lipgloss.Width(try.lead), try.inUse)}
+		h.shown = m.drawnOrders(h.orders)
+		if !m.namesOrders() {
+			h.shown = m.shownInHeader(w)
+		}
 		gap := ""
-		if len(note) > 0 {
+		if len(try.note) > 0 {
 			gap = spaces(noteGap)
 		}
-		if left := room - cellsOf(note) - len(gap); left >= least {
-			return append([]inkedText{{plain(textMuted), cutCells(said+current, left, "…") + gap}}, note...)
+		room := w - lipgloss.Width(h.lead) - lipgloss.Width(h.shown) - 1 - cellsOf(try.note) - len(gap)
+		if room >= try.least {
+			h.note = append([]inkedText{{plain(textMuted), cutCells(currentPrefix+current, room, "…") + gap}}, try.note...)
+			return h, true
 		}
 	}
-	return note
+	return headerWithCurrent{}, false
 }
 
 // currentShown is what the session the picker runs inside is called, empty outside one
@@ -119,11 +149,16 @@ func (m Model) inHeader(parts []inkedText) string {
 // headerLead is the wordmark, and the gap after it. With no room beside it for how many
 // sessions are hidden, it is the wordmark's short form.
 func (m Model) headerLead() string {
-	th := m.themeState.active
 	room := m.contentWidth()
 	if hidden := m.hiddenNote(); len(hidden) > 0 {
 		room -= headerGap + 1 + cellsOf(hidden)
 	}
+	return m.headerLeadIn(room)
+}
+
+// headerLeadIn is the wordmark that room has the cells for, and the gap after it.
+func (m Model) headerLeadIn(room int) string {
+	th := m.themeState.active
 	wordmark := headerWordmark(room, headerStyle(th.AccentPrimary, th, m.colourless).Bold(true), th, m.colourless)
 	return wordmark + headerCanvasBg(th, m.colourless).Render(spaces(headerGap))
 }
@@ -143,7 +178,7 @@ func (m Model) shownInHeader(room int) string {
 	accent := headerStyle(th.AccentPrimary, th, m.colourless).Bold(true)
 	switch {
 	case m.namesOrders():
-		return m.ordersInHeader()
+		return m.drawnOrders(m.placedOrders())
 	case m.sessionList.SettingFilter():
 		return m.findBox(room)
 	case m.opensWindows():
@@ -184,34 +219,45 @@ func (m Model) placedOrders() []placedOrder {
 	if !m.namesOrders() {
 		return nil
 	}
-	start, end := Hinset+lipgloss.Width(m.headerLead()), Hinset+m.contentWidth()
-	at := start
+	if h, ok := m.withCurrent(); ok {
+		return h.orders
+	}
+	lead, end := lipgloss.Width(m.headerLead()), Hinset+m.contentWidth()
 	hidden := m.hiddenNote()
 	if len(hidden) > 0 {
 		end -= 1 + cellsOf(hidden)
 	}
-	var all, inUse []placedOrder
-	for _, o := range orderNames {
-		cells := lipgloss.Width(m.orderInHeader(o))
-		all = append(all, placedOrder{o, at, at + cells})
-		at += cells
-		if o.order == m.sessionListMode {
-			inUse = append(inUse, placedOrder{o, start, min(start+cells, max(start, end))})
-		}
-	}
-	switch {
-	case at <= end:
+	if all := m.ordersFrom(lead, false); all[len(all)-1].to <= end {
 		return all
-	case len(hidden) > 0 && start+lipgloss.Width(m.orderInHeader(inUse[0].namedOrder)) > end:
+	}
+	inUse := m.ordersFrom(lead, true)
+	if len(hidden) > 0 && inUse[0].to > end {
 		return nil
 	}
+	inUse[0].to = min(inUse[0].to, max(inUse[0].from, end))
 	return inUse
 }
 
-// ordersInHeader is the orders the header names, the one in use as a chip.
-func (m Model) ordersInHeader() string {
+// ordersFrom is where the header names the orders after a lead so many cells wide: every
+// one, or the one in use alone.
+func (m Model) ordersFrom(lead int, inUse bool) []placedOrder {
+	at := Hinset + lead
+	var placed []placedOrder
+	for _, o := range orderNames {
+		if inUse && o.order != m.sessionListMode {
+			continue
+		}
+		cells := lipgloss.Width(m.orderInHeader(o))
+		placed = append(placed, placedOrder{o, at, at + cells})
+		at += cells
+	}
+	return placed
+}
+
+// drawnOrders is orders as the header names them, the one in use as a chip.
+func (m Model) drawnOrders(orders []placedOrder) string {
 	var drawn strings.Builder
-	for _, o := range m.placedOrders() {
+	for _, o := range orders {
 		drawn.WriteString(cutCells(m.orderInHeader(o.namedOrder), o.to-o.from, ""))
 	}
 	return drawn.String()

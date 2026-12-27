@@ -3,10 +3,10 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
       session                                group/project                  state                    for
     $ dev server                             ~/Sites/sundial                shell                     2m ●
-    … shape the importer                     ~/Code/tessera                 working                   1m
-    z sync conflicts                         ~/Code/tessera                 asleep                    2d
-    z resize the node pool                   ~/Code/harbour/k8s             asleep                    2d
-    ? new look for settings                  ~/Code/atelier                 asking                   12m
+    … shape the importer                     personal/tessera               working                   1m
+    z sync conflicts                         personal/tessera               asleep                    2d
+    z resize the node pool                   harbour/k8s                    asleep                    2d
+    ? new look for settings                  personal/atelier               asking                   12m
 
 
 

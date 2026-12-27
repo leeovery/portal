@@ -76,9 +76,9 @@ One list, which scrolls. Each row is a session:
 - a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there;
 - a green `●` at the far right while the session is open in a terminal, `A` without colour. It comes and goes within a couple of seconds, or within half a minute for a terminal on zmx itself.
 
-A narrow terminal leaves out the word, then the place. Where no heading stands over the rows, a dim line names their columns: `session`, `group/project`, `state` and `for`.
+A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width. Where no heading stands over the rows, a dim line names their columns: `session`, `group/project`, `state` and `for`.
 
-The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions that leaves out too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`.
+The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions that leaves out too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`. Inside a session, the counts are the first thing to make room for that session's name.
 
 | Mark | The session |
 |---|---|
@@ -159,7 +159,7 @@ While nothing matches, the keys go on typing. They go back to the box when the l
 
 In [multi-select](#multi-select-and-new-windows) you can pick among the matches as you browse them. `Esc` then leaves multi-select and keeps what you typed, and a second `Esc` clears it. With the preview open, one more comes first, to close it.
 
-[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, and shows each one's folder in place of its group and project, until you change it.
+[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, ready to browse, or in the box where nothing matches it. `-f` is fuzzy too. `x /term` finds only sessions that hold the term whole, in the list's own order, until you change it. A picker opened by a search shows each session's folder in place of its group and project for as long as it is open, whatever you type.
 
 ## Snoozing a session
 
@@ -191,9 +191,9 @@ Type to narrow the list. A project's name and aliases are matched as [finding a 
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
 | `Enter` | Start a session in the highlighted folder |
 | `Tab` | Open the project's card; see [Editing a project](#editing-a-project) |
-| `Esc` | Back to the list. While the card says it is starting a session, that session still starts, and shows in the list, but isn't opened |
+| `Esc` | Clear what you have typed, then back to the list. While the card says it is starting a session, that session still starts, and shows in the list, but isn't opened |
 
-`x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` on that card leaves Portal, with no session started.
+`x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` on that card clears what is typed, and the next leaves Portal, with no session started. If one was already starting, it still starts, though it isn't opened, and Portal says its name as it exits.
 
 ## Editing a project
 

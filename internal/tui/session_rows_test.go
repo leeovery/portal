@@ -235,6 +235,49 @@ func TestTheRowsOfAPick(t *testing.T) {
 	}
 }
 
+// One a pre-flight found gone ends in that, though the listing had a terminal on it.
+func TestASessionGoneHasNoDot(t *testing.T) {
+	s := doing("alpha", agents.Idle, time.Hour)
+	s.Attached = true
+	for _, width := range []int{50, 73, 120} {
+		m := listModel(t, prefs.ModeAll, width, 30, []Session{s}, project.Catalog{})
+		m.goneFlagged = markedSet("alpha")
+		if row := rowWith(t, m, "alpha"); !strings.HasSuffix(row, goneBadge) || strings.Contains(row, openDot) {
+			t.Errorf("at %d cells the row is %q, want no dot", width, row)
+		}
+	}
+}
+
+// A session that isn't answering says so at every width, where a heading doesn't: with no
+// column for it, at the right, where the place gives way.
+func TestASessionNotAnsweringSaysSoAtEveryWidth(t *testing.T) {
+	const name = "a name long enough to be cut before the words that follow it are"
+	mute := in(acmeAPI, Session{Name: name, NotAnswering: true})
+	for width := 40; width <= 173; width++ {
+		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByGroup, prefs.ModeMostRecent} {
+			m := listModel(t, order, width, 30, []Session{mute}, orderedCatalog())
+			row := rowWith(t, m, "a name")
+			if strings.Count(row, "not answering") != 1 || width < wordWidth && !strings.HasSuffix(row, "  not answering") {
+				t.Fatalf("%s at %d cells: the row is %q, want the words once, at its right", order, width, row)
+			}
+			if cells := lipgloss.Width(strings.TrimRight(ansi.Strip(inkedRow(t, m, "a name")), " ")); cells > m.contentWidth() {
+				t.Fatalf("%s at %d cells: the row is %d wide", order, width, cells)
+			}
+		}
+	}
+	short := in(acmeAPI, Session{Name: "one", NotAnswering: true})
+	for width := placeWidth; width < wordWidth; width++ {
+		row := rowWith(t, listModel(t, prefs.ModeAll, width, 30, []Session{short}, orderedCatalog()), "one")
+		_, place, _ := strings.Cut(strings.TrimSuffix(row, "not answering"), "one")
+		if place = strings.TrimSpace(place); place != "" && ansi.StringWidth(place) < leastFolderCells {
+			t.Errorf("at %d cells the row is %q, want its place given way", width, row)
+		}
+	}
+	if row := rowWith(t, listModel(t, prefs.ModeByState, 73, 30, []Session{mute}, orderedCatalog()), "a name"); strings.Contains(row, "answering") {
+		t.Errorf("under the heading that says so the row is %q", row)
+	}
+}
+
 func TestAges(t *testing.T) {
 	for age, want := range map[time.Duration]string{
 		0: "now", 59 * time.Second: "now", -time.Minute: "now", time.Minute: "1m", 59*time.Minute + 59*time.Second: "59m",

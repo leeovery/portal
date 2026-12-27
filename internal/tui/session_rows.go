@@ -325,6 +325,9 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 		ageEnd = r.width - edgeCells
 		look.mark = inkedText{bold(stateDestructive), flashWarningGlyph}
 		age, look.word, look.saysWord = inkedText{plain(stateDestructive), goneBadge}, inkedText{}, false
+	} else if s.NotAnswering && look.word.text != "" && r.saysUnanswered(look.word.text) {
+		ageEnd = r.width - edgeCells
+		age, look.word = look.word, inkedText{}
 	}
 
 	r.to(markColumn)
@@ -332,6 +335,9 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	r.to(nameColumn)
 
 	at := r.columnsFor(look, ageEnd-ageRoom(age.text))
+	if at.place > 0 && at.placeEnd-at.place < leastFolderCells {
+		at.nameEnd, at.place = at.placeEnd, 0
+	}
 	inName, inPlace := r.sought.marked(item)
 	unsaid := places != folderMade && len(inPlace.at) > 0 && inPlace.cell == noCell
 	switch {
@@ -365,6 +371,12 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	if s.Attached && !s.NotAnswering && ageEnd == r.width-dotCells {
 		r.endBy(r.width, terminalDot(r.colourless))
 	}
+}
+
+// saysUnanswered is whether a row with no column for a state says word, that its session
+// isn't answering, where an age would be: anywhere its name keeps enough beside that.
+func (r *rowCells) saysUnanswered(word string) bool {
+	return r.width+2*Hinset < wordWidth && r.width-edgeCells-ageRoom(word)-nameColumn >= leastCutName
 }
 
 // terminalDot marks a session that is open in a terminal.

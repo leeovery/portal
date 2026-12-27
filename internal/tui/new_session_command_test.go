@@ -237,24 +237,34 @@ func TestAListThatCouldntBeReadLeavesTheCardUp(t *testing.T) {
 	})
 }
 
-// Esc on the card a command opens leaves Portal, whatever was typed in it, and the card
-// says so.
+// Esc on the card a command opens leaves Portal, once it has cleared what was typed, and
+// the card says each.
 func TestEscOnTheCardACommandOpensLeavesPortal(t *testing.T) {
 	for _, text := range []string{"", "bet"} {
 		creator := &mockSessionCreator{sessionName: "made"}
 		deps := commandDeps(creator, nil)
 		deps.InitialFilter = text
 		model, _ := update(opened(t, deps), tui.SessionsMsg{Sessions: []tui.Session{{Name: "there"}}})
+		if text != "" {
+			if !strings.Contains(visible(model), "esc clear") {
+				t.Errorf("with %q typed, the card doesn't say what esc does:\n%s", text, visible(model))
+			}
+			var cmd tea.Cmd
+			model, cmd = update(model, pressEsc)
+			if _, quit := runCmd(cmd).(tea.QuitMsg); quit || !model.(tui.Model).StartingSession() || !strings.Contains(visible(model), "/tmp/alpha") {
+				t.Errorf("with %q typed, esc quit %v, and left\n%s", text, quit, visible(model))
+			}
+		}
 		if !strings.Contains(visible(model), "esc cancel") {
-			t.Errorf("with %q typed, the card doesn't say what esc does:\n%s", text, visible(model))
+			t.Errorf("with nothing typed, the card doesn't say what esc does:\n%s", visible(model))
 		}
 		model, cmd := update(model, pressEsc)
 		if _, quit := runCmd(cmd).(tea.QuitMsg); !quit {
-			t.Errorf("with %q typed, esc didn't quit:\n%s", text, visible(model))
+			t.Errorf("with nothing typed, esc didn't quit:\n%s", visible(model))
 		}
 		model, _ = update(model, pressEnter)
 		if failed, _ := model.(tui.Model).SeeThrough(io.Discard); creator.createdDir != "" || model.(tui.Model).Selected() != "" || len(failed) != 0 {
-			t.Errorf("with %q typed, it left with %q selected, a session made in %q and %v to tell", text, model.(tui.Model).Selected(), creator.createdDir, failed)
+			t.Errorf("it left with %q selected, a session made in %q and %v to tell", model.(tui.Model).Selected(), creator.createdDir, failed)
 		}
 	}
 }

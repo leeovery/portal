@@ -60,10 +60,10 @@ func (m Model) fillsScreen() bool {
 	return m.activePage == PageSessions && (m.modal == modalNone || m.modal == modalHelp) && m.previewForm() == previewWhole
 }
 
-// escClosesPreview reports whether the preview beside the list has Esc, over all that
+// escIsPreviews reports whether the preview beside the list has Esc, over all that
 // Esc is for on the list but a failure still to be read. A filter's box has the keys
 // while it is open, so there Esc is its own, as over the whole screen it is the preview's.
-func (m Model) escClosesPreview() bool {
+func (m Model) escIsPreviews() bool {
 	return m.previewForm() == previewBeside && !m.sessionList.SettingFilter()
 }
 

@@ -190,7 +190,7 @@ func TestASessionEscapedFromIsSeenThroughAsThePickerCloses(t *testing.T) {
 	t.Run("until it has started", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			made, failed, said := quit(t, slowCreator{takes: 3 * time.Second})
-			if want := "Waiting for a session in ~/code/tessera to be started…\n"; made != here || len(failed) != 0 || said != want {
+			if want := "Waiting for a session in ~/code/tessera to be started…\nPortal started new-1 in ~/code/tessera, without opening it.\n"; made != here || len(failed) != 0 || said != want {
 				t.Errorf("started in %q, failing %v and saying %q; want in %q, saying %q", made, failed, said, here, want)
 			}
 		})
