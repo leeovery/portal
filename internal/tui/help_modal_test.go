@@ -156,7 +156,7 @@ func TestHelpModalContent(t *testing.T) {
 			"Open the session",
 			"Open or close the preview",
 			"Scroll the preview",
-			"Go to the preview's top or foot",
+			"Scroll the preview, Home/End to its ends", "Page the preview: b/f too, u/d by half",
 			"All, by state, group or most recent",
 			"Hide the group, when by group",
 			"Show one group, hide or edit them",
@@ -169,7 +169,7 @@ func TestHelpModalContent(t *testing.T) {
 			"Pick several to open",
 			"Theme picker",
 			"Quit",
-			"Clear, cancel or quit",
+			"Close the preview, clear, cancel or quit",
 		} {
 			if !strings.Contains(view, action) {
 				t.Errorf("Sessions help must list %q (complete keymap from descriptor), missing in:\n%s", action, view)

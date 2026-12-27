@@ -27,14 +27,10 @@ type State struct {
 // AtPrompt is a shell at its prompt.
 func AtPrompt() State { return State{Prompt: true} }
 
-// Running is the program exec'd with argv, the process pid started at started:
-// not known for one that names nothing. Started is kept in UTC, so a State read
-// back from a file is == to the one written.
-func Running(argv []string, pid int, started time.Time) State {
-	if len(argv) == 0 {
-		return State{}
-	}
-	name := nameIn(argv[0])
+// Running is the program called name, the process pid started at started: not
+// known for one with no name. Started is kept in UTC, so a State read back from
+// a file is == to the one written.
+func Running(name string, pid int, started time.Time) State {
 	if name == "" {
 		return State{}
 	}
@@ -50,17 +46,34 @@ const (
 	ownName = "portal"
 )
 
-// nameIn is the program argv0 names, by the last part of its first word: a
-// program may write its whole command over argv[0], and what follows the name
-// may hold a secret. The dash of a login shell isn't the name's, nor the colon a
-// daemon puts between its name and what it is doing. It is empty for one that
-// can't be shown, and for Portal's own.
-func nameIn(argv0 string) string {
-	words := strings.Fields(argv0)
-	if len(words) == 0 {
+// Program is the name of the program exec'd from the file at execPath with
+// argv, by argv[0] alone, empty for one that can't be shown.
+//
+// A program may write its whole command over argv[0], and what follows the name
+// may hold a secret, so it is only the last part of the first word, less the
+// colon a daemon puts between its name and what it is doing. A path may have a
+// space in it too, so argv[0] is taken whole where the file has the name it ends
+// in, and a path that doesn't agree with the file so gives way to the file's
+// name: only the disk could tell it from a title, and one that has gone away
+// holds up whoever asks.
+func Program(execPath string, argv []string) string {
+	if len(argv) == 0 {
 		return ""
 	}
-	name := path.Base(strings.TrimSuffix(strings.TrimPrefix(words[0], "-"), ":"))
+	argv0, file := strings.TrimPrefix(argv[0], "-"), path.Base(execPath)
+	words := strings.Fields(argv0)
+	switch {
+	case len(words) == 0:
+		return ""
+	case path.Base(argv0) == file, len(words) > 1 && strings.Contains(words[0], "/"):
+		return shown(file)
+	}
+	return shown(strings.TrimSuffix(path.Base(words[0]), ":"))
+}
+
+// shown is name where it can be shown as a program's: empty for one that can't,
+// and for Portal's own.
+func shown(name string) string {
 	switch {
 	case name == ".", name == "/", name == ownName, len(name) > longestName, !printable.Text(name):
 		return ""

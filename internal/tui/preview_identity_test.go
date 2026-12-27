@@ -51,8 +51,8 @@ func TestWholePreview_AFingerHeldDownIsOnTheSessionItCameDownOn(t *testing.T) {
 					return up
 				}
 
-				if got := finger("open").Selected(); got != tt.snoozes {
-					t.Errorf("let go on open, it opened %q, want %q", got, tt.snoozes)
+				if got := finger("attach").Selected(); got != tt.snoozes {
+					t.Errorf("let go on attach, it opened %q, want %q", got, tt.snoozes)
 				}
 				if got := strings.Join(snoozer.snoozed(finger("snooze")), " "); got != tt.snoozes {
 					t.Errorf("let go on snooze, it snoozed %q, want %q", got, tt.snoozes)
@@ -272,7 +272,7 @@ func TestWholePreview_AnArrowPressedInARest(t *testing.T) {
 	p.Model, _ = pressKeys(p.Model, keyDown)
 	*p.now = p.now.Add(200 * time.Millisecond)
 	stepped := p.preview.session
-	p.Model, _ = tapAtColumn(t, p.Model, footerColumn(p.Model, "next"), 35)
+	p.Model, _ = tapAtColumn(t, p.Model, footerColumn(p.Model, "session"), 35)
 	*p.now = p.now.Add(200 * time.Millisecond)
 	if p.preview.session == stepped || p.chosenItem() != nil {
 		t.Errorf("a tap on the arrows in a rest went from %s to %s, the keys awake 200 ms on: %v", stepped, p.preview.session, p.chosenItem() != nil)
@@ -350,22 +350,21 @@ func TestTaken_AWatchOpenedOnAListThatChangedBehindThePrompt(t *testing.T) {
 // its way then can't be told.
 func TestWholePreview_ATapAsTheScreenChangesSize(t *testing.T) {
 	for name, tt := range map[string]struct {
-		w, h, y int
-		at      string
+		w, h, x, y int
+		at         string
 	}{
-		"narrower": {48, 36, 35, "back"},
-		"shorter":  {73, 30, 29, "open"},
+		"narrower": {30, 36, len("  ↑↓  ⏎  ") - len("↑↓⏎") + 3, 35, "the way back, its word gone"},
+		"shorter":  {73, 30, len("  ↑↓ session  ⏎ att") - len("↑↓⏎") + 3, 29, "attach"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, _ := wholeList(t, workingSessions(4)...)
 			p.moveSessionCursor("s01")
 			p.Model = resizedTo(t, openPreviewOn(t, p.Model), tt.w, tt.h)
-			x := footerColumn(p.Model, tt.at) + 3
-			if m, _ := tapAtColumn(t, p.Model, x, tt.y); m.Selected() != "" || m.preview.session != "s01" || !m.previewCovers() {
+			if m, _ := tapAtColumn(t, p.Model, tt.x, tt.y); m.Selected() != "" || m.preview.session != "s01" || !m.previewCovers() {
 				t.Errorf("a tap at once opened %q, or left the preview on %q", m.Selected(), m.preview.session)
 			}
 			*p.now = p.now.Add(moveSettle)
-			if m, _ := tapAtColumn(t, p.Model, x, tt.y); m.Selected() == "" && m.previewCovers() {
+			if m, _ := tapAtColumn(t, p.Model, tt.x, tt.y); m.Selected() == "" && m.previewCovers() {
 				t.Errorf("a tap on %s a moment later did nothing", tt.at)
 			}
 		})

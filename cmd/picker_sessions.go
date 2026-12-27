@@ -103,7 +103,7 @@ func asleepDoing(heard agents.Sessions, e sessionindex.Entry) agents.Doing {
 	if e.Snoozed() {
 		return agents.Doing{Since: e.Asleep.At}
 	}
-	last := heard.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground)
+	last := heard.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground.State)
 	if last.Since.IsZero() {
 		last.Since = cmp.Or(e.CreatedAt, e.Asleep.At)
 	}

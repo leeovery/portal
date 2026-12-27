@@ -206,7 +206,7 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 // No footer names a key on a session it is of no use to: z on one asleep, nor, on one on
 // its way out, what only says so. What follows closes up.
 func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
-	const open, snooze, rename, kill, between = "⏎ open", "z snooze", "r rename", "k kill", "   "
+	const open, snooze, rename, kill, between = "⏎ open", "z snooze", "r rename", "k kill", "  "
 	keys := map[string]tea.KeyPressMsg{open: keyEnter, snooze: press('z'), rename: press('r'), kill: press('k')}
 	sessions := map[string]struct {
 		name  string
@@ -243,7 +243,8 @@ func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
 			m, _ = pressKeys(m, press('x')) // Its preview, open, is read.
 			rows := screen(m)
 			footer := strings.TrimSuffix(strings.TrimRight(rows[len(rows)-1], " "), wantFooterHelpAnchor)
-			return m, strings.Split(strings.TrimSpace(footer), between)
+			footer = strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(footer), "   ", between), "⏎ attach", open)
+			return m, strings.Split(footer, between)
 		}
 		for being, session := range sessions {
 			t.Run(name+", "+being, func(t *testing.T) {

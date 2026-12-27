@@ -25,7 +25,8 @@ are four spaces apart:
 
 A program that reports nothing says running, and column 8 names it. It may be a build, a
 deploy, or an agent Portal can't hear, at work or waiting, so never take it for nothing
-going on. shell is a session at its prompt, or one Portal is yet to look at.
+going on. Nor is shell proof of that: it is a session at its prompt, or one running
+something Portal can't read, as under sudo, or is yet to look at.
 
 A session just started in the background can say attached for some seconds with nobody
 there: a terminal of Portal's own has it until its program is up, for 10 seconds at most.

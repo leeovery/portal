@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/printable"
 )
 
@@ -130,25 +129,6 @@ func screenFile(e *Entry) *string { return &e.ScreenFile }
 // polls.
 func (idx *Index) RecordCwd(name, cwd string) {
 	idx.setField(name, "record-cwd", cwd, slog.LevelDebug, func(e *Entry) *string { return &e.Cwd })
-}
-
-// RecordForeground records what has the session's terminal. It changes only an
-// entry the session has, and logs at DEBUG. The program's name isn't logged: a
-// program may write what it likes there.
-func (idx *Index) RecordForeground(name string, has foreground.State) {
-	i := idx.indexOf(name)
-	if i < 0 || idx.sessions[i].Foreground == has {
-		return
-	}
-	idx.sessions[i].Foreground = has
-	detail := "nothing tells what has its terminal"
-	switch {
-	case has.Prompt:
-		detail = "it is at its prompt"
-	case has.Program != "":
-		detail = "a program has its terminal"
-	}
-	idx.changes = append(idx.changes, change{op: "record-foreground", session: name, detail: detail, level: slog.LevelDebug})
 }
 
 // setField sets the field of name's entry to value, recording op when that

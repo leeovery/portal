@@ -69,7 +69,7 @@ func (m Model) contentHeight() int {
 // the gutter's bounds, whatever is beneath.
 func (m Model) pageHeight() int {
 	switch {
-	case m.previewCovers():
+	case m.fillsScreen():
 		_, h := m.termDims()
 		return h
 	case m.activePage == PageSessions && m.modal == modalNone:
@@ -80,7 +80,7 @@ func (m Model) pageHeight() int {
 
 // pageWidth is the columns of the page on screen.
 func (m Model) pageWidth() int {
-	if m.previewCovers() {
+	if m.fillsScreen() {
 		w, _ := m.termDims()
 		return w
 	}

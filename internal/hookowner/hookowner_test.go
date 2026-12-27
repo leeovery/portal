@@ -477,34 +477,25 @@ func TestWorkDirInReadsTheProgramsOwnDirectory(t *testing.T) {
 	})
 }
 
-// What has the terminal follows the directory: a shutdown ends the program first,
-// and the shell it leaves isn't what the session ran.
-func TestFindWorkLeavesOutTheTerminalOfAProgramLeft(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		kept bool
-		then func(tb *table)
-		want map[string]foreground.State
-	}{
-		{"read while it runs", false, func(*table) {}, map[string]foreground.State{"api": foreground.AtPrompt()}},
-		{"left out once it has gone, its command still stored", false, func(tb *table) { tb.end(agent) }, map[string]foreground.State{}},
-		{"left out while it can't be read", true, func(tb *table) { tb.unread[agent] = errors.New("sysctl refused") }, map[string]foreground.State{}},
-		{"read once its session has outlasted it, its command kept for good", true, func(tb *table) { tb.end(agent) }, map[string]foreground.State{"api": foreground.AtPrompt()}},
+// A program's going takes its session's directory, and says nothing of what has
+// the terminal.
+func TestFindWorkOfAProgramLeft(t *testing.T) {
+	for name, then := range map[string]func(tb *table){
+		"gone, its command still stored": func(tb *table) { tb.end(agent) },
+		"that can't be read":             func(tb *table) { tb.unread[agent] = errors.New("sysctl refused") },
 	} {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			tb := chain(running(agent, "agent"), running(hook, "portal"))
-			owner := tb.lineage(t).Owner()
-			owner.Kept = tt.kept
-			held := hooks.Snapshot{"api": {hooks.EventOnResume.String(): {Command: "agent --resume", Owner: owner}}}
+			held := hooks.Snapshot{"api": {hooks.EventOnResume.String(): {Command: "agent --resume", Owner: tb.lineage(t).Owner()}}}
 			session := backend.Session{Name: "api", Answered: true, Dir: "/srv/api", PID: shell, Created: created}
 			fake := backendtest.New(session)
 			fake.SetHasTerminal("api", foreground.AtPrompt())
-			tt.then(tb)
+			then(tb)
 
 			got, err := tb.judge().FindWork(t.Context(), fake, held, []backend.Session{session})
 
-			if err != nil || !maps.Equal(got.Foregrounds, tt.want) {
-				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, tt.want)
+			if err != nil || len(got.Dirs) != 0 || !maps.Equal(got.Foregrounds, map[string]foreground.State{"api": foreground.AtPrompt()}) {
+				t.Errorf("FindWork = %+v, %v; want no directory, and the shell at its prompt", got, err)
 			}
 		})
 	}

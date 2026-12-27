@@ -87,6 +87,10 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 	named := func(name string, pid, seconds int) foreground.State {
 		return foreground.State{Program: name, PID: pid, Started: began.Add(time.Duration(seconds) * time.Second)}
 	}
+	spaced := run(child(inner, pid, inner, "my_tool", ""), 1, "/opt/My Tools/my_tool")
+	spaced.Args.Path = "/opt/My Tools/my_tool"
+	noArgs := leading(pid, pid, "zsh", "")
+	noArgs.Err = errors.New("EINVAL")
 	for _, tt := range []struct {
 		name  string
 		procs []zmx.Process
@@ -104,12 +108,43 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "the first of a pipeline, whatever its pid", want: named("make", agent, 1), procs: []zmx.Process{
 			leading(pid, agent, "zsh", ""), run(child(inner, pid, agent, "tee", ""), 2, "tee", "log"), run(child(agent, pid, agent, "make", ""), 1, "make"),
 		}},
-		{name: "a script's program, not the script", want: named("vim", agent, 2), procs: []zmx.Process{
-			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "/bin/bash", "./edit"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
+		{name: "a script by its file, not the command it runs", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "/bin/bash", "./deploy.sh", "hunter2"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
 		}},
-		{name: "the outermost of a script's program and what its output is piped to", want: named("tee", agent+1, 3), procs: []zmx.Process{
-			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
+		{name: "a script between its commands, or at a read", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "/bin/bash", "./deploy.sh"),
+		}},
+		{name: "a script with jobs of its own, one of them there", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
+			leading(pid, agent, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "-m", "deploy.sh"), run(child(agent, inner, agent, "vim", ""), 2, "vim"),
+		}},
+		{name: "the first of a script and what its output is piped to", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
 			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
+		}},
+		{name: "the program under a shell given a command", want: named("agent", inner, 1), procs: []zmx.Process{
+			run(leading(pid, pid, "bash", ""), 0, "sh", "-c", "agent --key hunter2; exec zsh"), run(child(inner, pid, pid, "agent", ""), 1, "agent"),
+		}},
+		{name: "a shell given a command, with nothing under it", want: named("sh", pid, 0), procs: []zmx.Process{
+			run(leading(pid, pid, "bash", ""), 0, "/bin/sh", "-c", "read answer"),
+		}},
+		{name: "left out as the program under one ends, its shell yet to go on", left: true, procs: []zmx.Process{
+			run(leading(pid, pid, "bash", ""), 0, "sh", "-c", "agent; exec zsh"), exiting(child(inner, pid, pid, "agent", "")),
+		}},
+		{name: "nothing of another user's program under one", procs: []zmx.Process{run(leading(pid, inner, "bash", ""), 0, "sh", "-c", "sudo top")}},
+		{name: "a program beside a shell given a command, whichever began first", want: named("tee", agent, 2), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "sh", "-c", "read answer"), run(child(agent, pid, inner, "tee", ""), 2, "tee"),
+		}},
+		{name: "a shell started in the session, at its prompt", want: foreground.AtPrompt(), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "-i"),
+		}},
+		{name: "a shell at its prompt under one given a command", want: foreground.AtPrompt(), procs: []zmx.Process{
+			run(leading(pid, inner, "bash", ""), 0, "sh", "-c", "zsh; echo left"), run(child(inner, pid, inner, "zsh", ""), 1, "zsh"),
+		}},
+		{name: "a program in a shell started in the session", want: named("vim", agent, 2), procs: []zmx.Process{
+			leading(pid, agent, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash"), run(child(agent, inner, agent, "vim", ""), 2, "vim"),
+		}},
+		{name: "a program at a path with a space in it", want: named("my_tool", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), spaced,
 		}},
 		{name: "a program, not the one it runs", want: named("npm", pid, 0), procs: []zmx.Process{
 			run(leading(pid, pid, "node", ""), 0, "npm"), run(child(inner, pid, pid, "node", ""), 1, "vite"),
@@ -128,6 +163,7 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "left out as the session's own process ends", left: true, procs: []zmx.Process{exiting(leading(pid, pid, "zsh", ""))}},
 		{name: "left out once that has gone", left: true},
 		{name: "left out while the program's arguments can't be read", left: true, procs: []zmx.Process{unread}},
+		{name: "left out while a shell's can't be read", left: true, procs: []zmx.Process{noArgs}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			b := newBackend(t, "/tmp/zx-foreground")

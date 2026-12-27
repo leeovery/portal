@@ -27,7 +27,7 @@ var picked = []string{
 // redrawn are the rows of each that a later decision changed, held by their golden frames
 // alone: the header, which names every session too; a heading, which has an arrow and
 // folds; the columns' names; what is typed in a box, and what more it finds; and the
-// footer with no z on an asleep session.
+// footer, which names other keys.
 var redrawn = map[string][]int{
 	"sessions-by-state":       {2, 5, 10, 16, 22, 28, 31},
 	"sessions-by-state-phone": {2, 5, 10, 16, 22, 28, 31},
@@ -38,7 +38,20 @@ var redrawn = map[string][]int{
 	"new-session-typing":      {14, 22},
 	"preview-beside":          {2, 5, 10, 16, 22, 28, 31},
 	"preview-beside-tablet":   {2, 5, 10, 16, 22, 28, 31},
+	"preview-phone":           {36},
 	"sessions-restarted":      {2, 7, 25, 44},
+}
+
+// reframed are those with a preview, whose box has since gone back to 1.1.5's colour and
+// marker, by the row its title is on, from 1. That is held by their golden frames alone,
+// and the rest of its edge to be as it was but for its colour.
+var reframed = map[string]int{"preview-beside": 5, "preview-beside-tablet": 5, "preview-phone": 1}
+
+// ofTheNewFrame is whether diff is of the preview's box having gone back so.
+func ofTheNewFrame(diff difference, title int, mode colour) bool {
+	recoloured := diff.frame
+	recoloured.fg = mode
+	return diff.row == title || strings.Contains("│╰─╯", diff.frame.glyph) && diff.drawn == recoloured
 }
 
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
@@ -59,6 +72,10 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			d := drawingNamed(t, name)
 			diffs := drawnAgainst(t, d, result.Theme, frame)
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(redrawn[name], diff.row) })
+			if title, ok := reframed[name]; ok {
+				mode := colourOf(result.Theme.AccentMode.Color())
+				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheNewFrame(diff, title, mode) })
+			}
 			if len(diffs) > 0 {
 				t.Error(describe(d.Stem(), diffs))
 			}

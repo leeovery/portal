@@ -36,20 +36,29 @@ func modalRoom(height int) int {
 	return height - 2
 }
 
-// placeModal centres the layout's panel fitted to the room a modal has, its
+// renderModalPanel is the layout's panel fitted to the room a modal has, its
 // scrolling rows offset rows down.
-func placeModal(layout panelLayout, offset, width, height int, th theme.Theme, colourless bool) string {
-	panel := renderFittedPanel(layout, modalRoom(height), offset, th.Border, th, colourless)
-	return placeModalOnClearedCanvas(panel, width, height)
+func renderModalPanel(layout panelLayout, offset, height int, th theme.Theme, colourless bool) string {
+	return renderFittedPanel(layout, modalRoom(height), offset, th.Border, th, colourless)
 }
 
-// The title names the scroll keys only where the body scrolls in the room.
+// placeModal centres the layout's panel, as renderModalPanel draws it.
+func placeModal(layout panelLayout, offset, width, height int, th theme.Theme, colourless bool) string {
+	return placeModalOnClearedCanvas(renderModalPanel(layout, offset, height, th, colourless), width, height)
+}
+
 func renderHelpModalOnClearedCanvas(entries []keymapEntry, legend []helpLegendEntry, offset, width, height int, th theme.Theme, colourless bool) string {
+	return placeModalOnClearedCanvas(renderHelpPanel(entries, legend, offset, height, th, colourless), width, height)
+}
+
+// renderHelpPanel is the help modal's panel, fitted to a content region height rows
+// tall. The title names the scroll keys only where the body scrolls in the room.
+func renderHelpPanel(entries []keymapEntry, legend []helpLegendEntry, offset, height int, th theme.Theme, colourless bool) string {
 	layout := helpModalLayout(entries, legend, false, th, colourless)
 	if layout.rows() > modalRoom(height) {
 		layout = helpModalLayout(entries, legend, true, th, colourless)
 	}
-	return placeModal(layout, offset, width, height, th, colourless)
+	return renderModalPanel(layout, offset, height, th, colourless)
 }
 
 func renderKillModalOnClearedCanvas(s Session, fromInside bool, width, height int, th theme.Theme, colourless bool) string {

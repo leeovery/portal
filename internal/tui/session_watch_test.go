@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
@@ -474,5 +475,18 @@ func TestSessionsTheSame(t *testing.T) {
 	again.Created = testNow.Add(time.Second)
 	if s.same(again) {
 		t.Error("another session made since under its name is taken for it")
+	}
+
+	running := s
+	running.Foreground = foreground.Running("sleep", 100, testNow)
+	next := running
+	next.Foreground = foreground.Running("sleep", 101, testNow.Add(time.Second))
+	if !running.same(next) {
+		t.Error("a program run again under the same name is told apart")
+	}
+	for _, has := range []foreground.State{foreground.Running("vim", 100, testNow), foreground.AtPrompt(), {}} {
+		if next.Foreground = has; running.same(next) || next.same(running) {
+			t.Errorf("%+v is taken for the program there before", has)
+		}
 	}
 }

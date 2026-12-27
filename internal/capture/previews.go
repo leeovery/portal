@@ -45,6 +45,15 @@ func previewPhoneFixture() *Fixture {
 	return previewed(sessionsByStateFixture(), "preview-phone", "phone", phoneSize)
 }
 
+// Help over the phone's preview, which shows around it.
+func previewHelpPhoneFixture() *Fixture {
+	fx := previewed(sessionsByStateFixture(), "preview-help-phone", "phone", phoneSize)
+	fx.width, fx.height = phoneSize.Width, phoneSize.Height
+	fx.captureKeys = append(fx.captureKeys, keyRune('?'))
+	fx.landsLastKeyRead, fx.landsEveryRead = false, true
+	return fx
+}
+
 // Two marked in a pick, the preview over them: its footer says enter opens those.
 func previewPickingPhoneFixture() *Fixture {
 	fx := previewed(sessionsByStateFixture(), "preview-picking-phone", "phone", phoneSize)
@@ -52,9 +61,9 @@ func previewPickingPhoneFixture() *Fixture {
 	return fx
 }
 
-// Too narrow for every key the footer has, so the way back is kept before others.
+// Too narrow for every key the footer has, so the snooze goes and the way back is kept.
 func previewNarrowFixture() *Fixture {
-	narrow := Size{Width: 50, Height: 30}
+	narrow := Size{Width: 40, Height: 30}
 	fx := previewed(sessionsByStateFixture(), "preview-narrow", "wide", narrow)
 	fx.width, fx.height = narrow.Width, narrow.Height
 	return fx
@@ -106,6 +115,7 @@ func previewFixtures() []func() *Fixture {
 		previewBesideFixture,
 		previewBesideTabletFixture,
 		previewPhoneFixture,
+		previewHelpPhoneFixture,
 		previewPickingPhoneFixture,
 		previewNarrowFixture,
 		previewOfAHeadingFixture,

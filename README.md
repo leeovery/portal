@@ -246,9 +246,8 @@ Your running sessions, labels, aliases, themes and resume hooks all carry on. A 
 | Key | In 1.1.5 | Now |
 |---|---|---|
 | `j` / `k` | Scroll the preview | `Shift+↓` / `Shift+↑` do. `j` does nothing, and `k` asks to kill the session |
-| `Esc` | Close the preview | Quit, with nothing else to clear |
 
-In a terminal under 100 columns wide the preview takes the whole screen, as it did. There `Esc` still closes it, and `k` does nothing.
+In a terminal under 100 columns wide the preview takes the whole screen, as it did. `Esc` closes it either way, as it did. Over the whole screen `k` does nothing.
 
 ## Coming from the tmux version
 

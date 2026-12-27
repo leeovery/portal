@@ -77,7 +77,8 @@ type Config struct {
 }
 
 // Saver runs the saver's polls. Between them it remembers, for its own run
-// alone, when each entry went missing and what each session's scrollback held
+// alone, when each entry went missing, since when each session that ran a
+// program has been at a prompt, and what each session's scrollback held
 // when last saved. It is not safe for concurrent use.
 type Saver struct {
 	backend    backend.Backend
@@ -87,6 +88,7 @@ type Saver struct {
 	now        func() time.Time
 	drops      *drops
 	leavers    *leavers
+	prompts    *prompts
 	scrollback *scrollback
 }
 
@@ -105,6 +107,7 @@ func New(cfg Config) *Saver {
 		owners:     cfg.Owners,
 		now:        now,
 		drops:      newDrops(),
+		prompts:    newPrompts(),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 	s.leavers = newLeavers(cfg.Hooks, cfg.Owners, s.entries)
@@ -265,20 +268,21 @@ func (s *Saver) saw(at time.Time) {
 // lookAt removes the resume command of each program that was left, and returns
 // the directory to reopen each of l's sessions in, and what has its terminal,
 // read from the processes, since a program can move and tell nobody. One left
-// out keeps what is recorded: every one does while the resume commands can't be
-// read, which say whose directory to read and which programs were left.
+// out keeps what is recorded: every directory is while the resume commands can't
+// be read, which say whose to read and which programs were left.
 func (s *Saver) lookAt(ctx context.Context, l listing) backend.Found {
 	held := hooks.Snapshot{}
+	var unread error
 	if s.hooks != nil {
-		var err error
-		if held, err = s.hooks.Load(hooks.ViaInternal); err != nil {
-			logger.Debug("left-skipped", "op", "left-skipped", "detail", "the resume commands can't be read", "error", err, "via", via)
-			return backend.Found{}
-		}
+		held, unread = s.hooks.Load(hooks.ViaInternal)
 	}
 	found, err := s.owners.FindWork(ctx, s.backend, held, l.answered)
 	if err != nil {
 		logger.Debug("dirs-skipped", "op", "dirs-skipped", "detail", "what the sessions run can't be read", "error", err, "via", via)
+	}
+	if unread != nil {
+		logger.Debug("left-skipped", "op", "left-skipped", "detail", "the resume commands can't be read", "error", unread, "via", via)
+		return backend.Found{Foregrounds: found.Foregrounds}
 	}
 	s.leavers.look(l, held, s.now)
 	return found

@@ -125,7 +125,7 @@ func TestRestylePath_RepointsPreviewChrome(t *testing.T) {
 	restyleTo(&m, after)
 
 	assertRepointed(t, "the preview's border", m.previewBox(40, 10)[1],
-		tokenFgSeq(t, after.Border), tokenFgSeq(t, before.Border))
+		tokenFgSeq(t, after.AccentMode), tokenFgSeq(t, before.AccentMode))
 }
 
 // Enough rows to paginate at the probe height: without the dot row on the

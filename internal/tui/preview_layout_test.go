@@ -43,6 +43,8 @@ func previewedList(t *testing.T, w, h int, kept bool) (Model, *previewKeeper, *t
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{})))), keeper, &now
 }
 
+func first(m Model, _ tea.Cmd) Model { return m }
+
 // screen is what m draws, as text.
 func screen(m Model) []string { return strings.Split(ansi.Strip(m.View().Content), "\n") }
 
@@ -55,7 +57,7 @@ func TestPreview_SharesTheScreenByItsWidth(t *testing.T) {
 			m = openPreviewOn(t, m)
 
 			rows := screen(m)
-			top := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "╭─ preview alpha ") })
+			top := slices.IndexFunc(rows, func(row string) bool { return strings.Contains(row, "╭─ ◉ preview alpha ") })
 			if top < 0 {
 				t.Fatalf("no box in:\n%s", strings.Join(rows, "\n"))
 			}
@@ -390,6 +392,20 @@ func TestPreview_AFilterNothingMatchesKeepsToTheList(t *testing.T) {
 				t.Errorf("at %d cells the way out isn't said:\n%s", width, text)
 			}
 		}
+	}
+}
+
+// With the last match gone the box has the keys again, so there Esc clears it, as it says,
+// the preview beside the list or not.
+func TestPreview_EscIsTheBoxsAgainWithNoMatchLeft(t *testing.T) {
+	m, _, _ := previewedList(t, 120, 30, true)
+	m, _ = pressKeys(m, keySlash, keyRune('b'), keyTab)
+	m = stood(listed(t, m, without(m.sessions, "bravo")))
+	if text := strings.Join(screen(m), "\n"); !strings.Contains(text, noMatchesHint) {
+		t.Errorf("want the way out said:\n%s", text)
+	}
+	if m, _ = pressKeys(m, keyEsc); m.finding() || m.previewForm() != previewBeside {
+		t.Errorf("esc leaves it finding %v, the preview in form %d; want the filter alone gone", m.finding(), m.previewForm())
 	}
 }
 

@@ -2,7 +2,7 @@
   P O R T A L ▌   all  by state  by group  most recent                                            4 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ▼ ASKING  1                                ╭─ preview tessera-proxy-Vb3kQw ─────────────────────── … working 3m ─╮
+    ▼ ASKING  1                                ╭─ ◉ preview tessera-proxy-Vb3kQw ───────────────────── … working 3m ─╮
     ? orchard-pipeline-code-based         10m  │scrollback 7                                                         │
                                                │scrollback 8                                                         │
     ▼ FINISHED  1                              │scrollback 9                                                         │

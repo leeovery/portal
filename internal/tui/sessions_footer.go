@@ -38,7 +38,11 @@ func (m Model) footerEntries() []keymapEntry {
 	if m.previewForm() != previewBeside {
 		return entries
 	}
-	return reworded(entries, map[string]string{previewKeyGlyph: "close preview"})
+	words := map[string]string{previewKeyGlyph: "close preview"}
+	if m.escClosesPreview() {
+		words["esc"] = "close preview"
+	}
+	return reworded(entries, words)
 }
 
 // reworded is entries with what each key of words does called what words has.

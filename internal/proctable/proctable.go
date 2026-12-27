@@ -109,10 +109,11 @@ func Describe(pid int) string {
 }
 
 // Args is a process's argv and environment as the kernel keeps them from its
-// exec. A process that forked without exec, as a zmx daemon does, keeps its
-// parent's. macOS hides a platform binary's environment, /bin/sh's among
+// exec, and the path of the file it exec'd, a script's being its interpreter. A
+// process that forked without exec, as a zmx daemon does, keeps its parent's. macOS hides a platform binary's environment, /bin/sh's among
 // them, so Env is empty for one.
 type Args struct {
+	Path string
 	Argv []string
 	Env  []string
 }
@@ -139,8 +140,8 @@ func parseArgs(raw []byte) (Args, error) {
 	if argv > len(rest) || bytes.ContainsFunc(rest[path:argv], func(r rune) bool { return r != 0 }) {
 		return Args{}, fmt.Errorf("%w: executable path padding", errMalformed)
 	}
+	args := Args{Path: string(rest[:path])}
 	rest = rest[argv:]
-	var args Args
 	for range argc {
 		end := bytes.IndexByte(rest, 0)
 		if end < 0 {

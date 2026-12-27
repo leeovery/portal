@@ -175,12 +175,7 @@ func (j Judge) LeftIn(b backend.Backend, store *hooks.Store) func(ctx context.Co
 // One left out keeps the directory it has: none could be told, or the program has
 // gone while its command stands, leaving a shell in the directory the program was
 // started in. So that is asked last: a program gone by then may have been gone as
-// its session's directory was read.
-//
-// What has the terminal is left out with the directory, since the shell a program
-// leaves as a shutdown ends it isn't what the session ran. Not so for a command
-// that is kept: its session has outlasted the program, and the command may stand
-// for good, when nothing run there since would ever be told.
+// its session's directory was read. What has the terminal is as b finds it.
 func (j Judge) FindWork(ctx context.Context, b backend.Backend, held hooks.Snapshot, sessions []backend.Session) (backend.Found, error) {
 	works := make([]backend.Work, 0, len(sessions))
 	for _, s := range sessions {
@@ -191,14 +186,8 @@ func (j Judge) FindWork(ctx context.Context, b backend.Backend, held hooks.Snaps
 		return backend.Found{}, err
 	}
 	for _, s := range sessions {
-		owner := ownerIn(held, s.Name)
-		left, err := j.Left(owner, s.Created)
-		if err == nil && !left {
-			continue
-		}
-		delete(found.Dirs, s.Name)
-		if err != nil || !owner.Kept {
-			delete(found.Foregrounds, s.Name)
+		if left, err := j.Left(ownerIn(held, s.Name), s.Created); err != nil || left {
+			delete(found.Dirs, s.Name)
 		}
 	}
 	return found, nil

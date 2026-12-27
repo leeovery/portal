@@ -235,6 +235,7 @@ func TestAgentGuide_SendsAMistakeToSnooze(t *testing.T) {
 		"attached is open in front of somebody: snooze it only when the user asks",
 		"Never run portal kill unless the user asks",
 		"A program that reports nothing says running",
+		"Nor is shell proof of that",
 		"Ask the user before you snooze a session that you didn't start and that says running or shell",
 		"one argument alone is a line of shell",
 		"-- env NAME=value program",

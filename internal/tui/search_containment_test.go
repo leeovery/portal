@@ -266,7 +266,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 
 		updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		previewed := containmentDrain(t, updated, cmd).(tui.Model)
-		if !strings.Contains(ansi.Strip(previewed.View().Content), "─ preview ") {
+		if !strings.Contains(ansi.Strip(previewed.View().Content), "─ ◉ preview ") {
 			t.Fatalf("test setup invariant: Space did not open the preview")
 		}
 

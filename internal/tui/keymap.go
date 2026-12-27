@@ -47,8 +47,8 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "^↑/↓", Action: "page", HelpAction: "Page the list, or the preview if open"},
 		{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session, or fold a heading", OfSession: true},
 		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Open or close the preview", OfSession: true},
-		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview"},
-		{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the preview's top or foot"},
+		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview, Home/End to its ends"},
+		{Key: "PgUp/PgDn", Action: "page preview", HelpAction: "Page the preview: b/f too, u/d by half"},
 		{Key: "s", Action: "order", HelpAction: "All, by state, group or most recent"},
 		{Key: "⇥", Action: "next", HelpAction: "Next order, or go to the matches"},
 		{Key: hideKey, Action: "hide", HelpAction: "Hide the group, when by group"},
@@ -62,7 +62,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "m", Action: "pick several", HelpAction: "Pick several to open", OfSession: true},
 		{Key: "t", Action: "theme", HelpAction: "Theme picker"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
-		{Key: "esc", Action: "back", HelpAction: "Clear, cancel or quit"},
+		{Key: "esc", Action: "back", HelpAction: "Close the preview, clear, cancel or quit"},
 		{Key: helpKey, Action: "help", HelpAction: "Show this help"},
 	}
 }
@@ -101,9 +101,11 @@ func (m Model) previewKeymap() []keymapEntry {
 		entries = append(entries, k.keymapEntry)
 	}
 	return append(entries,
-		keymapEntry{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll"},
-		keymapEntry{Key: "^↑/↓", Action: "page", HelpAction: "Page up or down"},
-		keymapEntry{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the top or foot"},
+		keymapEntry{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll up / down"},
+		keymapEntry{Key: "^↑/↓", Action: "page", HelpAction: "Page up / down"},
+		keymapEntry{Key: "PgUp/PgDn", Action: "page", HelpAction: "Page up / down, as b/f do"},
+		keymapEntry{Key: "u/d", Action: "half page", HelpAction: "Half a page up / down"},
+		keymapEntry{Key: "Home/End", Action: "top/bottom", HelpAction: "Jump to top / bottom"},
 		keymapEntry{Key: "esc", Action: "back", HelpAction: "Back"},
 	)
 }

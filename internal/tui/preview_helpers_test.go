@@ -244,6 +244,10 @@ var (
 	shiftDown = tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}
 	ctrlUp    = tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl}
 	ctrlDown  = tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}
+	pgUp      = tea.KeyPressMsg{Code: tea.KeyPgUp}
+	pgDown    = tea.KeyPressMsg{Code: tea.KeyPgDown}
+	ctrlU     = tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
+	ctrlD     = tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 	keyHome   = tea.KeyPressMsg{Code: tea.KeyHome}
 	keyEnd    = tea.KeyPressMsg{Code: tea.KeyEnd}
 )

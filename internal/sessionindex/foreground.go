@@ -1,0 +1,64 @@
+package sessionindex
+
+import (
+	"log/slog"
+	"time"
+
+	"github.com/leeovery/portal/internal/foreground"
+)
+
+// Foreground is what the saver last found with the terminal of an entry's
+// session, the zero State where that isn't known. A program there may have gone
+// since.
+type Foreground struct {
+	foreground.State
+	// CreatedAt and SessionPID are the creation it was found in, the entry's own
+	// then. The index sets them.
+	CreatedAt  time.Time `json:"created_at,omitzero"`
+	SessionPID int       `json:"session_pid,omitempty"`
+
+	kept kept
+}
+
+// Having is the entry with has recorded as found with its session's terminal,
+// unchanged where that is what it records.
+func (e Entry) Having(has foreground.State) Entry {
+	switch has {
+	case e.Foreground.State:
+	case foreground.State{}:
+		e.Foreground = Foreground{}
+	default:
+		e.Foreground = Foreground{State: has, CreatedAt: e.CreatedAt, SessionPID: e.PID}
+	}
+	return e
+}
+
+// RecordForeground records what has the session's terminal. It changes only an
+// entry the session has, and logs at DEBUG. The program's name isn't logged: a
+// program may write what it likes there.
+func (idx *Index) RecordForeground(name string, has foreground.State) {
+	i := idx.indexOf(name)
+	if i < 0 || idx.sessions[i].Having(has) == idx.sessions[i] {
+		return
+	}
+	idx.sessions[i] = idx.sessions[i].Having(has)
+	detail := "nothing tells what has its terminal"
+	switch {
+	case has.Prompt:
+		detail = "it is at its prompt"
+	case has.Program != "":
+		detail = "a program has its terminal"
+	}
+	idx.changes = append(idx.changes, change{op: "record-foreground", session: name, detail: detail, level: slog.LevelDebug})
+}
+
+// forgetForeground is forgetRemade for what had a session's terminal, which an
+// older Portal carries along too.
+func (idx *Index) forgetForeground() {
+	for i, e := range idx.sessions {
+		found := e.Foreground
+		if found.State != (foreground.State{}) && !e.RecordsCreationOf(Entry{CreatedAt: found.CreatedAt, PID: found.SessionPID}) {
+			idx.sessions[i].Foreground = Foreground{}
+		}
+	}
+}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,19 +23,19 @@ type previewKey struct {
 
 var (
 	openPreviewed = previewKey{
-		keymapEntry{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session", OfSession: true},
+		keymapEntry{Key: openKeyGlyph, Action: "attach", HelpAction: "Attach this session", OfSession: true},
 		tea.KeyPressMsg{Code: tea.KeyEnter},
 	}
 	stepPreviewed = previewKey{
-		keymapEntry{Key: "↑↓", HelpKey: "↑/↓", Action: "next session", HelpAction: "The session above or below"},
+		keymapEntry{Key: "↑↓", HelpKey: "↑/↓", Action: "session", HelpAction: "Prev / next session"},
 		tea.KeyPressMsg{Code: tea.KeyDown},
 	}
 	snoozePreviewed = previewKey{
-		keymapEntry{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze the session", OfSession: true},
+		keymapEntry{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze this session", OfSession: true},
 		tea.KeyPressMsg{Code: 'z', Text: "z"},
 	}
 	leavePreview = previewKey{
-		keymapEntry{Key: "␣", Action: "back to the list", HelpAction: "Back to the list"},
+		keymapEntry{Key: "␣", Action: "back", HelpAction: "Back to sessions"},
 		tea.KeyPressMsg{Code: tea.KeySpace, Text: " "},
 	}
 	leaveWatch = previewKey{
@@ -54,16 +55,15 @@ func (m Model) openMarked() previewKey {
 	return key
 }
 
-// wholePreviewKeys are the keys the footer names, most wanted first, but for the
-// last, the way back.
+// wholePreviewKeys are the keys the footer names, from its left.
 func (m Model) wholePreviewKeys() []previewKey {
 	switch {
 	case m.watchingTaken:
-		return []previewKey{openPreviewed, stepPreviewed, leaveWatch}
+		return []previewKey{stepPreviewed, openPreviewed, leaveWatch}
 	case m.multiSelectMode:
-		return []previewKey{m.openMarked(), stepPreviewed, leavePreview}
+		return []previewKey{stepPreviewed, m.openMarked(), leavePreview}
 	}
-	return []previewKey{openPreviewed, stepPreviewed, snoozePreviewed, leavePreview}
+	return []previewKey{stepPreviewed, openPreviewed, leavePreview, snoozePreviewed}
 }
 
 // placedKey is one of the footer's keys where it is drawn, from from up to to.
@@ -72,33 +72,53 @@ type placedKey struct {
 	from, to int
 }
 
-// placedPreviewKeys are the footer's keys that work and fit the screen. The way back
-// is always one, since someone who only taps has no other.
+// previewKeyGap parts the footer's keys.
+const previewKeyGap = 2
+
+// placedPreviewKeys are the footer's keys that work and fit the screen.
 func (m Model) placedPreviewKeys() []placedKey {
 	w, _ := m.termDims()
-	keys := m.wholePreviewKeys()
-	back := keys[len(keys)-1]
-	room := w - 2*Hinset - back.cells()
-	var fitting []previewKey
-	for _, k := range keys[:len(keys)-1] {
-		if !m.worksHere(k.keymapEntry) {
-			continue
-		}
-		if room -= k.cells() + footerKeyGap; room < 0 {
-			break
-		}
-		fitting = append(fitting, k)
-	}
+	working := slices.DeleteFunc(m.wholePreviewKeys(), func(k previewKey) bool { return !m.worksHere(k.keymapEntry) })
 	at := Hinset
 	var placed []placedKey
-	for _, k := range append(fitting, back) {
+	for _, k := range fittedPreviewKeys(working, w-2*Hinset) {
 		placed = append(placed, placedKey{k, at, at + k.cells()})
-		at += k.cells() + footerKeyGap
+		at += k.cells() + previewKeyGap
 	}
 	return placed
 }
 
-func (k previewKey) cells() int { return ansi.StringWidth(k.Key + " " + k.Action) }
+// fittedPreviewKeys are keys as room has the cells for them: the snooze goes first,
+// then what each does, then the rest from the right, but never the way back, since
+// someone who only taps has no other.
+func fittedPreviewKeys(keys []previewKey, room int) []previewKey {
+	for cellsOfKeys(keys) > room {
+		snooze := slices.IndexFunc(keys, func(k previewKey) bool { return k.Key == snoozeKey })
+		switch {
+		case snooze >= 0:
+			keys = slices.Delete(keys, snooze, snooze+1)
+		case keys[0].Action != "":
+			for i := range keys {
+				keys[i].Action = ""
+			}
+		case len(keys) > 1:
+			keys = slices.Delete(keys, len(keys)-2, len(keys)-1)
+		default:
+			return keys
+		}
+	}
+	return keys
+}
+
+func cellsOfKeys(keys []previewKey) int {
+	cells := previewKeyGap * (len(keys) - 1)
+	for _, k := range keys {
+		cells += k.cells()
+	}
+	return cells
+}
+
+func (k previewKey) cells() int { return ansi.StringWidth(strings.TrimSpace(k.Key + " " + k.Action)) }
 
 // wholeClaim is what is said over the whole-screen preview: what the user's keys
 // led to, or didn't, and nothing that only stands over the list.
@@ -138,7 +158,7 @@ func (m Model) viewWholePreview() string {
 	var footer strings.Builder
 	for _, k := range m.placedPreviewKeys() {
 		footer.WriteString(spaces(k.from - lipgloss.Width(footer.String())))
-		footer.WriteString(boldKeyHint(k.keymapEntry, m.themeState.active, m.colourless))
+		footer.WriteString(renderKeyHint(k.Key, k.Action, m.themeState.active.AccentKey, m.themeState.active, m.colourless))
 	}
 	return strings.Join(append(rows, cutCells(footer.String(), w, "")), "\n")
 }

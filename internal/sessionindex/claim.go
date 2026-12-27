@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/leeovery/portal/internal/foreground"
 )
 
 var (
@@ -295,7 +293,7 @@ func (e Entry) RecordsCreationOf(read Entry) bool {
 func (idx *Index) adopt(i int, created time.Time, pid int, op, why string) {
 	e := &idx.sessions[i]
 	detail := fmt.Sprintf("%s; pid %d, in place of %s", why, pid, creationOf(*e))
-	e.CreatedAt, e.PID, e.Foreground = created, pid, foreground.State{}
+	e.CreatedAt, e.PID, e.Foreground = created, pid, Foreground{}
 	idx.changes = append(idx.changes, change{op: op, session: e.Name, value: created.UTC().Format(time.RFC3339), detail: detail})
 	idx.clearAsleep(i, madeAgain)
 }

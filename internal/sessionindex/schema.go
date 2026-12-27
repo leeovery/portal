@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/leeovery/portal/internal/foreground"
 )
 
 // SchemaVersion is bumped on any schema-breaking change.
@@ -83,23 +81,21 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 // snooze of it is unfinished, by the saver where Asleep says it was left so,
 // and by any claim where it doesn't; an index written before the mark reads
 // with none owed. Asleep is when that session was left asleep and by what, zero
-// for one that has been made again since.
+// for one that has been made again since. Foreground is what was last found with
+// its terminal.
 type Entry struct {
-	Name           string    `json:"name"`
-	Label          string    `json:"label,omitempty"`
-	Dir            string    `json:"dir,omitempty"`
-	Project        string    `json:"project,omitempty"`
-	Cwd            string    `json:"cwd,omitempty"`
-	CreatedAt      time.Time `json:"created_at,omitzero"`
-	PID            int       `json:"pid,omitempty"`
-	ScrollbackFile string    `json:"scrollback_file,omitempty"`
-	ScreenFile     string    `json:"screen_file,omitempty"`
-	Owed           bool      `json:"owed,omitempty"`
-	Asleep         Asleep    `json:"asleep,omitzero"`
-	// Foreground is what the saver last found with the terminal of the session of
-	// this creation, zero where that isn't known. A program there may have gone
-	// since.
-	Foreground foreground.State `json:"foreground,omitzero"`
+	Name           string     `json:"name"`
+	Label          string     `json:"label,omitempty"`
+	Dir            string     `json:"dir,omitempty"`
+	Project        string     `json:"project,omitempty"`
+	Cwd            string     `json:"cwd,omitempty"`
+	CreatedAt      time.Time  `json:"created_at,omitzero"`
+	PID            int        `json:"pid,omitempty"`
+	ScrollbackFile string     `json:"scrollback_file,omitempty"`
+	ScreenFile     string     `json:"screen_file,omitempty"`
+	Owed           bool       `json:"owed,omitempty"`
+	Asleep         Asleep     `json:"asleep,omitzero"`
+	Foreground     Foreground `json:"foreground,omitzero"`
 
 	// unknown holds the members this version does not model, as a JSON
 	// object, kept as a string so an Entry stays comparable.
@@ -245,10 +241,15 @@ func checkSpellings(members []member, known []string) error {
 	return nil
 }
 
-// jsonKeys is every member name t's json tags give its fields.
+// jsonKeys is every member name t's json tags give its fields, an embedded
+// struct's among them.
 func jsonKeys(t reflect.Type) []string {
 	var keys []string
 	for field := range t.Fields() {
+		if field.Anonymous {
+			keys = append(keys, jsonKeys(field.Type)...)
+			continue
+		}
 		if name, _, _ := strings.Cut(field.Tag.Get("json"), ","); name != "" && name != "-" {
 			keys = append(keys, name)
 		}
@@ -310,6 +311,7 @@ func Decode(data []byte) (Index, error) {
 		idx.sessions = []Entry{}
 	}
 	idx.forgetRemade()
+	idx.forgetForeground()
 	idx.oweAsleep()
 	return idx, nil
 }

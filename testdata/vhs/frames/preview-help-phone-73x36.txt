@@ -1,0 +1,36 @@
+╭─ ◉ preview duplicate invoices ────────────────────────── ? asking 4m ─╮
+│ ✻ Worked for 24s · done 15:14                                         │
+│                                                                       │
+│ ❯ one order is getting two invoices. can you find                     │
+│   out why?                                                            │
+│                                                                       │
+│ ● I'll look at how an invoice gets written.                           │
+│                                                                       │
+│ ● Read app/Billing/InvoiceWriter.php                                  │
+│ ● Read tests/Billing/InvoiceWriterTest.php                            │
+│ ● Ran the billing tests                                               │
+│   └ 41 passe╭──────────────────────────────────────────╮              │
+│             │  ? Keybindings                esc close  │              │
+│ ● Both invoi├──────────────────────────────────────────┤              │
+│   twice. The│  ↑/↓          Prev / next session        │              │
+│   saved, so │  ⏎            Attach this session        │              │
+│             │  ␣            Back to sessions           │              │
+│   There are │  z            Snooze this session        │              │
+│             │  ⇧↑/↓         Scroll up / down           │              │
+│   1. A uniqu│  ^↑/↓         Page up / down             │              │
+│      second.│  PgUp/PgDn    Page up / down, as b/f do  │              │
+│   2. A lock │  u/d          Half a page up / down      │              │
+│      data, b│  Home/End     Jump to top / bottom       │              │
+│             │  esc          Back                       │              │
+│   I'd go wit╰──────────────────────────────────────────╯              │
+│                                                                       │
+│ ✻ Worked for 1m 12s · done 15:19                                      │
+│                                                                       │
+│─────────────────────────────────────────────────── harbour-api-x7Kd ──│
+│ ❯ █                                                                   │
+│───────────────────────────────────────────────────────────────────────│
+│  api · fix/duplicate-invoices · 84k/467k                              │
+│  ▸▸ auto mode on (shift+tab to cycle)                                 │
+│                                                                       │
+╰───────────────────────────────────────────────────────────────────────╯
+  ↑↓ session  ⏎ attach  ␣ back  z snooze

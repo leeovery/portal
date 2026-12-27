@@ -26,7 +26,9 @@ import (
 //     taking down the band that tells of a stop. The first Esc over the list on a failure
 //     still being told does none of what it is for otherwise, and any after it does. Over
 //     the whole-screen preview Esc is only ever the way back, as the list goes on telling
-//     of it.
+//     of it. With the preview beside the list Esc, but for that first one and in the find
+//     box, only ever closes the preview, whatever else it is for: that, and opening it,
+//     gives them another list.
 //  4. The keys that act on the highlight act on its line. They rest for 300 ms once
 //     anything but the user has moved it: a change, or one behind a cover, from when that
 //     closes. Enter in a pick opens those marked, whatever is highlighted and rested or
@@ -110,7 +112,8 @@ import (
 //     now in its place is, or the last. Enter, h and d are the keys that act on it. A tap
 //     only puts the highlight on the one drawn there, which ends a rest.
 //  18. Enter there shows one group alone, hidden or not, or every one but those hidden.
-//     So does Esc on the list, with nothing said over the band that tells of it. Each
+//     So does Esc on the list, with nothing said over the band that tells of it and no
+//     preview beside it. Each
 //     gives the user another list: the highlight stays on its line where that is shown,
 //     and is on the first session where it isn't. Every line is then of that group,
 //     which Enter opens if it was folded.

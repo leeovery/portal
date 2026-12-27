@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -49,7 +51,20 @@ func (m Model) previewForm() previewForm {
 
 // previewCovers is whether the preview is what the screen shows, edge to edge.
 func (m Model) previewCovers() bool {
-	return m.activePage == PageSessions && m.modal == modalNone && m.previewForm() == previewWhole
+	return m.modal == modalNone && m.fillsScreen()
+}
+
+// fillsScreen is whether the page is the preview over the whole screen, its help over
+// that or not.
+func (m Model) fillsScreen() bool {
+	return m.activePage == PageSessions && (m.modal == modalNone || m.modal == modalHelp) && m.previewForm() == previewWhole
+}
+
+// escClosesPreview reports whether the preview beside the list has Esc, over all that
+// Esc is for on the list but a failure still to be read. A filter's box has the keys
+// while it is open, so there Esc is its own, as over the whole screen it is the preview's.
+func (m Model) escClosesPreview() bool {
+	return m.previewForm() == previewBeside && !m.sessionList.SettingFilter()
 }
 
 // listWidth is how wide the sessions' list is drawn, and all that says so.
@@ -129,36 +144,37 @@ func (m Model) togglePreview() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// previewScroll is a way to scroll the preview: the keys for it, and how they move it in
+// room rows.
+type previewScroll struct {
+	keys []string
+	by   func(p *previewPane, room int)
+}
+
+var previewScrolls = []previewScroll{
+	{keys: []string{"shift+up"}, by: func(p *previewPane, room int) { p.scrollBy(-1, room) }},
+	{keys: []string{"shift+down"}, by: func(p *previewPane, room int) { p.scrollBy(+1, room) }},
+	{keys: []string{"pgup", "ctrl+up", "b"}, by: func(p *previewPane, room int) { p.scrollBy(-room, room) }},
+	{keys: []string{"pgdown", "ctrl+down", "f"}, by: func(p *previewPane, room int) { p.scrollBy(+room, room) }},
+	{keys: []string{"u", "ctrl+u"}, by: func(p *previewPane, room int) { p.scrollBy(-room/2, room) }},
+	{keys: []string{"d", "ctrl+d"}, by: func(p *previewPane, room int) { p.scrollBy(+room/2, room) }},
+	{keys: []string{"home"}, by: (*previewPane).scrollToTop},
+	{keys: []string{"end"}, by: func(p *previewPane, room int) { p.scrollBy(len(p.lines), room) }},
+}
+
 // scrollPreview moves the preview as key asks, reporting whether key is one of
 // its own. One pressed as the preview turned to another session was meant for
 // the last, so it does nothing while the keys rest.
 func (m *Model) scrollPreview(key tea.KeyPressMsg) bool {
-	room := m.previewRoom()
-	page := max(room-1, 1)
-	var scroll func(*previewPane)
-	by := func(lines int) func(*previewPane) { return func(p *previewPane) { p.scrollBy(lines, room) } }
-	switch {
-	case m.previewForm() == previewNowhere:
-	case key.Code == tea.KeyUp && key.Mod == tea.ModShift:
-		scroll = by(-1)
-	case key.Code == tea.KeyDown && key.Mod == tea.ModShift:
-		scroll = by(+1)
-	case key.Code == tea.KeyUp && key.Mod == tea.ModCtrl:
-		scroll = by(-page)
-	case key.Code == tea.KeyDown && key.Mod == tea.ModCtrl:
-		scroll = by(+page)
-	case m.sessionList.SettingFilter():
-		// Home and End move the cursor in what is typed.
-	case keyIsCode(key, tea.KeyHome):
-		scroll = func(p *previewPane) { p.scrollToTop(room) }
-	case keyIsCode(key, tea.KeyEnd):
-		scroll = by(len(m.preview.lines))
+	if m.previewForm() == previewNowhere {
+		return false
 	}
-	if scroll == nil {
+	i := slices.IndexFunc(previewScrolls, func(s previewScroll) bool { return slices.Contains(s.keys, key.String()) })
+	if i < 0 {
 		return false
 	}
 	if m.chosenItem() != nil {
-		scroll(&m.preview)
+		previewScrolls[i].by(&m.preview, m.previewRoom())
 	}
 	return true
 }
