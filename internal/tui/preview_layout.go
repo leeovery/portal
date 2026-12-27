@@ -33,13 +33,13 @@ func (m Model) roomBeside() bool {
 	return w >= besideWidth
 }
 
-// previewForm is the form the open preview takes on this screen. A session
-// another terminal took is watched over the whole of any.
+// previewForm is the form the open preview takes on this screen. A signpost's
+// session is watched over the whole of any.
 func (m Model) previewForm() previewForm {
 	switch {
 	case m.history.reader == nil:
 		return previewNowhere
-	case m.watchingTaken:
+	case m.signpost.watching:
 		return previewWhole
 	case !m.preview.shown || len(m.sessionList.all) == 0:
 		return previewNowhere
@@ -90,9 +90,10 @@ func (m Model) previewRoom() int {
 	return max(rows-2, 0)
 }
 
-// watchesTaken is whether a watch is of the taken session: until the user steps
-// off it, whatever the list does, and again once they step back.
-func (m Model) watchesTaken() bool { return m.watchingTaken && !m.watchedOff }
+// watchesSignposted is whether the preview is up in a signpost's place, and on its
+// session: until the user steps off it, whatever the list does, and again once they
+// step back.
+func (m Model) watchesSignposted() bool { return m.signpost.watching && !m.signpost.steppedOff }
 
 // previewed is the session the preview is of: the one highlighted, or while the find box
 // is open, with none, the first the list shows.
@@ -114,7 +115,7 @@ func (m *Model) placePreview() {
 	p := &m.preview
 	_, onSession := m.previewed()
 	switch {
-	case m.watchingTaken && !onSession:
+	case m.signpost.watching && !onSession:
 		m.closeWatch()
 	case p.kept && !p.shown && m.roomBeside():
 		p.open(true)

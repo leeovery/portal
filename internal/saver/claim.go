@@ -26,7 +26,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 	ctx, cancel := context.WithTimeoutCause(ctx, confirmBudget, fmt.Errorf("the poll's %s to confirm claims ran out: %w", confirmBudget, backend.ErrTimeout))
 	defer cancel()
 	claimed, now := 0, s.now()
-	defer s.prompts.next()
+	defer s.looks.landed()
 	for _, live := range l.answered {
 		if !s.settleAsleep(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
 			continue
@@ -42,8 +42,10 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 		if dir := l.found.Dirs[live.Name]; dir != "" {
 			idx.RecordCwd(live.Name, dir)
 		}
-		if has, read := l.found.Foregrounds[live.Name]; read && s.prompts.tells(idx, live.Name, has, now) {
-			idx.RecordForeground(live.Name, has)
+		if has, read := l.found.Foregrounds[live.Name]; read {
+			e, _ := idx.Lookup(live.Name)
+			last, settled := s.looks.settle(live.Name, e.Foreground.State, e.Foreground.Settled, has, now)
+			idx.RecordForeground(live.Name, last, settled)
 		}
 	}
 	return claimed

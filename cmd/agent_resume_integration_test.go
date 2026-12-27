@@ -191,7 +191,7 @@ func TestAgentEndedByAShutdownComesBackAgainstZmx(t *testing.T) {
 	moved := madeDir(t, "moved")
 	a.ask(t, "move "+moved)
 	w.awaitCwd(t, a.session, moved)
-	ran, _ := w.entry(a.session)
+	ran := w.awaitSettled(t, a.session)
 
 	a.ask(t, "exit")
 	w.awaitPolls(t, 3)
@@ -199,8 +199,8 @@ func TestAgentEndedByAShutdownComesBackAgainstZmx(t *testing.T) {
 		t.Errorf("portal list --long = %q, want a shell once the agent has gone", got)
 	}
 	w.endSaver(t)
-	if e, _ := w.entry(a.session); e.Foreground.Program == "" || e.Foreground != ran.Foreground {
-		t.Errorf("the session is said to have run %+v, want the agent, %+v", e.Foreground, ran.Foreground)
+	if e, _ := w.entry(a.session); e.Foreground.Settled != ran {
+		t.Errorf("the session is said to have run %+v, want the agent, %+v", e.Foreground, ran)
 	}
 	w.end(t, a.session)
 

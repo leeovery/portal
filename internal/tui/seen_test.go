@@ -678,7 +678,12 @@ func TestSnoozingSeveralThatAskFirst(t *testing.T) {
 	snoozer := &snoozerStub{working: []string{"s01"}, untold: []string{"s02"}}
 	p.sessionSnoozer = snoozer
 	p.moveSessionCursor("s01")
-	m, _ := pressKeys(p.Model, press('z'), press('y'), press('z'), press('y'))
+	m := p.Model
+	for range 2 {
+		m, _ = pressKeys(m, press('z'))
+		*p.now = p.now.Add(moveSettle)
+		m, _ = pressKeys(m, press('y'))
+	}
 	if got := strings.Join(snoozer.snoozed(m), " "); got != "s01 s02" {
 		t.Errorf("z y z y snoozed %q, want s01 and s02", got)
 	}
@@ -913,15 +918,15 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 		before, close []tea.Msg
 		// opens is whether tt.close would leave for the session, were it still there.
 		opens bool
-		// wait is how long the prompt takes no key for, having come up by itself.
+		// wait is how long the screen takes no key for, having turned by itself.
 		wait time.Duration
 	}{
 		"the kill key's prompt":   {func(m *Model) { m.killAsk = "s02" }, nil, []tea.Msg{press('d')}, false, 0},
-		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = "s02" }, nil, []tea.Msg{press('y')}, false, 0},
-		"the taken screen":        {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, 0},
-		"the taken screen, esc":   {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, 0},
+		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = SnoozeAsk{Session: "s02"} }, nil, []tea.Msg{press('y')}, false, 0},
+		"the taken screen":        {func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, moveSettle},
+		"the taken screen, esc":   {func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, moveSettle},
 		"the watch over the taken screen": {
-			func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true, moveSettle,
+			func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true, moveSettle,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

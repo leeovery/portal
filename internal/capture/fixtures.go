@@ -7,8 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/spawn"
@@ -50,15 +53,12 @@ type Fixture struct {
 	// killAsk opens the picker as the kill key does from inside the session it
 	// names: on that session's kill prompt.
 	killAsk string
-	// working names the sessions whose agents are working, which a snooze asks
-	// about first.
-	working []string
-	// taken opens the picker as an attach another terminal took does: on the
-	// screen saying so.
-	taken tui.Taken
-	// initialTakenEnded lands the taken screen as it shows once its session
-	// has ended.
-	initialTakenEnded  bool
+	// snoozeEnds is what a snooze of each session it names would cut short, which it
+	// asks about first.
+	snoozeEnds map[string]agents.Work
+	// signpost opens the picker as an attach whose session went elsewhere does: on
+	// the screen saying where.
+	signpost           tui.Signpost
 	initialMultiSelect []string
 	initialCursor      string
 	// Independent of the `--theme` palette: the union is what the panel lists —
@@ -81,6 +81,8 @@ type Fixture struct {
 	// initialOpening is the session whose open is taking long.
 	initialOpening string
 	initialFlash   string
+	// failures are why what was asked of a picker before didn't happen.
+	failures []error
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
@@ -119,7 +121,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ThemeSource:   f.themeSource(th),
 		Lister:        lister,
 		Killer:        fakeKiller{lister: lister},
-		Snoozer:       fakeSnoozer{lister: lister, working: f.working},
+		Snoozer:       fakeSnoozer{lister: lister, ends: f.snoozeEnds},
 		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
@@ -145,7 +147,8 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Search:         f.search,
 		CurrentSession: f.currentSession,
 		KillAsk:        f.killAsk,
-		Taken:          f.taken,
+		Signpost:       f.signpost,
+		Failures:       f.failures,
 		Command:        f.command,
 		CWD:            cmp.Or(f.cwd, fixtureHome),
 		Home:           fixtureHome,
@@ -160,7 +163,6 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 			BurstOpening:      f.initialBurstOpening,
 			Opening:           f.initialOpening,
 			Flash:             f.initialFlash,
-			TakenEnded:        f.initialTakenEnded,
 			StartupWarnings:   f.startupWarnings,
 		},
 		ProgressReceiver: loadingReceiverOrNil(f.loadingEvents, f.fatalEvent),
@@ -249,9 +251,16 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
 		sessionsSnoozeAskUntoldFixture,
+		sessionsSnoozeAskRunningFixture,
+		sessionsSnoozeAskSuspendedFixture,
+		sessionsSnoozeAskUnknownFixture,
 		sessionsSnoozedFixture,
 		sessionsTakenFixture,
 		sessionsTakenEndedFixture,
+		sessionsSnoozedElsewhereFixture,
+		sessionsSnoozedElsewhereOpeningFixture,
+		sessionsSnoozedElsewhereStillAsleepFixture,
+		sessionsInBackgroundFixture,
 		sessionsMultiSelectActiveFixture,
 		sessionsUnsupportedTerminalFixture,
 		sessionsPickRefusedFixture,
@@ -502,7 +511,7 @@ func sessionsSnoozeAskFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-snooze-ask"
 	fx.initialCursor = "orchard-pipeline-Hq7wNe"
-	fx.working = []string{"orchard-pipeline-Hq7wNe"}
+	fx.snoozeEnds = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
@@ -517,12 +526,40 @@ func sessionsSnoozeAskUntoldFixture() *Fixture {
 	return fx
 }
 
+// The same question of a program Portal hears nothing from.
+func sessionsSnoozeAskRunningFixture() *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name = "sessions-snooze-ask-running"
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	return fx
+}
+
+// The same question of a program suspended, its session at a prompt.
+func sessionsSnoozeAskSuspendedFixture() *Fixture {
+	return snoozeAskOfShell("sessions-snooze-ask-suspended", agents.Runs(foreground.Job{Name: "vim", Suspended: true}))
+}
+
+// The same question where nothing can tell what runs, as of top, or under sudo.
+func sessionsSnoozeAskUnknownFixture() *Fixture {
+	return snoozeAskOfShell("sessions-snooze-ask-unknown", agents.RunsUntold)
+}
+
+// snoozeAskOfShell is the fixture name, z pressed on a session shown as a shell
+// whose snooze would cut ends short.
+func snoozeAskOfShell(name string, ends agents.Work) *Fixture {
+	fx := sessionsRunningFixture()
+	fx.name, fx.initialCursor = name, "tidy the shell setup"
+	fx.snoozeEnds = map[string]agents.Work{fx.initialCursor: ends}
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	return fx
+}
+
 // The screen an attach another terminal took lands on, naming the session by
 // its label and saying where it went.
 func sessionsTakenFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-taken"
-	fx.taken = tui.Taken{Session: "orchard-pipeline-Hq7wNe", By: "SSH from 192.0.2.20"}
+	fx.signpost = tui.Signpost{Session: "orchard-pipeline-Hq7wNe", By: "SSH from 192.0.2.20"}
 	return fx
 }
 
@@ -531,7 +568,46 @@ func sessionsTakenFixture() *Fixture {
 func sessionsTakenEndedFixture() *Fixture {
 	fx := sessionsTakenFixture()
 	fx.name = "sessions-taken-ended"
-	fx.initialTakenEnded = true
+	fx.signpost.Where = tui.Ended
+	return fx
+}
+
+// The screen an attach lands on whose session was snoozed from somewhere else,
+// saying how long ago.
+func sessionsSnoozedElsewhereFixture() *Fixture {
+	fx := sessionsLabelledFixture()
+	fx.name = "sessions-snoozed-elsewhere"
+	for i, s := range fx.Lister.sessions {
+		if s.Name == "orchard-pipeline-Hq7wNe" {
+			fx.Lister.sessions[i].Asleep, fx.Lister.sessions[i].Snoozed = true, true
+			fx.Lister.sessions[i].Doing = being(agents.Shell, 14*time.Hour)
+		}
+	}
+	fx.signpost = tui.Signpost{Session: "orchard-pipeline-Hq7wNe", Where: tui.Snoozed}
+	return fx
+}
+
+// The same screen once the session runs again with no terminal on it.
+func sessionsInBackgroundFixture() *Fixture {
+	fx := sessionsTakenFixture()
+	fx.name = "sessions-in-background"
+	fx.signpost.By, fx.signpost.Where = "", tui.InBackground
+	return fx
+}
+
+// The snoozed screen as an open asked for there takes a while.
+func sessionsSnoozedElsewhereOpeningFixture() *Fixture {
+	fx := sessionsSnoozedElsewhereFixture()
+	fx.name = "sessions-snoozed-elsewhere-opening"
+	fx.initialOpening = "orchard-pipeline-Hq7wNe"
+	return fx
+}
+
+// The snoozed screen, its session not brought back.
+func sessionsSnoozedElsewhereStillAsleepFixture() *Fixture {
+	fx := sessionsSnoozedElsewhereFixture()
+	fx.name = "sessions-snoozed-elsewhere-still-asleep"
+	fx.failures = []error{errors.New("Couldn't bring back api · user search: /Volumes/Orchard isn't there. It's still asleep.")} //nolint:staticcheck // user-facing message
 	return fx
 }
 

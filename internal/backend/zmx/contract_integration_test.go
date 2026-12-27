@@ -208,6 +208,39 @@ func (s *zmxSubject) HoldRunningTogether(t *testing.T, name string) {
 	}
 }
 
+// HoldShell types a bash into the session's shell, with startup files of its own or a
+// script to run.
+func (s *zmxSubject) HoldShell(t *testing.T, name string, shape backendtest.ShellShape) {
+	t.Helper()
+	bash := []string{"/bin/bash", "--rcfile"}
+	var lines string
+	switch shape {
+	case backendtest.SuspendedJob:
+		// Stopped once it is a sleep, which it is only a moment after it is begun.
+		lines = "set -m\n/bin/sleep 1000 &\nuntil [ \"$(ps -o comm= -p $!)\" = /bin/sleep ]; do :; done\nkill -STOP $!\n"
+	case backendtest.StartupHelper:
+		lines = "/bin/sleep 1000 &\n"
+	case backendtest.RunningScript:
+		bash, lines = bash[:1], "/bin/sleep 1000\n:\n"
+	}
+	file := filepath.Join(t.TempDir(), backendtest.ScriptName)
+	if err := os.WriteFile(file, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.run(t, name, t.TempDir(), append(bash, file)...)
+	session, err := s.b.Session(t.Context(), name)
+	if err != nil {
+		t.Fatalf("Session(%q) = %v", name, err)
+	}
+	if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool {
+		return slices.ContainsFunc(under(t, session.PID), func(p proctable.Process) bool {
+			return p.Command == "sleep" && p.Stopped == (shape == backendtest.SuspendedJob)
+		})
+	}) {
+		t.Fatalf("session %s's bash never ran its sleep", name)
+	}
+}
+
 // HoldRecordingNone has the session told a path too long for zmx's record.
 func (s *zmxSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	t.Helper()

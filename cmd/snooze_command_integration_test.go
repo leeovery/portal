@@ -38,17 +38,18 @@ func TestSnoozeCommandAgainstZmx(t *testing.T) {
 	w.awaitFile(t, mark, name+"'s resume command")
 }
 
-// Snoozed from inside, the session's end takes portal's own terminal with it,
-// and it is recorded asleep all the same.
+// Snoozed from inside, the session's end takes the snooze's own terminal with it, and
+// it is recorded asleep all the same. The Portal attached to it says so.
 func TestSnoozeCommandFromInsideItsSessionAgainstZmx(t *testing.T) {
 	w, name, workDir, _ := workingWorld(t)
 	p := w.terminal(t, "open", name)
 	p.awaitClients(t, name, 1)
 	p.awaitAfter(t, 0, keptLine)
 
+	mark := p.mark()
 	p.typeIn(t, w.binary+" snooze \"$ZMX_SESSION\"\r")
 
-	p.exitCode(t)
+	p.awaitAfter(t, mark, "z Snoozed")
 	w.assertAsleep(t, name, workDir)
 	if log := w.log(); strings.Contains(log, "snooze failed") {
 		t.Errorf("the snooze failed as its own session ended\n--- portal.log ---\n%s", log)

@@ -87,7 +87,7 @@ The top right counts what is running and what is asleep. While a [group is hidde
 | `…` | Its agent is working |
 | `·` | Its agent is idle |
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
-| `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` |
+| `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |
 | `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 
@@ -97,6 +97,8 @@ Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or t
 - **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, by name.
 - **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. Under it are its sessions, by name. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
+
+After you leave a session, the picker opens with the highlight on it, asleep or running, or on its heading where that is folded. So `Enter` goes back in, once the list has been up for a third of a second.
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
@@ -163,9 +165,9 @@ In [multi-select](#multi-select-and-new-windows) you can pick among the matches 
 
 ## Snoozing a session
 
-`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It keeps its place in the list, its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
+`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It stays in the list, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
 
-It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, since a snooze would stop that. It asks too when Portal can't tell, as of a session that isn't answering. `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way.
+It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, has finished, or is asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
 Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal sees it through first, as it does [a kill](#killing-a-session).
 

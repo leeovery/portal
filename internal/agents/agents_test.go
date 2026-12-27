@@ -7,6 +7,7 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 )
@@ -381,8 +382,8 @@ func TestWork(t *testing.T) {
 		{"what an earlier program left, beside an idle one", left, programRuns(), agents.NotAtWork},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := read(t, t.TempDir(), tt.held, tt.of).Work(session, created, sessionPID); got != tt.want {
-				t.Errorf("Work = %d, want %d", got, tt.want)
+			if got := read(t, t.TempDir(), tt.held, tt.of).Work(session, created, sessionPID, foreground.Jobs{}); got != tt.want {
+				t.Errorf("Work = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
@@ -400,12 +401,12 @@ func TestWork(t *testing.T) {
 			{"one that gave no creation", time.Time{}, sessionPID, agents.WorkUntold},
 			{"one that gave no pid", created, 0, agents.WorkUntold},
 		} {
-			if got := sessions.Work(session, tt.created, tt.pid); got != tt.want {
-				t.Errorf("Work of %s = %d, want %d", tt.name, got, tt.want)
+			if got := sessions.Work(session, tt.created, tt.pid, foreground.Jobs{}); got != tt.want {
+				t.Errorf("Work of %s = %+v, want %+v", tt.name, got, tt.want)
 			}
 		}
-		if got := sessions.Work("web-Qm3pLz", created, 7); got != agents.NotAtWork {
-			t.Errorf("Work of a session with nothing said = %d, want none", got)
+		if got := sessions.Work("web-Qm3pLz", created, 7, foreground.Jobs{}); got != agents.NotAtWork {
+			t.Errorf("Work of a session with nothing said = %+v, want none", got)
 		}
 	})
 }

@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/leeovery/portal/internal/attachkeys"
@@ -24,9 +26,9 @@ var attachLogger = log.For("attach")
 // attachConnector attaches the terminal to a session through the attach
 // runner, listed in the runner registry while it is attached, taking the
 // session from every other terminal first. Each time the attach ends asking
-// for the picker, it opens the plain picker, on the kill prompt for the
-// session when the kill key asked, snoozing it when the snooze key did, or on
-// the screen saying another terminal took it, and attaches its pick; each time
+// for the picker, it opens the plain picker with the highlight on the session, on its kill
+// prompt when the kill key asked, snoozing it when the snooze key did, or on the
+// signpost saying where it went, and attaches its pick; each time
 // a switch ends it, it attaches the session switched to; until the picker is
 // quit or an attach ends any other way. Inside a session it switches instead:
 // through the registry when a runner's terminal leads the session.
@@ -48,15 +50,12 @@ type attachConnector struct {
 }
 
 func newSessionConnector(cmd *cobra.Command, b backend.Backend) attachConnector {
-	c := attachConnector{cmd: cmd, backend: b, execer: realExecer{}, run: runner.Run, runners: stateRunners{}, acked: ackOnce(cmd), takeWait: takeWait, left: leftDirOf(cmd)}
+	c := attachConnector{cmd: cmd, backend: b, execer: realExecer{}, run: runner.Run, runners: openRunners(), acked: ackOnce(cmd), takeWait: takeWait, left: leftDirOf(cmd)}
 	if openDeps != nil && openDeps.Execer != nil {
 		c.execer = openDeps.Execer
 	}
 	if openDeps != nil && openDeps.Runner != nil {
 		c.run = openDeps.Runner
-	}
-	if openDeps != nil && openDeps.Runners != nil {
-		c.runners = openDeps.Runners
 	}
 	return c
 }
@@ -64,7 +63,7 @@ func newSessionConnector(cmd *cobra.Command, b backend.Backend) attachConnector 
 // Connect attaches name, a session the command line named: one that can't be
 // attached ends Portal with why, one that has ended worded as kill words it.
 func (c attachConnector) Connect(name string) error {
-	return c.connect(name, func(name string, listing runnerListing) (runner.Outcome, error) {
+	return c.connect(name, func(name string, listing runnerListing) (attachEnd, error) {
 		out, err := c.attach(name, listing)
 		if isStillAsleep(err) {
 			return out, err
@@ -84,7 +83,7 @@ func (c attachConnector) ConnectPick(name string) error {
 
 // connect attaches name through first, then loops while the picker or a
 // switch follows each attach.
-func (c attachConnector) connect(name string, first func(string, runnerListing) (runner.Outcome, error)) error {
+func (c attachConnector) connect(name string, first func(string, runnerListing) (attachEnd, error)) error {
 	listing := c.runners.Listing(c.backend)
 	defer listing.Close()
 	out, err := first(name, listing)
@@ -104,7 +103,7 @@ func (c attachConnector) connect(name string, first func(string, runnerListing) 
 // as kill words them but by the text its row shows, or brought back, ends as a
 // detach does, the picker following to show why. Any other failure is returned,
 // as a first attach's is.
-func (c attachConnector) attachOrPicker(name string, listing runnerListing) (runner.Outcome, error) {
+func (c attachConnector) attachOrPicker(name string, listing runnerListing) (attachEnd, error) {
 	called := recordedSession(name).DisplayName() // What ends the session may take its entry.
 	out, err := c.attach(name, listing)
 	fault, ok := sessionFault(called, err, "nothing was opened")
@@ -112,40 +111,58 @@ func (c attachConnector) attachOrPicker(name string, listing runnerListing) (run
 		fault, ok = err, true
 	}
 	if ok {
-		return runner.Outcome{Action: attachkeys.Detach, Err: tui.FailureOf(name, fault)}, nil
+		return attachEnd{Outcome: runner.Outcome{Action: attachkeys.Detach, Err: tui.FailureOf(name, fault)}}, nil
 	}
 	return out, err
 }
 
 // next is the session to attach after the attach of name ended with out
-// other than by a switch: the picker's pick, the picker opening on the kill
-// prompt for name when the kill key asked, snoozing name when the snooze key
-// did, and on the taken screen for name when another terminal took it. It is
-// empty when Portal exits instead, with the error to exit with. The runner is
-// unlisted meanwhile.
-func (c attachConnector) next(name string, out runner.Outcome, listing runnerListing) (string, error) {
+// other than by a switch: the picker's pick, the picker opening with the
+// highlight on name, on its kill prompt when the kill key asked, snoozing it when
+// a snooze key did, and on name's signpost when it left this terminal. It is
+// empty when Portal exits instead, with the error to exit with: as after the
+// snooze key that goes to the shell, unless the picker has to ask first. The runner
+// is unlisted meanwhile.
+func (c attachConnector) next(name string, out attachEnd, listing runnerListing) (string, error) {
 	listing.Close()
 	if !out.Picker() {
 		return "", exitStatus(out.ExitCode)
 	}
-	landing := pickerLanding{failed: out.Err}
+	toShell := out.Action == attachkeys.SnoozeToShell
+	if toShell && out.AsksSnooze() && c.snoozesUnasked(name) {
+		return "", nil
+	}
+	landing := pickerLanding{left: name, failed: out.Err}
 	if out.AsksKill() {
 		landing.kill = name
 	}
 	if out.AsksSnooze() {
-		landing.snooze = name
+		landing.snooze = tui.SnoozeAsk{Session: name, ToShell: toShell}
 	}
-	if out.Taken {
-		landing.taken = tui.Taken{Session: name, By: out.By}
-	}
+	landing.signpost = out.lost
 	return reopenPickerFunc(c.cmd, c.backend, landing)
+}
+
+// snoozesUnasked snoozes name with no picker up, for Portal to see through as it
+// goes, and reports whether that left the picker nothing to ask: one gone already
+// needs no snooze, and one that isn't answering is asked about.
+func (c attachConnector) snoozesUnasked(name string) bool {
+	s, live, err := pickerLister{ctx: c.cmd.Context(), b: c.backend}.ReadSession(name)
+	if err != nil || !live {
+		return err == nil
+	}
+	untold := untoldFailuresOf(c.cmd)
+	untold.listen() // Its window closing would end the snooze halfway.
+	var begun bool
+	untold.rest, begun = untold.rest.Snooze(pickerSnoozer{ctx: c.cmd.Context(), b: c.backend}, s)
+	return begun
 }
 
 // attach attaches the session named name, brought back first when it has gone
 // to sleep since it was found running: an attach that waits out a snooze of the
 // session finds it ended, and kept. It is left asleep once the run's window has
 // closed.
-func (c attachConnector) attach(name string, listing runnerListing) (runner.Outcome, error) {
+func (c attachConnector) attach(name string, listing runnerListing) (attachEnd, error) {
 	out, err := c.attachRunning(name, listing)
 	if !errors.Is(err, backend.ErrNoSuchSession) {
 		return out, err
@@ -154,12 +171,12 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 		return out, err
 	}
 	if c.windowClosed() {
-		return runner.Outcome{}, nil
+		return attachEnd{}, nil
 	}
 	there, broughtErr := bringBackNamed(c.cmd, name)
 	switch {
 	case broughtErr != nil:
-		return runner.Outcome{}, broughtErr
+		return attachEnd{}, broughtErr
 	case !there:
 		return out, err
 	}
@@ -174,19 +191,19 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 // session the take finds gone is not attached, nor is any once the run's
 // window has closed. An exec returns only if it fails, so beside its error the
 // outcome is the zero one.
-func (c attachConnector) attachRunning(name string, listing runnerListing) (runner.Outcome, error) {
+func (c attachConnector) attachRunning(name string, listing runnerListing) (attachEnd, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)
 	if err != nil {
-		return runner.Outcome{}, err
+		return attachEnd{}, err
 	}
 	if len(command.Argv) == 0 {
-		return runner.Outcome{}, fmt.Errorf("attach session %q: the backend gave no command to run", name)
+		return attachEnd{}, fmt.Errorf("attach session %q: the backend gave no command to run", name)
 	}
 	// Inside a session the command switches that session's clients and exits
 	// at once, which the runner refuses: the terminal moves through switchTo.
 	if command.Switches {
-		return runner.Outcome{}, c.switchTo(name, command)
+		return attachEnd{}, c.switchTo(name, command)
 	}
 	found := reportWorkDir(ctx, c.backend, name)
 	cfg := runner.Config{
@@ -199,15 +216,17 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 	listing.Attach(&cfg)
 	release, err := c.take(ctx, name)
 	if err != nil {
-		return runner.Outcome{}, err
+		return attachEnd{}, err
 	}
 	defer release()
 	if c.windowClosed() {
-		return runner.Outcome{}, nil
+		return attachEnd{}, nil
 	}
 	attached, ended := context.WithCancel(ctx)
 	defer ended()
 	listed, begun := cfg.Began, false
+	// The creation attached, but for its name read beside the attach.
+	var read atomic.Pointer[backend.Session]
 	recorded := func() {}
 	defer func() { recorded() }()
 	var beside sync.WaitGroup
@@ -221,13 +240,18 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 		c.acked()
 		look(name)
 		beside.Go(func() { openedSince(name) })
+		beside.Go(func() {
+			if live, err := c.backend.Session(attached, name); err == nil {
+				read.Store(&live)
+			}
+		})
 		go c.awaitLead(attached, name, cfg.Confirm, release)
 	}
 	began := time.Now()
 	out, err := c.run(ctx, cfg)
 	if errors.Is(err, runner.ErrNoTerminal) {
 		release()
-		return runner.Outcome{}, c.exec(name, command)
+		return attachEnd{}, c.exec(name, command)
 	}
 	if begun {
 		c.left.leave(c.backend, name, found)
@@ -235,7 +259,13 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 			look(name)
 		}
 	}
-	return c.takenAway(name, out, began), err
+	if err != nil {
+		return attachEnd{Outcome: out}, err
+	}
+	// What ended the attach may hold the session's take lock, which its judgement
+	// waits for.
+	release()
+	return c.judged(*cmp.Or(read.Load(), &backend.Session{Name: name}), out, began), nil
 }
 
 // switchTo moves the terminal this command was typed in to name, from inside

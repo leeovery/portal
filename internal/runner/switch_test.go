@@ -212,21 +212,23 @@ func TestRun_Unsure(t *testing.T) {
 		}
 	})
 
-	t.Run("a snooze Confirm refuses asks for none and ends the attach for the picker, saying why", func(t *testing.T) {
-		sink := logtest.Install(t)
-		h := unsure(t, confirming(new(atomic.Int32), errors.New("another client leads the session")))
+	for name, key := range map[string]string{"a snooze": keySnooze, "a snooze to the shell": keySnoozeToShell} {
+		t.Run(name+" Confirm refuses asks for none and ends the attach for the picker, saying why", func(t *testing.T) {
+			sink := logtest.Install(t)
+			h := unsure(t, confirming(new(atomic.Int32), errors.New("another client leads the session")))
 
-		h.term.typeIn(t, keySnooze)
-		out, err := h.finish(t)
+			h.term.typeIn(t, key)
+			out, err := h.finish(t)
 
-		if err != nil || !errors.Is(out.Err, runner.ErrUnconfirmed) || out.AsksSnooze() || !out.Picker() {
-			t.Errorf("Run = %+v, %v; want the snooze refused, unconfirmed, and the picker to show why", out, err)
-		}
-		if got, want := out.Err.Error(), "snooze refused: "+runner.ErrUnconfirmed.Error(); got != want {
-			t.Errorf("the picker shows %q, want %q", got, want)
-		}
-		sink.Records().Matching("attach", "snooze unconfirmed").AtExactLevel(slog.LevelDebug).Only(t, "snooze unconfirmed record")
-	})
+			if err != nil || !errors.Is(out.Err, runner.ErrUnconfirmed) || out.AsksSnooze() || !out.Picker() {
+				t.Errorf("Run = %+v, %v; want the snooze refused, unconfirmed, and the picker to show why", out, err)
+			}
+			if got, want := out.Err.Error(), "snooze refused: "+runner.ErrUnconfirmed.Error(); got != want {
+				t.Errorf("the picker shows %q, want %q", got, want)
+			}
+			sink.Records().Matching("attach", "snooze unconfirmed").AtExactLevel(slog.LevelDebug).Only(t, "snooze unconfirmed record")
+		})
+	}
 
 	t.Run("with no Confirm, nothing confirms a kill", func(t *testing.T) {
 		h := unsure(t)

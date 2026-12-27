@@ -29,9 +29,11 @@ pattern. A label that several sessions share snoozes none of them. The session
 this is run in sleeps only if you name it, and goes last.
 
 A sleeping session keeps its name, label, scrollback, folder and resume command,
-and nothing of it runs. One whose program is working, or any part of it, is left
-running unless --force is given, and so is one Portal can't tell of: the command
-can't ask first, as the picker does.
+and nothing of it runs. One that is running a program is left running unless --force
+is given, one suspended at its prompt included, and so is one Portal can't tell of:
+the command can't ask first, as the picker does. A shell at its prompt is snoozed,
+and so is an agent that says it is idle, has finished, asks or has failed, where
+nothing else runs beside it. A job left running in the background isn't looked for.
 
 It prints a line for each session, tab-separated: its name, and snoozed or
 already asleep. Why one wasn't snoozed goes to standard error, and doesn't stop
@@ -136,43 +138,62 @@ func sessionNamed(sessions []tui.Session, name string) (tui.Session, error) {
 	return tui.Session{}, fmt.Errorf("No session found: %s. It takes a session's exact name or label, as portal list --long shows them", name) //nolint:staticcheck // user-facing message
 }
 
-// snoozeNamed snoozes s and says what it did, unless its program is at work, or
-// nothing can tell whether it is, and force isn't given.
+// snoozeNamed snoozes s and says what it did, unless that would cut anything short,
+// or nothing can tell whether it would, and force isn't given.
 func snoozeNamed(ctx context.Context, b backend.Backend, s tui.Session, force bool) (did string, err error) {
 	if s.Asleep {
 		return "already asleep", nil
 	}
-	refuse := leftAtWork
+	refuse := func(live backend.Session) error {
+		return leftAtWork(ctx, b, live, func(why, cost string) error {
+			return fmt.Errorf("%s was left running: %s. --force snoozes it all the same%s", s.Name, why, cost)
+		})
+	}
 	if force {
 		refuse = nil
 	}
 	return "snoozed", snoozeShown(ctx, b, s, "cli", refuse)
 }
 
-// leftAtWork is why live is to be left running, nil when it isn't. It is judged
-// under the session's take lock, which a snooze may wait for while its program is
-// given work, and by the session as read then: one the listing couldn't read in
-// time shows no creation, so nothing its program says could be told for its own.
-// One that can't be read whole can't be snoozed either, so --force isn't offered
-// for it.
-func leftAtWork(live backend.Session) error {
+// leftAtWork is why live, a session of b, is to be left running, in say's words of why
+// and of what a snooze costs it, nil when it isn't. It is judged under the session's take lock, which a snooze may wait for
+// while its program is given work, and by the session as read then: one the listing
+// couldn't read in time shows no creation, so nothing its program says could be told
+// for its own. One that can't be read whole can't be snoozed either, so --force isn't
+// offered for it.
+func leftAtWork(ctx context.Context, b backend.Backend, live backend.Session, say func(why, cost string) error) error {
 	if live.Created.IsZero() || live.PID <= 0 {
 		return errors.New("it doesn't say when it was made")
 	}
-	work, err := agentWork(live.Name, live.Created, live.PID)
+	work, err := workIn(ctx, b, live)
+	if work == agents.NotAtWork {
+		return nil
+	}
+	why, cost := whyLeftRunning(work)
+	if err != nil {
+		why = fmt.Sprintf("%s (%v)", why, err)
+	}
+	return leftRunningError{say(why, cost)}
+}
+
+// whyLeftRunning is what of work leaves a session running, and what a snooze costs
+// it, where that isn't said already.
+func whyLeftRunning(work agents.Work) (why, cost string) {
 	switch {
 	case work == agents.AtWork:
-		return leftRunningError{fmt.Errorf("%s was left running: its program is working. --force snoozes it all the same, cutting that short", live.Name)}
-	case err != nil:
-		return leftRunningError{fmt.Errorf("%s was left running: nothing says whether its program is working (%w). --force snoozes it all the same", live.Name, err)}
+		return "its program is working", ", cutting that short"
 	case work == agents.WorkUntold:
-		return leftRunningError{fmt.Errorf("%s was left running: nothing says whether its program is working. --force snoozes it all the same", live.Name)}
+		return "nothing says whether its program is working", ""
+	case work.Program == "":
+		return "Portal can't tell what's running in it", ", ending that"
+	case work.Suspended:
+		return work.Program + " is suspended in it", ", ending that"
 	}
-	return nil
+	return work.Program + " is running in it", ", ending that"
 }
 
 func init() {
-	snoozeCmd.Flags().Bool(snoozeForceFlag, false, "snooze a session even while its program is working")
+	snoozeCmd.Flags().Bool(snoozeForceFlag, false, "snooze a session whatever it is running")
 	snoozeCmd.ValidArgsFunction = func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return completeSessionNames(toComplete)
 	}

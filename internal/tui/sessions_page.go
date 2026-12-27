@@ -84,7 +84,7 @@ func (m *Model) applySessions(sessions []Session) tea.Cmd {
 	m.sessions, m.asOf = sessions, m.agesTime()
 	m.pruneSelectionToLiveSessions()
 	m.rebuildSessionList()
-	return m.reconcileTaken()
+	return m.reconcileSignpost()
 }
 
 // listReady reports whether the sessions and the projects have both been read, or
@@ -381,8 +381,8 @@ func (m Model) viewSessionList() string {
 	switch m.modal {
 	case modalKillConfirm:
 		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, width, height, th, m.colourless)
-	case modalTaken:
-		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, width, height, th, m.colourless)
+	case modalSignpost:
+		return renderSignpostOnClearedCanvas(m.signpost, m.asOf, m.signpostNote(), width, height, th, m.colourless)
 	case modalSnooze:
 		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalRename:

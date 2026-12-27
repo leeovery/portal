@@ -16,6 +16,10 @@ import (
 // tracks it, so the backend reports it for the client leading a session.
 const Var = "PORTAL_ATTACH"
 
+// Unseen is what Var holds, in place of a runner's token, in the client of a terminal
+// of Portal's own that nobody sees. No runner is registered under it.
+const Unseen = "unseen-terminal"
+
 // ErrNoRunner is a request with no runner to take it: no token, as from a raw
 // zmx client or none leading, a token the registry doesn't hold, one naming a
 // runner on another session, or a runner proved gone.

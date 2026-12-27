@@ -85,17 +85,47 @@ func (d Doing) or(other Doing) Doing {
 	return d
 }
 
-// Work is whether anything of a session's agent is at work, which ending the
-// session would cut short. It is asked apart from Doing, whose one mark can hide
-// it: an agent that asks may have a part still working.
-type Work uint8
+// Work is what ending a session would cut short, as far as can be told: the one
+// rule of whether a snooze asks first, for every caller. It is asked apart from
+// Doing, whose one mark can hide it: an agent that asks may have a part still
+// working. Its == tells any two apart.
+type Work struct {
+	kind workKind
+	// Program is the name of the program a Runs is of, and Suspended that it is
+	// stopped at a prompt.
+	Program   string
+	Suspended bool
+}
+
+type workKind uint8
 
 const (
-	// WorkUntold is that nothing can say. A caller treats it as it would work.
-	WorkUntold Work = iota
-	// NotAtWork is an agent of which nothing says it works, or none.
-	NotAtWork
-	// AtWork is a program still running that says it works, or that a part of it
-	// does.
-	AtWork
+	untoldWork workKind = iota
+	noWork
+	atWork
+	runsProgram
+	runsUntold
 )
+
+var (
+	// WorkUntold, the zero Work, is that nothing can say whether an agent works. A
+	// caller treats it as it would work.
+	WorkUntold = Work{}
+	// NotAtWork is nothing to cut short: a shell at its prompt, or an agent that
+	// has said it is at rest, with nothing else there. No other Work is to be ended
+	// unasked.
+	NotAtWork = Work{kind: noWork}
+	// AtWork is an agent still running that says it works, or that a part of it
+	// does.
+	AtWork = Work{kind: atWork}
+	// RunsUntold is that nothing can say what runs there.
+	RunsUntold = Work{kind: runsUntold}
+)
+
+// Runs is the program job there, of which no agent has said that it is at rest.
+func Runs(job foreground.Job) Work {
+	if job.Name == "" {
+		return RunsUntold
+	}
+	return Work{kind: runsProgram, Program: job.Name, Suspended: job.Suspended}
+}

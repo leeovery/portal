@@ -17,6 +17,7 @@ import (
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/tui"
 )
@@ -114,8 +115,27 @@ func TestTake(t *testing.T) {
 		if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.takes, want) {
 			t.Errorf("takes = %v, want %v", runners.takes, want)
 		}
-		if n := detaches(fake); n != 0 || len(runners.records) != 0 {
-			t.Errorf("detached %d times, recorded %v; want nothing more done", n, runners.records)
+		if n := detaches(fake); n != 0 {
+			t.Errorf("detached %d times, want none", n)
+		}
+	})
+
+	// A signpost up in a terminal the session left says where it is from the record,
+	// though nothing held the session as it was taken.
+	t.Run("where the session goes is recorded under the lock, before anything is asked to let it go", func(t *testing.T) {
+		pinWhere(t)
+		fake := backendtest.New(backend.Session{Name: takenSession})
+		runners := &runnersFake{}
+		runners.onRecord = func() {
+			if len(runners.locked) != 1 || len(runners.takes) != 0 || detaches(fake) != 0 {
+				t.Errorf("recorded with the lock taken %d times, %d asked and %d detached; want it held, and neither yet", len(runners.locked), len(runners.takes), detaches(fake))
+			}
+		}
+
+		takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
+
+		if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.records, want) {
+			t.Errorf("recorded %v, want %v", runners.records, want)
 		}
 	})
 
@@ -123,25 +143,21 @@ func TestTake(t *testing.T) {
 		name   string
 		onTake func(string) (int, error)
 	}{
-		{"a runner refusing leaves the session to the backend's detach, where it went recorded first", func(string) (int, error) {
+		{"a runner refusing leaves the session to the backend's detach", func(string) (int, error) {
 			return 0, errors.New("no runner on api-x7Kd9a let it go")
 		}},
-		{"a raw zmx client, no runner to ask, is detached by the backend, where it went recorded first", nil},
+		{"a raw zmx client, no runner to ask, is detached by the backend", nil},
 		{"a runner that lets go while its client lingers is detached by the backend too", func(string) (int, error) { return 1, nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pinWhere(t)
 			fake := terminalOn(takenSession)
-			detachedAtRecord := -1
-			runners := &runnersFake{onTake: tc.onTake, onRecord: func() { detachedAtRecord = detaches(fake) }}
+			runners := &runnersFake{onTake: tc.onTake}
 
 			takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
-			if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.records, want) {
-				t.Errorf("recorded %v, want %v", runners.records, want)
-			}
-			if n := detaches(fake); n != 1 || detachedAtRecord != 0 {
-				t.Errorf("detached %d times, %d by the record; want once, after it", n, detachedAtRecord)
+			if n := detaches(fake); n != 1 {
+				t.Errorf("detached %d times, want once", n)
 			}
 		})
 	}
@@ -164,14 +180,14 @@ func TestTake(t *testing.T) {
 			return f
 		}},
 	} {
-		t.Run(tc.name+" is neither recorded nor detached", func(t *testing.T) {
+		t.Run(tc.name+" is not detached", func(t *testing.T) {
 			fake := tc.fake()
 			runners := &runnersFake{}
 
 			takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
-			if n := detaches(fake); n != 0 || len(runners.records) != 0 {
-				t.Errorf("detached %d times, recorded %v; want nothing done", n, runners.records)
+			if n := detaches(fake); n != 0 {
+				t.Errorf("detached %d times, want none", n)
 			}
 		})
 	}
@@ -186,13 +202,13 @@ func TestTake(t *testing.T) {
 		c := takingConnector(fake, runners, takeWait)
 
 		takeThenAttach(t, c, left)
-		if n := detaches(fake); n != 0 || len(runners.records) != 0 {
-			t.Errorf("taking %s, the session it left: detached %d times, recorded %v; want nothing done", left, n, runners.records)
+		if n := detaches(fake); n != 0 {
+			t.Errorf("taking %s, the session it left: detached %d times, want none", left, n)
 		}
 
 		takeThenAttach(t, c, takenSession)
-		if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.records, want) || detaches(fake) != 1 {
-			t.Errorf("taking %s, which it leads: recorded %v, detached %d times; want %v and one detach", takenSession, runners.records, detaches(fake), want)
+		if n := detaches(fake); n != 1 {
+			t.Errorf("taking %s, which it leads: detached %d times, want once", takenSession, n)
 		}
 	})
 
@@ -300,8 +316,8 @@ func TestTake(t *testing.T) {
 
 		takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
-		if n := detaches(fake); n != 0 || len(runners.records) != 0 {
-			t.Errorf("detached %d times, recorded %v; want nothing done on what it can't see", n, runners.records)
+		if n := detaches(fake); n != 0 {
+			t.Errorf("detached %d times, want none of what it can't see", n)
 		}
 	})
 
@@ -521,8 +537,8 @@ func TestTake_Landing(t *testing.T) {
 		if err := openSession(contextCommand(), takenSession); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if want := []tui.Taken{{Session: takenSession, By: takeAt}}; !slices.Equal(picker.taken, want) {
-			t.Errorf("picker landings = %+v, want %+v", picker.taken, want)
+		if want := []tui.Signpost{{Session: takenSession, By: takeAt}}; !slices.Equal(picker.signposts, want) {
+			t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
 		}
 	})
 
@@ -538,8 +554,8 @@ func TestTake_Landing(t *testing.T) {
 		if err := openSession(contextCommand(), takenSession); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if want := []tui.Taken{{Session: takenSession, By: takeAt}}; !slices.Equal(picker.taken, want) {
-			t.Errorf("picker landings = %+v, want %+v", picker.taken, want)
+		if want := []tui.Signpost{{Session: takenSession, By: takeAt}}; !slices.Equal(picker.signposts, want) {
+			t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
 		}
 		if since := rec.runners.takenSince; len(since) != 1 || !since[0].After(taking) || since[0].After(attaching) {
 			t.Errorf("read the record since %v, want after this attach's own take at %v and by the attach at %v", since, taking, attaching)
@@ -568,8 +584,8 @@ func TestTake_Landing(t *testing.T) {
 			if err := openSession(contextCommand(), takenSession); err != nil {
 				t.Fatalf("openSession: %v", err)
 			}
-			if want := []tui.Taken{{Session: takenSession}}; !slices.Equal(picker.taken, want) {
-				t.Errorf("picker landings = %+v, want %+v", picker.taken, want)
+			if want := []tui.Signpost{{Session: takenSession}}; !slices.Equal(picker.signposts, want) {
+				t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
 			}
 			assertDropJudged(t, sink, "taken", dropHeld)
 		})
@@ -597,11 +613,124 @@ func TestTake_Landing(t *testing.T) {
 			if err := openSession(contextCommand(), takenSession); err != nil {
 				t.Errorf("openSession = %v, want nil", err)
 			}
-			if len(picker.taken) != 0 {
-				t.Errorf("picker landings %+v, want no picker", picker.taken)
+			if len(picker.signposts) != 0 {
+				t.Errorf("picker landings %+v, want no picker", picker.signposts)
 			}
 			assertDropJudged(t, sink, "shell", tc.why)
 		})
+	}
+}
+
+// Whoever snoozed it, the snooze marks the entry before it ends the session.
+func TestSnoozedElsewhere_Landing(t *testing.T) {
+	created := time.Now().Add(-time.Hour)
+	// asleep is the session's entry once by left it so.
+	asleep := func(by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
+		return sessionindex.Entry{
+			Name: takenSession, Label: "api work", CreatedAt: created, PID: 4242, Owed: true,
+			Asleep: sessionindex.Asleep{At: at, By: by, CreatedAt: created, PID: 4242},
+		}
+	}
+	stage := func(t *testing.T) (*backendtest.Fake, *attachRecorder, *pickerScript, string) {
+		t.Helper()
+		fake, rec := stageAttach(t)
+		fake.Add(backend.Session{Name: takenSession, Created: created, PID: 4242})
+		return fake, rec, stagePicker(t), isolateStateDir(t)
+	}
+
+	for _, tc := range []struct {
+		name string
+		// entry is what the attach's end finds under the session's name.
+		entry  func() sessionindex.Entry
+		result string
+		why    dropWhy
+	}{
+		{"a snooze", func() sessionindex.Entry { return asleep(sessionindex.AsleepBySnooze, time.Now()) }, "snoozed", dropSnoozed},
+		{"a snooze before this attach began", func() sessionindex.Entry {
+			return asleep(sessionindex.AsleepBySnooze, time.Now().Add(-time.Minute))
+		}, "shell", dropEnded},
+		{"a snooze of an earlier session of the name", func() sessionindex.Entry {
+			e := asleep(sessionindex.AsleepBySnooze, time.Now())
+			e.CreatedAt, e.PID = created.Add(-time.Hour), 4100
+			e.Asleep.CreatedAt, e.Asleep.PID = e.CreatedAt, e.PID
+			return e
+		}, "shell", dropEnded},
+		{"a stop", func() sessionindex.Entry { return asleep(sessionindex.AsleepByStop, time.Now()) }, "shell", dropEnded},
+		{"its own exit", func() sessionindex.Entry {
+			return sessionindex.Entry{Name: takenSession, CreatedAt: created, PID: 4242}
+		}, "shell", dropEnded},
+	} {
+		t.Run("an attach whose session ended by "+tc.name, func(t *testing.T) {
+			sink := logtest.Install(t)
+			fake, rec, picker, dir := stage(t)
+			rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
+				waitForCall(t, fake, backendtest.OpSession)
+				saveIndex(t, dir, tc.entry())
+				fake.Remove(takenSession)
+			}})
+
+			began := time.Now()
+			if err := openSession(contextCommand(), takenSession); err != nil {
+				t.Fatalf("openSession: %v", err)
+			}
+			var want []tui.Signpost
+			if tc.result == "snoozed" {
+				want = []tui.Signpost{{Session: takenSession, Where: tui.Snoozed}}
+				if len(picker.since) == 1 && picker.since[0].Before(began) {
+					t.Errorf("shown since %v, want since the attach began", picker.since[0])
+				}
+			}
+			if !slices.Equal(picker.signposts, want) {
+				t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
+			}
+			assertDropJudged(t, sink, tc.result, tc.why)
+		})
+	}
+
+	t.Run("a snooze held up past its flag, its mark put back only as it lets go of the session", func(t *testing.T) {
+		sink := logtest.Install(t)
+		fake, rec, picker, dir := stage(t)
+		// Nothing but the attach's end lets go of its lock.
+		rec.runners.confirm = func(context.Context) error { return errNotLeading }
+		rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
+			fake.Remove(takenSession)
+			rec.runners.onLock = func(string) {
+				if rec.runners.unlocks.Load() != 1 {
+					t.Error("the attach holds its own lock still, so it would wait for itself")
+				}
+				saveIndex(t, dir, asleep(sessionindex.AsleepBySnooze, time.Now()))
+			}
+		}})
+
+		if err := openSession(contextCommand(), takenSession); err != nil {
+			t.Fatalf("openSession: %v", err)
+		}
+		if want := []tui.Signpost{{Session: takenSession, Where: tui.Snoozed}}; !slices.Equal(picker.signposts, want) {
+			t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
+		}
+		assertDropJudged(t, sink, "snoozed", dropSnoozed)
+	})
+
+	t.Run("an index that can't be read judges nothing", func(t *testing.T) {
+		sink := logtest.Install(t)
+		fake, rec, picker, dir := stage(t)
+		rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
+			writeSessionsJSON(t, dir, []byte("{"))
+			fake.Remove(takenSession)
+		}})
+
+		if err := openSession(contextCommand(), takenSession); err != nil || len(picker.signposts) != 0 {
+			t.Errorf("openSession = %v, landings %+v; want the shell", err, picker.signposts)
+		}
+		assertDropJudged(t, sink, "shell", dropUnjudged)
+	})
+}
+
+// waitForCall waits for something beside the attach to have asked fake op.
+func waitForCall(t *testing.T, fake *backendtest.Fake, op backendtest.Op) {
+	t.Helper()
+	if !harnesstest.PollUntil(t, time.Second, time.Millisecond, func() bool { return len(fake.CallsTo(op)) > 0 }) {
+		t.Fatalf("nothing asked for %v", op)
 	}
 }
 

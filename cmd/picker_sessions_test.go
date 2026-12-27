@@ -92,6 +92,13 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}),
 			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed}, time.Time{},
 		},
+		"asleep since a stop with no agent, counted from when somebody was last there": {
+			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), asleep: true, looked: after, want: agents.Doing{Since: after},
+		},
+		"asleep since a stop, its agent left for a shell, counted from its last word": {
+			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}).Having(foreground.AtPrompt()),
+			heard: left(programstatus.Working), looked: before, asleep: true, want: agents.Doing{Since: changed},
+		},
 		"asleep since a stop with no agent, counted from when it was made": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{},
 		},
@@ -160,6 +167,11 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 	another := entry(here, "")
 	another.CreatedAt, another.Owed = made.Add(-time.Minute), true
 	another = another.Having(foreground.State{}).Having(here)
+	leftLast := func(by sessionindex.AsleepBy) sessionindex.Entry {
+		e := entry(here, by)
+		e.Foreground.State = foreground.AtPrompt()
+		return e
+	}
 	running, shell, untold := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}, agents.Doing{Untold: true}
 
 	for name, tt := range map[string]struct {
@@ -177,6 +189,8 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 		"running, never looked at":                     {live: live, entry: entry(foreground.State{}, ""), want: untold},
 		"running, its entry an earlier creation's":     {live: live, entry: another, want: untold},
 		"stopped running a program, which ended first": {entry: entry(gone, sessionindex.AsleepByStop), want: running},
+		"last found at a prompt, yet to settle":        {live: live, entry: leftLast(""), want: shell},
+		"stopped so, its program settled":              {entry: leftLast(sessionindex.AsleepByStop), want: running},
 		"stopped at its prompt":                        {entry: entry(foreground.AtPrompt(), sessionindex.AsleepByStop), want: shell},
 		"stopped, saved before Portal looked at it":    {entry: entry(foreground.State{}, sessionindex.AsleepByStop), want: untold},
 	} {

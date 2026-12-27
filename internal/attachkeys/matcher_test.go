@@ -12,7 +12,8 @@ const richKeys = `{
 	"detach": ["alt+d", "ctrl+o", "ctrl+alt+x", "alt+f1", "ctrl+f5", "ctrl+shift+f12", "alt+/"],
 	"detach_to_shell": "alt+shift+d",
 	"kill": ["alt+q", "ctrl+k"],
-	"snooze": "alt+z"
+	"snooze": "alt+z",
+	"snooze_to_shell": "alt+shift+z"
 }`
 
 func bindingsFor(t testing.TB, raw string) attachkeys.Bindings {
@@ -128,6 +129,7 @@ const (
 	toSh   = attachkeys.DetachToShell
 	kill   = attachkeys.Kill
 	snooze = attachkeys.Snooze
+	snzSh  = attachkeys.SnoozeToShell
 )
 
 func TestScan_EachBindingInEachEncoding(t *testing.T) {
@@ -171,6 +173,8 @@ func TestScan_EachBindingInEachEncoding(t *testing.T) {
 		{"alt+q CSI-u", "\x1b[113;3u", found(kill)},
 		{"alt+z legacy, a read of its own", "\x1bz", found(snooze)},
 		{"alt+z CSI-u", "\x1b[122;3u", found(snooze)},
+		{"alt+shift+z legacy, a read of its own", "\x1bZ", found(snzSh)},
+		{"alt+shift+z CSI-u", "\x1b[122;4u", found(snzSh)},
 		{"ctrl+k legacy", "\x0b", found(kill)},
 		{"ctrl+k CSI-u", "\x1b[107;5u", found(kill)},
 
@@ -385,4 +389,15 @@ func TestScan_NoBindingsForwardsEverything(t *testing.T) {
 		want[i] = passes(read)
 	}
 	assertScans(t, m, reads, want)
+}
+
+// The key is the action's that configured it, in either encoding, and nothing finds the
+// ones left with none.
+func TestScan_AKeyTakenFromADefaultIsTheActionsThatTookIt(t *testing.T) {
+	b, _ := attachkeys.Parse(json.RawMessage(`{"detach":["alt+z","alt+shift+z"]}`))
+	runReadsCases(t, b, []readsCase{
+		{"alt+z", []string{"\x1bz", "\x1b[122;3u"}, []scanned{found(detach), found(detach)}},
+		{"alt+shift+z", []string{"\x1bZ", "\x1b[122;4u"}, []scanned{found(detach), found(detach)}},
+		{"detach's own default, no longer its key", []string{"\x1bd"}, []scanned{passes("\x1bd")}},
+	})
 }

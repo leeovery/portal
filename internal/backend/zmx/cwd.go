@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"iter"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -104,7 +103,7 @@ func (b *Backend) FindWork(ctx context.Context, works []backend.Work) (backend.F
 		if JustMade(w.Session, now) {
 			continue
 		}
-		if has, ok := jobs.hasTerminal(ctx, w.Session.PID); ok {
+		if has, ok := jobs.look(ctx, w.Session.PID).hasTerminal(); ok {
 			found.Foregrounds[w.Session.Name] = has
 		}
 	}
@@ -252,49 +251,6 @@ func (j jobs) workDir(pid int) (string, error) {
 	return "", err
 }
 
-// hasTerminal is what has the terminal of pid, the session's own, false while
-// that is ending or can't be read: the outermost program there, a script's by
-// its file, or else a shell. A shell given a command counts for what runs under
-// it, and with nothing there is a program itself. Any other is at its prompt,
-// but only where the table shows it has the terminal: another user's program,
-// as one under sudo is, isn't listed.
-func (j jobs) hasTerminal(ctx context.Context, pid int) (foreground.State, bool) {
-	program, listed := j.byPID[pid]
-	if !listed || program.Gone {
-		return foreground.State{}, false
-	}
-	having := j.byPID.HavingTerminal(program)
-	var wrapper foreground.State
-	atPrompt := false
-	for p, under := range j.outermostFirst(program, having) {
-		args, err := j.table.args(ctx, p.PID)
-		if err != nil {
-			return foreground.State{}, false
-		}
-		named := foreground.Running(foreground.Program(args.Path, args.Argv), p.PID, p.Started)
-		if !p.Shell() {
-			return named, true
-		}
-		role, script := foreground.Shell(p.Command, args.Argv)
-		switch {
-		case role == foreground.Script:
-			return foreground.Running(script, p.PID, p.Started), true
-		case under > 0 || !having[p.PID]:
-		case role == foreground.Prompt:
-			atPrompt = true
-		default:
-			wrapper = cmp.Or(wrapper, named)
-		}
-	}
-	if atPrompt && wrapper == (foreground.State{}) {
-		return foreground.AtPrompt(), true
-	}
-	ending := slices.ContainsFunc(j.procs, func(p proctable.Process) bool {
-		return p.Gone && p.Group == program.ForegroundGroup
-	})
-	return wrapper, !ending
-}
-
 // foreground is programs, by pid.
 func (j jobs) foreground(pid int) []backend.Process {
 	var programs []backend.Process
@@ -306,44 +262,27 @@ func (j jobs) foreground(pid int) []backend.Process {
 }
 
 // programs is each program in the foreground of the terminal of pid, the
-// session's own, the outermost first, a script being what it runs.
+// session's own, the outermost first, a script being what it runs. It takes at
+// most a step per process, as look does.
 func (j jobs) programs(pid int) []proctable.Process {
 	program, listed := j.byPID[pid]
 	if !listed {
 		return nil
 	}
+	having := j.byPID.HavingTerminal(program)
 	var programs []proctable.Process
-	for p := range j.outermostFirst(program, j.byPID.HavingTerminal(program)) {
-		if !p.Shell() {
+	for left, looks := []proctable.Process{program}, len(j.procs); len(left) > 0 && looks > 0; looks-- {
+		p := left[0]
+		left = left[1:]
+		switch {
+		case p.Gone:
+		case p.Shell():
+			left = append(left, childrenOnTheWay(j.children[p.PID], having)...)
+		default:
 			programs = append(programs, p)
 		}
 	}
 	return programs
-}
-
-// outermostFirst is each process from program, the session's own, down every way
-// that walk could take, which where a shell has several on the way is every one,
-// as far as the first on it that is no shell. With each is how many it is
-// followed to. A listing holds no cycle, but each is looked at once at most all
-// the same.
-func (j jobs) outermostFirst(program proctable.Process, onTheWay map[int]bool) iter.Seq2[proctable.Process, int] {
-	return func(yield func(proctable.Process, int) bool) {
-		for left, looks := []proctable.Process{program}, len(j.procs); len(left) > 0 && looks > 0; looks-- {
-			p := left[0]
-			left = left[1:]
-			if p.Gone {
-				continue
-			}
-			var under []proctable.Process
-			if p.Shell() {
-				under = childrenOnTheWay(j.children[p.PID], onTheWay)
-			}
-			if !yield(p, len(under)) {
-				return
-			}
-			left = append(left, under...)
-		}
-	}
 }
 
 // walk goes from pid, the session's program, down each shell's foreground job,
@@ -352,8 +291,8 @@ func (j jobs) outermostFirst(program proctable.Process, onTheWay map[int]bool) i
 // has, or at any process that is not a shell. A child on the way is one in that
 // group, or the ancestor of one, as a shell nested in another's job is; so a job
 // in a group of its own, stopped or in the background, a zombie or a process
-// exiting is not followed. A listing holds no cycle, but the walk takes at most
-// a step per process all the same.
+// exiting is not followed. The walk takes at most a step
+// per process, as look does.
 func (j jobs) walk(pid int) []int {
 	onTheWay := j.byPID.HavingTerminal(j.byPID[pid])
 	walked := []int{pid}
@@ -387,10 +326,12 @@ func childrenOnTheWay(children []proctable.Process, onTheWay map[int]bool) []pro
 			found = append(found, c)
 		}
 	}
-	slices.SortFunc(found, func(p, q proctable.Process) int {
-		return cmp.Or(p.Started.Compare(q.Started), cmp.Compare(p.PID, q.PID))
-	})
+	slices.SortFunc(found, firstStarted)
 	return found
+}
+
+func firstStarted(p, q proctable.Process) int {
+	return cmp.Or(p.Started.Compare(q.Started), cmp.Compare(p.PID, q.PID))
 }
 
 // ReportDir sends the session, within the probe ceiling, one Output frame

@@ -128,9 +128,29 @@ func (s *daemonSubject) HoldRunningTogether(t *testing.T, name string) {
 	s.working = append(s.working, leading(shell, shell+1, "zsh", ""))
 	for _, pid := range []int{shell + 1, shell + 2} {
 		p := child(pid, shell, shell+1, "sleep", "")
-		p.Started = started
+		p.Started, p.Args.Argv = started, []string{"sleep"}
 		s.working = append(s.working, p)
 	}
+}
+
+// HoldShell has the process the session's Info names be a bash, with a sleep under it.
+func (s *daemonSubject) HoldShell(t *testing.T, name string, shape backendtest.ShellShape) {
+	shell := 6100 + 10*int(shape)
+	s.Hold(t, name, backendtest.Answering)
+	bash, sleep := leading(shell, shell, "bash", ""), child(shell+1, shell, shell+1, "sleep", "")
+	bash.Args.Argv, sleep.Args.Argv = []string{"-bash"}, []string{"sleep", "1000"}
+	switch shape {
+	case backendtest.SuspendedJob:
+		sleep.Stopped = true
+	case backendtest.StartupHelper:
+		sleep.Group, sleep.ReadsTerminal = shell, false
+	case backendtest.RunningScript:
+		bash.Args.Argv, sleep.Group = []string{"bash", "./" + backendtest.ScriptName}, shell
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pids[name] = int32(shell)
+	s.working = append(s.working, bash, sleep)
 }
 
 // RunIn has a process of the fake process table run in dir.

@@ -108,7 +108,7 @@ func (s shownIndex) runningAndAsleep(ctx context.Context, b backend.Backend, liv
 // asleepSession is the asleep session of the entry e as every surface shows
 // it.
 func asleepSession(e sessionindex.Entry) tui.Session {
-	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Project: e.Project, Cwd: e.Cwd, Asleep: true}
+	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Project: e.Project, Cwd: e.Cwd, Asleep: true, Snoozed: e.Snoozed()}
 }
 
 // listShownSessions is the user's sessions as shown, asleep ones last. An

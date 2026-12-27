@@ -7,6 +7,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/runner"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 var attachUnseenFunc = runner.AttachUnseen
@@ -68,7 +69,7 @@ func (u *unseenTerminals) standIn(ctx context.Context, name string) {
 		return nil
 	}
 	asked, err := attachUnseenFunc(ctx, runner.Unseen{
-		Session: name, Command: command, Within: terminalWait,
+		Session: name, Command: b.Track(command, runnertoken.Var, runnertoken.Unseen), Within: terminalWait,
 		Began: func() { go u.attacher.awaitLead(attached, name, holds, release) },
 	})
 	if err != nil {

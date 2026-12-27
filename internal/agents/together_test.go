@@ -9,6 +9,7 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 )
@@ -47,9 +48,13 @@ func (procs table) stopped(programs ...backend.Process) table {
 	return procs
 }
 
+// as has program run command, leading a group of its own, as a shell typed at does.
 func (procs table) as(command string, program backend.Process) table {
 	p := procs[program.PID]
-	p.Command = command
+	if p.Command = command; p.Group == p.ForegroundGroup {
+		p.ForegroundGroup = p.PID
+	}
+	p.Group = p.PID
 	procs[program.PID] = p
 	return procs
 }
@@ -139,8 +144,8 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 			if got := sessions.Doing(session, created, sessionPID).Mark; got != tt.stands {
 				t.Errorf("at work it is %s, want %s", got, tt.stands)
 			}
-			if got := sessions.Work(session, created, sessionPID); got != tt.work {
-				t.Errorf("Work = %d, want %d", got, tt.work)
+			if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != tt.work {
+				t.Errorf("Work = %+v, want %+v", got, tt.work)
 			}
 			wantAsk := agents.Shell
 			if tt.stands != agents.Shell {
@@ -181,8 +186,8 @@ func TestOneAloneInTheBackgroundMayBeAtWork(t *testing.T) {
 		} {
 			t.Run(state.String()+" "+tt.name, func(t *testing.T) {
 				sessions := judged(t, record(at(state, "")), time.Time{}, tt.procs, tt.unread...)
-				if got := sessions.Work(session, created, sessionPID); got != tt.work {
-					t.Errorf("Work = %d, want %d", got, tt.work)
+				if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != tt.work {
+					t.Errorf("Work = %+v, want %+v", got, tt.work)
 				}
 				assertDoing(t, sessions.Doing(session, created, sessionPID), mark, minute(0))
 			})
@@ -233,7 +238,7 @@ func TestJudgingListsTheProcessesOnceAtMost(t *testing.T) {
 				}
 				for _, name := range names {
 					sessions.Doing(name, created, sessionPID)
-					sessions.Work(name, created, sessionPID)
+					sessions.Work(name, created, sessionPID, foreground.Jobs{})
 				}
 				if want := reading * tt.listings; listings != want {
 					t.Errorf("after reading %d the processes were listed %d times, want %d", reading, listings, want)
@@ -265,8 +270,8 @@ func TestTheListingSaysWhereATerminalIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sessions.Work(session, created, sessionPID); got != agents.NotAtWork {
-		t.Errorf("Work = %d, want none, its question with the terminal", got)
+	if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != agents.NotAtWork {
+		t.Errorf("Work = %+v, want none, its question with the terminal", got)
 	}
 
 	another := procs[suspended.PID]
@@ -277,8 +282,8 @@ func TestTheListingSaysWhereATerminalIs(t *testing.T) {
 	if sessions, err = judge.Read(); err != nil {
 		t.Fatal(err)
 	}
-	if got := sessions.Work(session, created, sessionPID); got != agents.WorkUntold {
-		t.Errorf("Work = %d, want nothing told, its pid another's by the listing", got)
+	if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != agents.WorkUntold {
+		t.Errorf("Work = %+v, want nothing told, its pid another's by the listing", got)
 	}
 }
 
@@ -336,15 +341,15 @@ func TestOneOfACrowdReports(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			sessions := judged(t, crowd(working), time.Time{}, tt.procs)
 			assertDoing(t, sessions.Doing(session, created, sessionPID), agents.Shell, time.Time{})
-			if got := sessions.Work(session, created, sessionPID); got != tt.work {
-				t.Errorf("Work = %d, want %d", got, tt.work)
+			if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != tt.work {
+				t.Errorf("Work = %+v, want %+v", got, tt.work)
 			}
 			assertDoing(t, judged(t, crowd(done), time.Time{}, tt.procs).Doing(session, created, sessionPID), agents.Finished, minute(0))
 		})
 	}
 	t.Run("and with the processes unread", func(t *testing.T) {
-		if got := judged(t, crowd(working), time.Time{}, nil, helper.PID).Work(session, created, sessionPID); got != agents.WorkUntold {
-			t.Errorf("Work = %d, want nothing told", got)
+		if got := judged(t, crowd(working), time.Time{}, nil, helper.PID).Work(session, created, sessionPID, foreground.Jobs{}); got != agents.WorkUntold {
+			t.Errorf("Work = %+v, want nothing told", got)
 		}
 	})
 }
@@ -388,8 +393,8 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 			if got := sessions.Doing(session, created, sessionPID).Mark; got != tt.want {
 				t.Errorf("Doing = %s, want %s", got, tt.want)
 			}
-			if got := sessions.Work(session, created, sessionPID); got != tt.work {
-				t.Errorf("Work = %d, want %d", got, tt.work)
+			if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != tt.work {
+				t.Errorf("Work = %+v, want %+v", got, tt.work)
 			}
 		})
 	}
@@ -400,8 +405,8 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 	})
 	t.Run("nobody can tell of the work of one that can't be read", func(t *testing.T) {
 		held := behind(said(at(idle, "")), said(at(working, "")))
-		if got := judged(t, held, time.Time{}, table{}.running(front, program), suspended.PID).Work(session, created, sessionPID); got != agents.WorkUntold {
-			t.Errorf("Work = %d, want nothing told", got)
+		if got := judged(t, held, time.Time{}, table{}.running(front, program), suspended.PID).Work(session, created, sessionPID, foreground.Jobs{}); got != agents.WorkUntold {
+			t.Errorf("Work = %+v, want nothing told", got)
 		}
 	})
 }

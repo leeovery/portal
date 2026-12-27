@@ -171,17 +171,18 @@ func (o Outcome) AsksKill() bool {
 	return o.Action == attachkeys.Kill && o.Err == nil
 }
 
-// AsksSnooze reports whether the snooze key ended the attach asking for its
-// session to be snoozed, which the picker that follows does. Run itself never
-// ends a session.
-func (o Outcome) AsksSnooze() bool {
-	return o.Action == attachkeys.Snooze && o.Err == nil
+// AsksSnooze reports whether a snooze key ended the attach asking for its
+// session to be snoozed. Run itself never ends a session.
+func (o Outcome) AsksSnooze() bool { return snoozes(o.Action) && o.Err == nil }
+
+func snoozes(action attachkeys.Action) bool {
+	return action == attachkeys.Snooze || action == attachkeys.SnoozeToShell
 }
 
 // onSession reports whether action asks something of the attach's session,
 // which Run must be sure the terminal shows.
 func onSession(action attachkeys.Action) bool {
-	return action == attachkeys.Kill || action == attachkeys.Snooze
+	return action == attachkeys.Kill || snoozes(action)
 }
 
 // Run attaches the terminal to cfg.Session until the child ends or an action
@@ -372,6 +373,9 @@ func (a *attach) act(ctx context.Context, action attachkeys.Action) ending {
 // refuse is why action can't be asked of the session, nil once nothing leaves
 // Run unsure the terminal shows it.
 func (a *attach) refuse(ctx context.Context, action attachkeys.Action) error {
+	if snoozes(action) {
+		action = attachkeys.Snooze // Where it goes after is no part of what was refused.
+	}
 	if err := a.unconfirmed(ctx); err != nil {
 		logger.Debug(action.String()+" unconfirmed", "session", a.cfg.Session, "error", err)
 		return fmt.Errorf("%s refused: %w", action, ErrUnconfirmed)

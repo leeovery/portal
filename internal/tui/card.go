@@ -116,6 +116,16 @@ func (p cardPen) titleRow(c card) string {
 
 // noteRows are n's text wrapped to the card, none where it says nothing.
 func (p cardPen) noteRows(n cardNote) []string {
+	lines := n.lines(p.room())
+	rows := make([]string, len(lines))
+	for i, line := range lines {
+		rows[i] = p.says(line)
+	}
+	return rows
+}
+
+// lines are n's text wrapped to width, none where it says nothing.
+func (n cardNote) lines(width int) []inkedText {
 	if n.text == "" {
 		return nil
 	}
@@ -124,12 +134,12 @@ func (p cardPen) noteRows(n cardNote) []string {
 		lead, i = flashWarningGlyph+" ", plain(accentAttention)
 	}
 	indent := lipgloss.Width(lead)
-	var rows []string
-	for _, line := range wrapCappedAtSpaces(n.text, max(p.room()-indent, 1), cardNoteRows, "…") {
-		rows = append(rows, p.says(inkedText{i, lead + line}))
+	var lines []inkedText
+	for _, line := range wrapCappedAtSpaces(n.text, max(width-indent, 1), cardNoteRows, "…") {
+		lines = append(lines, inkedText{i, lead + line})
 		lead = spaces(indent)
 	}
-	return rows
+	return lines
 }
 
 func (p cardPen) keysRow(keys []keymapEntry) string {

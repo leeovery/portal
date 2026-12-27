@@ -89,6 +89,8 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 	}
 	spaced := run(child(inner, pid, inner, "my_tool", ""), 1, "/opt/My Tools/my_tool")
 	spaced.Args.Path = "/opt/My Tools/my_tool"
+	unreadAfter := run(child(agent, pid, inner, "tee", ""), 2)
+	unreadAfter.Err = errors.New("EINVAL")
 	noArgs := leading(pid, pid, "zsh", "")
 	noArgs.Err = errors.New("EINVAL")
 	for _, tt := range []struct {
@@ -120,6 +122,13 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "the first of a script and what its output is piped to", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
 			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
+		}},
+		{name: "a script at a command of a shell's own, whatever it is piped to", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(agent, inner, inner, "bash", ""), 2, "sh", "-c", "read answer"),
+			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
+		}},
+		{name: "the first of a pipeline, the rest of which can't be read", want: named("make", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "make", ""), 1, "make"), unreadAfter,
 		}},
 		{name: "the program under a shell given a command", want: named("agent", inner, 1), procs: []zmx.Process{
 			run(leading(pid, pid, "bash", ""), 0, "sh", "-c", "agent --key hunter2; exec zsh"), run(child(inner, pid, pid, "agent", ""), 1, "agent"),
@@ -160,6 +169,12 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "left out as a job ends, its shell yet to take the terminal back", left: true, procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), exiting(child(inner, pid, inner, "vim", "")),
 		}},
+		{name: "a shell given a command, beside one at its prompt", want: named("sh", agent, 2), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "zsh", ""), 1, "-zsh"), run(child(agent, pid, inner, "bash", ""), 2, "sh", "-c", "read answer"),
+		}},
+		{name: "left out as the session's own process ends, another group in its foreground", left: true, procs: []zmx.Process{
+			exiting(leading(pid, inner, "zsh", "")), run(child(inner, pid, inner, "vim", ""), 1, "vim"),
+		}},
 		{name: "left out as the session's own process ends", left: true, procs: []zmx.Process{exiting(leading(pid, pid, "zsh", ""))}},
 		{name: "left out once that has gone", left: true},
 		{name: "left out while the program's arguments can't be read", left: true, procs: []zmx.Process{unread}},
@@ -178,6 +193,22 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 			if err != nil || !maps.Equal(got.Foregrounds, want) {
 				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, want)
 			}
+			agree(t, b, tt.procs)
 		})
+	}
+}
+
+// A login shell still starting has helpers of its own there.
+func TestFindWork_LeavesOutWhatASessionJustMadeRuns(t *testing.T) {
+	b, made := newBackend(t, "/tmp/zx-foreground"), time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	helper := child(101, 100, 101, "path_helper", "")
+	helper.Args.Argv = []string{"/usr/libexec/path_helper", "-s"}
+	zmx.FakeProcesses(b, []zmx.Process{leading(100, 101, "zsh", ""), helper}, nil)
+	for age, want := range map[time.Duration]int{time.Second: 0, time.Minute: 1} {
+		zmx.FakeNow(b, made.Add(age))
+		got, err := b.FindWork(t.Context(), []backend.Work{{Session: backend.Session{Name: "work", PID: 100, Created: made}}})
+		if err != nil || len(got.Foregrounds) != want {
+			t.Errorf("FindWork %s on found %+v, %v; want %d with the terminal", age, got, err, want)
+		}
 	}
 }

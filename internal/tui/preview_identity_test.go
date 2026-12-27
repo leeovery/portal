@@ -111,7 +111,7 @@ func watchOfHidden(t *testing.T) (p *watchedPicker, sessions []Session) {
 	sessions = append(workingSessions(3), taken)
 	p, _ = wholeList(t, sessions...)
 	p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: orderedCatalog().Projects, Groups: orderedCatalog("acme").Groups})))
-	p.takenAsk = Taken{Session: "taken"}
+	p.signpostAsk = Signpost{Session: "taken"}
 	p.Model = stood(listed(t, p.Model, sessions))
 	p.Model, _ = pressKeys(p.Model, keySpace)
 	if p.preview.session != "taken" || !p.previewCovers() || indexOf(lineID{lineSession, "taken"}, p.sessionList.VisibleItems()) >= 0 {
@@ -120,7 +120,7 @@ func watchOfHidden(t *testing.T) (p *watchedPicker, sessions []Session) {
 	return p, sessions
 }
 
-func TestTaken_AWatchIsOfItsSessionUntilTheUserStepsOff(t *testing.T) {
+func TestSignpost_AWatchIsOfItsSessionUntilTheUserStepsOff(t *testing.T) {
 	t.Run("Enter opens it, not the row under the cursor", func(t *testing.T) {
 		p, _ := watchOfHidden(t)
 		if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "taken" {
@@ -147,7 +147,7 @@ func TestTaken_AWatchIsOfItsSessionUntilTheUserStepsOff(t *testing.T) {
 	t.Run("its session ending says so, and goes back to the list", func(t *testing.T) {
 		p, sessions := watchOfHidden(t)
 		p.Model = listed(t, p.Model, without(sessions, "taken"))
-		if text := strings.Join(screen(p.Model), "\n"); p.modal != modalTaken || !strings.Contains(text, "Session ended") {
+		if text := strings.Join(screen(p.Model), "\n"); p.modal != modalSignpost || !strings.Contains(text, "Session ended") {
 			t.Fatalf("modal %v, the screen\n%s", p.modal, text)
 		}
 		*p.now = p.now.Add(moveSettle)
@@ -169,15 +169,15 @@ func TestTaken_AWatchIsOfItsSessionUntilTheUserStepsOff(t *testing.T) {
 
 // Enter on the taken prompt takes the session back, whatever screen the user
 // pressed it on as the prompt came up.
-func TestTaken_APromptThatOpensByItselfHearsNoKeyForAMoment(t *testing.T) {
+func TestSignpost_APromptThatOpensByItselfHearsNoKeyForAMoment(t *testing.T) {
 	deaf := func(t *testing.T, p *watchedPicker) {
 		t.Helper()
-		if p.modal != modalTaken {
+		if p.modal != modalSignpost {
 			t.Fatalf("setup: modal %v", p.modal)
 		}
 		*p.now = p.now.Add(moveSettle - time.Millisecond)
 		for _, key := range []tea.KeyPressMsg{keyEnter, keyEsc, keySpace} {
-			if m, cmd := pressKeys(p.Model, key); m.modal != modalTaken || m.Selected() != "" || quits(cmd) {
+			if m, cmd := pressKeys(p.Model, key); m.modal != modalSignpost || m.Selected() != "" || quits(cmd) {
 				t.Errorf("%s did something: modal %v, selected %q", key, m.modal, m.Selected())
 			}
 		}
@@ -197,7 +197,7 @@ func TestTaken_APromptThatOpensByItselfHearsNoKeyForAMoment(t *testing.T) {
 	})
 	t.Run("as a session is taken", func(t *testing.T) {
 		p, _ := wholeList(t, workingSessions(2)...)
-		p.takenAsk = Taken{Session: "s01"}
+		p.signpostAsk = Signpost{Session: "s01"}
 		p.Model = listed(t, p.Model, workingSessions(2))
 		deaf(t, p)
 	})
@@ -217,7 +217,7 @@ func watchOfFolded(t *testing.T) *watchedPicker {
 	p.sessionListMode = prefs.ModeByGroup
 	p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: orderedCatalog().Projects, Groups: orderedCatalog().Groups})))
 	p.Model = folding(t, p.Model, groupLine("acme"))
-	p.takenAsk = Taken{Session: "taken"}
+	p.signpostAsk = Signpost{Session: "taken"}
 	p.Model = stood(listed(t, p.Model, p.sessions))
 	requireOn(t, p.Model, lineID{lineGroup, "acme"})
 	p.Model, _ = pressKeys(p.Model, keySpace)
@@ -226,7 +226,7 @@ func watchOfFolded(t *testing.T) *watchedPicker {
 
 // Closing the taken screen with nothing changed rests nothing, wherever its session's
 // line is.
-func TestTaken_ClosingAfterAWatchWithNothingChangedRestsNoKeys(t *testing.T) {
+func TestSignpost_ClosingAfterAWatchWithNothingChangedRestsNoKeys(t *testing.T) {
 	hidden := func(t *testing.T) *watchedPicker {
 		t.Helper()
 		p, _ := watchOfHidden(t)
@@ -281,7 +281,7 @@ func TestWholePreview_AnArrowPressedInARest(t *testing.T) {
 
 // What the taken prompt takes no key for is no rest: it ends when its time is up, and
 // ends with the keys awake on a list that has not changed.
-func TestTaken_APromptThatHearsNothingRestsNoKeys(t *testing.T) {
+func TestSignpost_APromptThatHearsNothingRestsNoKeys(t *testing.T) {
 	p, _ := watchOfHidden(t)
 	p.Model, _ = pressKeys(p.Model, keyDown)
 	p.Model = listed(t, p.Model, []Session{in(acmeAPI, doing("taken", agents.Working, time.Hour))})
@@ -293,7 +293,7 @@ func TestTaken_APromptThatHearsNothingRestsNoKeys(t *testing.T) {
 
 // The taken prompt names its session, so whoever closes it knows what is highlighted,
 // the line that session has folded into among them, and a tap means what is drawn then.
-func TestTaken_ClosingWhatAWatchClosedTo(t *testing.T) {
+func TestSignpost_ClosingWhatAWatchClosedTo(t *testing.T) {
 	for name, tt := range map[string]struct {
 		help, byList bool
 	}{
@@ -313,8 +313,8 @@ func TestTaken_ClosingWhatAWatchClosedTo(t *testing.T) {
 			} else {
 				p.Model, _ = pressKeys(p.Model, keyEsc)
 			}
-			if p.modal != modalTaken || p.takenEnded {
-				t.Fatalf("setup: modal %v, ended %v", p.modal, p.takenEnded)
+			if p.modal != modalSignpost || p.signpost.Where == Ended {
+				t.Fatalf("setup: modal %v, ended %v", p.modal, p.signpost.Where == Ended)
 			}
 			*p.now = p.now.Add(moveSettle)
 			p.Model, _ = pressKeys(p.Model, keyEsc)
@@ -333,13 +333,13 @@ func TestTaken_ClosingWhatAWatchClosedTo(t *testing.T) {
 }
 
 // Opening the watch is the user's own doing, so an arrow goes by the list as it is.
-func TestTaken_AWatchOpenedOnAListThatChangedBehindThePrompt(t *testing.T) {
+func TestSignpost_AWatchOpenedOnAListThatChangedBehindThePrompt(t *testing.T) {
 	sessions := workingSessions(4)
 	p, _ := wholeList(t, sessions...)
-	p.takenAsk = Taken{Session: "s01"}
+	p.signpostAsk = Signpost{Session: "s01"}
 	p.Model = stood(listed(t, p.Model, sessions))
 	p.Model, _ = pressKeys(p.Model, keySpace, keyEsc, keyEsc)
-	p.modal, p.takenSession = modalTaken, sessions[1]
+	p.modal, p.signpost.session = modalSignpost, sessions[1]
 	p.Model = stood(listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second))))
 	if m, _ := pressKeys(p.Model, keySpace, keyDown); m.preview.session != "new" {
 		t.Errorf("␣↓ went to %q, want new, below s01", m.preview.session)

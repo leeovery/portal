@@ -95,7 +95,7 @@ func ScenarioNamed(name string) (Scenario, error) {
 func (s Scenario) deps(fx *Fixture, sessions *fakeLister, elapsed func() time.Duration) tui.Deps {
 	deps := fx.Deps(s.theme)
 	deps.Lister = timedLister{elapsed: elapsed, restoredAt: s.restoredAt, from: sessions}
-	deps.Snoozer = fakeSnoozer{lister: sessions, working: fx.working}
+	deps.Snoozer = fakeSnoozer{lister: sessions, ends: fx.snoozeEnds}
 	deps.Restorer = playedRestorer{}
 	deps.Creator = playedCreator{sessions}
 	deps.History = playedHistory{sessions: sessions, histories: s.histories}

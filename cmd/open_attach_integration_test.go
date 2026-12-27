@@ -148,6 +148,10 @@ func (w *portalWorld) portal(t *testing.T, args ...string) *portalTerm {
 	return w.start(t, append([]string{w.binary}, args...)...)
 }
 
+// pickerRest is how long the keys that act on a session rest as a picker opens on the
+// one just left.
+const pickerRest = 300 * time.Millisecond
+
 // openOnTerminal mints a session in a project directory with portal open -p,
 // on a terminal, in a world of its own, and waits for the attach to connect.
 func openOnTerminal(t *testing.T, binary string) (*portalTerm, string) {
@@ -334,6 +338,7 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 			t.Fatal("the session ended on a detach")
 		}
 
+		time.Sleep(pickerRest)
 		p.typeIn(t, "\r")
 		p.awaitClients(t, name, 1)
 		p.echoes(t, 7, 7)

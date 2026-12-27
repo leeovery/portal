@@ -94,7 +94,8 @@ type Config struct {
 	// the session as it ends: zmx's attach would make a new one of its name.
 	Lock func(ctx context.Context, session string) (release func(), err error)
 	// Refuse is why live, as read under that lock, is to be left running, and nil
-	// when it isn't: Snooze's error, as it stands. Nil refuses none.
+	// when it isn't: Snooze's error, as it stands. It takes no longer than
+	// RefuseWait. Nil refuses none.
 	Refuse func(live backend.Session) error
 	// OtherSaver reports whether the saver in charge may be another build's. One
 	// from before sessions slept repays the entry of a session it listed, marked

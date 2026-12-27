@@ -78,6 +78,8 @@ func TestShell(t *testing.T) {
 		{"bash", []string{"sh", "-c", "trap : TERM; agent --key hunter2"}, wrapper, ""},
 		{"zsh", []string{"zsh", "-lic", "npm run dev"}, wrapper, ""},
 		{"bash", []string{"bash", "-eo", "pipefail", "-c", "hunter2"}, wrapper, ""},
+		{"bash", []string{"bash", "-euoc", "pipefail", "hunter2"}, wrapper, ""},
+		{"bash", []string{"bash", "-sc", "hunter2"}, wrapper, ""},
 		{"fish", []string{"fish", "--command=hunter2"}, wrapper, ""},
 		{"fish", []string{"fish", "--command", "hunter2"}, wrapper, ""},
 		{"nu", []string{"nu", "-c", "hunter2"}, wrapper, ""},
@@ -85,6 +87,9 @@ func TestShell(t *testing.T) {
 		{"bash", []string{"/bin/bash", "./deploy.sh", "--token", "hunter2"}, script, "deploy.sh"},
 		{"bash", []string{"/bin/sh", "/opt/My Tools/dep loy.sh"}, script, "dep loy.sh"},
 		{"bash", []string{"bash", "-eu", "-o", "pipefail", "deploy.sh", "-c", "hunter2"}, script, "deploy.sh"},
+		{"bash", []string{"bash", "-oe", "pipefail", "deploy.sh"}, script, "deploy.sh"},
+		{"bash", []string{"bash", "-oO", "pipefail", "extglob", "deploy.sh"}, script, "deploy.sh"},
+		{"zsh", []string{"zsh", "-eo", "extendedglob", "deploy.sh"}, script, "deploy.sh"},
 		{"bash", []string{"bash", "+x", "--norc", "deploy.sh"}, script, "deploy.sh"},
 		{"bash", []string{"bash", "--", "-c"}, script, "-c"},
 		{"zsh", []string{"zsh", "-oextendedglob", "deploy.sh"}, script, "deploy.sh"},
@@ -100,8 +105,11 @@ func TestShell(t *testing.T) {
 		{"bash", []string{"bash", "--"}, prompt, ""},
 	} {
 		t.Run(strings.Join(append([]string{tt.command}, tt.argv...), " "), func(t *testing.T) {
-			if got, names := foreground.Shell(tt.command, tt.argv); got != tt.want || names != tt.names {
-				t.Errorf("Shell(%q, %q) = %v, %q; want %v, %q", tt.command, tt.argv, got, names, tt.want, tt.names)
+			for typed, want := range map[bool]foreground.Role{true: tt.want, false: max(tt.want, wrapper)} {
+				got, names, err := foreground.Shell(tt.command, tt.argv, func() (bool, error) { return typed, nil })
+				if got != want || names != tt.names || err != nil {
+					t.Errorf("Shell(%q, %q), typed at %v = %v, %q, %v; want %v, %q", tt.command, tt.argv, typed, got, names, err, want, tt.names)
+				}
 			}
 		})
 	}
@@ -111,5 +119,18 @@ func TestForegroundPackage_IsALeaf(t *testing.T) {
 	const module = "github.com/leeovery/portal/internal/"
 	for _, lane := range sourceguardtest.Lanes() {
 		sourceguardtest.AssertDepsWithin(t, module+"foreground", []string{module + "printable"}, sourceguardtest.ForbiddingThirdParty(), lane)
+	}
+}
+
+func TestOwn(t *testing.T) {
+	for want, lines := range map[bool][][]string{
+		true:  {{"/opt/homebrew/bin/portal", "state", "await-terminal", "--", "zsh"}, {"portal", "state", "hydrate"}},
+		false: {nil, {"portal"}, {"portal", "open"}, {"/opt/bin/portald", "state"}, {"terraform", "state", "list"}},
+	} {
+		for _, argv := range lines {
+			if got := foreground.Own(argv); got != want {
+				t.Errorf("Own(%q) = %v, want %v", argv, got, want)
+			}
+		}
 	}
 }

@@ -17,7 +17,9 @@ type processes struct {
 	table
 	unread map[int]bool
 	// argv is each process's, one with none failing its read.
-	argv  map[int][]string
+	argv map[int][]string
+	// input is why a process reads no terminal, nil for none said.
+	input map[int]error
 	reads map[int]int
 	lists int
 }
@@ -43,6 +45,18 @@ func (procs *processes) readArgs(pid int) (proctable.Args, error) {
 		return proctable.Args{}, errors.New("sysctl refused")
 	}
 	return proctable.Args{Argv: argv}, nil
+}
+
+func (procs *processes) readsTerminal(pid int) (bool, error) {
+	err, elsewhere := procs.input[pid]
+	return !elsewhere, err
+}
+
+// reading has program read something other than the terminal, or fail with err as that
+// is asked.
+func (procs *processes) reading(program backend.Process, err error) *processes {
+	procs.input = map[int]error{program.PID: err}
+	return procs
 }
 
 // under is procs with the session's own process, a shell exec'd with argv, which
@@ -71,7 +85,7 @@ func (procs *processes) sessions(t *testing.T, records agents.Records) agents.Se
 	dir := t.TempDir()
 	write(t, dir, records)
 	judge := agents.In(dir)
-	judge.Processes = agents.Processes{Read: procs.read, ReadArgs: procs.readArgs, List: func() ([]proctable.Process, error) {
+	judge.Processes = agents.Processes{Read: procs.read, ReadArgs: procs.readArgs, ReadsTerminal: procs.readsTerminal, List: func() ([]proctable.Process, error) {
 		procs.lists++
 		return nil, errors.New("listed")
 	}}
@@ -89,6 +103,11 @@ func TestShows_ASessionWithNoAgentHeard(t *testing.T) {
 	running, shell := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}
 	reused := backend.Process{PID: program.PID, Started: program.Started.Add(time.Second)}
 	own := foreground.State{Program: "npm", PID: sessionPID, Started: created}
+	piped := table{}.running(front, program).as("bash", program)
+	inPipe := piped[program.PID]
+	inPipe.Group, inPipe.ForegroundGroup = front, front
+	piped[program.PID] = inPipe
+	unreadProgram := (&processes{unread: map[int]bool{program.PID: true}}).under(front, "-zsh")
 	unread := (&processes{}).under(front, "-zsh")
 	unread.unread = map[int]bool{sessionPID: true}
 	for _, tt := range []struct {
@@ -103,6 +122,14 @@ func TestShows_ASessionWithNoAgentHeard(t *testing.T) {
 		{"one whose own job has the terminal too", (&processes{table: table{}.running(background, program)}).under(background, "-zsh"), npm, running},
 		{"a script", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash", "./npm"), npm, running},
 		{"a shell given a command", (&processes{}).under(front, "sh", "-c", "read answer"), own, running},
+
+		{"a shell fed its commands", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash").reading(program, nil), npm, running},
+		{"one fed them by a pipe, at a line that reads the terminal", (&processes{table: piped}).exec(program, "bash"), npm, running},
+		{"one whose input can't be read", (&processes{table: table{}.running(front, program).as("bash", program)}).exec(program, "bash").reading(program, errors.New("EPERM")), npm, running},
+		{"a shell whose arguments can't be read", &processes{table: table{}.running(front, program).as("bash", program)}, npm, running},
+		{"a program whose arguments read as a shell's at its prompt", (&processes{table: table{}.running(front, program)}).exec(program, "npm"), npm, running},
+
+		{"the program, where whether it runs can't be read, whatever has its terminal", unreadProgram, npm, running},
 
 		{"a shell once that has gone", (&processes{}).under(front, "-zsh"), npm, shell},
 		{"a shell once its pid is another's", (&processes{table: table{}.running(front, reused)}).under(front, "-zsh"), npm, shell},
@@ -178,13 +205,12 @@ func TestShowed_IsWhatWasLastFound(t *testing.T) {
 // What an agent said last loses to what was found there since, but for how its
 // work ended.
 func TestShowed_AnAgentHeard(t *testing.T) {
-	vim := foreground.State{Program: "vim", PID: 5150, Started: created.Add(time.Minute)}
-	beside := npm
-	beside.PID, beside.Started = helper.PID, helper.Started
-	reused := npm
-	reused.Started = npm.Started.Add(time.Second)
-	together := record(at(working, ""))
-	together.Others = []backend.Process{helper}
+	since := func(name string, started time.Time) foreground.State {
+		return foreground.State{Program: name, PID: 5150, Started: started}
+	}
+	script, vim := since("work.sh", minute(-1)), since("vim", minute(0).Add(time.Second))
+	inParts := record(at(working, ""))
+	inParts.Said.Apply(at(working, "part"), minute(1))
 	behind := record(at(cleared, ""))
 	behind.Program = helper
 	behind.Behind = []agents.Record{record(at(working, ""))}
@@ -198,12 +224,12 @@ func TestShowed_AnAgentHeard(t *testing.T) {
 		want  agents.Doing
 	}{
 		{"its word, with the program that reported there", record(at(idle, "")), npm, word(agents.Idle)},
-		{"its word, with one of several that may have", together, beside, word(agents.Working)},
+		{"its word, with the script that ran it there", record(at(working, "")), script, word(agents.Working)},
+		{"its word, with a program that started before a part of it spoke", inParts, vim, word(agents.Working)},
 		{"its word, with nothing known", record(at(working, "")), foreground.State{}, word(agents.Working)},
 		{"its word, with one behind another there", behind, npm, word(agents.Working)},
 		{"a prompt", record(at(idle, "")), foreground.AtPrompt(), agents.Doing{}},
-		{"another program", record(at(working, "")), vim, agents.Doing{Mark: agents.Unheard, Program: "vim"}},
-		{"another program of the same pid", record(at(working, "")), reused, agents.Doing{Mark: agents.Unheard, Program: "npm"}},
+		{"a program that started since", record(at(working, "")), vim, agents.Doing{Mark: agents.Unheard, Program: "vim"}},
 		{"its finish, whatever is there", record(at(done, "")), foreground.AtPrompt(), word(agents.Finished)},
 		{"its error, whatever is there", record(at(failed, "")), vim, word(agents.Asking)},
 		{"no finish of one behind another", endedBehind, foreground.AtPrompt(), agents.Doing{}},

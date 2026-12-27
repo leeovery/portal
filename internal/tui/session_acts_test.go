@@ -66,7 +66,7 @@ type slowSnoozer struct {
 	acts *slowActs
 }
 
-func (z *slowSnoozer) Snooze(s Session) error { return z.acts.do("snooze " + s.Name) }
+func (z *slowSnoozer) Snooze(s Session, _ bool) error { return z.acts.do("snooze " + s.Name) }
 
 // ListSessions is alpha, bravo and charlie, but for those killed.
 func (a *slowActs) ListSessions() ([]Session, error) {
@@ -324,7 +324,7 @@ func TestAnOpenThatFailedIsToldUntilItIsRead(t *testing.T) {
 		"one not answering when read again": {func(p *livePicker) {
 			p.sessions = slices.Clone(p.sessions)
 			p.sessions[0].NotAnswering = true
-			p.sessionReader = &takenReader{err: errDisk}
+			p.sessionReader = &sessionReaderStub{err: errDisk}
 		}, notAnswering},
 	} {
 		t.Run(name, func(t *testing.T) {

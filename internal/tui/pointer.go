@@ -79,7 +79,7 @@ func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
 	case tapped.press != stepPreviewed.press:
 		m.resting = time.Time{}
 	}
-	return m.dispatchInput(tapped.press)
+	return m.updateSessionList(tapped.press) // No key, so heard as a screen has come up.
 }
 
 // listEdge is the column from which the screen is no longer the list's.

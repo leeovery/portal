@@ -774,7 +774,7 @@ func TestSnooze_WhereItComesBack(t *testing.T) {
 func TestHold_CoversEverythingASnoozeDoesUnderTheTakeLock(t *testing.T) {
 	judgedLeft := hooks.LockBound() + hooks.LockBound() + saverhost.ReadCeiling + hooks.LockBound()
 	workDirFound := hooks.LockBound() + saverhost.ReadCeiling + saverhost.ReadCeiling
-	unsaved := saverhost.ReadCeiling + judgedLeft + workDirFound + commitlock.Bound() +
+	unsaved := saverhost.ReadCeiling + snooze.RefuseWait + judgedLeft + workDirFound + commitlock.Bound() +
 		saverhost.KillCeiling + snooze.AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
 	if got := snooze.HoldUnsaved(); got < unsaved {
 		t.Errorf("HoldUnsaved() = %s, want at least the %s a snooze that saves nothing takes with every call at its ceiling and every lock at its bound", got, unsaved)

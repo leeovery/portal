@@ -106,28 +106,49 @@ Snooze a session to end it now and come back to it later:
 | Where you are | How |
 |---|---|
 | In the picker | `z`, on the highlighted session |
-| In the session | `Alt+Z`, which lands you in the picker |
+| In the session | `Alt+Z`, which lands you in the picker, or `Alt+Shift+Z`, which lands you in the shell |
 | Anywhere else | [`xctl snooze`](commands.md#xctl-snooze) and its name |
 
 It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it or bring it back with [`xctl start`](commands.md#xctl-start). It keeps its name, its label, its scrollback, the directory it was working in and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when that hook is [eager](resume.md#lazy-or-eager).
 
 What runs in the session ends as it does when you close a terminal window. Only the scrollback and the resume hook bring anything of it back.
 
-**When it asks.** If the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, the picker asks first. It asks too when Portal can't tell. `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z`. The command can't ask, so it leaves the session running and says so, unless you give it `--force`.
+**When it asks.** The picker asks before it ends anything at work, going by what the session runs as you press the key:
+
+- a program has the terminal, such as a build, an editor or an agent Portal can't hear, and it is named;
+- a program is suspended at the prompt, as `Ctrl+Z` leaves an editor;
+- the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, or it runs on in the background;
+- Portal can't tell, as of `top` on macOS or anything under `sudo`, or of a session that isn't answering.
+
+A shell at its prompt is snoozed at once. So is an agent that is idle, has finished, is asking or was stopped by an error, where nothing else runs beside it.
+
+`y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z` or `Alt+Shift+Z`. The command can't ask, so it leaves the session running and says why, unless you give it `--force`.
+
+**What it doesn't ask about.** The snooze ends these unasked:
+
+- a job of the shell's own that runs on in the background, as with `make &`. A prompt's own helpers look just the same, and a prompt with nothing running would have you asked each time;
+- what the shell does itself, in a subshell too, such as a loop between two commands;
+- `top` on macOS, or anything under `sudo`, that you suspended;
+- in zsh, a `$(…)` whose program reads something other than the terminal, as with `x=$(ssh -n …)`. It looks just as a plugin's helper does;
+- after `set +m`, a program that doesn't read the terminal. The shell then gives it no process group of its own to know it by;
+- what an agent at rest started itself, such as a dev server.
+
+**It can ask at a bare prompt too.** In bash, a pipeline or a `<(…)` that your startup files leave running keeps hold of the terminal, so it counts as a program there for as long as it runs. A pipeline whose first program is given `</dev/null` doesn't.
 
 **When it can't.** The session runs on, and a line says why:
 
 - it isn't answering;
 - another terminal is opening it at that moment;
-- it is so new that Portal hasn't saved it yet.
+- it is so new that Portal hasn't saved it yet;
+- it asked you nothing, and a program has started there since.
 
 One that was told to end and hasn't may still go to sleep, and one that stops answering may have ended by itself. The line says which.
 
 **What else to know:**
 
 - If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes. The session comes back at a shell, in the directory you were in.
-- A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell.
-- If you quit the picker straight after `z`, or close its window, Portal sees the snooze through first, for six seconds at most. It says so if the snooze failed, or if it gave up waiting. Open another session instead, and the snooze goes on beside it. The next picker tells you if it fails, or Portal as it exits.
+- A session open in another terminal is snoozed all the same, and the Portal attached there [says so](#when-a-session-leaves-your-terminal), ready to open it again.
+- If you quit the picker straight after `z`, close its window, or press `Alt+Shift+Z`, Portal sees the snooze through first, for six seconds at most. It says so if the snooze failed, or if it gave up waiting. Open another session instead, and the snooze goes on beside it. The next picker tells you if it fails, or Portal as it exits.
 - If you open a session by name as it is being snoozed, Portal waits for it to end, then brings it back.
 
 To end a session for good, [kill it](commands.md#xctl-kill).
@@ -148,14 +169,15 @@ label refused: it holds a control or formatting character, such as a newline, ta
 
 ## Keys in a session
 
-Portal stays running while you're attached, watching for four keys of its own. Everything else reaches the session untouched.
+Portal stays running while you're attached, watching for five keys of its own. Everything else reaches the session untouched.
 
 | Key | Action |
 |---|---|
-| `Alt+D` | Detach, back to the picker |
+| `Alt+D` | Detach, back to the picker, with the session highlighted |
 | `Alt+Shift+D` | Detach, straight to the shell |
 | `Alt+Q` | Ask to kill the session: the picker opens on its kill prompt |
-| `Alt+Z` | [Snooze](#snoozing-a-session) the session, and go to the picker |
+| `Alt+Z` | [Snooze](#snoozing-a-session) the session, and go to the picker, with the session highlighted |
+| `Alt+Shift+Z` | Snooze the session, and go to the shell. The picker opens only if it [has to ask first](#snoozing-a-session) |
 
 On the kill prompt, a stray `Alt+Q` costs a key, never a session:
 
@@ -187,8 +209,8 @@ The terminal must send Option as Alt, or `Option+D` types `∂`:
 
 On terminals that send keys the older way, without the newer keyboard encoding:
 
-- **Caps Lock adds Shift.** `Alt+D` arrives as `Alt+Shift+D`, and detaches to the shell. `Alt+Q` and `Alt+Z` arrive with Shift too, and go to the session.
-- **Escape then a letter can count as Alt.** `Alt+<key>` is sent as Escape then the key, and over a slow link the two you type can look the same. Escape then `q` opens the kill prompt, and Escape then `z` snoozes the session. If that catches you in an editor, [bind snooze to another key](configuration.md#rebinding-the-attach-keys).
+- **Caps Lock adds Shift.** `Alt+D` arrives as `Alt+Shift+D`, and detaches to the shell. `Alt+Z` arrives as `Alt+Shift+Z`, and snoozes to the shell. `Alt+Q` arrives with Shift too, and goes to the session.
+- **Escape then a letter can count as Alt.** `Alt+<key>` is sent as Escape then the key, and over a slow link the two you type can look the same. Escape then `q` opens the kill prompt, Escape then `z` snoozes the session, and Escape then `Z` snoozes it and goes to the shell. In vim, that last one is Escape then `ZZ` or `ZQ`. If it catches you, [bind both `snooze` and `snooze_to_shell` to other keys](configuration.md#rebinding-the-attach-keys).
 
 ### Portal over ssh from a Portal session
 
@@ -202,9 +224,13 @@ Opening a session takes it from every other terminal showing it, so it is sized 
 - If two terminals open one session at once, the later one has it.
 - If the session ends while it's being taken, Portal says `No session found: <name>`, and makes no empty one in its place.
 
-### The taken screen
+A plain `zmx attach` on the session is detached to its shell. A Portal attached there lands on [a screen that says where the session went](#when-a-session-leaves-your-terminal).
 
-A plain `zmx attach` on the session is detached to its shell. A Portal attached there lands on a screen saying where the session went:
+## When a session leaves your terminal
+
+Another terminal can open the session you're in, or snooze it. Portal then shows where it is, in place of the shell.
+
+**Opened somewhere else:**
 
 ```
 ⇄ Open on another device
@@ -216,21 +242,39 @@ Taken by SSH from 192.168.1.20.
 ⏎ take it back   space watch   esc picker
 ```
 
-The screen names where it went as closely as Portal can tell:
+It names where the session went as closely as Portal can tell:
 
 - `SSH from <address>`, if it was taken over ssh;
 - `<App> on this Mac`, such as `Ghostty on this Mac`, if the terminal names its app;
 - `another terminal on this Mac`, if not.
 
+**Snoozed from somewhere else**, by another picker or by `xctl snooze`:
+
+```
+z Snoozed
+
+release checklist
+
+Snoozed 14 hours ago.
+
+⏎ open   space preview   esc picker
+```
+
+You don't see it where you snoozed the session yourself, with `Alt+Z` or `Alt+Shift+Z`. You do if you ran `xctl snooze` inside the session, since Portal can't tell whether you typed that or an agent ran it.
+
 | Key | Action |
 |---|---|
-| `Enter` | Take the session back |
-| `Space` | Watch it in the [preview](picker.md#scrollback-preview), live and read-only; `Esc` comes back to this screen |
+| `Enter` | Open the session here: take it back, or bring it back from its sleep |
+| `Space` | Look at it in the [preview](picker.md#scrollback-preview): live and read-only while it runs, else what was saved of it. `Esc` comes back to this screen |
 | `Esc` | Go to the picker, its cursor on the session |
 
-It takes no key for a moment after it appears, so an `Enter` you were typing into the session doesn't take it back.
+If Portal can't open it, the screen stays and says why, until the session goes somewhere else. If the session is lost only as Portal attaches to it, the screen has gone by then, and the picker says why instead. Press `Esc` while a session is still coming back, and Portal stops waiting for it: once back, it runs in the background.
 
-If something else detaches you while another terminal has the session, you land on this screen without the line saying where. If no terminal has it, as when you type `zmx detach` in it, Portal exits to the shell.
+The screen follows the session for as long as you leave it up. Open a snoozed session on another device, and the screen says it's there. Snooze it again, and it says so. If it's running with no terminal on it, as [`xctl start`](commands.md#xctl-start) leaves it, the title is `Running in the background`.
+
+It takes no key for a moment after it appears or its title changes, so an `Enter` you were typing into the session doesn't open it again.
+
+If something else detaches you while another terminal has the session, you land on this screen without the line saying where. If no terminal has it, as when you type `zmx detach` in it, Portal exits to the shell. It does too if you had typed `zmx attach` inside the session, since Portal can't then be sure which session you were in.
 
 If the session ends while the screen is open, the screen says so:
 

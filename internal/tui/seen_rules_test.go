@@ -32,7 +32,9 @@ import (
 //  4. The keys that act on the highlight act on its line. They rest for 300 ms once
 //     anything but the user has moved it: a change, or one behind a cover, from when that
 //     closes. Enter in a pick opens those marked, whatever is highlighted, and rested or
-//     not.
+//     not. They rest too as the first list is drawn of a picker that opens on the session
+//     just left, whose highlight the picker put there, unless it opens on a prompt that
+//     names it.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts the
 //     highlight on a line: a tap, or a key that hands the keys to what a filter found. A
 //     key that leaves the highlight where a change put it, the band's Esc among them,
@@ -55,7 +57,8 @@ import (
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
 //     there is none. A snooze or a kill steps so too, down to the next session, and never
 //     round, but only from the session it is of: with the highlight moved off it already,
-//     it stays.
+//     it stays, as it does on a session snoozed from inside it. It then goes with that
+//     session, and once that is folded away, with the line it folded into.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -71,17 +74,19 @@ import (
 //     the session that shows nor rested with it. A tap on open otherwise, or on
 //     snooze, puts the highlight on the session, as one on its row does; one on the
 //     arrows is an arrow.
-//  11. The watch of a taken session shows that session, whether or not the list has its
-//     line, until an arrow goes to another, and again once one comes back. Where it has
-//     no line, an arrow goes from the list's own cursor. The prompt names the session,
-//     so opening the watch from it moves nothing. A prompt a watch closes to covers a
-//     list seen too long ago to be a picture: what was highlighted is the line the
-//     session is on, or has folded into. Where it has none, that is where the list's
-//     cursor was: as the user left it, or before the change that closed the watch.
-//  12. A screen that comes up by itself, the taken prompt or the list as the preview
-//     over the whole of it goes, takes no key for 300 ms, whatever the key does, but
-//     ctrl+c. Only time ends that. It is no rest: it neither begins nor ends one, and
-//     a tap is no key.
+//  11. The watch a signpost opens is of its session, and shows that, whether or not the
+//     list has its line, until an arrow goes to another, and again once one comes back.
+//     Where it has no line, an arrow goes from the list's own cursor. The signpost
+//     names the session, so opening the watch from it moves nothing. One a watch closes
+//     to covers a list seen too long ago to be a picture: what was highlighted is the
+//     line the session is on, or has folded into. Where it has none, that is where the
+//     list's cursor was: as the user left it, or before the change that closed the
+//     watch.
+//  12. A screen that comes up by itself, a signpost or the list as the preview over the
+//     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
+//     does a signpost, or the watch in its place, as something else becomes of its
+//     session, nor the snooze prompt, which not every snooze asks. Only time ends that.
+//     It is no rest: it neither begins nor ends one, and a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
