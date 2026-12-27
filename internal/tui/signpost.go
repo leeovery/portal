@@ -90,6 +90,9 @@ func (s signpost) says(now time.Time) string {
 	case InBackground:
 		return ""
 	case Snoozed:
+		if !s.session.Asleep {
+			return "" // Listed running since: what its row says began isn't its sleep.
+		}
 		if ago := agoWords(s.session.since(), now); ago != "" {
 			return "Snoozed " + ago + "."
 		}

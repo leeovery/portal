@@ -23,6 +23,7 @@ import (
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
+	"github.com/leeovery/portal/internal/runnertoken"
 	"github.com/leeovery/portal/internal/session"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -614,6 +615,9 @@ func TestStart_TheUnseenTerminal(t *testing.T) {
 
 		if !slices.Equal(w.rec.runners.locked, []string{name}) {
 			t.Errorf("take locks = %q, want the new session's alone", w.rec.runners.locked)
+		}
+		if got := w.unseen[0]; !slices.Contains(got.Command.Env, runnertoken.Var+"="+runnertoken.Unseen) {
+			t.Errorf("unseen env = %q, want it marked as nobody's terminal", got.Command.Env)
 		}
 		if got := w.unseen[0]; got.Within != terminalWait || !slices.Equal(got.Command.Argv, []string{backendtest.AttachProgram, name}) {
 			t.Errorf("unseen = %+v, want the backend's unseen attach, for as long as the session waits", got)

@@ -549,6 +549,20 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		}
 	})
 
+	runInBubble(t, "quitting the picker after leaves the shell where the snooze found its work, not where the attach did", func(t *testing.T) {
+		fake, _, rec := stageSnoozable(t)
+		moved, cwdFile := t.TempDir(), filepath.Join(t.TempDir(), "cwd")
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.SetWorkDir("api-x7Kd9a", moved) }})
+		stageRealPickers(t, fake, []pickerStep{typed('q')})
+
+		if _, _, err := runRootCmd(t, "open", "--cwd-file", cwdFile, "api-x7Kd9a"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		if left, err := os.ReadFile(cwdFile); err != nil || string(left) != moved {
+			t.Errorf("the shell is left in %q, %v; want %q", left, err, moved)
+		}
+	})
+
 	t.Run("the picker puts it to sleep", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})

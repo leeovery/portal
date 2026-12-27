@@ -30,8 +30,10 @@ type look struct {
 	// is over it, prompt being which.
 	read, covered bool
 	prompt        modalState
-	// where is what a signpost says has become of its session.
-	where Whereabouts
+	// signposted is whether a signpost is up, or the watch of its session in its place,
+	// and where what has become of that.
+	signposted bool
+	where      Whereabouts
 }
 
 // renamed is l with its lines of the group n names being that group's under its new
@@ -48,6 +50,7 @@ func (l look) renamed(n naming) look {
 
 func (m Model) look() look {
 	l := look{highlighted: idOf(m.highlighted()), prompt: m.modal, where: m.signpost.Where}
+	l.signposted = m.modal == modalSignpost || m.watchesSignposted()
 	if m.activePage == PageSessions {
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
 		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
@@ -93,12 +96,13 @@ func (l look) signpostUp(was look) bool {
 }
 
 // cameUp is whether a screen whose keys mean other things came up in place of
-// was: a signpost, one that says something else has become of its session, or the list
-// as a preview over the whole of it went. The other prompts are the user's asking, the kill and snooze
-// keys' among them, though it is the listing that opens those.
+// was: a signpost, or the list as a preview over the whole of it went. So does one
+// whose session something else has become of, or the watch of it in its place, since
+// Enter then does something else. The other prompts are the user's asking, the kill and
+// snooze keys' among them, though it is the listing that opens those.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
-	turned := l.prompt == modalSignpost && l.where != was.where
+	turned := l.signposted && was.signposted && l.where != was.where
 	return gone || turned || l.signpostUp(was)
 }
 

@@ -68,23 +68,44 @@ func (r signpostReader) running(at tui.Signpost, live backend.Session) (tui.Sigh
 	if err != nil {
 		return tui.Sighting{}, err
 	}
-	held, err := backend.Held(r.ctx, r.b, live.Name)
+	seen := tui.Sighting{Where: tui.InBackground, Session: shown.withDoing(shown.show(live))}
+	held, err := r.held(live.Name)
 	if err != nil {
 		return tui.Sighting{}, err
 	}
-	seen := tui.Sighting{Where: tui.InBackground, Session: shown.withDoing(shown.show(live))}
 	if held {
 		seen.Where, seen.By = tui.Elsewhere, r.takenBy(at)
 	}
 	return seen, nil
 }
 
+// held reports whether a terminal somebody can see holds the session name. The one
+// xctl start puts on a session it has made is Portal's own (runner.AttachUnseen). It
+// attaches only where no terminal is, and once, so with it leading both before and
+// after one terminal is counted there, that one is it.
+func (r signpostReader) held(name string) (bool, error) {
+	held, err := backend.Held(r.ctx, r.b, name)
+	if err != nil || !held || !r.unseenLeads(name) {
+		return held, err
+	}
+	attached, err := r.b.Attached()
+	if err != nil {
+		return false, err
+	}
+	return attached[name] != 1 || !r.unseenLeads(name), nil
+}
+
+func (r signpostReader) unseenLeads(name string) bool {
+	leader, err := runnertoken.ReadLeader(r.ctx, r.b, name)
+	return err == nil && leader.Token == runnertoken.Unseen
+}
+
 // takenBy is where the terminal that has the session at names is, as its last take
-// recorded, empty when nothing tells. Only a Portal records one, so with a raw zmx
+// recorded, empty when nothing tells. Only a runner's take is one, so with any other
 // client leading the session the last is of a terminal that has left it.
 func (r signpostReader) takenBy(at tui.Signpost) string {
 	leader, err := runnertoken.ReadLeader(r.ctx, r.b, at.Session)
-	if err != nil || leader.Token == "" {
+	if err != nil || leader.Token == "" || leader.Token == runnertoken.Unseen {
 		return ""
 	}
 	return r.runners.TakenBy(at.Session, at.Since)

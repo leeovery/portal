@@ -193,7 +193,7 @@ The terminal must send Option as Alt, or `Option+D` types `∂`:
 On terminals that send keys the older way, without the newer keyboard encoding:
 
 - **Caps Lock adds Shift.** `Alt+D` arrives as `Alt+Shift+D`, and detaches to the shell. `Alt+Z` arrives as `Alt+Shift+Z`, and snoozes to the shell. `Alt+Q` arrives with Shift too, and goes to the session.
-- **Escape then a letter can count as Alt.** `Alt+<key>` is sent as Escape then the key, and over a slow link the two you type can look the same. Escape then `q` opens the kill prompt, and Escape then `z` snoozes the session. If that catches you in an editor, [bind snooze to another key](configuration.md#rebinding-the-attach-keys).
+- **Escape then a letter can count as Alt.** `Alt+<key>` is sent as Escape then the key, and over a slow link the two you type can look the same. Escape then `q` opens the kill prompt, Escape then `z` snoozes the session, and Escape then `Z` snoozes it and goes to the shell. In vim, that last one is Escape then `ZZ` or `ZQ`. If it catches you, [bind both `snooze` and `snooze_to_shell` to other keys](configuration.md#rebinding-the-attach-keys).
 
 ### Portal over ssh from a Portal session
 
@@ -243,7 +243,7 @@ Snoozed 14 hours ago.
 ⏎ open   space preview   esc picker
 ```
 
-You don't see it where you snoozed the session yourself, with `Alt+Z` or `Alt+Shift+Z`.
+You don't see it where you snoozed the session yourself, with `Alt+Z` or `Alt+Shift+Z`. You do if you ran `xctl snooze` inside the session, since Portal can't tell whether you typed that or an agent ran it.
 
 | Key | Action |
 |---|---|
@@ -251,7 +251,7 @@ You don't see it where you snoozed the session yourself, with `Alt+Z` or `Alt+Sh
 | `Space` | Look at it in the [preview](picker.md#scrollback-preview): live and read-only while it runs, else what was saved of it. `Esc` comes back to this screen |
 | `Esc` | Go to the picker, its cursor on the session |
 
-If Portal can't open it, the screen stays and says why.
+If Portal can't open it, the screen stays and says why, until the session goes somewhere else. If the session is lost only as Portal attaches to it, the screen has gone by then, and the picker says why instead. Press `Esc` while a session is still coming back, and Portal stops waiting for it: once back, it runs in the background.
 
 The screen follows the session for as long as you leave it up. Open a snoozed session on another device, and the screen says it's there. Snooze it again, and it says so. If it's running with no terminal on it, as [`xctl start`](commands.md#xctl-start) leaves it, the title is `Running in the background`.
 

@@ -82,12 +82,12 @@ func (s signpost) after(seen Sighting) signpost {
 	return s
 }
 
-// sameOn reports whether o shows the same as s at now, and is of the same session.
-// What its row alone would show, as what its agent is doing, isn't on the screen.
+// sameOn reports whether o shows the same as s at now, and opens as it does: one not
+// answering is read again first. What its row alone would show, as what its agent is
+// doing, isn't on the screen.
 func (s signpost) sameOn(o signpost, now time.Time) bool {
 	return s.Where == o.Where && s.says(now) == o.says(now) && s.session.DisplayName() == o.session.DisplayName() &&
-		s.session.Created.Equal(o.session.Created) && s.session.PID == o.session.PID &&
-		s.session.Asleep == o.session.Asleep && s.session.NotAnswering == o.session.NotAnswering
+		s.session.NotAnswering == o.session.NotAnswering
 }
 
 // follow reads the session every so often, off the update loop, until something the
@@ -124,7 +124,7 @@ func (m *Model) followSignpost(was Model) tea.Cmd {
 	}
 	w := &m.signpostWatch
 	switch {
-	case !m.signpost.follows() || m.leaving || w.reader == nil || w.every <= 0:
+	case !m.signpost.follows() || w.reader == nil || w.every <= 0:
 		w.rest()
 		return list
 	case w.stop != nil && w.of == m.signpost:
@@ -137,6 +137,14 @@ func (m *Model) followSignpost(was Model) tea.Cmd {
 	w.stop = stop
 	watch, readings, shown, now := *w, m.readings, m.asOf, m.agesTime
 	return tea.Batch(list, func() tea.Msg { return watch.follow(ctx, readings, shown, now) })
+}
+
+// outdateSignpost lets go of why the signpost's session wasn't opened once it is
+// somewhere else than was, the picker before the message this is for, had it.
+func (m *Model) outdateSignpost(was Model) {
+	if m.signpost.Where != was.signpost.Where && m.failures.dropNotOpened(m.signpost.session.Name) {
+		m.resyncLayout()
+	}
 }
 
 // landSighting takes in what a watch of the signpost's session found. The session's
@@ -152,7 +160,7 @@ func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
 	}
 	m.signpostWatch.rest()
 	m.asOf = m.agesTime()
-	if msg.seen == nil || m.opening.name == m.signpost.session.Name || outrun(m.sessionsRead, msg.read) {
+	if msg.seen == nil || m.opening.name != "" || outrun(m.sessionsRead, msg.read) {
 		return nil
 	}
 	m.signpost = m.signpost.after(*msg.seen)

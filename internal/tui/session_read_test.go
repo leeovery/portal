@@ -161,7 +161,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 // detaches every client of the session, so the listing can find the taken
 // session not answering. Taking it back must not trust that listing.
 func TestSignpost_TakesBackASessionListedNotAnswering(t *testing.T) {
-	mute, answering := Session{Name: checklist, NotAnswering: true}, Session{Name: checklist, Label: "release checklist"}
+	mute, answering := Session{Name: checklist, Label: "release checklist", NotAnswering: true}, Session{Name: checklist, Label: "release checklist"}
 
 	runInBubble(t, "Enter reads it again and takes it back once it answers", func(t *testing.T) {
 		p := follow(t, takenOverSSHAsk, mute)

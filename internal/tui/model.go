@@ -476,6 +476,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
 	next.placePreview()
+	next.outdateSignpost(m)
 	// A failure coming or going moves the list, so before that is noted.
 	lasting := next.followFailure(answered)
 	next.fitSessionList()
@@ -692,9 +693,8 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 // dispatchInput hands a message no one arm of Update takes to whatever owns the
 // keyboard and the pointer.
 func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Until the first listing opens the kill key's prompt or a signpost, or snoozes the snooze key's session, or finds its session gone, a
-	// key would act on rows the user hasn't seen, Enter on the wrong one: typed
-	// ahead, it is dropped.
+	// Until the first listing does what the picker was opened to, a key would act on
+	// rows the user hasn't seen, Enter on the wrong one: typed ahead, it is dropped.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.landingPending() {
 		if keyIsCtrlC(keyMsg) {
 			return m.quit()

@@ -670,6 +670,37 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 		})
 	}
 
+	for name, tt := range map[string]struct {
+		turned Sighting
+		reads  []string
+	}{
+		"opened elsewhere": {Sighting{By: takenOverSSHAsk.By, Session: takenSessions[1]}, takenScreen},
+		"ended":            {Sighting{Where: Ended}, endedScreen("It has ended.")},
+	} {
+		runInBubble(t, "why it couldn't be brought back goes once it has "+name+", and isn't told after", func(t *testing.T) {
+			p := snoozed(t)
+			p.restorer.err = errors.New(stillAsleep)
+			p.press(keyEnter)
+			p.reader.then(&tt.turned)
+			p.after(SignpostEvery)
+			p.requireReads(tt.reads...)
+			if p.owed() != 0 {
+				t.Error("it is still to be told, though it no longer holds")
+			}
+		})
+	}
+
+	runInBubble(t, "why anything else failed stays, whatever becomes of the session", func(t *testing.T) {
+		p := snoozed(t)
+		p.failures.add(FailureOf(checklist, errDisk))
+		p.failedToOpen("alpha-a1b2c3", errDisk) // Untold since the picker before.
+		p.reader.then(&Sighting{Where: Ended})
+		p.after(SignpostEvery)
+		if owed := p.owed(); owed != 2 {
+			t.Errorf("%d still to be told, want why it wasn't renamed, say, and why another wasn't opened", owed)
+		}
+	})
+
 	runInBubble(t, "an open that takes a while says so, and Esc leaves it for the picker", func(t *testing.T) {
 		p := snoozed(t)
 		p.sessionRestorer = &slowRestorer{takes: time.Second}
@@ -746,6 +777,26 @@ func TestSignpost_HearsNoKeyForAMomentAsItTurns(t *testing.T) {
 	}
 }
 
+// What a watch found can be on its way as another begins, or as a listing lands.
+func TestSignpost_TakesInNoReadThatIsBehind(t *testing.T) {
+	for name, msg := range map[string]func(p *followedPicker) signpostSeenMsg{
+		"an earlier watch's": func(p *followedPicker) signpostSeenMsg {
+			return signpostSeenMsg{gen: p.signpostWatch.gen - 1, seen: &Sighting{Where: Ended}, read: p.readings.begin()}
+		},
+		"one begun before the last listing": func(p *followedPicker) signpostSeenMsg {
+			behind := signpostSeenMsg{gen: p.signpostWatch.gen, seen: &Sighting{Where: Ended}, read: p.readings.begin()}
+			p.send(SessionsMsg{Sessions: p.lister.sessions, read: p.readings.begin()})
+			return behind
+		},
+	} {
+		runInBubble(t, name, func(t *testing.T) {
+			p := follow(t, takenOverSSHAsk, takenSessions[1])
+			p.send(msg(p))
+			p.requireReads(takenScreen...)
+		})
+	}
+}
+
 func TestSignpost_WhileWatching(t *testing.T) {
 	watching := func(t *testing.T) *followedPicker {
 		t.Helper()
@@ -765,6 +816,31 @@ func TestSignpost_WhileWatching(t *testing.T) {
 		p.requireReads(endedScreen("Ended after it was taken by SSH from 192.168.1.20.")...)
 		if p.signpost.watching || p.rowOf(checklist).Name != "" {
 			t.Errorf("watching %v, its row still %+v; want neither", p.signpost.watching, p.rowOf(checklist))
+		}
+	})
+
+	runInBubble(t, "its session snoozed, an Enter on its way brings nothing back", func(t *testing.T) {
+		p := watching(t)
+		p.after(moveSettle)
+		p.reader.then(&Sighting{Where: Snoozed, Session: snoozedAt(time.Now())})
+		p.after(SignpostEvery - moveSettle)
+		if p.press(keyEnter); len(p.restorer.asked) != 0 || p.leaving || !p.signpost.watching {
+			t.Error("Enter acted as the session went to sleep")
+		}
+		p.after(moveSettle)
+		if p.press(keyEnter); p.Selected() != checklist {
+			t.Errorf("selected %q a moment later, want it brought back", p.Selected())
+		}
+	})
+
+	runInBubble(t, "its session snoozed while another is watched, the keys act on that one", func(t *testing.T) {
+		p := watching(t)
+		p.press(keyDown)
+		other := p.preview.session
+		p.reader.then(&Sighting{Where: Snoozed, Session: snoozedAt(time.Now())})
+		p.after(SignpostEvery)
+		if p.press(keyEnter); other == checklist || p.Selected() != other {
+			t.Errorf("selected %q, want %q", p.Selected(), other)
 		}
 	})
 
@@ -796,11 +872,17 @@ func TestSignpost_Listings(t *testing.T) {
 		}
 	})
 
-	t.Run("one that finds a snoozed session running doesn't say who has it, so it is left to be read", func(t *testing.T) {
-		m := takenModel(t, Signpost{Session: checklist, Where: Snoozed}, []Session{takenSessions[0], snoozedAt(testNow), takenSessions[2]})
-		if m = deliver(t, m, SessionsMsg{Sessions: takenSessions}); m.signpost.Where != Snoozed {
-			t.Errorf("where %v, want it snoozed still", m.signpost.Where)
-		}
+	runInBubble(t, "one that finds a snoozed session running doesn't say who has it, so it is left to be read", func(t *testing.T) {
+		p := follow(t, Signpost{Where: Snoozed}, snoozedAt(time.Now().Add(-14*time.Hour)))
+		p.send(SessionsMsg{Sessions: takenSessions})
+		p.requireReads(snoozedScreen("14 hours ago")...)
+	})
+
+	runInBubble(t, "one that finds it running as the screen opens has no age to say", func(t *testing.T) {
+		running := takenSessions[1]
+		running.Doing.Since = time.Now().Add(-5 * time.Hour)
+		p := follow(t, Signpost{Where: Snoozed}, running)
+		p.requireReads("z Snoozed", "release checklist", "⏎ open   space preview   esc picker")
 	})
 }
 

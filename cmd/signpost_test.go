@@ -25,6 +25,7 @@ func TestSignpostReader(t *testing.T) {
 	}
 	running := tui.Session{Name: takenSession, Label: "api work", Cwd: "/work/api", Created: created, PID: 4242, Doing: agents.Doing{Mark: agents.Shell, Since: created}}
 	throughPortal := backend.ClientEnv{{Name: runnertoken.Var, Value: runnerToken}}
+	unseen := backend.ClientEnv{{Name: runnertoken.Var, Value: runnertoken.Unseen}}
 	shown := time.Now().Add(-time.Minute)
 
 	for _, tc := range []struct {
@@ -40,6 +41,16 @@ func TestSignpostReader(t *testing.T) {
 		{"running, a raw zmx client on it, whose place no take recorded", saved, func(f *backendtest.Fake, _ *runnersFake) {
 			f.Add(live)
 			f.SetLeaderEnv(takenSession, aLeader)
+		}, tui.Sighting{Where: tui.Elsewhere, Session: running}},
+		{"running, a new session's stand-in for a terminal on it alone, which nobody sees", saved, func(f *backendtest.Fake, _ *runnersFake) {
+			f.Add(live)
+			f.SetLeaderEnv(takenSession, unseen)
+			f.SetAttached(takenSession, 1)
+		}, tui.Sighting{Where: tui.InBackground, Session: running}},
+		{"running, a raw zmx client on it beside that stand-in", saved, func(f *backendtest.Fake, _ *runnersFake) {
+			f.Add(live)
+			f.SetLeaderEnv(takenSession, unseen)
+			f.SetAttached(takenSession, 2)
 		}, tui.Sighting{Where: tui.Elsewhere, Session: running}},
 		{"running with no terminal on it", saved, func(f *backendtest.Fake, _ *runnersFake) { f.Add(live) },
 			tui.Sighting{Where: tui.InBackground, Session: running}},
@@ -74,6 +85,19 @@ func TestSignpostReader(t *testing.T) {
 		})
 	}
 
+	t.Run("running, that stand-in giving way to a person's terminal as the two are told apart", func(t *testing.T) {
+		saveIndex(t, isolateStateDir(t), saved)
+		fake := backendtest.New(live)
+		fake.SetLeaderEnv(takenSession, unseen)
+		fake.SetAttached(takenSession, 1)
+		b := takenAsCounted{fake, func() { fake.SetLeaderEnv(takenSession, throughPortal) }}
+
+		got, err := signpostReader{ctx: context.Background(), b: b, runners: &runnersFake{takenBy: takeAt}}.Sight(tui.Signpost{Session: takenSession})
+		if err != nil || got.Where != tui.Elsewhere || got.By != takeAt {
+			t.Errorf("Sight = %+v, %v; want it elsewhere, by %s", got, err, takeAt)
+		}
+	})
+
 	for name, stage := range map[string]func(t *testing.T, f *backendtest.Fake, dir string){
 		"that doesn't answer": func(_ *testing.T, f *backendtest.Fake, _ string) {
 			f.Fail(backendtest.OpSession, backend.ErrTimeout)
@@ -98,4 +122,15 @@ func TestSignpostReader(t *testing.T) {
 			}
 		})
 	}
+}
+
+// takenAsCounted has a session taken as its terminals are counted.
+type takenAsCounted struct {
+	*backendtest.Fake
+	taken func()
+}
+
+func (b takenAsCounted) Attached() (map[string]int, error) {
+	b.taken()
+	return b.Fake.Attached()
 }

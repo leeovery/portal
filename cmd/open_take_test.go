@@ -652,6 +652,7 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 		{"a snooze of an earlier session of the name", func() sessionindex.Entry {
 			e := asleep(sessionindex.AsleepBySnooze, time.Now())
 			e.CreatedAt, e.PID = created.Add(-time.Hour), 4100
+			e.Asleep.CreatedAt, e.Asleep.PID = e.CreatedAt, e.PID
 			return e
 		}, "shell", dropEnded},
 		{"a stop", func() sessionindex.Entry { return asleep(sessionindex.AsleepByStop, time.Now()) }, "shell", dropEnded},
@@ -689,6 +690,8 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 	t.Run("a snooze held up past its flag, its mark put back only as it lets go of the session", func(t *testing.T) {
 		sink := logtest.Install(t)
 		fake, rec, picker, dir := stage(t)
+		// Nothing but the attach's end lets go of its lock.
+		rec.runners.confirm = func(context.Context) error { return errNotLeading }
 		rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
 			fake.Remove(takenSession)
 			rec.runners.onLock = func(string) {

@@ -356,7 +356,8 @@ func (w *walk) typing() bool { return w.sessionList.SettingFilter() }
 
 // lands is msg changing the list, as none of the user's doing.
 func (w *walk) lands(msg tea.Msg) {
-	was, prompt, where, before := w.frame(), w.modal, w.signpost.Where, w.foldersShown()
+	was, prompt, before := w.frame(), w.modal, w.foldersShown()
+	signposted, where := prompt == modalSignpost || w.watchesSignposted(), w.signpost.Where
 	w.send(msg)
 	is := w.frame()
 	w.followGroups()
@@ -364,7 +365,7 @@ func (w *walk) lands(msg tea.Msg) {
 		w.cards.other(before, w.foldersShown(), w.hand.now)
 		w.requireFolder()
 	}
-	if prompt == modalSignpost && w.signpost.Where != where {
+	if signposted && w.signpost.Where != where {
 		w.cameUp()
 		w.tally["signposts turned"]++
 	}

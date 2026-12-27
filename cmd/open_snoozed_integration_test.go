@@ -56,3 +56,28 @@ func TestPortalOpenOfASessionSnoozedElsewhereAgainstZmx(t *testing.T) {
 		}
 	})
 }
+
+// portal start puts a terminal of Portal's own on a session it brings back, for as long
+// as its program may ask for one. Nobody is there.
+func TestASnoozedSessionStartedElsewhereIsInTheBackgroundAgainstZmx(t *testing.T) {
+	w, name, _, _ := workingWorld(t)
+	w.hook(t, name, "exec sleep 600", "lazy") // It never asks, so that terminal stays.
+	p := w.terminal(t, "open", name)
+	p.awaitClients(t, name, 1)
+	p.awaitAfter(t, 0, keptLine)
+	mark := p.mark()
+	w.portal(t, "snooze", name)
+	p.awaitAfter(t, mark, snoozedTitle)
+
+	run := w.start(t, "start", name)
+	w.awaitHeld(t, name)
+	p.awaitAfter(t, mark, "Running in the background")
+	w.awaitHeld(t, name)
+	if _, stderr, err := run.wait(t); err != nil {
+		t.Errorf("portal start: %v\n%s", err, stderr)
+	}
+
+	if shown := p.shownSince(mark); strings.Contains(shown, takenTitle) {
+		t.Errorf("the screen took Portal's own terminal for a person's:\n%s", shown)
+	}
+}
