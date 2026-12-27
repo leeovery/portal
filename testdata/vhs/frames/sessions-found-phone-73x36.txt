@@ -8,8 +8,8 @@
     z on-call runbook                  harbour/docs                4d
     ? duplicate invoices               harbour/api                 4m
     z rate limits per key              harbour/api                 5d
-    z resize the node pool             harbour/k8s                 2d
     z nightly export                   harbour/workflows           8d
+    z resize the node pool             harbour/k8s                 2d
     z retry failed webhooks            harbour/api                 3d
     z cost alert overnight             harbour/infra               1d
     … sign-in redirects twice          harbour/web                11m

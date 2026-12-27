@@ -3,8 +3,8 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
     ▼ ASKING  3                                                                         │ Themes
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
-    ? lumen-sync-engine                           lumen                                 │ ⚠ dir unreadable
+  ▌ ? lumen-sync-engine                           lumen                                 │
+    ? orchard-pipeline-codify                     orchard-pipeline                      │ ⚠ dir unreadable
     ? quill-Ue9fLr                                quill                                 │   solarized-dusk   ⚠ ● light
                                                                                         │   tokyo-night
     ▼ FINISHED  2                                                                       │ ▌ tokyo-night-day
@@ -12,7 +12,7 @@
     ✓ relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │
     ▼ WORKING  3                                                                        │              ••
-    … orchard-pipeline-code-based                 orchard-pipeline                      │ ⏎   set theme
+    … atelier-web-m4TzpD                          atelier                               │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups│ esc close

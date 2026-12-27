@@ -179,7 +179,7 @@ func sessionsByStateColourlessFixture() *Fixture {
 // The cursor far down the list, which has scrolled with it past the headings.
 func sessionsScrolledFixture() *Fixture {
 	fx := sessionsByStateFixture()
-	fx.name, fx.initialCursor = "sessions-scrolled", "keyboard shortcuts"
+	fx.name, fx.initialCursor = "sessions-scrolled", "usage page"
 	return fx
 }
 
@@ -244,15 +244,16 @@ func sessionsByGroupFoldedFixture() *Fixture {
 // works there, folding it first.
 func sessionsOnAHeadingFixture() *Fixture {
 	fx := sessionsByGroupFixture()
-	fx.name, fx.captureKeys = "sessions-on-a-heading", []tea.KeyPressMsg{{Code: tea.KeyUp}}
+	fx.name, fx.initialCursor = "sessions-on-a-heading", "cost alert overnight"
+	fx.captureKeys = []tea.KeyPressMsg{{Code: tea.KeyUp}}
 	return fx
 }
 
-// The cursor on an asleep session, under those of its group that run.
+// The cursor on an asleep session, among those of its group that run.
 func sessionsOnTheAsleepFixture() *Fixture {
 	fx := sessionsByGroupFixture()
-	fx.name, fx.initialCursor = "sessions-on-the-asleep", "upgrade the engine"
-	fx.captureKeys, fx.frame = []tea.KeyPressMsg{arrowDown()}, harnessSize
+	fx.name, fx.initialCursor = "sessions-on-the-asleep", "cost alert overnight"
+	fx.frame = harnessSize
 	return fx
 }
 
@@ -289,7 +290,7 @@ func sessionsPickNotShownFixture() *Fixture {
 }
 
 // A session just snoozed: the band saying so and how it comes back, the session
-// at the head of the asleep ones, and the cursor on the next.
+// among the asleep ones by name, and the cursor on the one that was below it.
 func sessionsSnoozedFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.initialCursor = "sessions-snoozed", "pick the icons"

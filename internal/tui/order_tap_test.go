@@ -275,15 +275,15 @@ func TestATapOnAnOrderAsTheScreenChanges(t *testing.T) {
 	}{
 		"the list moved as it came":         {nil, []tea.Msg{moved, down, up}, prefs.ModeByGroup},
 		"the list moved under the finger":   {nil, []tea.Msg{down, moved, up}, prefs.ModeByGroup},
-		"the names went as it came":         {nil, []tea.Msg{narrower, down, up}, prefs.ModeByState},
-		"the names went under the finger":   {nil, []tea.Msg{down, narrower, up}, prefs.ModeByState},
-		"the names came as it did":          {[]tea.Msg{narrower}, []tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeByState},
-		"a pick begun since the list moved": {nil, []tea.Msg{moved, press('m'), down, up}, prefs.ModeByState},
+		"the names went as it came":         {nil, []tea.Msg{narrower, down, up}, prefs.ModeMostRecent},
+		"the names went under the finger":   {nil, []tea.Msg{down, narrower, up}, prefs.ModeMostRecent},
+		"the names came as it did":          {[]tea.Msg{narrower}, []tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeMostRecent},
+		"a pick begun since the list moved": {nil, []tea.Msg{moved, press('m'), down, up}, prefs.ModeMostRecent},
 		"a pick over since the list moved":  {[]tea.Msg{press('m')}, []tea.Msg{moved, keyEsc, down, up}, prefs.ModeByGroup},
-		"a pick begun under the finger":     {nil, []tea.Msg{down, press('m'), up}, prefs.ModeByState},
+		"a pick begun under the finger":     {nil, []tea.Msg{down, press('m'), up}, prefs.ModeMostRecent},
 		"the whole-screen preview went by itself": {
 			[]tea.Msg{tea.WindowSizeMsg{Width: 73, Height: 40}, keySpace},
-			[]tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeByState,
+			[]tea.Msg{tea.WindowSizeMsg{Width: 120, Height: 40}, down, up}, prefs.ModeMostRecent,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

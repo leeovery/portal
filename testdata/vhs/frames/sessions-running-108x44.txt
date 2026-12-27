@@ -9,9 +9,9 @@
     · booking calendar                       lumen/web                                                5h
 
     ▼ RUNNING  3
+    › clean the import                       orchard/data                   a-very-long-name-of-a-…   1d
   ▌ › dev server                             sundial                        npm                       2m
     › on-call runbook                        harbour/docs                   vim                       3h
-    › clean the import                       orchard/data                   a-very-long-name-of-a-…   1d
 
     ▼ SHELL  1
     $ tidy the shell setup                   personal/kiln                                           26m

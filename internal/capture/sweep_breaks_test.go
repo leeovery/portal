@@ -86,7 +86,7 @@ func designedBreaks() []knownBreak {
 func extremeBreaks() []knownBreak {
 	return []knownBreak{
 		{
-			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(slices.DeleteFunc(slices.Clone(sweptWidths), func(w int) bool { return w == 40 }), 8), "20x10", "20x12"),
+			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(sweptWidths, 8), "20x10", "20x12"),
 			why: "the notice band that closes the panel, too short or too narrow, takes every row the list had, the cursor's among them",
 		},
 		{

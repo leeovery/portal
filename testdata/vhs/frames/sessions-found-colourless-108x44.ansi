@@ -8,8 +8,8 @@
     z on-call runbook                        [1mharb[mour/docs                   asleep                    4d    
     [1m?[m [1mduplicate invoices[m                     [1mharb[mour/api                    [1masking[m                    4m    
     z rate limits per key                    [1mharb[mour/api                    asleep                    5d    
-    z resize the node pool                   [1mharb[mour/k8s                    asleep                    2d    
     z nightly export                         [1mharb[mour/workflows              asleep                    8d    
+    z resize the node pool                   [1mharb[mour/k8s                    asleep                    2d    
     z retry failed webhooks                  [1mharb[mour/api                    asleep                    3d    
     z cost alert overnight                   [1mharb[mour/infra                  asleep                    1d    
     [1m…[m sign-in redirects twice                [1mharb[mour/web                    [1mworking[m                  11m    

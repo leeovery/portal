@@ -1,8 +1,11 @@
 package capture
 
 import (
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -27,13 +30,14 @@ var picked = []string{
 // redrawn are the rows of each that a later decision changed, held by their golden frames
 // alone: the header, which names every session too; a heading, which has an arrow and
 // folds; the columns' names; what is typed in a box, and what more it finds; and the
-// footer, which names other keys.
+// footer, which names other keys. The highlight a snooze steps down goes to another
+// session now that they stand by name, so those two rows of sessions-snoozed are there too.
 var redrawn = map[string][]int{
 	"sessions-by-state":       {2, 5, 10, 16, 22, 28, 31, 44},
 	"sessions-by-state-phone": {2, 5, 10, 16, 22, 28, 31, 36},
 	"sessions-one-group":      {2, 7, 10, 13, 17, 20, 44},
 	"sessions-most-recent":    {2, 4, 44},
-	"sessions-snoozed":        {2, 7, 12, 18, 24, 29, 32, 44},
+	"sessions-snoozed":        {2, 7, 12, 18, 24, 29, 32, 44, 26, 27},
 	"new-session":             {14},
 	"new-session-typing":      {14, 32},
 	"preview-beside":          {2, 10, 16, 22, 28, 31, 53},
@@ -96,6 +100,59 @@ func ofTheNewBoxes(diff difference) bool {
 	return diff.drawn.glyph == light.Replace(diff.frame.glyph) && diff.drawn.bg == diff.frame.bg
 }
 
+// byName are those whose sessions, by the newest change under each heading as they were
+// picked, have since stood by name there.
+var byName = []string{
+	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group", "sessions-snoozed",
+	"preview-beside", "preview-beside-tablet", "sessions-restarted",
+}
+
+// sessionLine is a row of the list that is a session's, no heading: its mark, then its name.
+var sessionLine = regexp.MustCompile(`^  [ ▌] [^\s▼►] (\S+(?: \S+)*)`)
+
+// sessionsAt is the row each session in g stands on, from 0, by which run of rows it is
+// in, the list's width cut to wide, and its name.
+func sessionsAt(g grid, wide int) map[string]int {
+	at, run := map[string]int{}, 0
+	for r, row := range g {
+		text := strings.Join(grid{row[:min(wide, len(row))]}.text(), "")
+		if text == "" {
+			run++
+		} else if m := sessionLine.FindStringSubmatch(text); m != nil {
+			at[fmt.Sprint(run, " ", m[1])] = r
+		}
+	}
+	return at
+}
+
+// asPicked is drawn with each session's row, wide cells of it, where frame has it, under
+// the same heading. Those that frame shows and drawn has no room to are off, by the
+// row they were on, from 1, and may be of the last run alone.
+func asPicked(t *testing.T, frame, drawn grid, wide int) (moved grid, off []int) {
+	t.Helper()
+	was, is := sessionsAt(frame, wide), sessionsAt(drawn, wide)
+	if len(was) == 0 || len(was) != len(is) {
+		t.Fatalf("%d sessions are drawn, where the frame has %d", len(is), len(was))
+	}
+	last := slices.Max(slices.Collect(maps.Values(was)))
+	moved = slices.Clone(drawn)
+	for session, r := range was {
+		from, there := is[session]
+		if there {
+			moved[r] = slices.Concat(filled(drawn[from], len(frame[r]))[:wide], filled(drawn[r], len(frame[r]))[wide:])
+			continue
+		}
+		for below := r; below <= last; below++ {
+			if !slices.Contains(slices.Collect(maps.Values(was)), below) {
+				t.Errorf("%q is no longer under its heading", session)
+				break
+			}
+		}
+		off = append(off, r+1)
+	}
+	return moved, off
+}
+
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
 	result, rejection, found := theme.NewSilentLoader().LoadBuiltin(pickedThemeSlug)
 	if !found || rejection != nil {
@@ -112,7 +169,17 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 				t.Fatalf("parsing the picked frame: %v", err)
 			}
 			d := drawingNamed(t, name)
-			diffs := drawnAgainst(t, d, result.Theme, frame)
+			drawn, background := drawnIn(t, d, result.Theme)
+			var off []int
+			if slices.Contains(byName, name) {
+				wide := d.Size().Width
+				if _, beside := reframed[name]; beside {
+					wide = ages[name] + 2
+				}
+				drawn, off = asPicked(t, frame, drawn, wide)
+			}
+			diffs := comparedTo(t, d, frame, drawn, background)
+			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(off, diff.row) })
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(redrawn[name], diff.row) })
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofANewColour(diff, result.Theme) })
 			if ends, ok := ages[name]; ok {

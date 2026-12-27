@@ -102,9 +102,9 @@ func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
 	}{
 		"a restart": {
 			restartedAt(testNow), sessions,
-			"RUNNING BEFORE THE RESTART: asker done worker idler runner shell old WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: older NOT ANSWERING: wedge",
+			"RUNNING BEFORE THE RESTART: asker done idler old runner shell worker WORKING: eager ASLEEP: nap ASLEEP BEFORE THAT: older NOT ANSWERING: wedge",
 		},
-		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: worker idler ASLEEP BEFORE THAT: older"},
+		"a logout": {Stop{At: testNow}, sessions[:3], "RUNNING BEFORE THEY STOPPED: idler worker ASLEEP BEFORE THAT: older"},
 		"once each it stopped has been opened": {
 			restartedAt(testNow), []Session{sessions[0], sessions[8], sessions[9]}, "WORKING: eager ASLEEP: nap older",
 		},

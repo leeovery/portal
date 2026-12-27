@@ -234,7 +234,7 @@ func TestWholePreview_ArrowsStepToTheNextSessionOverWhatIsNone(t *testing.T) {
 	for _, want := range []struct {
 		key     tea.KeyPressMsg
 		session string
-	}{{keyDown, "mast"}, {keyDown, "draft"}, {keyUp, "mast"}, {keyUp, "chart"}, {keyUp, "dock"}, {keyDown, "chart"}} {
+	}{{keyDown, "mast"}, {keyDown, "draft"}, {keyUp, "mast"}, {keyUp, "chart"}, {keyUp, "schema"}, {keyDown, "chart"}} {
 		if m, _ = pressKeys(m, want.key); m.preview.session != want.session || !previewing(m) {
 			t.Fatalf("%s previews %q, want %q", want.key, m.preview.session, want.session)
 		}

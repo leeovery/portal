@@ -116,7 +116,7 @@ func TestAnArrowStepsByTheListTheUserSaw(t *testing.T) {
 		"to one that has gone, so on past it":           {"s01", without(sessions, "s02"), []tea.KeyPressMsg{keyDown}, "s03", false},
 		"and on from there":                             {"s01", without(sessions, "s02"), []tea.KeyPressMsg{keyDown, keyDown}, "s04", false},
 		"from one that has gone":                        {"s01", without(sessions, "s01"), []tea.KeyPressMsg{keyDown}, "s03", false},
-		"a screenful, to an end that has moved":         {"s00", append(between, doing("new", agents.Idle, 0)), []tea.KeyPressMsg{pageDownKey}, "new", false},
+		"a screenful, to an end that has moved":         {"s00", append(between, doing("new", agents.Idle, time.Hour)), []tea.KeyPressMsg{pageDownKey}, "new", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
@@ -254,7 +254,7 @@ func TestAResizeForgetsNothing(t *testing.T) {
 	p := watchedList(t, sessions...)
 	p.moveSessionCursor("s01")
 	moved, still := p.firstListRow()+screenRow(t, p.Model, "s03"), p.firstListRow()+screenRow(t, p.Model, "s00")
-	p.Model = resizedTo(t, listed(t, p.Model, without(sessions, "s01")), 120, 11)
+	p.Model = resizedTo(t, listed(t, p.Model, without(sessions, "s01")), 120, 10)
 	if lately := p.lately(); len(lately) != 2 || lately[1].height == p.termHeight {
 		t.Fatal("setup: the resize left the list as it was")
 	}

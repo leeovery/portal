@@ -3,8 +3,8 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁│ Themes
                                      │ ▌ nord          ● dark
     ▼ ASKING  3                      │
-  ▌ ? orchard-pipeline-codify        │ ⚠ couldn't save theme
-    ? lumen-sync-engine              │ ⏎   set theme
+  ▌ ? lumen-sync-engine              │ ⚠ couldn't save theme
+    ? orchard-pipeline-codify        │ ⏎   set theme
                                      │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
   ⏎ attach · / filter · ␣ preview · s│ esc close

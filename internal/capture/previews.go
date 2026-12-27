@@ -72,6 +72,7 @@ func previewNarrowFixture() *Fixture {
 // The box has nothing to show of a group, so it says so.
 func previewOfAHeadingFixture() *Fixture {
 	fx := previewed(sessionsByGroupFixture(), "preview-of-a-heading", "tablet", tabletSize)
+	fx.initialCursor = "cost alert overnight"
 	fx.captureKeys = []tea.KeyPressMsg{{Code: tea.KeySpace}, {Code: tea.KeyUp}}
 	return fx
 }

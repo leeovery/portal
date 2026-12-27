@@ -65,7 +65,7 @@ func eagerSessions() []tui.Session {
 // state, no group hidden. demo/portal-tour.tape presses s at 2, by group; g at 4.5 for
 // the groups card, ⏎ at 6.5 to show harbour alone, and esc at 9 to show every group;
 // s at 9.5 and 10.5, most recent and by state again; ␣ at 12 to preview duplicate
-// invoices, and ↓↓↓ from 14.5 to move secrets out of the cluster's, ␣ at 17.5 back; z
+// invoices, and ↓ five times from 14.5 to move secrets out of the cluster's, ␣ at 17.5 back; z
 // at 18.5 to snooze that one; / at 21 to find it, ⏎ at 22.5 to open it, and Alt+D at
 // 25.5 back; n at 27 for a new session's card, a project typed in it, ⏎ at 29.5 to
 // start it, and Alt+D at 31 back; and hides at 33. Over the same world,

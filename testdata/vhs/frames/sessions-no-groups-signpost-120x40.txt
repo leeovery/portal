@@ -5,10 +5,10 @@
   ▌ No groups yet. Press g, then n, to make one.
 
     ▼ NO GROUP  4
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                   asking                      10m
-    ✓ tessera-proxy-Vb3kQw                        tessera                            finished                     1h
-    … kiln-relayx-explore                         kiln                               working                      3m
+  ▌ … kiln-relayx-explore                         kiln                               working                      3m
+    ? orchard-pipeline-codify                     orchard-pipeline                   asking                      10m
     · relayx-3RJDWA                               relayx                             idle                        31m
+    ✓ tessera-proxy-Vb3kQw                        tessera                            finished                     1h
 
 
 

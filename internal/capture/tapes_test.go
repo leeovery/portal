@@ -90,7 +90,7 @@ var held = map[string]holding{
 			{at: 14, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}}},
 			{at: 16.5, shows: shows{says: []string{"─ ◉ preview move secrets out of the cluster", "41 passed"}}},
 			{at: 18, shows: shows{says: []string{"▌ ✓ move secrets out of the cluster"}, not: []string{"─ ◉ preview"}}},
-			{at: 19.75, shows: shows{says: []string{"Snoozed move secrets out of the cluster. Open it to bring it back.", "▌ ✓ cut the start-up time", "15 running · 25 asleep"}}},
+			{at: 19.75, shows: shows{says: []string{"Snoozed move secrets out of the cluster. Open it to bring it back.", "▌ ✓ why messages arrive twice", "15 running · 25 asleep"}}},
 			{at: 22.5, shows: shows{says: []string{"/ secrets", "2 of 40", "▌ z move secrets out of the cluster"}}},
 			{at: 23.5, shows: shows{says: []string{"41 passed", "$ agent --resume secrets"}, not: []string{"P O R T A L"}}},
 			{at: 26, shows: shows{says: []string{"▌ · move secrets out of the cluster", "16 running · 24 asleep"}}},

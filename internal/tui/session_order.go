@@ -49,20 +49,25 @@ func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidde
 }
 
 // comparing is how two sessions stand in order. since is whether any listed was ended by
-// a stop and sleeps still.
+// a stop and sleeps still. Under a heading they stand by name, as with none, so one is
+// where somebody looks for it whatever becomes of its state.
 func comparing(order prefs.SessionListMode, since bool) func(a, b SessionItem) int {
-	switch {
-	case order == prefs.ModeByGroup:
-		return inGroups
-	case order == prefs.ModeByState && since:
-		return bySection
-	case order == prefs.ModeByState:
-		return byState
-	case order == prefs.ModeMostRecent:
+	switch order {
+	case prefs.ModeByGroup:
+		return func(a, b SessionItem) int {
+			return cmp.Or(noGroupLast(foldKey(a.Place.Group), foldKey(b.Place.Group)), byName(a, b))
+		}
+	case prefs.ModeByState:
+		return func(a, b SessionItem) int {
+			return cmp.Or(compareSections(sectionOf(a.Session, since), sectionOf(b.Session, since)), byName(a, b))
+		}
+	case prefs.ModeMostRecent:
 		return byRecency
 	}
-	return func(a, b SessionItem) int { return compareShown(a.Session, b.Session) }
+	return byName
 }
+
+func byName(a, b SessionItem) int { return compareShown(a.Session, b.Session) }
 
 // hides reports whether row is of a group left off the list.
 func (a arrangement) hides(row SessionItem) bool {
@@ -89,16 +94,10 @@ func (a *arrangement) putUnderHeadings(rows []SessionItem, headingOf func(Sessio
 	}
 }
 
-// byState puts the state that most wants the user first and, in one state, the
-// session that came to it last.
-func byState(a, b SessionItem) int {
-	return cmp.Or(cmp.Compare(a.Session.state(), b.Session.state()), byRecency(a, b))
-}
-
 // byRecency puts the session whose state changed last first, and one that can't
 // be told after them all.
 func byRecency(a, b SessionItem) int {
-	return cmp.Or(b.Session.since().Compare(a.Session.since()), compareShown(a.Session, b.Session))
+	return cmp.Or(b.Session.since().Compare(a.Session.since()), byName(a, b))
 }
 
 func sessionItems(rows []SessionItem) []list.Item {
@@ -109,25 +108,10 @@ func sessionItems(rows []SessionItem) []list.Item {
 	return items
 }
 
-// inGroups puts the sessions of a group together, the groups by name and then those in
-// none, and the asleep ones of each after its others.
-func inGroups(a, b SessionItem) int {
-	return cmp.Or(noGroupLast(foldKey(a.Place.Group), foldKey(b.Place.Group)), awakeFirst(a.Session, b.Session), byState(a, b))
-}
-
+// noGroupLast puts groups by name, and then none.
 func noGroupLast(a, b string) int {
 	if (a == "") != (b == "") {
 		return cmp.Compare(len(b), len(a))
 	}
 	return cmp.Compare(a, b)
-}
-
-func awakeFirst(a, b Session) int {
-	switch asleep := a.state() == stateAsleep; {
-	case asleep == (b.state() == stateAsleep):
-		return 0
-	case asleep:
-		return 1
-	}
-	return -1
 }

@@ -3,8 +3,8 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                      │
     ▼ ASKING  3                      │ Themes
-  ▌ ? orchard-pipeline-codify        │
-    ? lumen-sync-engine              │   catppuccin-latte
+  ▌ ? lumen-sync-engine              │
+    ? orchard-pipeline-codify        │   catppuccin-latte
     ? quill-Ue9fLr                   │   gitlab-dark-grey
                                      │   horizon
     ▼ FINISHED  2                    │ ▌ nord          ● dark
@@ -12,17 +12,17 @@
     ✓ relay-v1-api-Hq7wNe            │   tokyo-night
                                      │   tokyo-night… ● light
     ▼ WORKING  3                     │
-    … orchard-pipeline-code-based    │
     … atelier-web-m4TzpD             │
     … loom-p84cXa                    │
+    … orchard-pipeline-code-based    │
                                      │
     ▼ IDLE  2                        │
-    · kiln-relayx-explore            │
     · kiln-aws-migration             │
+    · kiln-relayx-explore            │
                                      │
     ▼ SHELL  2                       │
-    $ tessera-proxy-Vb3kQw           │
     $ relayx-3RJDWA                  │
+    $ tessera-proxy-Vb3kQw           │
                                      │
                                      │
                                      │

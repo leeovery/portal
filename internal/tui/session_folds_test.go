@@ -81,12 +81,12 @@ func headingRow(t *testing.T, m Model, heading lineID) string {
 	return ""
 }
 
-const wholeByGroup = "[acme] banner schema ledger hero dock [Lumen] chart mast [] draft scratch wedge"
+const wholeByGroup = "[acme] banner dock hero ledger schema [Lumen] chart mast [] draft scratch wedge"
 
 // By state and by group fold alike: Enter or a tap on a heading, the highlight staying on
 // it, and the fold kept.
 func TestAHeadingFoldsAndOpens(t *testing.T) {
-	const byState = "banner draft schema chart ledger hero scratch mast dock wedge"
+	const byState = "banner draft schema chart ledger hero scratch dock mast wedge"
 	for name, tt := range map[string]struct {
 		order       prefs.SessionListMode
 		on          lineID
@@ -98,13 +98,13 @@ func TestAHeadingFoldsAndOpens(t *testing.T) {
 			prefs.ModeByGroup, groupLine("acme"), "ACME", wholeByGroup, "[acme 5] [Lumen] chart mast [] draft scratch wedge", prefs.Folds{Folded: []string{"acme"}},
 		},
 		"the one over those in none": {
-			prefs.ModeByGroup, groupLine(""), "NO GROUP", wholeByGroup, "[acme] banner schema ledger hero dock [Lumen] chart mast [ 3]", prefs.Folds{Folded: []string{""}},
+			prefs.ModeByGroup, groupLine(""), "NO GROUP", wholeByGroup, "[acme] banner dock hero ledger schema [Lumen] chart mast [ 3]", prefs.Folds{Folded: []string{""}},
 		},
 		"a state's": {
-			prefs.ModeByState, stateLine(stateWorking), "WORKING", byState, "banner draft schema [working 2] hero scratch mast dock wedge", prefs.Folds{States: []string{"working"}},
+			prefs.ModeByState, stateLine(stateWorking), "WORKING", byState, "banner draft schema [working 2] hero scratch dock mast wedge", prefs.Folds{States: []string{"working"}},
 		},
 		"those not answering": {
-			prefs.ModeByState, stateLine(stateNotAnswering), "NOT ANSWERING", byState, "banner draft schema chart ledger hero scratch mast dock [not answering 1]", prefs.Folds{States: []string{"not answering"}},
+			prefs.ModeByState, stateLine(stateNotAnswering), "NOT ANSWERING", byState, "banner draft schema chart ledger hero scratch dock mast [not answering 1]", prefs.Folds{States: []string{"not answering"}},
 		},
 	} {
 		for by, press := range map[string]func(*testing.T, Model) Model{
@@ -461,9 +461,9 @@ func TestTheCursorIsNotANeighboursThatFoldedAway(t *testing.T) {
 	m.moveSessionCursor(above.key)
 	here := without(orderedSessions(), above.key)
 	m = listed(t, m, append(without(here, "ledger"), in(lumenApp, doing("ledger", agents.Working, 0))))
-	requireOn(t, m, lineID{lineSession, "hero"})
+	requireOn(t, m, lineID{lineSession, "schema"})
 	m = listed(t, m, here)
-	requireOn(t, m, lineID{lineSession, "hero"})
+	requireOn(t, m, lineID{lineSession, "schema"})
 }
 
 // What the picker opens folded is what was kept, by the groups' names, whatever
@@ -479,7 +479,7 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 	saved := prefs.Folds{Folded: []string{"lumen"}, States: []string{"asleep"}}
 
 	m, keeper := open(saved, orderedCatalog())
-	if got, want := itemsOf(m.sessionList.Items()), "[acme] banner schema ledger hero dock [Lumen 2] [] draft scratch wedge"; got != want {
+	if got, want := itemsOf(m.sessionList.Items()), "[acme] banner dock hero ledger schema [Lumen 2] [] draft scratch wedge"; got != want {
 		t.Errorf("opened, the list holds %q, want it folded as kept, %q", got, want)
 	}
 	if len(keeper.kept) != 0 {
@@ -491,7 +491,7 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 		c.Projects[3].Group = "early"
 		c.Groups = append(c.Groups, project.Group{Name: "early"})
 		m, _ := open(saved, c)
-		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner schema ledger hero dock [early] draft scratch [Lumen 2] [] wedge"; got != want {
+		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner dock hero ledger schema [early] draft scratch [Lumen 2] [] wedge"; got != want {
 			t.Errorf("the list holds %q, want Lumen folded still, %q", got, want)
 		}
 	})
@@ -499,7 +499,7 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 		c := orderedCatalog()
 		c.Projects[2].Group, c.Groups[1].Name = "Candle", "Candle"
 		m, keeper := open(saved, c)
-		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner schema ledger hero dock [Candle] chart mast [] draft scratch wedge"; got != want {
+		if got, want := itemsOf(m.sessionList.Items()), "[acme] banner dock hero ledger schema [Candle] chart mast [] draft scratch wedge"; got != want {
 			t.Errorf("the list holds %q, want %q", got, want)
 		}
 		if len(keeper.kept) != 1 || len(keeper.kept[0].Folded) != 0 || !slices.Equal(keeper.kept[0].States, saved.States) {

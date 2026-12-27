@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,8 +96,8 @@ func TestOrders(t *testing.T) {
 		"all without a hidden group": {
 			prefs.ModeAll, []string{"Lumen"}, "banner dock draft hero ledger schema scratch wedge",
 		},
-		"by state, the newest first in each": {
-			prefs.ModeByState, nil, "banner draft schema chart ledger hero scratch mast dock wedge",
+		"by state, by name in each": {
+			prefs.ModeByState, nil, "banner draft schema chart ledger hero scratch dock mast wedge",
 		},
 		"by state without a hidden group": {
 			prefs.ModeByState, []string{"Lumen"}, "banner draft schema ledger hero scratch dock wedge",
@@ -391,4 +392,44 @@ func TestAllIsByNameWhateverTheCase(t *testing.T) {
 	if got := itemsOf(m.sessionList.Items()); got != "b d f g a e c" {
 		t.Errorf("all lists %q, want apple Banana banana cherry Zebra émigré Émile", got)
 	}
+}
+
+// Under a heading a row is where its name puts it, whatever its state, its age or its
+// case, those asleep and not answering among the rest, so only a rename moves it.
+func TestUnderAHeadingSessionsStandByName(t *testing.T) {
+	named := func(s Session, label string) Session {
+		s.Label = label
+		return s
+	}
+	catalog := orderedCatalog()
+	want := "[acme] s4 s1 s3 s2 [] s5 s6 s7"
+	for name, sessions := range map[string][]Session{
+		"as they are": {
+			in(acmeAPI, named(asleepFor("s4", time.Hour), "Anchor")), in(acmeAPI, named(doing("s1", agents.Idle, time.Hour), "beacon")),
+			in(acmeSite, named(doing("s3", agents.Asking, 0), "Beacon two")), in(acmeSite, named(doing("s2", agents.Working, 0), "crane")),
+			{Name: "s7", NotAnswering: true}, in(notes, doing("s5", agents.Shell, time.Hour)), in(notes, doing("s6", agents.Asking, 0)),
+		},
+		"each in another state": {
+			in(notes, asleepFor("s6", time.Hour)), in(notes, doing("s7", agents.Asking, 0)), {Name: "s5", NotAnswering: true},
+			in(acmeSite, named(asleepFor("s2", 0), "crane")), in(acmeSite, named(doing("s3", agents.Shell, 90*time.Hour), "Beacon two")),
+			in(acmeAPI, named(doing("s1", agents.Asking, 0), "beacon")), in(acmeAPI, named(doing("s4", agents.Finished, 0), "Anchor")),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := itemsOf(listModel(t, prefs.ModeByGroup, 120, 40, sessions, catalog).sessionList.Items()); got != want {
+				t.Errorf("the list holds %q, want %q", got, want)
+			}
+		})
+	}
+	t.Run("two of one name, whichever was listed first", func(t *testing.T) {
+		twins := []Session{named(doing("b", agents.Working, 0), "same"), named(doing("a", agents.Working, time.Hour), "same")}
+		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup} {
+			for range 2 {
+				slices.Reverse(twins)
+				if got := itemsOf(listModel(t, order, 120, 40, twins, project.Catalog{}).sessionList.Items()); !strings.HasSuffix(got, "a b") {
+					t.Errorf("%s: the list holds %q, want a then b", order, got)
+				}
+			}
+		}
+	})
 }

@@ -6,31 +6,31 @@
   ▌ it.
 
     ▼ HARBOUR  14
-    z worker shutdown breaks jobs      api                         3m ●
-  ▌ z duplicate invoices               api                         4m
-    z sign-in redirects twice          web                        11m
-    z move secrets out of the cluster  infra                      22m
-    z upgrade the engine               workflows                   2h
     z cost alert overnight             infra                       1d
-    z resize the node pool             k8s                         2d
-    z retry failed webhooks            api                         3d
+    z dark mode                        web                        12d
+  ▌ z duplicate invoices               api                         4m
+    z move secrets out of the cluster  infra                      22m
     z new billing page                 web                         3d
+    z nightly export                   workflows                   8d
     z on-call runbook                  docs                        4d
     z rate limits per key              api                         5d
+    z resize the node pool             k8s                         2d
     z restore drill                    infra                       6d
-    z nightly export                   workflows                   8d
-    z dark mode                        web                        12d
+    z retry failed webhooks            api                         3d
+    z sign-in redirects twice          web                        11m
+    z upgrade the engine               workflows                   2h
+    z worker shutdown breaks jobs      api                         3m ●
 
     ▼ LUMEN  3
     z booking calendar                 web                         5h
-    z opening hours                    web                         4d
     z email templates                  api                         7d
+    z opening hours                    web                         4d
 
     ▼ ORCHARD  5                                             ▼ 19 more
     z checkout on small screens        shop                        1h
+    z clean the import                 data                        9d
     z compare the two models           data                        2h
     z photo uploads                    shop                        2d
-    z search ranking                   lab                         5d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · …    ? help

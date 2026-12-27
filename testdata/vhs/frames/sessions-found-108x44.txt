@@ -8,8 +8,8 @@
     z on-call runbook                        harbour/docs                   asleep                    4d
     ? duplicate invoices                     harbour/api                    asking                    4m
     z rate limits per key                    harbour/api                    asleep                    5d
-    z resize the node pool                   harbour/k8s                    asleep                    2d
     z nightly export                         harbour/workflows              asleep                    8d
+    z resize the node pool                   harbour/k8s                    asleep                    2d
     z retry failed webhooks                  harbour/api                    asleep                    3d
     z cost alert overnight                   harbour/infra                  asleep                    1d
     … sign-in redirects twice                harbour/web                    working                  11m

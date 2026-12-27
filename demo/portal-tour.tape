@@ -53,7 +53,7 @@ Sleep 1050ms
 # The preview, of one that asks something and one that has finished.
 Space
 Sleep 2450ms
-Down@400ms 4
+Down@320ms 5
 Sleep 1400ms
 Space
 Sleep 950ms

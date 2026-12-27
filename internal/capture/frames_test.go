@@ -321,12 +321,24 @@ func heldToItsFrame(t *testing.T, d Drawing, th theme.Theme, frame grid) {
 // frame in, on the background the terminal would show beneath it.
 func drawnAgainst(t *testing.T, d Drawing, th theme.Theme, frame grid) []difference {
 	t.Helper()
+	drawn, background := drawnIn(t, d, th)
+	return comparedTo(t, d, frame, drawn, background)
+}
+
+// drawnIn is the cells of d, drawn at its own size in th, and the background beneath.
+func drawnIn(t *testing.T, d Drawing, th theme.Theme) (grid, colour) {
+	t.Helper()
 	ansi, background := d.Draw(th, false, d.Size())
 	drawn, err := parse(ansi)
 	if err != nil {
 		t.Fatalf("parsing what %s draws: %v", d.Name(), err)
 	}
-	diffs, err := compare(frame, drawn, colourOf(background))
+	return drawn, colourOf(background)
+}
+
+func comparedTo(t *testing.T, d Drawing, frame, drawn grid, background colour) []difference {
+	t.Helper()
+	diffs, err := compare(frame, drawn, background)
 	if err != nil {
 		t.Fatalf("%s: %v", d.Stem(), err)
 	}

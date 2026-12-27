@@ -226,7 +226,7 @@ func TestHidingTheGroupShownAloneTakesItOffTheList(t *testing.T) {
 	t.Run("from the list", func(t *testing.T) {
 		s := groupsStage()
 		m := does(t, s.alone(t, "queue", "harbour"), press('s'), keyH)
-		wantShown(t, m, "[] shuttle mute", "")
+		wantShown(t, m, "[] mute shuttle", "")
 		if want := []string{"hide harbour"}; !slices.Equal(s.store.changes(), want) {
 			t.Errorf("stored %q, want %q", s.store.changes(), want)
 		}

@@ -3,8 +3,8 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
     ▼ ASKING  3                                                                         │ Themes
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
-    ? lumen-sync-engine                           lumen                                 │   gitlab-dark-grey
+  ▌ ? lumen-sync-engine                           lumen                                 │
+    ? orchard-pipeline-codify                     orchard-pipeline                      │   gitlab-dark-grey
     ? quill-Ue9fLr                                quill                                 │   horizon
                                                                                         │   nord
     ▼ FINISHED  2                                                                       │   nord-wave
@@ -12,17 +12,17 @@
     ✓ relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night-day
                                                                                         │
     ▼ WORKING  3                                                                        │
-    … orchard-pipeline-code-based                 orchard-pipeline                      │
     … atelier-web-m4TzpD                          atelier                               │
     … loom-p84cXa                                 loom                                  │
+    … orchard-pipeline-code-based                 orchard-pipeline                      │
                                                                                         │
     ▼ IDLE  2                                                                           │
-    · kiln-relayx-explore                         kiln                                  │
     · kiln-aws-migration                          kiln                                  │
+    · kiln-relayx-explore                         kiln                                  │
                                                                                         │
     ▼ SHELL  2                                                                          │
-    $ tessera-proxy-Vb3kQw                        tessera                               │
     $ relayx-3RJDWA                               relayx                                │
+    $ tessera-proxy-Vb3kQw                        tessera                               │
                                                                                         │
                                                                                         │
                                                                                         │

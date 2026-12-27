@@ -94,13 +94,13 @@ The top right counts what is running and what is asleep. While a [group is hidde
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
 - **All**: every session in one list, by name, whatever the case. A first picker opens in this order.
-- **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, the newest change first.
-- **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. See [By group](#by-group).
+- **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, by name.
+- **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. Under it are its sessions, by name. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
-The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on, wherever that goes. If the session goes under a folded heading, the highlight goes to the heading.
+The list follows your sessions while it is open: a row changes its mark as its session does. By state it goes under the new state's heading, and by most recent to the top. In the other orders it stays where it is. The highlight stays on the session it was on, wherever that goes. If the session goes under a folded heading, the highlight goes to the heading.
 
 The list can move just as you press a key or tap. What you press still goes to the session you saw there, or to none at all. If that session has just ended, keys do nothing for a third of a second.
 
@@ -125,7 +125,7 @@ Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson). W
 
 After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`, once the preview is closed.
 
-By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing, such as `was running`, where Portal knows. Those that were asking you something come first. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
+By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing, such as `was running`, where Portal knows. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
 
 Restart again, and the heading holds what that restart stopped. Any you still hadn't opened join those asleep before it. A restart that stopped nothing leaves the list as it was.
 
@@ -133,7 +133,7 @@ After a logout or a crash that ended your sessions, the band says when they stop
 
 ### By group
 
-Each group has a [heading](#headings), its name in capitals whatever you typed. Under it are its sessions, what waits on you first and those asleep last.
+Each group has a [heading](#headings), its name in capitals whatever you typed. Under it are its sessions, by name, running and asleep alike.
 
 - **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, but not while [one group is shown alone](#one-group-alone).
 - **`g`** opens the [groups card](#the-groups-card), which shows them again.

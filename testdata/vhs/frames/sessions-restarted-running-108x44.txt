@@ -5,13 +5,13 @@
   ▌ This Mac restarted at 08:12. Everything is asleep until you open it.
 
     ▼ RUNNING BEFORE THE RESTART  7
-    z duplicate invoices                     harbour/api                    was working               4m
     z booking calendar                       lumen/web                      was idle                  5h
-  ▌ z dev server                             sundial                        was running               2m
-    z on-call runbook                        harbour/docs                   was running               3h
     z clean the import                       orchard/data                   was running               1d
-    z tidy the shell setup                   kiln                           was a shell              26m
+  ▌ z dev server                             sundial                        was running               2m
+    z duplicate invoices                     harbour/api                    was working               4m
+    z on-call runbook                        harbour/docs                   was running               3h
     z reading list                           marlow                                                   6d
+    z tidy the shell setup                   kiln                           was a shell              26m
 
     ▼ ASLEEP BEFORE THAT  1
     z print styles                           quill                                                    5d
