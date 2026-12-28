@@ -32,5 +32,17 @@
     "cloneUrl": "https://github.com/leeovery/agentic-skills.git",
     "installedAt": "2026-12-24T15:49:40.295Z",
     "constraint": "^0.2.0"
+  },
+  "leeovery/agentic-skills/engineering": {
+    "ref": "engineering/v0.1.0",
+    "commit": "083faca899c1088b2f0447fd964088c655d31600",
+    "files": [
+      ".claude/skills/chestertons-fence/",
+      ".claude/skills/engineering-principles/"
+    ],
+    "type": "pack",
+    "cloneUrl": "https://github.com/leeovery/agentic-skills.git",
+    "installedAt": "2026-12-28T11:47:53.618Z",
+    "constraint": "^0.1.0"
   }
 }
