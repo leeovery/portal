@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-12-29
+
+🔧 Changed
+- `Space` on a heading now folds or opens it, as `Enter` does, instead of opening the preview.
+- `portal --help` now describes Portal as "The agent-aware session manager for your terminal".
+
+🐛 Fixed
+- The arrow on a folded heading now matches the open one, where many fonts drew it at half height.
+
 ## [2.3.0] - 2026-12-29
 
 Sessions now show as waiting for your reply until the agent moves on, even after you've looked at them.
