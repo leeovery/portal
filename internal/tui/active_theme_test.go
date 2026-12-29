@@ -34,7 +34,7 @@ func assertActiveTheme(t *testing.T, m Model, wantCanvas string) {
 
 func TestFooterTopRule_UsesBorderToken(t *testing.T) {
 	dark := testDarkTheme(t)
-	rule := footerTopRule(referenceFooterWidth, dark, false)
+	rule := footerTopRule(referenceFooterWidth, dark.Border, dark, false)
 
 	if want := tokenFgSeq(t, dark.Border); !strings.Contains(rule, want) {
 		t.Errorf("footer rule does not carry the border token %q (SGR %q)", dark.Border.Value, want)
@@ -44,7 +44,7 @@ func TestFooterTopRule_UsesBorderToken(t *testing.T) {
 	}
 
 	retired := sgrParams(t, lipgloss.NewStyle().Foreground(lipgloss.Color("#20232E")))
-	frame := renderSessionsFooter(hintsOf(sessionsKeymap()), referenceFooterWidth, dark, false)
+	frame := renderSessionsFooter(hintsOf(sessionsKeymap()), dark.Border, referenceFooterWidth, dark, false)
 	if strings.Contains(frame, retired) {
 		t.Errorf("the retired border.footer shade #20232E (SGR %q) still renders in the footer", retired)
 	}

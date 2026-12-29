@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -29,11 +30,17 @@ var (
 		{Key: foundKeyGlyph, Action: "attach", OfSession: true}, {Key: "↑↓", Action: "navigate"}, {Key: "esc", Action: "clear filter", Attention: true},
 		{Key: snoozeKey, Action: "snooze", OfSession: true},
 	}
-	pickingNoneKeys = []keymapEntry{{Key: openKeyGlyph, Action: "open"}, {Key: "esc", Action: "cancel"}, {Key: snoozeKey, Action: "snooze"}, {Key: killKey, Action: "kill"}}
-	pickingKeys     = slices.Concat([]keymapEntry{
-		{Key: "↑↓", Action: "navigate"}, {Key: "m", Action: "toggle", OfSession: true}, {Key: previewKeyGlyph, Action: "preview", OfSession: true},
-	}, pickingNoneKeys)
+	pickingKeys = []keymapEntry{
+		{Key: openKeyGlyph, Action: "open"}, {Key: snoozeKey, Action: "snooze"}, {Key: killKey, Action: "kill"},
+		{Key: "m", Action: "toggle", OfSession: true}, {Key: previewKeyGlyph, Action: "preview", OfSession: true},
+		{Key: "esc", Action: "cancel"}, {Key: "↑↓", Action: "navigate"},
+	}
+	// pickingNoRowKeys are those of them for where the one group shown has no session.
+	pickingNoRowKeys = []string{openKeyGlyph, snoozeKey, killKey, "esc"}
 )
+
+// pickedKeys are those that act on the sessions picked, whatever the line.
+var pickedKeys = []string{openKeyGlyph, snoozeKey, killKey}
 
 // foundKeyGlyph is openKeyGlyph as the lines of a filter have it.
 const foundKeyGlyph = "↵"
@@ -68,13 +75,24 @@ func (m Model) keysForNow() []keymapEntry {
 	case m.emptyAlone() != "":
 		return m.keysForNoRow()
 	case m.multiSelectMode:
-		return m.workingHere(pickingKeys)
+		return m.counted(m.workingHere(pickingKeys))
 	case m.finding():
 		return m.working(foundKeys)
 	case m.sessionListMode == prefs.ModeByGroup:
 		return reworded(m.workingHere(keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys)), map[string]string{"e": "set group"})
 	}
 	return m.workingHere(keysNamed(m.sessionsHelpKeymap(), footerKeys))
+}
+
+// counted is entries with how many of the sessions picked each key for them acts on.
+func (m Model) counted(entries []keymapEntry) []keymapEntry {
+	words := map[string]string{}
+	for _, e := range entries {
+		if slices.Contains(pickedKeys, e.Key) && len(m.selectedSessions) > 0 {
+			words[e.Key] = fmt.Sprintf("%s %d", e.Action, m.worksOnPicked(e.Key))
+		}
+	}
+	return reworded(entries, words)
 }
 
 // working is entries but for those that do nothing on the line under the cursor.
@@ -106,10 +124,9 @@ func (m Model) worksHere(e keymapEntry) bool {
 	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
 		_, onHeading := m.highlighted().(HeadingItem)
 		return !onHeading
-	case m.multiSelectMode && e.Key == openKeyGlyph:
-		return m.opensPicked()
-	case m.multiSelectMode && (e.Key == snoozeKey || e.Key == killKey):
-		return !m.burstPending && slices.ContainsFunc(m.pickedSessions(), func(s Session) bool { return m.worksOn(e.Key, s) })
+	case m.multiSelectMode && slices.Contains(pickedKeys, e.Key):
+		// With none picked ⏎ ends the pick.
+		return m.worksOnPicked(e.Key) > 0 || e.Key == openKeyGlyph && len(m.selectedSessions) == 0
 	}
 	if !e.OfSession {
 		return true
@@ -126,7 +143,7 @@ func (m Model) worksHere(e keymapEntry) bool {
 // one group shown has no session.
 func (m Model) keysForNoRow() []keymapEntry {
 	if m.multiSelectMode {
-		return m.working(pickingNoneKeys)
+		return m.counted(m.working(keysNamed(pickingKeys, pickingNoRowKeys)))
 	}
 	return keysNamed(m.sessionsHelpKeymap(), emptyGroupKeys)
 }
@@ -150,11 +167,11 @@ func keysNamed(keymap []keymapEntry, keys []string) []keymapEntry {
 func (m Model) sessionsFooter() string {
 	w, th := m.contentWidth(), m.themeState.active
 	if m.sessionList.SettingFilter() {
-		return renderFooter(m.typingHints(), nil, w, th, m.colourless)
+		return renderFooter(m.typingHints(), nil, m.ruleColour(), w, th, m.colourless)
 	}
 	entries := m.footerEntries()
 	if m.multiSelectMode {
-		return renderFooter(hintsOf(entries), nil, w, th, m.colourless)
+		return renderFooter(hintsOf(entries), nil, m.ruleColour(), w, th, m.colourless)
 	}
 	hints := hintsOf(entries)
 	if m.noGroupsYet() {
@@ -163,13 +180,13 @@ func (m Model) sessionsFooter() string {
 			hints[i].stays = hints[i].stays || e.Key == groupsKey
 		}
 	}
-	return renderSessionsFooter(hints, w, th, m.colourless)
+	return renderSessionsFooter(hints, m.ruleColour(), w, th, m.colourless)
 }
 
 // renderSessionsFooter is the footer of hints, the help key at its right.
-func renderSessionsFooter(hints []footerHint, w int, th theme.Theme, colourless bool) string {
+func renderSessionsFooter(hints []footerHint, rule theme.Token, w int, th theme.Theme, colourless bool) string {
 	help := []inkedText{{plain(accentPrimary), helpKey}, {plain(textMuted), " help"}}
-	return renderFooter(hints, help, w, th, colourless)
+	return renderFooter(hints, help, rule, w, th, colourless)
 }
 
 // footerHint is a key and what it does as the footer draws them. One that stays, as the
@@ -205,9 +222,9 @@ func (m Model) typingHints() []footerHint {
 	return hints
 }
 
-// renderFooter is a footer's rule and its row, hints from its left as far as there is
-// room, and help at its right, which is the last to go.
-func renderFooter(hints []footerHint, help []inkedText, w int, th theme.Theme, colourless bool) string {
+// renderFooter is a footer's rule, coloured rule, and its row, hints from its left as far
+// as there is room, and help at its right, which is the last to go.
+func renderFooter(hints []footerHint, help []inkedText, rule theme.Token, w int, th theme.Theme, colourless bool) string {
 	drawn := func(parts []inkedText) string {
 		var b strings.Builder
 		for _, p := range parts {
@@ -221,7 +238,7 @@ func renderFooter(hints []footerHint, help []inkedText, w int, th theme.Theme, c
 	}
 	said := footerFitting(hints, room)
 	row := assembleRightAnchoredRow(drawn(said), cellsOf(said), drawn(help), cellsOf(help), w, th, colourless)
-	return lipgloss.JoinVertical(lipgloss.Left, footerTopRule(w, th, colourless), row)
+	return lipgloss.JoinVertical(lipgloss.Left, footerTopRule(w, rule, th, colourless), row)
 }
 
 // footerFitting is hints with a dot between them, where room has the cells for them all.

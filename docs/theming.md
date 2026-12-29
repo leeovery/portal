@@ -251,7 +251,7 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the mark of a session picked, a focused field's label and box, the bar of a notice that warns of nothing, the active page dot, the loading bar. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the mark of a session picked, the title and footer rules while you pick, a focused field's label and box, the bar of a notice that warns of nothing, the active page dot, the loading bar. |
 | `accent.key` | The keys named in the footer, the help and the cards, but for `?`. |
 | `accent.mode` | The preview's frame and its `◉ preview`, and something under way: a working session, the loading step in progress. |
 | `accent.attention` | The warm one. A session asking you something, what you type to filter by and what matched, how many sessions are hidden, a warning's bar, the `⚠` warning glyph, a box being typed in. What matched is drawn on the selected row too, so tune this value against `bg.selection` as well as `canvas`. |
@@ -268,7 +268,7 @@ Backgrounds, the one border role, and the text that sits on a tint.
 | `bg.selection` | The tint behind the selected row, the order in use, and a notice that warns of nothing. |
 | `bg.attention` | The band behind a warning flash. |
 | `bg.subtle` | A low neutral fill — the unfilled part of the loading bar. Nothing is drawn on top of it. |
-| `border` | One role for every rule and frame: the title rule, the footer rule, modal panel frames, and edit-modal chips. |
+| `border` | One role for every rule and frame: the title rule and the footer rule (but not while you pick sessions), modal panel frames, and edit-modal chips. |
 | `text.on-attention` | The message inside a warning flash. Choose it to read against `bg.attention`, the tint it sits on. |
 
 ## Example theme

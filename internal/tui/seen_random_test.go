@@ -267,11 +267,16 @@ func (w *walk) readHeader() header {
 func (w *walk) footOf() []footKey {
 	shown := idOf(w.highlighted()).key
 	asleep := slices.ContainsFunc(w.Model.sessions, func(s Session) bool { return s.Name == shown && s.Asleep })
-	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.signpost.watching, len(w.selectedSessions), asleep, w.ending(shown, openKeyGlyph) != nil)
+	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.signpost.watching, len(w.selectedSessions), asleep, w.ending(shown, openKeyGlyph) != nil, w.markedGoing())
 	if _, read := w.foots[row]; !read {
 		w.foots[row] = w.readFoot()
 	}
 	return w.foots[row]
+}
+
+// markedGoing is whether any session marked is on its way out, which leaves Enter none to open.
+func (w *walk) markedGoing() bool {
+	return slices.ContainsFunc(w.orderedMarkedSessions(), func(name string) bool { return w.ending(name, openKeyGlyph) != nil })
 }
 
 func (w *walk) readFoot() []footKey {

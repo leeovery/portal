@@ -38,7 +38,7 @@ func renderThemePanel(p themePanel, height int, th theme.Theme, colourless bool)
 // page's fallback.
 func themePanelHeaderBlock(shape themePanelHeaderShape, width int, th theme.Theme, colourless bool) []string {
 	rows := make([]string, shape.rows)
-	rows[shape.ruleRow] = ruleOfWidth(width, th, colourless)
+	rows[shape.ruleRow] = ruleOfWidth(width, th.Border, th, colourless)
 	rows[shape.labelRow] = headerStyle(th.AccentMode, th, colourless).Bold(true).
 		Render(themePanelHeaderLabel)
 	return rows

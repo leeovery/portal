@@ -15,9 +15,9 @@ const (
 	footerEntrySeparator = " · "
 )
 
-func footerTopRule(w int, th theme.Theme, colourless bool) string {
+func footerTopRule(w int, colour theme.Token, th theme.Theme, colourless bool) string {
 	rule := strings.Repeat(footerRuleGlyph, w)
-	return headerStyle(th.Border, th, colourless).Render(rule)
+	return headerStyle(colour, th, colourless).Render(rule)
 }
 
 // `? help` is the escape hatch that makes every dropped entry recoverable, so

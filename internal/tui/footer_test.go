@@ -22,7 +22,7 @@ func footerVisible(s string) string {
 
 func TestSessionsFooter_TokenColours(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
-		footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), th.Border, referenceFooterWidth, th, false)
 		for _, tok := range []theme.Token{th.AccentKey, th.TextMuted, th.Border} {
 			if seq := tokenFgSeq(t, tok); !strings.Contains(footer, seq) {
 				t.Errorf("footer missing %s %q", tok.Name, seq)
@@ -38,7 +38,7 @@ func TestSessionsFooter_TokenColours(t *testing.T) {
 }
 
 func TestSessionsFooter_ColourlessDropsHueAndCanvas(t *testing.T) {
-	footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), referenceFooterWidth, testDarkTheme(t), true)
+	footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), testDarkTheme(t).Border, referenceFooterWidth, testDarkTheme(t), true)
 	if !strings.Contains(footerVisible(footer), wantSessionsFooterCluster) {
 		t.Errorf("colourless footer reads %q, want the same keys", footerVisible(footer))
 	}
@@ -79,7 +79,7 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 			m.history = newPreviewHistory(keymapParityHistory{})
 			m.preview.open(true)
 		}, "↵ attach · ↑↓ navigate · esc close preview · z snooze"},
-		"picking": {func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · m toggle · ␣ preview · ⏎ open · esc cancel"},
+		"picking": {func(m *Model) { m.multiSelectMode = true }, "⏎ open · m toggle · ␣ preview · esc cancel · ↑↓ navigate"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := at(t, tt.change); got != tt.want {
@@ -205,14 +205,14 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 		{"folded", 108, groupLine("acme"), func(m *Model) { m.setFolded(groupLine("acme"), true) }, "⏎ unfold · / filter · s switch view · n new · t theme · g groups · h hide"},
 		{"a state's", 108, stateAsleep.line(), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
 		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide"},
-		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · ⏎ open · esc cancel"},
+		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "⏎ open · esc cancel · ↑↓ navigate"},
 		{"every group hidden, the preview open", 108, lineID{}, func(m *Model) {
 			m.preview.open(true)
 			m.sessions = without(m.sessions, "spare")
 			m.catalog = m.catalog.GroupHidden("acme", true)
 			m.rebuildSessionList()
 		}, "/ filter · ␣ close preview · s switch view · n new · t theme · g groups"},
-		{"in a pick, the preview open", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true; m.preview.open(true) }, "↑↓ navigate · ⏎ open · esc close preview"},
+		{"in a pick, the preview open", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true; m.preview.open(true) }, "⏎ open · esc close preview · ↑↓ navigate"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := foldedList(t, tt.width)
@@ -349,7 +349,7 @@ func TestFinding_TheKeysItsFootersNameWork(t *testing.T) {
 
 func TestSessionsFooter_PaintsCanvasNoEdgeBleed(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		footer := renderSessionsFooter(hintsOf(sessionsKeymap()), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(hintsOf(sessionsKeymap()), th.Border, referenceFooterWidth, th, false)
 		if seq := canvasSeq(t, th); !strings.Contains(footer, seq) {
 			t.Errorf("footer does not paint the canvas background sequence %q:\n%s", seq, footer)
 		}
@@ -368,7 +368,7 @@ func TestSessionsFooterHeight_SubtractedFromListBudget(t *testing.T) {
 	m.termHeight = h
 	m.applySessions(sessions)
 
-	if got := lipgloss.Height(renderSessionsFooter(nil, w, testDarkTheme(t), false)); footerRows != 2 || got != footerRows {
+	if got := lipgloss.Height(renderSessionsFooter(nil, testDarkTheme(t).Border, w, testDarkTheme(t), false)); footerRows != 2 || got != footerRows {
 		t.Errorf("the footer is %d rows and %d are reserved, want 2 (its rule and one row of keys)", got, footerRows)
 	}
 

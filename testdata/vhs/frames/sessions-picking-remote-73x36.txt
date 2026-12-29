@@ -33,4 +33,4 @@
     ⏾ cost alert overnight             harbour/infra               1d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ↑↓ navigate · m toggle · ␣ preview · esc cancel · z snooze · k kill
+  z snooze 2 · k kill 2 · m toggle · ␣ preview · esc cancel · …

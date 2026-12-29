@@ -4,6 +4,7 @@ import (
 	"maps"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 // pruneSelectionToLiveSessions unmarks each session no longer listed.
@@ -53,9 +54,14 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// opensPicked reports whether Enter in a pick does what it is for: with two or more
-// marked it needs windows, which Portal can't open in every terminal.
-func (m Model) opensPicked() bool { return len(m.selectedSessions) < 2 || !m.DetectUnsupported() }
+// ruleColour is the colour of the page's two rules, the one under its header and the one over
+// its footer: that of the marks while sessions are picked.
+func (m Model) ruleColour() theme.Token {
+	if m.multiSelectMode {
+		return m.themeState.active.AccentPrimary
+	}
+	return m.themeState.active.Border
+}
 
 // exitMultiSelect ends the pick. A prompt over it that has closed uncovers the list as it
 // was in the pick, since its end changes what the header names, and maybe the bands.

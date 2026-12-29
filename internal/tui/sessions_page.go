@@ -402,7 +402,7 @@ func (m Model) viewSessionList() string {
 	if m.previewForm() == previewWhole {
 		return m.viewWholePreview()
 	}
-	rows := []string{headerBlockUnder(m.sessionsHeader(), width, th, m.colourless)}
+	rows := []string{headerBlockUnder(m.sessionsHeader(), m.ruleColour(), width, th, m.colourless)}
 	if slot := m.renderSessionBandSlot(); slot != "" {
 		rows = append(rows, slot)
 	}

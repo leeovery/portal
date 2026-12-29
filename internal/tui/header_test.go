@@ -15,7 +15,7 @@ import (
 func headerAt(w int, th theme.Theme, colourless bool) string {
 	caret := headerStyle(th.AccentPrimary, th, colourless).Bold(true)
 	band := headerRow(headerWordmark(w, caret, th, colourless), "", w, th, colourless)
-	return headerBlockUnder(band, w, th, colourless)
+	return headerBlockUnder(band, th.Border, w, th, colourless)
 }
 
 func TestHeaderBlock_RendersWordmarkCaretRule(t *testing.T) {
@@ -104,7 +104,7 @@ func TestHeaderBlock_BlankRowsPaintCanvas(t *testing.T) {
 func TestHeaderBlock_SeparatorRule(t *testing.T) {
 	const w = 80
 	header := headerAt(w, testDarkTheme(t), false)
-	rule := headerSeparatorRule(w, testDarkTheme(t), false)
+	rule := headerSeparatorRule(w, testDarkTheme(t).Border, testDarkTheme(t), false)
 	if got := lipgloss.Height(rule); got != 1 {
 		t.Errorf("separator rule height = %d, want 1 (single full-width heavy rule matching the frame)", got)
 	}

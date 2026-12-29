@@ -77,6 +77,22 @@ func (m Model) worksOn(key string, s Session) bool {
 	return m.ending(s.Name, key) == nil && (key != snoozeKey || !s.Asleep)
 }
 
+// worksOnPicked is how many of the sessions picked key would act on now. Enter opens every
+// one or none: none with one on its way out, nor where two or more need windows that Portal
+// can't open. Neither of the others acts while windows open.
+func (m Model) worksOnPicked(key string) int {
+	picked := m.pickedSessions()
+	useful := len(slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.worksOn(key, s) }))
+	blocked := m.burstPending
+	if key == openKeyGlyph {
+		blocked = useful < len(picked) || useful > 1 && m.DetectUnsupported()
+	}
+	if blocked {
+		return 0
+	}
+	return useful
+}
+
 // actOnPicked does what key does to the sessions picked. A burst still to begin is
 // dropped, or its windows would open behind the prompt.
 func (m Model) actOnPicked(key string) (Model, tea.Cmd) {
