@@ -24,7 +24,8 @@ var openTargetPins = map[string]resolver.Domain{
 	"-p": resolver.DomainPath, "--path": resolver.DomainPath,
 	"-z": resolver.DomainZoxide, "--zoxide": resolver.DomainZoxide,
 	"-a": resolver.DomainAlias, "--alias": resolver.DomainAlias,
-	"-e": "", "--exec": "",
+	"--" + resumingFlag: resolver.DomainResuming,
+	"-e":                "", "--exec": "",
 	"-f": "", "--filter": "",
 	"--ack": "", "--cwd-file": "",
 }

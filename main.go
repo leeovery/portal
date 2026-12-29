@@ -79,15 +79,15 @@ func run() (code int) {
 }
 
 // loggedFailure is err as the exit marker carries it: nothing for one whose exit
-// code alone answers, as current's outside a session is, and a fatal with the
-// cause its message leaves out.
+// code alone answers, as current's outside a session is, one with no word of a
+// resume command in it, and a fatal with the cause its message leaves out.
 func loggedFailure(err error) error {
 	if cmd.IsSilentExitError(err) {
 		return nil
 	}
 	fatal, ok := errors.AsType[*bootstrap.FatalError](err)
 	if !ok || fatal.Cause == nil || strings.Contains(err.Error(), fatal.Cause.Error()) {
-		return err
+		return cmd.LoggedFailure(err)
 	}
 	return fmt.Errorf("%w (%w)", err, fatal.Cause)
 }

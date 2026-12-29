@@ -103,6 +103,10 @@ Domain pins skip the precedence chain and force a single domain:
   -p, --path      mint a new session at the given directory (must exist)
   -a, --alias     mint a new session at the given alias key or key glob
   -z, --zoxide    mint a new session at zoxide's best match
+      --resuming  attach the session whose resume command has <word> as one of
+                  its words, such as a conversation's id (never mints); one that
+                  is asleep is brought back first. Of several, a running one comes
+                  before one that is asleep, then the one used last
 
   -f, --filter    skip resolution and open the picker pre-filtered by <text>
                   (mutually exclusive with a target and every domain pin)
@@ -236,7 +240,7 @@ func validateFilterFlag(cmd *cobra.Command, destination string) error {
 		return nil
 	}
 	if destination != "" || anyOpenDomainPin(cmd) {
-		return NewUsageError("cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a)")
+		return NewUsageError("cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a/--resuming)")
 	}
 	if filterVal, _ := cmd.Flags().GetString("filter"); filterVal == "" {
 		return NewUsageError("-f/--filter value must not be empty")
@@ -246,13 +250,15 @@ func validateFilterFlag(cmd *cobra.Command, destination string) error {
 
 // openDomainPinFlags order is load-bearing: it is the precedence the RunE
 // dispatch loop short-circuits in.
-var openDomainPinFlags = []string{"session", "path", "alias", "zoxide"}
+var openDomainPinFlags = []string{"session", "path", "alias", "zoxide", resumingFlag}
 
 var pinResolvers = map[string]func(*resolver.QueryResolver, string) (resolver.QueryResult, error){
 	"session": (*resolver.QueryResolver).ResolveSessionPin,
 	"path":    (*resolver.QueryResolver).ResolvePathPin,
 	"alias":   (*resolver.QueryResolver).ResolveAliasPin,
 	"zoxide":  (*resolver.QueryResolver).ResolveZoxidePin,
+
+	resumingFlag: resolveResumingPin,
 }
 
 func resolvePinAndOpen(cmd *cobra.Command, flag string, resolve func(*resolver.QueryResolver, string) (resolver.QueryResult, error), command []string) error {
@@ -667,7 +673,11 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 }
 
 func buildQueryResolver(cmd *cobra.Command) (*resolver.QueryResolver, error) {
-	return queryResolverOver(resolverSessions(cmd), resolverKept(cmd))
+	qr, err := queryResolverOver(resolverSessions(cmd), resolverKept(cmd))
+	if err != nil {
+		return nil, err
+	}
+	return qr.WithResuming(resumingSessions{ctx: cmd.Context(), list: listForResuming(cmd.Context())}), nil
 }
 
 // queryResolverOver is the one resolver a target goes through, over sessions
@@ -789,6 +799,7 @@ func init() {
 	openCmd.Flags().StringP("path", "p", "", "mint a new session at the given directory (path-domain; dir must exist)")
 	openCmd.Flags().StringP("alias", "a", "", "mint a new session at the given alias key or key glob (alias-domain)")
 	openCmd.Flags().StringP("zoxide", "z", "", "mint a new session at zoxide's best match (zoxide-domain; explicit error if zoxide is not installed)")
+	openCmd.Flags().String(resumingFlag, "", "attach the session whose resume command has this `word`, whole (never mints); one that is asleep is brought back first")
 	openCmd.Flags().String("ack", "", "internal: <batch>:<token> — a spawned window's receipt, written once its attach begins")
 	_ = openCmd.Flags().MarkHidden("ack")
 	openCmd.Flags().String(cwdFileFlag, "", "internal: a file to write, as Portal exits, the directory of the last session it left, for the shell to change to")
@@ -803,6 +814,7 @@ func init() {
 	_ = openCmd.RegisterFlagCompletionFunc("alias", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return completeAliasKeys(toComplete)
 	})
+	_ = openCmd.RegisterFlagCompletionFunc(resumingFlag, cobra.NoFileCompletions)
 
 	rootCmd.AddCommand(openCmd)
 }

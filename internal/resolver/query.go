@@ -89,6 +89,7 @@ func (v *OSDirValidator) Exists(path string) bool {
 type QueryResolver struct {
 	sessions     SessionLister
 	kept         KeptLookup
+	resuming     ResumeLookup
 	aliases      AliasLookup
 	zoxide       ZoxideQuerier
 	dirValidator DirValidator

@@ -126,16 +126,41 @@ func computeTook() time.Duration {
 	return time.Since(startTime)
 }
 
+// withheldFlag takes a word of a session's resume command, which may be part of a
+// secret.
+const withheldFlag = "--resuming"
+
 // Args renders a command's arguments for a process line. What follows a -- is a
-// command of the user's own, which may hold anything, so it is only counted.
+// command of the user's own, which may hold anything, so it is only counted, as
+// is the value of withheldFlag.
 func Args(args []string) string {
+	own, command := args, []string(nil)
 	dash := slices.Index(args, "--")
-	if dash < 0 {
-		return shellquote.Readable(args)
+	if dash >= 0 {
+		own, command = args[:dash+1], args[dash+1:]
 	}
-	counted := fmt.Sprintf("%d arguments", len(args)-dash-1)
-	if len(args)-dash == 2 {
-		counted = "1 argument"
+
+	var parts []string
+	for i := 0; i < len(own); i++ {
+		name, _, inline := strings.Cut(own[i], "=")
+		if name != withheldFlag {
+			parts = append(parts, shellquote.Readable(own[i:i+1]))
+			continue
+		}
+		parts = append(parts, withheldFlag, counted(1))
+		if !inline {
+			i++
+		}
 	}
-	return shellquote.Readable(args[:dash+1]) + " (" + counted + ")"
+	if dash >= 0 {
+		parts = append(parts, counted(len(command)))
+	}
+	return strings.Join(parts, " ")
+}
+
+func counted(n int) string {
+	if n == 1 {
+		return "(1 argument)"
+	}
+	return fmt.Sprintf("(%d arguments)", n)
 }
