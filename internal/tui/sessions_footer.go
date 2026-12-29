@@ -70,6 +70,8 @@ func reworded(entries []keymapEntry, words map[string]string) []keymapEntry {
 
 func (m Model) keysForNow() []keymapEntry {
 	switch {
+	case m.sessionListEmpty() && m.multiSelectMode:
+		return keysNamed(pickingKeys, []string{"esc"})
 	case m.sessionListEmpty():
 		return keysNamed(m.sessionsHelpKeymap(), emptyListKeys)
 	case m.emptyAlone() != "":

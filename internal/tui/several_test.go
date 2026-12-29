@@ -523,6 +523,23 @@ func TestTheFooterOfAPickFollowsTheList(t *testing.T) {
 	}
 }
 
+// Every session ending elsewhere leaves a pick with nothing to act on, and only its end.
+func TestTheFooterOfAPickWhoseListEmptied(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Idle, time.Hour)}, project.Catalog{})
+	m, _ = pressKeys(m, press('m'))
+	m.applySessions(nil)
+	if got := ansi.Strip(m.sessionsFooter()); !strings.HasSuffix(strings.TrimRight(got, " "), "\nesc cancel") {
+		t.Errorf("the footer is %q, want esc alone", got)
+	}
+	m, _ = pressKeys(m, keyEsc)
+	if m.multiSelectMode {
+		t.Error("esc left the pick on")
+	}
+	if got := ansi.Strip(m.sessionsFooter()); !strings.Contains(got, "n new") {
+		t.Errorf("with the pick over the footer is %q, want the empty list's", got)
+	}
+}
+
 // On a phone the keys for those picked, the toggle and the way out all keep their place,
 // at two figures each too.
 func TestTheFooterOfAPickOnAPhone(t *testing.T) {
