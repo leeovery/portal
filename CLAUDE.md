@@ -90,7 +90,8 @@ Commands reach zmx through `cmd/backend.go` (`withBackendDeps` in tests; `userSe
 
 ### Commands
 
-- **`open`** (`cmd/open.go`; the `x` shell function from `portal init`) — the main entry. A bare positional runs the resolution chain: exact session → asleep session → glob → path → alias → zoxide. It creates or attaches. `-s/-p/-a/-z` pin one domain and hard-fail on a miss; `-f` opens the picker pre-filtered; no args opens the picker.
+- **`open`** (`cmd/open.go`; the `x` shell function from `portal init`) — the main entry. A bare positional runs the resolution chain: exact session → asleep session → glob → path → alias → zoxide. It creates or attaches. `-s/-p/-a/-z` and `--resuming` pin one domain and hard-fail on a miss; `-f` opens the picker pre-filtered; no args opens the picker.
+  - `--resuming <word>` (`cmd/open_resuming.go`) pins the session whose resume command has that word, whole, as `shellquote.Words` splits it; `start` takes it too. Unlike the resolver's other reads, a read of the sessions or of `hooks.json` that fails is said as what it is, never as a miss. A running session whose program has ended isn't one, even where its command is kept: `hookowner.EndedIn` says so, never `LeftIn`, which answers whether a command may go. Neither the command nor the word goes to the log: `log.Args` counts the word, and an error that says it is a `WordError`, which `LoggedFailure` keeps out of the exit marker.
   - A positional starting with `/` and holding no further `/` is the **search form** (`resolver.IsSearchSigil`, `cmd/open_search.go`): never resolved, composes with nothing.
   - An **asleep** session is one saved but not running (`restore.Kept`, the one rule of it). It is brought back under `bootstrap.lock`, judged again there, then attached (`cmd/open_kept.go`), its command waiting for that attach (see Sleeping sessions). A glob matches running and asleep sessions alike.
   - Two or more targets, or a glob that may expand to two, run the multi-target burst (`cmd/open_burst*.go`), as the picker's `m` does. The hidden `--ack` marks a window a burst spawned: it resolves its one target exactly and never bursts again.
@@ -160,7 +161,7 @@ What each holds, and what a caller must know. The mechanics are in each package'
 | `prefs` | `prefs.json` leaf store (the session list's order and folds, theme keys, `resume_mode`, `keys`). |
 | `hooks` | `hooks.json` store with its `hooks.json.lock` sidecar and the staleness rule, `StaleKeys`. |
 | `hookinput` | A resume command filled in from the JSON a program's hook is handed, each `{name}` quoted for the shell. It knows no program and none of their members. |
-| `hookowner` | Whose resume command it is, judged from the process table: the lineage above a hook, whether it may replace the command stored, whether its program was left, and the folder that program works in. `LeftIn` and `WorkDirIn` ask of one session by name. See Resume hooks. |
+| `hookowner` | Whose resume command it is, judged from the process table: the lineage above a hook, whether it may replace the command stored, whether its program was left, and the folder that program works in. `LeftIn`, `EndedIn` and `WorkDirIn` ask of one session by name. See Resume hooks. |
 | `hooksweep` | The hook-staleness cycle the daemon runs hourly on idle ticks and doctor counts, with its closed stand-down reasons. |
 | `log` | Sole owner of logging (see Logging). |
 | `xdg` | Config path resolution, per-file identity (`ConfigFileID`, `ConfigDirID`), and `Variables`, every variable a Portal path resolves from, with where each puts it (`Places`). |

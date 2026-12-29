@@ -162,6 +162,20 @@ func (j Judge) LeftIn(b backend.Backend, store *hooks.Store) func(ctx context.Co
 	}
 }
 
+// EndedIn reports whether the program of a session's resume command has ended in
+// this life of the session, by the session's name. It is LeftIn but for a command
+// marked kept, which says only that its going removes nothing: its program has
+// ended all the same.
+func (j Judge) EndedIn(b backend.Backend, store *hooks.Store) func(ctx context.Context, session string) (bool, error) {
+	return func(ctx context.Context, session string) (bool, error) {
+		held, s, err := read(ctx, b, store, session)
+		if err != nil {
+			return false, fmt.Errorf("tell whether the program of session %q has ended: %w", session, err)
+		}
+		return j.Left(ownerIn(held, session), s.Created)
+	}
+}
+
 // FindWork is the directory to reopen each of sessions in, as b listed them,
 // and what has its terminal, by name.
 //

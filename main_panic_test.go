@@ -27,6 +27,9 @@ func TestRun_WritesOneTerminalMarker(t *testing.T) {
 			marker: "exit", level: slog.LevelInfo, code: 1, attr: "error", wantValue: "no session found: api"},
 		{name: "a refused command", execute: func() error { return cmd.NewUsageError("bad usage") },
 			marker: "exit", level: slog.LevelInfo, code: 2, attr: "error", wantValue: "bad usage"},
+		{name: "an error with a word of a resume command in it, less the word",
+			execute: func() error { return fmt.Errorf("start: %w", cmd.WordError{Err: errors.New("no session has 3f9c-11")}) },
+			marker:  "exit", level: slog.LevelInfo, code: 1, attr: "error", wantValue: "nothing found for a word given to --resuming"},
 		{name: "a fatal whose message leaves out its cause",
 			execute: func() error {
 				return bootstrap.NewFatal("Portal can't use this zmx.", errors.New("session api-x1 speaks protocol 2, and is left running"))

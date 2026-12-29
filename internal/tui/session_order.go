@@ -92,10 +92,12 @@ func (a *arrangement) putUnderHeadings(rows []SessionItem, headingOf func(Sessio
 	}
 }
 
-// byRecency puts the session whose state changed last first, and one that can't
-// be told after them all.
-func byRecency(a, b SessionItem) int {
-	return cmp.Or(b.Session.since().Compare(a.Session.since()), byName(a, b))
+func byRecency(a, b SessionItem) int { return CompareRecent(a.Session, b.Session) }
+
+// CompareRecent puts the session whose state changed last first, and one that
+// can't be told after them all.
+func CompareRecent(a, b Session) int {
+	return cmp.Or(b.since().Compare(a.since()), compareShown(a, b))
 }
 
 func sessionItems(rows []SessionItem) []list.Item {

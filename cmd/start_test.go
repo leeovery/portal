@@ -393,6 +393,7 @@ func TestStart_AMissStartsNothing(t *testing.T) {
 		{"no session of the name", []string{"-s", "ap"}, "No session found: ap"},
 		{"a session pin never makes one of a folder's name", []string{"-s", "proj"}, "No session found: proj"},
 		{"no session a pattern matches", []string{"-s", "web-*"}, "web-*"},
+		{"no resume command with the word", []string{"--resuming", "3f9c-11"}, "No session found whose resume command has the word 3f9c-11"},
 		{"no folder", []string{"-p", "/work/gone"}, "/work/gone"},
 		{"no alias", []string{"-a", "nope"}, "nope"},
 		{"an alias whose folder is gone", []string{"-a", "gone"}, "/work/gone"},
@@ -562,6 +563,8 @@ func TestStart_RefusesAMistakenLine(t *testing.T) {
 		{"a search", []string{"/api"}, "-p /api"},
 		{"an empty target", []string{""}, "target is empty"},
 		{"an empty pin", []string{"-p", " "}, "target is empty"},
+		{"a pin of nothing at all", []string{"-p", ""}, "target is empty"},
+		{"an empty word", []string{"--resuming", ""}, "target is empty"},
 		{"no command after --", []string{"proj", "--"}, "no command after --"},
 		{"an empty label", []string{"proj", "--label", ""}, "--label is empty"},
 		{"an unprintable label", []string{"proj", "--label", "a\tb"}, sessionindex.ErrLabelUnprintable.Error()},
@@ -775,7 +778,11 @@ func TestStart_HelpNamesItsFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pin := range startPins {
-		if want := fmt.Sprintf("-%s, --%s", pin.short, pin.flag); !strings.Contains(stdout.String(), want) {
+		want := "--" + pin.flag
+		if pin.short != "" {
+			want = fmt.Sprintf("-%s, --%s", pin.short, pin.flag)
+		}
+		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("--help names no %q", want)
 		}
 	}

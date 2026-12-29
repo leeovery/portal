@@ -47,7 +47,7 @@ A directory always gets a new session, even one with a session running in it alr
 
 To have a session running with no terminal on it, make it or bring it back with [`xctl start`](commands.md#xctl-start).
 
-A flag says which kind of target you mean, and nothing else is tried: `-s` a session, `-p` a path, `-a` an alias, `-z` a zoxide query. One that finds nothing fails, and the picker doesn't open. A command given with `-e` or after `--` runs only in a new session: for one that's there already, it's refused. The table is in [Commands](commands.md#x-open).
+A flag says which kind of target you mean, and nothing else is tried: `-s` a session, `-p` a path, `-a` an alias, `-z` a zoxide query, and `--resuming` a session by a word of its resume command. One that finds nothing fails, and the picker doesn't open. A command given with `-e` or after `--` runs only in a new session: for one that's there already, it's refused. The table is in [Commands](commands.md#x-open).
 
 ## Searching your sessions
 

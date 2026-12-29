@@ -61,6 +61,10 @@ func resetRootCmd() {
 		_ = f.Value.Set("")
 		f.Changed = false
 	}
+	if f := openCmd.Flags().Lookup(resumingFlag); f != nil {
+		_ = f.Value.Set("")
+		f.Changed = false
+	}
 	if f := openCmd.Flags().Lookup("ack"); f != nil {
 		_ = f.Value.Set("")
 		f.Changed = false

@@ -74,15 +74,19 @@ type pickerLanding struct {
 	signpost tui.Signpost
 }
 
-// validateOpenArgs refuses a search form beside anything else, a command scoped
-// both ways or scoped emptily, and a filter beside a target or with no text. It
-// runs as open's Args validator because each of those refusals is decided from
-// the arguments alone, and cobra validates args before PersistentPreRunE — so a
-// refused line bootstraps nothing, restores nothing and paints no frame.
+// validateOpenArgs refuses an empty word for --resuming, a search form beside
+// anything else, a command scoped both ways or scoped emptily, and a filter
+// beside a target or with no text. It runs as open's Args validator because each
+// of those refusals is decided from the arguments alone, and cobra validates args
+// before PersistentPreRunE — so a refused line bootstraps nothing, restores
+// nothing and paints no frame.
 //
 // The refusals are tested in a fixed order, so a line colliding several ways
 // always names the same one.
 func validateOpenArgs(cmd *cobra.Command, args []string) error {
+	if err := validateResumingWord(cmd); err != nil {
+		return err
+	}
 	if err := validateSearchFormCollisions(cmd, args); err != nil {
 		return err
 	}
@@ -107,7 +111,7 @@ func validateSearchFormCollisions(cmd *cobra.Command, args []string) error {
 	case cmd.Flags().Changed("filter"):
 		return NewUsageError("cannot use a /term search with -f/--filter")
 	case anyOpenDomainPin(cmd):
-		return NewUsageError("cannot use a /term search with a domain pin (-s/-p/-z/-a)")
+		return NewUsageError("cannot use a /term search with a domain pin (-s/-p/-z/-a/--resuming)")
 	case cmd.Flags().Changed("ack"):
 		return NewUsageError("cannot use a /term search with --ack")
 	}

@@ -414,6 +414,44 @@ func TestLeftInJudgesASessionByItsName(t *testing.T) {
 	})
 }
 
+// A command is kept when its program went at once with others: left by nobody, and
+// ended all the same.
+func TestEndedInTellsOfAKeptCommandsProgram(t *testing.T) {
+	stage := func(t *testing.T) (*table, *backendtest.Fake, *hooks.Store) {
+		tb := chain(running(agent, "agent"), running(hook, "portal"))
+		store, _ := hookstest.StageStore(t, hookstest.Staging{})
+		registration := hooks.Registration{Command: "agent --resume 1", Owner: tb.lineage(t).Owner()}
+		registration.Owner.Kept = true
+		if err := store.Set("api", hooks.EventOnResume, registration, hooks.ViaCLI); err != nil {
+			t.Fatal(err)
+		}
+		return tb, backendtest.New(backend.Session{Name: "api", PID: shell, Created: created}), store
+	}
+
+	t.Run("running, then gone", func(t *testing.T) {
+		tb, fake, store := stage(t)
+		if got, err := tb.judge().EndedIn(fake, store)(t.Context(), "api"); err != nil || got {
+			t.Errorf("EndedIn = %v, %v while it runs; want false", got, err)
+		}
+		tb.end(agent)
+		if got, err := tb.judge().EndedIn(fake, store)(t.Context(), "api"); err != nil || !got {
+			t.Errorf("EndedIn = %v, %v once it has gone; want true", got, err)
+		}
+		if got, err := tb.judge().LeftIn(fake, store)(t.Context(), "api"); err != nil || got {
+			t.Errorf("LeftIn = %v, %v once it has gone; want false, its command kept", got, err)
+		}
+	})
+
+	t.Run("a session that doesn't answer is an error", func(t *testing.T) {
+		tb, fake, store := stage(t)
+		tb.end(agent)
+		fake.StopAnswering("api")
+		if got, err := tb.judge().EndedIn(fake, store)(t.Context(), "api"); got || !errors.Is(err, backend.ErrTimeout) {
+			t.Errorf("EndedIn = %v, %v; want ErrTimeout", got, err)
+		}
+	})
+}
+
 func TestWorkDirInReadsTheProgramsOwnDirectory(t *testing.T) {
 	const (
 		terminal = "/srv/api"

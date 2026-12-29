@@ -1,9 +1,9 @@
 // Package shellquote holds the rule for composing a string a shell will later
-// word-split: quoting one value as exactly one word, and rendering a whole argv
-// as one command line. It depends on the standard library alone, so packages
-// that must not import each other — the restore engine, the session tree and
-// the host-terminal spawn service among them — can each reach the rule without
-// an edge between them.
+// word-split: quoting one value as exactly one word, rendering a whole argv as one
+// command line, and splitting such a line into its words again. It depends on the
+// standard library alone, so packages that must not import each other — the
+// restore engine, the session tree and the host-terminal spawn service among them
+// — can each reach the rule without an edge between them.
 package shellquote
 
 import (
