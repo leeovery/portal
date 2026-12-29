@@ -134,9 +134,11 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		case <-time.After(tui.SeeThroughWait + attachSettle):
 			t.Fatal("Portal outlives its window")
 		}
-		exit, ok := errors.AsType[*exec.ExitError](p.waitErr)
-		if !ok || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGHUP {
-			t.Errorf("Portal ended with %v, want it hung up on", p.waitErr)
+		// The picker gives the kill up as long after the window closed as the signal is let
+		// end Portal, so either may come first.
+		exit, failed := errors.AsType[*exec.ExitError](p.waitErr)
+		if failed && exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGHUP {
+			t.Errorf("Portal ended with %v, want it done or hung up on", p.waitErr)
 		}
 		if after := time.Since(closed); after < tui.SeeThroughWait/2 {
 			t.Errorf("it ended after %s, want it to have waited", after)
