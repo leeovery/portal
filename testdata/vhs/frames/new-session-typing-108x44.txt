@@ -13,7 +13,7 @@
               ├──────────────────────────────────────────────────────────────────────────────┤
               │  / harb█                                                                     │
               ├──────────────────────────────────────────────────────────────────────────────┤
-              │ ▌ api           harbour     ~/Code/harbour/api                          3m   │
+              │   api           harbour     ~/Code/harbour/api                          3m   │
               │   web           harbour     ~/Code/harbour/web                         11m   │
               │   infra         harbour     ~/Code/harbour/infra                       22m   │
               │   workflows     harbour     ~/Code/harbour/workflows                    2h   │

@@ -4,7 +4,7 @@
 
     ▼ ASKING  3
     ? checkout on small screens              orchard/shop                                             1h
-  ▌ ? duplicate invoices                     harbour/api                                              4m
+    ? duplicate invoices                     harbour/api                                              4m
     ? new look for settings                  personal/atelier                                        12m
 
     ▼ WAITING  4

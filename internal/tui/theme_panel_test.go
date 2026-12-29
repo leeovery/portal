@@ -578,7 +578,7 @@ func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	// re-authored footer row or a move of the width ladder shifts that.
 	const contentW, contentH = 104, 20
 
-	footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), contentW, th, false)
+	footer := renderSessionsFooter(hintsOf(sessionsFooterKeys()), th.Border, contentW, th, false)
 	footerLines := strings.Split(ansi.Strip(footer), "\n")
 	keyRow := footerLines[len(footerLines)-1]
 	if !strings.Contains(keyRow, "? help") || !strings.Contains(keyRow, "z snooze") {

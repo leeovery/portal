@@ -276,6 +276,7 @@ func (w *walk) pickActs() {
 	}
 	snoozing := len(verbs) == 2
 	w.say("%s over a pick of %d", key, len(w.selectedSessions))
+	w.requireCounted(key.String(), len(w.usefulOn(w.orderedMarkedSessions(), snoozing)))
 	switch marked := w.orderedMarkedSessions(); len(marked) {
 	case 0:
 		w.send(key)
@@ -328,6 +329,16 @@ func (w *walk) pickActs() {
 	}
 }
 
+// requireCounted holds the footer to naming key with how many of those picked it is of use
+// on, and not at all with none.
+func (w *walk) requireCounted(key string, useful int) {
+	w.Helper()
+	i := slices.IndexFunc(w.footerEntries(), func(e keymapEntry) bool { return e.Key == key })
+	if named := i >= 0; named != (useful > 0) || named && !strings.HasSuffix(w.footerEntries()[i].Action, fmt.Sprintf(" %d", useful)) {
+		w.failf("%s is of use on %d of those picked, and the footer names %v", key, useful, w.footerEntries())
+	}
+}
+
 // asksOf are the sessions the prompt over a pick asks of.
 func (w *walk) asksOf() []string {
 	var names []string
@@ -361,9 +372,10 @@ func (w *walk) confirmSeveral(is frame) {
 		w.asksAgain(left)
 		return
 	}
-	shown := make([]string, len(left))
+	shown := make([]string, len(left)) // As the prompt named each: a label may have changed since.
 	for i, name := range left {
-		shown[i] = w.rowOf(name).DisplayName()
+		of := slices.IndexFunc(w.several.sessions, func(of severalOf) bool { return of.Name == name })
+		shown[i] = w.several.sessions[of].DisplayName()
 	}
 	w.say("y, to %s %v", verb, left)
 	w.send(press('y'))

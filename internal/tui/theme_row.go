@@ -34,6 +34,7 @@ func (i themeRowItem) FilterValue() string { return i.Row.Label() }
 type themeRowDelegate struct {
 	Theme      theme.Theme
 	Colourless bool
+	FaintTint  bool
 	Width      int
 }
 
@@ -134,7 +135,10 @@ func themeRowReason(it themeRowItem, free int) (string, int) {
 }
 
 func (d themeRowDelegate) cursorColumn(bg lipgloss.Style, selected bool) string {
-	return renderLeftBarColumn(bg, d.rowToken(d.Theme.AccentPrimary, true), selected)
+	if hasBar(selected, d.Colourless, d.FaintTint) {
+		return d.rowToken(d.Theme.AccentPrimary, selected).Render(selectorBar) + bg.Render(spaces(leftBarColumnWidth-lipgloss.Width(selectorBar)))
+	}
+	return bg.Render(spaces(leftBarColumnWidth))
 }
 
 // An invalid label is text.subtle, never text.faint — the user must still read

@@ -5,28 +5,28 @@
   ▌ Showing harbour only.
 
     ▼ ASKING  1
-  ● ? duplicate invoices                     api                                                      4m
+  ■ ? duplicate invoices                     api                                                      4m
 
     ▼ WAITING  1
-    ← move secrets out of the cluster        infra                                                   22m
+  □ ← move secrets out of the cluster        infra                                                   22m
 
     ▼ WORKING  2
-    ⠋ sign-in redirects twice                web                                                     11m
-    ⠋ worker shutdown breaks jobs            api                                                      3m ●
+  □ ⠋ sign-in redirects twice                web                                                     11m
+  □ ⠋ worker shutdown breaks jobs            api                                                      3m ●
 
     ▼ IDLE  1
-    · upgrade the engine                     workflows                                                2h
+  □ · upgrade the engine                     workflows                                                2h
 
     ▼ ASLEEP  9
-    ⏾ cost alert overnight                   infra                                                    1d
-    ⏾ dark mode                              web                                                     12d
-    ⏾ new billing page                       web                                                      3d
-    ⏾ nightly export                         workflows                                                8d
-    ⏾ on-call runbook                        docs                                                     4d
-    ⏾ rate limits per key                    api                                                      5d
-    ⏾ resize the node pool                   k8s                                                      2d
-    ⏾ restore drill                          infra                                                    6d
-    ⏾ retry failed webhooks                  api                                                      3d
+  □ ⏾ cost alert overnight                   infra                                                    1d
+  □ ⏾ dark mode                              web                                                     12d
+  □ ⏾ new billing page                       web                                                      3d
+  □ ⏾ nightly export                         workflows                                                8d
+  □ ⏾ on-call runbook                        docs                                                     4d
+  □ ⏾ rate limits per key                    api                                                      5d
+  □ ⏾ resize the node pool                   k8s                                                      2d
+  □ ⏾ restore drill                          infra                                                    6d
+  □ ⏾ retry failed webhooks                  api                                                      3d
 
 
 
@@ -41,4 +41,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ↑↓ navigate · m toggle · ␣ preview · ⏎ open · esc cancel · z snooze · k kill
+  ⏎ open 2 · z snooze 2 · k kill 2 · m toggle · ␣ preview · esc cancel · ↑↓ navigate

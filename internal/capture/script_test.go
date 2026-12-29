@@ -136,7 +136,7 @@ func TestTheListAndThePreviewFollowAScript(t *testing.T) {
 			t.Fatalf("previewed, the screen is\n%s\nwant it working, its script's screen beside it", screen)
 		}
 		p.until(offset(2) + 2*lookEvery)
-		screen := p.screen()
+		screen := p.highlighted()
 		if !strings.Contains(screen, "ASKING  1") || !strings.Contains(screen, `asks`) || !strings.Contains(screen, "▌ ? alpha") {
 			t.Fatalf("as it asks, the screen is\n%s\nwant it asking, highlighted, its preview with it", screen)
 		}

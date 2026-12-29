@@ -56,26 +56,26 @@ func headerWordmarkFor(width int) string {
 }
 
 // The panel's rule shares the page header's lane, so it renders here too — a
-// change of glyph or token must move both.
-func ruleOfWidth(w int, th theme.Theme, colourless bool) string {
+// change of glyph must move both.
+func ruleOfWidth(w int, colour theme.Token, th theme.Theme, colourless bool) string {
 	rule := strings.Repeat(headerRuleGlyph, max(w, 0))
-	return headerStyle(th.Border, th, colourless).Render(rule)
+	return headerStyle(colour, th, colourless).Render(rule)
 }
 
-func headerSeparatorRule(width int, th theme.Theme, colourless bool) string {
-	return ruleOfWidth(headerWidthOrFallback(width), th, colourless)
+func headerSeparatorRule(width int, colour theme.Token, th theme.Theme, colourless bool) string {
+	return ruleOfWidth(headerWidthOrFallback(width), colour, th, colourless)
 }
 
 func blankCanvasRow(w int, th theme.Theme, colourless bool) string {
 	return headerCanvasBg(th, colourless).Render(strings.Repeat(" ", w))
 }
 
-// headerBlockUnder is the header block, band its row. No blank row parts the band
-// from the rule: it reads taller than the one-row gutter over the band and
-// unbalances the wordmark. The blank under it belongs here, so what follows the
-// block starts on its first line.
-func headerBlockUnder(band string, w int, th theme.Theme, colourless bool) string {
-	rule := headerSeparatorRule(w, th, colourless)
+// headerBlockUnder is the header block, band its row and its rule in colour. No
+// blank row parts the band from the rule: it reads taller than the one-row gutter
+// over the band and unbalances the wordmark. The blank under it belongs here, so
+// what follows the block starts on its first line.
+func headerBlockUnder(band string, colour theme.Token, w int, th theme.Theme, colourless bool) string {
+	rule := headerSeparatorRule(w, colour, th, colourless)
 	blank := blankCanvasRow(w, th, colourless)
 	return lipgloss.JoinVertical(lipgloss.Left, band, rule, blank)
 }

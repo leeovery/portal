@@ -206,7 +206,7 @@ func TestModelAt_ReachesCapturedState(t *testing.T) {
 				t.Errorf("ActivePage() = %d, want %d — the driver did not reach the captured screen", m.ActivePage(), want.page)
 			}
 
-			frame := ansi.Strip(m.View().Content)
+			frame := themetest.HighlightText(m.View().Content, pinned)
 			for _, s := range want.present {
 				if !strings.Contains(frame, s) {
 					t.Errorf("captured frame is missing %q:\n%s", s, frame)

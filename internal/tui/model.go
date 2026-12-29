@@ -563,6 +563,10 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.syncResolvedMode()
 		}
 		return m, nil
+	case tea.ColorProfileMsg:
+		m.themeState.profile = msg.Profile
+		m.applyCanvasMode()
+		return m, nil
 	case appearanceTimeoutMsg:
 		if m.themeState.gate.resolveDark() {
 			m.syncResolvedMode()

@@ -3,26 +3,26 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  3
-  ▌ ? lumen-sync-engine                           lumen                                                           4h
-  ● ? orchard-pipeline-codify                     orchard-pipeline                                               10m
-    ? quill-Ue9fLr                                quill                                                          14h
+  □ ? lumen-sync-engine                           lumen                                                           4h
+  ■ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
+  □ ? quill-Ue9fLr                                quill                                                          14h
 
     ▼ WAITING  2
-    ← lumen webhooks and watchers                 lumen                                                           1h
-    ← relay-v1-api-Hq7wNe                         relay                                                           7h
+  □ ← lumen webhooks and watchers                 lumen                                                           1h
+  □ ← relay-v1-api-Hq7wNe                         relay                                                           7h
 
     ▼ WORKING  3
-  ● ⠋ atelier-web-m4TzpD                          atelier                                                         2h
-    ⠋ loom-p84cXa                                 loom                                                           11h
-    ⠋ orchard-pipeline-code-based                 orchard-pipeline                                                3m
+  ■ ⠋ atelier-web-m4TzpD                          atelier                                                         2h
+  □ ⠋ loom-p84cXa                                 loom                                                           11h
+  □ ⠋ orchard-pipeline-code-based                 orchard-pipeline                                                3m
 
     ▼ IDLE  2
-    · kiln-aws-migration                          kiln                                                            5h
-  ● · kiln-relayx-explore                         kiln                                                           31m
+  □ · kiln-aws-migration                          kiln                                                            5h
+  ■ · kiln-relayx-explore                         kiln                                                           31m
 
     ▼ SHELL  2
-    $ relayx-3RJDWA                               relayx                                                          9h
-    $ tessera-proxy-Vb3kQw                        tessera                                                         1h
+  □ $ relayx-3RJDWA                               relayx                                                          9h
+  □ $ tessera-proxy-Vb3kQw                        tessera                                                         1h
 
 
 
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ↑↓ navigate · m toggle · ␣ preview · ⏎ open · esc cancel
+  ⏎ open 3 · m toggle · ␣ preview · esc cancel · ↑↓ navigate

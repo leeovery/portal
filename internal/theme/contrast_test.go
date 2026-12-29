@@ -123,8 +123,8 @@ func TestBgSelectionPairRule(t *testing.T) {
 		th := themes[slug]
 		t.Run(slug+"/bg.selection", func(t *testing.T) {
 			assertAtLeast(t, slug+" text.on-selection on bg.selection", th.TextOnSelection.Value, th.BgSelection.Value, floorNormal)
-			assertAtLeast(t, slug+" accent.primary bar vs canvas", th.AccentPrimary.Value, th.Canvas.Value, floorLargeUI)
-			assertAtLeast(t, slug+" bg.selection fill vs canvas", th.BgSelection.Value, th.Canvas.Value, floorFillPerceptible)
+			assertAtLeast(t, slug+" accent.primary, a picked session's box and bold name, vs canvas", th.AccentPrimary.Value, th.Canvas.Value, floorLargeUI)
+			assertAtLeast(t, slug+" bg.selection fill vs canvas", th.BgSelection.Value, th.Canvas.Value, theme.LeastTint)
 		})
 	}
 }
@@ -234,7 +234,7 @@ func foregroundOnTintPairings(th theme.Theme) []tintPairing {
 		{"state.positive", "bg.selection", th.StatePositive.Value, th.BgSelection.Value, floorNormal},
 		{"text.on-attention", "bg.attention", th.TextOnAttention.Value, th.BgAttention.Value, floorNormal},
 		{"text.primary", "bg.selection", th.TextPrimary.Value, th.BgSelection.Value, floorNormal},
-		{"accent.primary", "bg.selection", th.AccentPrimary.Value, th.BgSelection.Value, floorLargeUI}, // The bar, a pick's mark, a heading.
+		{"accent.primary", "bg.selection", th.AccentPrimary.Value, th.BgSelection.Value, floorLargeUI}, // A notice's bar, a picked session's box and bold name, a heading.
 		{"accent.mode", "bg.selection", th.AccentMode.Value, th.BgSelection.Value, floorLargeUI},       // A mark, a heading.
 	}
 }

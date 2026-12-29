@@ -7,8 +7,8 @@ import (
 
 const (
 	selectorBar = "▌"
-	// Fixed 2-cell column (glyph + trailing cell); unselected rows render two
-	// blank cells, so what follows always starts at the same left edge.
+	// Fixed 2-cell column (glyph + trailing cell); a row without the bar renders
+	// two blank cells, so what follows always starts at the same left edge.
 	leftBarColumnWidth = 2
 )
 
@@ -37,11 +37,10 @@ func rowTokenStyle(base lipgloss.Style, fg theme.Token, th theme.Theme, selected
 	return styled.Background(th.Canvas.Color())
 }
 
-func renderLeftBarColumn(bg, selectorStyle lipgloss.Style, selected bool) string {
-	if !selected {
-		return bg.Render(spaces(leftBarColumnWidth))
-	}
-	return selectorStyle.Render(selectorBar) + bg.Render(spaces(leftBarColumnWidth-lipgloss.Width(selectorBar)))
+// hasBar reports whether a list's row has selectorBar: the highlighted one, only where it
+// has no tint to be told by, or one too faint for that as the terminal draws it.
+func hasBar(selected, colourless, faintTint bool) bool {
+	return selected && (colourless || faintTint)
 }
 
 func padTo(s string, n int) string { return s + spaces(n-lipgloss.Width(s)) }

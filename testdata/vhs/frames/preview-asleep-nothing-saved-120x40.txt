@@ -12,7 +12,7 @@
     · kiln-relayx-explore                31m   │                                                                     │
                                                │                                                                     │
     ▼ ASLEEP  1                                │                                                                     │
-  ▌ ⏾ tessera-proxy-Vb3kQw                3m   │                                                                     │
+    ⏾ tessera-proxy-Vb3kQw                3m   │                                                                     │
                                                │                                                                     │
                                                │                                                                     │
                                                │                                                                     │

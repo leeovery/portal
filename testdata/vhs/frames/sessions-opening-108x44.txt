@@ -32,7 +32,7 @@
 
     ▼ ASLEEP  24                                                                                ▼ 16 more
     ⏾ clean the import                       orchard/data                                             9d
-  ▌ ⏾ cost alert overnight                   harbour/infra                                            1d
+    ⏾ cost alert overnight                   harbour/infra                                            1d
     ⏾ dark mode                              harbour/web                                             12d
     ⏾ email templates                        lumen/api                                                7d
     ⏾ fix the feed                           personal/pebble                                          1d

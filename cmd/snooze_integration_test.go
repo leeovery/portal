@@ -146,7 +146,9 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	told := filepath.Join(t.TempDir(), "told")
 	p := w.terminal(t, "open", name)
 	p.awaitAfter(t, 0, keptLine)
-	agent := fmt.Sprintf(`trap 'echo other >%s; exit' HUP; printf 'agent %%s\n' ready; while :; do sleep 0.1; done`, told)
+	// It runs one program throughout: one of many short ones may end as it is looked at,
+	// and the prompt then can't say what runs.
+	agent := fmt.Sprintf(`trap 'echo other >%s; exit' HUP; printf 'agent %%s\n' ready; sleep 600 & wait`, told)
 	p.typeIn(t, "/bin/sh -c "+shellSingleQuoted(agent)+"\r")
 	p.awaitAfter(t, 0, "agent ready")
 

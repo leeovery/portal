@@ -21,7 +21,7 @@ func TestPanelRule_RendersThroughThePageRuleRenderer(t *testing.T) {
 	for _, width := range []int{themePanelMinWidth, themePanelPreferredWidth, 80} {
 		for _, colourless := range []bool{false, true} {
 			got := panelRuleRow(width, th, colourless)
-			want := headerSeparatorRule(width, th, colourless)
+			want := headerSeparatorRule(width, th.Border, th, colourless)
 			if got != want {
 				t.Errorf("panel rule at width %d (colourless=%v) = %q, want the page's rule %q — a glyph or token change must move both",
 					width, colourless, got, want)

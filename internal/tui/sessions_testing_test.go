@@ -15,6 +15,7 @@ import (
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 // testNow is the time in every list test that tells an age.
@@ -55,13 +56,19 @@ func listView(m Model) string {
 	return strings.Join(m.sessionRows().draw(m.sessionList), "\n")
 }
 
-// listText is listView's text, blank lines at its end left out.
+// listText is listView's text as highlightText has it, blank lines at its end left out.
 func listText(m Model) string {
-	lines := strings.Split(ansi.Strip(listView(m)), "\n")
+	lines := strings.Split(highlightText(m, listView(m)), "\n")
 	for i, line := range lines {
 		lines[i] = strings.TrimRight(line, " ")
 	}
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
+}
+
+// highlightText is what m drew as text, the row highlighted begun with a bar, which
+// stands for its tint in colour.
+func highlightText(m Model, drawn string) string {
+	return themetest.HighlightText(drawn, m.themeState.active)
 }
 
 // listModel is a settled picker w by h on the sessions given, in order.

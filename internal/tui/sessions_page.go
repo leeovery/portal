@@ -29,8 +29,8 @@ type SessionsMsg struct {
 // sessionRows draws the list's rows as the model has it now.
 func (m Model) sessionRows() sessionRows {
 	return sessionRows{
-		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
-		picked: m.selectedSessions, gone: m.goneFlagged, spun: m.spinner.frame,
+		theme: m.themeState.active, colourless: m.colourless, faintTint: m.themeState.faintTint, now: m.asOf,
+		picking: m.multiSelectMode, picked: m.selectedSessions, gone: m.goneFlagged, spun: m.spinner.frame,
 	}
 }
 
@@ -402,7 +402,7 @@ func (m Model) viewSessionList() string {
 	if m.previewForm() == previewWhole {
 		return m.viewWholePreview()
 	}
-	rows := []string{headerBlockUnder(m.sessionsHeader(), width, th, m.colourless)}
+	rows := []string{headerBlockUnder(m.sessionsHeader(), m.ruleColour(), width, th, m.colourless)}
 	if slot := m.renderSessionBandSlot(); slot != "" {
 		rows = append(rows, slot)
 	}

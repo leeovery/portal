@@ -2,7 +2,7 @@
   P O R T A L ▌   all  by state  by group  most recent         3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ ? checkout on small screens        orchard/shop                1h
+    ? checkout on small screens        orchard/shop                1h
     ⏾ clean the import                 orchard/data                9d
     ← compare the two models           orchard/data                2h
     ⏾ cost alert overnight             harbour/infra               1d

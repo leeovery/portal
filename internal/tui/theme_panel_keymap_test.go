@@ -57,7 +57,7 @@ func TestThemePanelKeymap_DoesNotLeakIntoPageSurfaces(t *testing.T) {
 		"sessionsKeymap": sessionsKeymap(),
 	}
 	pageSurfaces := map[string]string{
-		"Sessions footer":    renderSessionsFooter(hintsOf(sessionsKeymap()), referenceFooterWidth, th, false),
+		"Sessions footer":    renderSessionsFooter(hintsOf(sessionsKeymap()), th.Border, referenceFooterWidth, th, false),
 		"Sessions help body": helpModalBody(sessionsKeymap(), th, false),
 	}
 

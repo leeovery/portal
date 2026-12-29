@@ -3,7 +3,7 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
     ▼ ASKING  3                                                                         │ Themes
-  ▌ ? lumen-sync-engine                           lumen                                 │
+    ? lumen-sync-engine                           lumen                                 │
     ? orchard-pipeline-codify                     orchard-pipeline                      │   aurora-glow   ⚠ bad syntax
     ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
                                                                                         │   horizon
@@ -11,7 +11,7 @@
     ← lumen webhooks and watchers                 lumen                                 │   nord
     ← relay-v1-api-Hq7wNe                         relay                                 │   nord-frost        ⚠ ● dark
                                                                                         │   nord-wave
-    ▼ WORKING  3                                                                        │ ▌ tokyo-night
+    ▼ WORKING  3                                                                        │   tokyo-night
     ⠋ atelier-web-m4TzpD                          atelier                               │   tokyo-night-day    ● light
     ⠋ loom-p84cXa                                 loom                                  │
     ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │

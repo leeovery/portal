@@ -462,11 +462,8 @@ func TestThemeRow_CursorRowSelectionTreatment(t *testing.T) {
 		items := []list.Item{themeRowItem{Row: validThemeRow("nord"), Badge: theme.BadgeDark}}
 		out := renderThemeRow(d, items, 0, 0)
 
-		if !strings.Contains(visibleThemeRow(out), selectorBar) {
-			t.Errorf("[%v] cursor row missing the ▌ selector bar: %q", themeLabel(th), visibleThemeRow(out))
-		}
-		if seq := tokenFgSeq(t, th.AccentPrimary); !strings.Contains(out, seq) {
-			t.Errorf("[%v] cursor row's ▌ missing the accent.primary fg %q: %q", themeLabel(th), seq, escSeq(out))
+		if got := visibleThemeRow(out); !strings.HasPrefix(got, "  nord") {
+			t.Errorf("[%v] the cursor row is %q, want its tint alone, with no bar", themeLabel(th), got)
 		}
 		if got := themeRowRunAfter(t, out, tokenFgSeq(t, th.TextOnSelection)); got != "nord" {
 			t.Errorf("[%v] the text.on-selection run holds %q, want the label %q", themeLabel(th), got, "nord")
@@ -625,9 +622,6 @@ func TestThemeRow_CursorRowBoldsOnlyTheLabel(t *testing.T) {
 	out := renderThemeRow(d, badged, 0, 0)
 	if themeRowRunIsBold(t, out, themePanelBadgeText(theme.BadgeDark)) {
 		t.Errorf("the cursor row bolded its ● badge: %q", escSeq(out))
-	}
-	if themeRowRunIsBold(t, out, selectorBar) {
-		t.Errorf("the cursor row bolded its ▌ selector bar: %q", escSeq(out))
 	}
 
 	invalid := []list.Item{themeRowItem{Row: invalidThemeRow("nord", theme.ReasonBadColour)}}

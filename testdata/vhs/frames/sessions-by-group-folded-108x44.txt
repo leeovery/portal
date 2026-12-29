@@ -8,7 +8,7 @@
     ? checkout on small screens              shop                           asking                    1h
     ⏾ clean the import                       data                           asleep                    9d
     ← compare the two models                 data                           waiting                   2h
-  ▌ ⏾ photo uploads                          shop                           asleep                    2d
+    ⏾ photo uploads                          shop                           asleep                    2d
     ⏾ search ranking                         lab                            asleep                    5d
     ⏾ usage page                             relay                          asleep                    3d
     ← why messages arrive twice              relay                          waiting                   3h

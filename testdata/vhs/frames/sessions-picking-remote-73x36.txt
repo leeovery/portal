@@ -3,34 +3,34 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  3
-    ? checkout on small screens        orchard/shop                1h
-  ● ? duplicate invoices               harbour/api                 4m
-  ● ? new look for settings            personal/atelier           12m
+  □ ? checkout on small screens        orchard/shop                1h
+  ■ ? duplicate invoices               harbour/api                 4m
+  ■ ? new look for settings            personal/atelier           12m
 
     ▼ WAITING  4
-    ← compare the two models           orchard/data                2h
-    ← cut the start-up time            personal/quill             35m
-    ← move secrets out of the cluster  harbour/infra              22m
-    ← why messages arrive twice        orchard/relay               3h
+  □ ← compare the two models           orchard/data                2h
+  □ ← cut the start-up time            personal/quill             35m
+  □ ← move secrets out of the cluster  harbour/infra              22m
+  □ ← why messages arrive twice        orchard/relay               3h
 
     ▼ WORKING  4
-    ⠋ shape the importer               personal/tessera            1m
-    ⠋ sign-in redirects twice          harbour/web                11m
-    ⠋ tidy the shell setup             personal/kiln              26m
-    ⠋ worker shutdown breaks jobs      harbour/api                 3m ●
+  □ ⠋ shape the importer               personal/tessera            1m
+  □ ⠋ sign-in redirects twice          harbour/web                11m
+  □ ⠋ tidy the shell setup             personal/kiln              26m
+  □ ⠋ worker shutdown breaks jobs      harbour/api                 3m ●
 
     ▼ IDLE  4
-    · booking calendar                 lumen/web                   5h
-    · pick the icons                   personal/loom               4h
-    · reading list                     personal/marlow             6h
-    · upgrade the engine               harbour/workflows           2h
+  □ · booking calendar                 lumen/web                   5h
+  □ · pick the icons                   personal/loom               4h
+  □ · reading list                     personal/marlow             6h
+  □ · upgrade the engine               harbour/workflows           2h
 
     ▼ SHELL  1
-    $ dev server                       sundial                     2m ●
+  □ $ dev server                       sundial                     2m ●
 
     ▼ ASLEEP  24                                             ▼ 22 more
-    ⏾ clean the import                 orchard/data                9d
-    ⏾ cost alert overnight             harbour/infra               1d
+  □ ⏾ clean the import                 orchard/data                9d
+  □ ⏾ cost alert overnight             harbour/infra               1d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ↑↓ navigate · m toggle · ␣ preview · esc cancel · z snooze · k kill
+  z snooze 2 · k kill 2 · m toggle · ␣ preview · esc cancel · …

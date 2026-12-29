@@ -446,23 +446,34 @@ func windowless(m *Model) {
 	m.detectIdentity, m.detectResolution, m.detectResolved = spawn.Identity{}, spawn.ResolutionUnsupported, true
 }
 
-// The footer names each key of a pick only while it is of use.
+// killing has a kill of the session name under way.
+func killing(name string) func(m *Model) {
+	return func(m *Model) {
+		m.acts = append(m.acts, actOf(Session{Name: name}, "killing", "killed", dies, nil))
+	}
+}
+
+// The footer of a pick leads with the keys for those picked, each with how many it would
+// act on, and names one only while it is of use.
 func TestTheFooterOfAPick(t *testing.T) {
+	const rest = "m toggle · ␣ preview · esc cancel · ↑↓ navigate"
 	for name, tt := range map[string]struct {
-		picked             []string
-		stage              func(m *Model)
-		open, snooze, kill bool
+		picked []string
+		stage  func(m *Model)
+		want   string
 	}{
-		"none picked":                    {open: true},
-		"one":                            {picked: []string{"alpha"}, open: true, snooze: true, kill: true},
-		"one asleep":                     {picked: []string{"charlie"}, open: true, kill: true},
-		"several":                        {picked: []string{"alpha", "charlie"}, open: true, snooze: true, kill: true},
-		"one, where no window opens":     {picked: []string{"alpha"}, stage: windowless, open: true, snooze: true, kill: true},
-		"several, where no window opens": {picked: []string{"alpha", "echo"}, stage: windowless, snooze: true, kill: true},
-		"while its windows open":         {picked: []string{"alpha", "echo"}, stage: func(m *Model) { m.burstPending, m.burstTotal = true, 2 }, open: true},
-		"all being killed": {picked: []string{"alpha"}, stage: func(m *Model) {
-			m.acts = append(m.acts, actOf(Session{Name: "alpha"}, "killing", "killed", dies, nil))
-		}, open: true},
+		"none picked":                     {want: "⏎ open · "},
+		"one":                             {picked: []string{"alpha"}, want: "⏎ open 1 · z snooze 1 · k kill 1 · "},
+		"one asleep":                      {picked: []string{"charlie"}, want: "⏎ open 1 · k kill 1 · "},
+		"several awake":                   {picked: []string{"alpha", "bravo", "delta"}, want: "⏎ open 3 · z snooze 3 · k kill 3 · "},
+		"several, one asleep":             {picked: []string{"alpha", "bravo", "charlie", "delta"}, want: "⏎ open 4 · z snooze 3 · k kill 4 · "},
+		"none picked, where none opens":   {stage: windowless, want: "⏎ open · "},
+		"one, where no window opens":      {picked: []string{"alpha"}, stage: windowless, want: "⏎ open 1 · z snooze 1 · k kill 1 · "},
+		"several, where no window opens":  {picked: []string{"alpha", "echo"}, stage: windowless, want: "z snooze 2 · k kill 2 · "},
+		"while its windows open":          {picked: []string{"alpha", "echo"}, stage: func(m *Model) { m.burstPending, m.burstTotal = true, 2 }, want: "⏎ open 2 · "},
+		"the one being killed":            {picked: []string{"alpha"}, stage: killing("alpha")},
+		"one of several being killed":     {picked: []string{"alpha", "charlie", "delta"}, stage: killing("alpha"), want: "z snooze 1 · k kill 2 · "},
+		"one of several being put asleep": {picked: []string{"alpha", "delta"}, stage: func(m *Model) { m.acts = append(m.acts, snoozeOf(&snoozerStub{}, Session{Name: "alpha"}, false)) }, want: "z snooze 1 · k kill 2 · "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha", tt.picked...)
@@ -470,14 +481,154 @@ func TestTheFooterOfAPick(t *testing.T) {
 			if tt.stage != nil {
 				tt.stage(&m)
 			}
-			foot := footerVisible(sessionsFooterOf(m))
-			for key, want := range map[string]bool{"⏎ open": tt.open, "z snooze": tt.snooze, "k kill": tt.kill, "esc cancel": true} {
-				if got := strings.Contains(foot, key); got != want {
-					t.Errorf("it names %q %v, want %v:\n%s", key, got, want, foot)
-				}
+			if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); got != tt.want+rest {
+				t.Errorf("the footer names %q, want %q", got, tt.want+rest)
 			}
 		})
 	}
+}
+
+// Enter opens every session picked or none, so while one is on its way out its key is
+// named by neither footer, and says why.
+func TestNoOpenIsNamedOverAPickItWouldNotOpen(t *testing.T) {
+	m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "echo", "alpha", "echo")
+	killing("alpha")(&m)
+	if after, _ := pressKeys(m, keyEnter); after.burstPending || after.pendingBurstEnter || after.flashText != "alpha is being killed." {
+		t.Fatalf("Enter began a burst %v, waits to %v, and says %q", after.burstPending, after.pendingBurstEnter, after.flashText)
+	}
+	m.history = newPreviewHistory(keymapParityHistory{})
+	m, _ = pressKeys(resizedTo(t, m, 73, 36), keySpace)
+	if view := drawn(m); m.previewForm() != previewWhole || strings.Contains(view, "⏎") {
+		t.Errorf("the whole-screen preview names it:\n%s", view)
+	}
+}
+
+// What the footer counts follows the list with no key pressed.
+func TestTheFooterOfAPickFollowsTheList(t *testing.T) {
+	m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha", "alpha", "delta", "echo")
+	asleep, gone := slices.Clone(pickedRows), slices.Clone(pickedRows)
+	asleep[3].Asleep, gone[3].Asleep = true, true
+	for _, tt := range []struct {
+		listed []Session
+		want   string
+	}{
+		{pickedRows, "⏎ open 3 · z snooze 3 · k kill 3 · "},
+		{asleep, "⏎ open 3 · z snooze 2 · k kill 3 · "},
+		{gone[:4], "⏎ open 2 · z snooze 1 · k kill 2 · "},
+	} {
+		m = deliver(t, m, SessionsMsg{Sessions: tt.listed})
+		if foot := footerRowVisible(t, sessionsFooterOf(m)); !strings.HasPrefix(foot, tt.want) {
+			t.Errorf("the footer names %q, want it to begin %q", foot, tt.want)
+		}
+	}
+}
+
+// Every session ending elsewhere leaves a pick with nothing to act on, and only its end.
+func TestTheFooterOfAPickWhoseListEmptied(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Idle, time.Hour)}, project.Catalog{})
+	m, _ = pressKeys(m, press('m'))
+	m.applySessions(nil)
+	if got := ansi.Strip(m.sessionsFooter()); !strings.HasSuffix(strings.TrimRight(got, " "), "\nesc cancel") {
+		t.Errorf("the footer is %q, want esc alone", got)
+	}
+	m, _ = pressKeys(m, keyEsc)
+	if m.multiSelectMode {
+		t.Error("esc left the pick on")
+	}
+	if got := ansi.Strip(m.sessionsFooter()); !strings.Contains(got, "n new") {
+		t.Errorf("with the pick over the footer is %q, want the empty list's", got)
+	}
+}
+
+// On a phone the keys for those picked, the toggle and the way out all keep their place,
+// at two figures each too.
+func TestTheFooterOfAPickOnAPhone(t *testing.T) {
+	var rows []Session
+	var names []string
+	for i := range 12 {
+		rows = append(rows, Session{Name: fmt.Sprintf("s%02d", i)})
+		names = append(names, rows[i].Name)
+	}
+	for _, tt := range []struct {
+		picked int
+		stage  func(m *Model)
+		want   string
+	}{
+		{4, func(*Model) {}, "⏎ open 4 · z snooze 4 · k kill 4 · m toggle · esc cancel · …"},
+		{12, func(*Model) {}, "⏎ open 12 · z snooze 12 · k kill 12 · m toggle · esc cancel · …"},
+		{4, windowless, "z snooze 4 · k kill 4 · m toggle · ␣ preview · esc cancel · …"},
+		{12, windowless, "z snooze 12 · k kill 12 · m toggle · ␣ preview · esc cancel · …"},
+	} {
+		m := listModel(t, prefs.ModeMostRecent, 73, 36, rows, project.Catalog{})
+		WithInitialMultiSelect(names[:tt.picked])(&m)
+		tt.stage(&m)
+		if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); got != tt.want {
+			t.Errorf("the footer names %q, want %q", got, tt.want)
+		}
+	}
+}
+
+// The rules under the header and over the footer have the marks' colour for as long as
+// sessions are picked, however that ends, and no other rule or colour changes.
+func TestAPicksRulesHaveTheMarksColour(t *testing.T) {
+	th := testDarkTheme(t)
+	ruled := func(t *testing.T, m Model, want theme.Token) {
+		t.Helper()
+		var rules []string
+		for row := range strings.SplitSeq(m.viewSessionList(), "\n") {
+			if text := ansi.Strip(row); strings.Contains(text, headerRuleGlyph) || strings.Contains(text, footerRuleGlyph) {
+				rules = append(rules, row)
+			}
+		}
+		if len(rules) != 2 {
+			t.Fatalf("%d rules are drawn, want 2:\n%s", len(rules), drawn(m))
+		}
+		for _, rule := range rules {
+			if !strings.Contains(rule, tokenFgSeq(t, want)) {
+				t.Errorf("a rule is drawn %q, want it in %s", rule[:min(len(rule), 60)], want.Color())
+			}
+		}
+	}
+	list := func(t *testing.T, keys ...tea.KeyPressMsg) Model {
+		t.Helper()
+		m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha")
+		m, _ = pressKeys(m, keys...)
+		return m
+	}
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		want theme.Token
+	}{
+		"on the list":                  {nil, th.Border},
+		"as picking starts":            {[]tea.KeyPressMsg{pressM}, th.AccentPrimary},
+		"with none picked":             {[]tea.KeyPressMsg{pressM, pressM}, th.AccentPrimary},
+		"finding in a pick":            {[]tea.KeyPressMsg{pressM, keySlash, press('a')}, th.AccentPrimary},
+		"a pick's prompt left":         {[]tea.KeyPressMsg{pressM, keyK, keyEsc}, th.AccentPrimary},
+		"left by esc":                  {[]tea.KeyPressMsg{pressM, keyEsc}, th.Border},
+		"left by Enter on none":        {[]tea.KeyPressMsg{pressM, pressM, keyEnter}, th.Border},
+		"over by a snooze":             {[]tea.KeyPressMsg{pressM, keyZ}, th.Border},
+		"over by a kill":               {[]tea.KeyPressMsg{pressM, keyK, keyY}, th.Border},
+		"finding with nothing picking": {[]tea.KeyPressMsg{keySlash, press('a')}, th.Border},
+	} {
+		t.Run(name, func(t *testing.T) { ruled(t, list(t, tt.keys...), tt.want) })
+	}
+
+	t.Run("while its windows open", func(t *testing.T) {
+		m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha", "alpha", "echo")
+		WithInitialBurstOpening(1, 2)(&m)
+		ruled(t, m, th.AccentPrimary)
+	})
+
+	t.Run("without colour neither has any", func(t *testing.T) {
+		m := list(t, pressM)
+		m.colourless = true
+		rows, w := strings.Split(m.viewSessionList(), "\n"), m.contentWidth()
+		for _, glyph := range []string{headerRuleGlyph, footerRuleGlyph} {
+			if !slices.Contains(rows, strings.Repeat(glyph, w)) {
+				t.Errorf("no rule of bare %s is drawn:\n%s", glyph, drawn(m))
+			}
+		}
+	})
 }
 
 // The whole-screen preview in a pick opens those picked, where it can, and snoozes none.
