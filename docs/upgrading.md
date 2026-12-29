@@ -22,7 +22,7 @@ What you'll meet:
 - **The panel's discard has gone with it.** To drop a sleeping session's command without running it, use `xctl hook rm --on-resume --key <name>`.
 - **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](resume.md) still runs the command by itself.
 - **The list has new orders,** and by project and by tag aren't among them. `s` steps through every session by name, as before, then by state, by group and most recent, and `Tab` does too. By state and by group, the sessions under each heading are by name. To see one project's sessions, find it by name with `/`.
-- **The highlight stops on headings,** which it used to pass over. `Enter` or a tap on one folds its sessions away, and opens them again.
+- **The highlight stops on headings,** which it used to pass over. `Enter`, `Space` or a tap on one folds its sessions away, and opens them again.
 - **Finding looks in more.** It is fuzzy as before, and still looks in the label, the name and the directory. Now it looks in the project and the group too, and in sleeping sessions. What you typed whole comes first, in name order, and the letters that matched stand out.
 - **Each row starts with [a mark](picker.md)** for what its session is doing. The green dot still says that a session is open in a terminal. The other one, for a session waiting on the resume panel, went with the panel. An agent already running may show `›` and its name, as any other program does, until you start it again.
 - **Groups take the place of tags.** Your projects' names and tags stay behind in the old `projects.json`. A project is remembered again as you start a session in it, and you make your [groups](picker.md#groups) afresh.
@@ -35,7 +35,7 @@ What you'll meet:
 
 ### The preview's keys
 
-`Space` opens the [preview](picker.md) beside the list, whose own keys still work, and closes it.
+On a session, `Space` opens the [preview](picker.md) beside the list, whose own keys still work, and closes it.
 
 | Key | In 1.1.5 | Now |
 |---|---|---|
