@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -192,46 +194,97 @@ func TestTheRowsOfAPick(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 120, 30, orderedSessions(), orderedCatalog())
 	m.multiSelectMode, m.selectedSessions = true, markedSet("draft", "chart")
 	m.goneFlagged = markedSet("chart")
-
-	line := func(m Model, name string) string {
-		for line := range strings.SplitSeq(ansi.Strip(listView(m)), "\n") {
-			if strings.Contains(line, name) {
-				return line
-			}
-		}
-		t.Fatalf("no row has %s", name)
-		return ""
-	}
 	th := m.themeState.active
-	m.moveSessionCursor("ledger")
-	if got := line(m, "draft"); !strings.HasPrefix(got, "● ? draft") {
-		t.Errorf("a picked row is %q, want ● where the bar stands", got)
-	}
-	if got := line(m, "ledger"); !strings.HasPrefix(got, "▌ ") {
-		t.Errorf("an unpicked row under the cursor is %q, want its bar", got)
-	}
-	tint := func(m Model) bool { return strings.Contains(inkedRow(t, m, "draft"), tokenBgSeq(t, th.BgSelection)) }
-	if tint(m) {
-		t.Error("a picked row the cursor isn't on has its tint")
-	}
-	m.moveSessionCursor("draft")
-	if got := line(m, "draft"); !strings.HasPrefix(got, "● ? draft") || !tint(m) {
-		t.Errorf("a picked row under the cursor is %q, its tint %v; want ● in the bar's place, on the tint", got, tint(m))
-	}
-	if got := inkedAs(t, inkedRow(t, m, "draft"), th.AccentPrimary); got != pickedGlyph {
-		t.Errorf("%q is in the accent, want the mark of the pick alone", got)
-	}
-	plain := m
-	plain.colourless = true
-	if got := line(plain, "draft"); !strings.HasPrefix(got, "▌●? draft") {
-		t.Errorf("with no colour a picked row under the cursor is %q, want the bar too", got)
+	for _, tt := range []struct {
+		cursor, name string
+		box          string
+		ink          theme.Token
+		tinted       bool
+		colourless   string
+	}{
+		{"ledger", "draft", pickedBox, th.AccentPrimary, false, "■ ? draft"},
+		{"ledger", "ledger", unpickedBox, th.TextTertiary, true, "▌□"},
+		{"draft", "ledger", unpickedBox, th.TextMuted, false, "□ "},
+		{"draft", "draft", pickedBox, th.AccentPrimary, true, "▌■? draft"},
+	} {
+		t.Run(tt.name+" with the cursor on "+tt.cursor, func(t *testing.T) {
+			m := m
+			m.moveSessionCursor(tt.cursor)
+			row := inkedRow(t, m, tt.name)
+			if text := ansi.Strip(row); !strings.HasPrefix(text, tt.box+" ") {
+				t.Errorf("the row is %q, want it to begin with %s", text, tt.box)
+			}
+			if got := inkedAs(t, row, tt.ink); !strings.HasPrefix(got, tt.box) {
+				t.Errorf("%q is in the box's colour, want its box", got)
+			}
+			if got := strings.Contains(row, tokenBgSeq(t, th.BgSelection)); got != tt.tinted {
+				t.Errorf("the row has the highlight's tint %v, want %v", got, tt.tinted)
+			}
+			m.colourless = true
+			if got := ansi.Strip(inkedRow(t, m, tt.name)); !strings.HasPrefix(got, tt.colourless) {
+				t.Errorf("with no colour the row is %q, want it to begin %q", got, tt.colourless)
+			}
+		})
 	}
 	row := rowWith(t, m, "chart")
 	if !strings.Contains(row, flashWarningGlyph) || !strings.HasSuffix(row, goneBadge) || strings.Contains(row, "…") {
 		t.Errorf("the row of one a pre-flight found gone is %q, want ⚠ for its mark and %q for its age", row, goneBadge)
 	}
-	if row := rowWith(t, m, "ledger"); strings.Contains(row, pickedGlyph) {
-		t.Errorf("an unpicked row is %q, want no ●", row)
+}
+
+// While sessions are picked every one listed has a box and nothing else does, and no cell
+// past the box moves as a pick begins, goes on or ends.
+func TestEverySessionHasABoxOnlyWhilePicking(t *testing.T) {
+	boxes := strings.NewReplacer(pickedBox, " ", unpickedBox, " ", selectorBar, " ")
+	sessions := append(orderedSessions(), Session{Name: "mute", NotAnswering: true}, Session{Name: "early", Asleep: true})
+	for _, o := range orderNames {
+		for _, colourless := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, colourless %v", o.name, colourless), func(t *testing.T) {
+				m := listModel(t, o.order, 120, 60, sessions, orderedCatalog())
+				m.colourless = colourless
+				killing("ledger")(&m)
+				m.moveSessionCursor("ledger")
+				before := listText(m)
+				boxed := func(m Model, picked ...string) {
+					t.Helper()
+					rows := strings.Split(ansi.Strip(listView(m)), "\n")
+					for i, line := range m.sessionList.lines() {
+						want := ""
+						if line.lineKind == lineSession {
+							want = unpickedBox
+							if slices.Contains(picked, m.sessionList.VisibleItems()[line.item].(SessionItem).Session.Name) {
+								want = pickedBox
+							}
+						}
+						start := ansi.Cut(rows[i], 0, markColumn)
+						if got := strings.Trim(start, " "+selectorBar); got != want {
+							t.Errorf("row %q has the box %q, want %q", rows[i], got, want)
+						}
+					}
+					if got := boxes.Replace(listText(m)); got != boxes.Replace(before) {
+						t.Errorf("more than the boxes changed:\n%s\nwas\n%s", got, before)
+					}
+				}
+				m, _ = pressKeys(m, press('m'))
+				boxed(m, "ledger")
+				m, _ = pressKeys(m, press('m'))
+				boxed(m)
+				m, _ = pressKeys(m, press('m'))
+				boxed(m, "ledger")
+				m, _ = pressKeys(m, keyEsc)
+				if got := listText(m); got != before {
+					t.Errorf("with the pick over the list is\n%s\nwant it as it was\n%s", got, before)
+				}
+			})
+		}
+	}
+}
+
+func TestABoxIsOneCell(t *testing.T) {
+	for _, box := range []string{pickedBox, unpickedBox} {
+		if got := ansi.StringWidth(box); got != 1 {
+			t.Errorf("%s takes %d cells, want 1", box, got)
+		}
 	}
 }
 
@@ -333,8 +386,7 @@ func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
 }
 
 // A session open in a terminal has a green dot at the far right of its row, past its age,
-// whose column is the same on every row; without colour it is a letter, the mark of a pick
-// being a dot too.
+// whose column is the same on every row; without colour it is a letter.
 func TestASessionOpenInATerminalHasADotAtItsRight(t *testing.T) {
 	sessions := []Session{doing("alpha", agents.Working, 3*time.Minute), doing("bravo", agents.Idle, 3*time.Minute), doing("carol", agents.Idle, 3*time.Minute)}
 	sessions[0].Attached, sessions[2].Attached, sessions[2].NotAnswering = true, true, true

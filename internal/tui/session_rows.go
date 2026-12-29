@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/resolver"
@@ -36,10 +35,11 @@ const (
 )
 
 const (
-	pickedGlyph = "●"
+	pickedBox   = "■"
+	unpickedBox = "□"
 	goneBadge   = "session gone"
 	openDot     = "●"
-	// openLetter is openDot with no colour, which the mark of a pick would else be.
+	// openLetter is openDot with no colour.
 	openLetter = "A"
 	// foldedGlyph is the triangle, openGlyph turned, and not the pointer ►, which many
 	// fonts draw at half its height.
@@ -55,8 +55,9 @@ type sessionRows struct {
 	colourless bool
 	// now is when ages are told as of.
 	now time.Time
-	// picked are the sessions marked to open together, and gone those a
-	// pre-flight found gone, by name.
+	// picking is whether sessions are being picked, which gives each a box. picked are
+	// those picked, and gone those a pre-flight found gone, by name.
+	picking      bool
 	picked, gone map[string]struct{}
 	// spun is the frame the marks that spin are on.
 	spun spinnerFrame
@@ -79,7 +80,7 @@ func (r sessionRows) draw(l sessionList) []string {
 	r.sought = l.sought()
 	for i := v.from; i < v.to; i++ {
 		line := lines[i]
-		row := r.markedRow(l.width, line.item >= 0 && line.item == l.cursor, line.lineKind == lineSession && r.hasPicked(items[line.item]))
+		row := r.lineRow(l.width, line.item >= 0 && line.item == l.cursor, line.lineKind == lineSession)
 		switch line.lineKind {
 		case lineGroup, lineState:
 			row.heading(items[line.item].(HeadingItem))
@@ -87,6 +88,7 @@ func (r sessionRows) draw(l sessionList) []string {
 			row.hiddenGroups(l.hidden)
 		case lineSession:
 			item := items[line.item].(SessionItem)
+			row.box(item.Session.Name)
 			row.session(item, l.places(), r.lookOf(item.Session, l.byState()))
 		}
 		if i == v.note {
@@ -116,25 +118,31 @@ type rowCells struct {
 }
 
 func (r sessionRows) row(width int, chosen bool) *rowCells {
-	return r.markedRow(width, chosen, false)
+	return r.lineRow(width, chosen, false)
 }
 
-// markedRow is row, a picked session's with its mark in the bar's place: its tint tells
-// the one under the cursor. With no colour there is none, so it has both.
-func (r sessionRows) markedRow(width int, chosen, picked bool) *rowCells {
+// lineRow is row, but a session's in a pick has its box in the bar's place: its tint
+// tells the one under the cursor. With no colour there is none, so it has both.
+func (r sessionRows) lineRow(width int, chosen, session bool) *rowCells {
 	row := &rowCells{sessionRows: r, chosen: chosen, width: width}
-	if chosen && (!picked || r.colourless) {
+	if chosen && (r.colourless || !session || !r.picking) {
 		row.put(bold(accentPrimary), selectorBar)
-	}
-	if picked {
-		row.put(bold(accentPrimary), pickedGlyph)
 	}
 	return row
 }
 
-func (r sessionRows) hasPicked(item list.Item) bool {
-	s, ok := item.(SessionItem)
-	return ok && isSelected(r.picked, s.Session.Name)
+// box draws the box name's session has while sessions are being picked, filled once it
+// is. On the row under the cursor an empty one is inked as the rest that is quiet there.
+func (r *rowCells) box(name string) {
+	switch {
+	case !r.picking:
+	case isSelected(r.picked, name):
+		r.put(bold(accentPrimary), pickedBox)
+	case r.chosen:
+		r.put(plain(textTertiary), unpickedBox)
+	default:
+		r.put(plain(textMuted), unpickedBox)
+	}
 }
 
 func (r *rowCells) style(i ink) lipgloss.Style {

@@ -100,8 +100,8 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	if m.IsSessionSelected("alpha") {
 		t.Fatalf("precondition: only bravo must be marked (alpha must stay unmarked)")
 	}
-	if !strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
-		t.Fatalf("precondition: marked bravo must render a ● before filtering")
+	if !strings.Contains(ansi.Strip(listView(m)), pickedBox) {
+		t.Fatalf("precondition: marked bravo must render its filled box before filtering")
 	}
 
 	m = pressSlash(t, m)
@@ -115,8 +115,8 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	if !m.IsSessionSelected("bravo") {
 		t.Errorf("a filtered-out row must stay in the selection set; bravo dropped")
 	}
-	if strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
-		t.Errorf("no ● should render while the only marked row is filtered out: %q", ansi.Strip(listView(m)))
+	if strings.Contains(ansi.Strip(listView(m)), pickedBox) {
+		t.Errorf("no filled box should render while the only marked row is filtered out: %q", ansi.Strip(listView(m)))
 	}
 
 	m = pressSession(t, m, keyEsc)
@@ -129,8 +129,8 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	if !m.IsSessionSelected("bravo") {
 		t.Errorf("bravo must still be marked after the filter clears")
 	}
-	if !strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
-		t.Errorf("bravo's ● must reappear when the filter clears: %q", ansi.Strip(listView(m)))
+	if !strings.Contains(ansi.Strip(listView(m)), pickedBox) {
+		t.Errorf("bravo's filled box must reappear when the filter clears: %q", ansi.Strip(listView(m)))
 	}
 }
 
@@ -159,7 +159,7 @@ func TestMultiSelectPreviewRoundTripKeepsSelection(t *testing.T) {
 	if c := got.SelectedSessionCount(); c != 2 {
 		t.Errorf("selection count after preview round-trip = %d, want 2", c)
 	}
-	if !strings.Contains(ansi.Strip(listView(got)), pickedGlyph) {
+	if !strings.Contains(ansi.Strip(listView(got)), pickedBox) {
 		t.Errorf("markers must be re-rendered after the preview round-trip: %q", ansi.Strip(listView(got)))
 	}
 }
@@ -195,8 +195,8 @@ func TestMultiSelectPrunesExternallyKilledSession(t *testing.T) {
 	if c := got.SelectedSessionCount(); c != 1 {
 		t.Errorf("selection count after prune = %d, want 1 (killed dropped, survivor kept)", c)
 	}
-	if !strings.Contains(ansi.Strip(listView(got)), pickedGlyph) {
-		t.Errorf("survivor's ● must remain after the prune: %q", ansi.Strip(listView(got)))
+	if !strings.Contains(ansi.Strip(listView(got)), pickedBox) {
+		t.Errorf("survivor's filled box must remain after the prune: %q", ansi.Strip(listView(got)))
 	}
 }
 
@@ -227,7 +227,7 @@ func TestMultiSelectMarkedSessionSurvivesBucketMove(t *testing.T) {
 	if !m.MultiSelectActive() {
 		t.Errorf("the bucket move must not exit multi-select mode")
 	}
-	if !strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
-		t.Errorf("the ● must render on the session in its new bucket: %q", ansi.Strip(listView(m)))
+	if !strings.Contains(ansi.Strip(listView(m)), pickedBox) {
+		t.Errorf("the filled box must render on the session in its new bucket: %q", ansi.Strip(listView(m)))
 	}
 }

@@ -234,8 +234,8 @@ against the selection tint.
 |---|---|
 | `text.primary` | The brightest text. The names of sessions asking, waiting or working, the `PORTAL` wordmark, card titles. |
 | `text.secondary` | One step down. What each key does, in the help. |
-| `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the mark, place and age on the selected row, a card's values while you're elsewhere in it, completed loading steps. |
-| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session, a hidden group, `▼ 14 more`. |
+| `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the mark, place and age on the selected row and its box while you pick, a card's values while you're elsewhere in it, completed loading steps. |
+| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session, a hidden group, `▼ 14 more`, the box of a session you haven't picked. |
 | `text.subtle` | De-emphasised but still readable. `+ add`, what a box to type in says while it's empty, loading steps not yet reached. |
 | `text.faint` | Decorative only. Inactive page dots, a loading step's glyph before its turn. |
 | `text.on-selection` | The name on the selected row, in the list, the cards and the theme picker, the order in use, and the notices drawn on the same tint. Choose it to read against `bg.selection`. |
@@ -251,7 +251,7 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the mark of a session picked, the title and footer rules while you pick, a focused field's label and box, the bar of a notice that warns of nothing, the active page dot, the loading bar. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the box of a session picked, the title and footer rules while you pick, a focused field's label and box, the bar of a notice that warns of nothing, the active page dot, the loading bar. |
 | `accent.key` | The keys named in the footer, the help and the cards, but for `?`. |
 | `accent.mode` | The preview's frame and its `◉ preview`, and something under way: a working session, the loading step in progress. |
 | `accent.attention` | The warm one. A session asking you something, what you type to filter by and what matched, how many sessions are hidden, a warning's bar, the `⚠` warning glyph, a box being typed in. What matched is drawn on the selected row too, so tune this value against `bg.selection` as well as `canvas`. |

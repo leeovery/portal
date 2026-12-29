@@ -234,7 +234,7 @@ func foregroundOnTintPairings(th theme.Theme) []tintPairing {
 		{"state.positive", "bg.selection", th.StatePositive.Value, th.BgSelection.Value, floorNormal},
 		{"text.on-attention", "bg.attention", th.TextOnAttention.Value, th.BgAttention.Value, floorNormal},
 		{"text.primary", "bg.selection", th.TextPrimary.Value, th.BgSelection.Value, floorNormal},
-		{"accent.primary", "bg.selection", th.AccentPrimary.Value, th.BgSelection.Value, floorLargeUI}, // The bar, a pick's mark, a heading.
+		{"accent.primary", "bg.selection", th.AccentPrimary.Value, th.BgSelection.Value, floorLargeUI}, // The bar, a pick's box, a heading.
 		{"accent.mode", "bg.selection", th.AccentMode.Value, th.BgSelection.Value, floorLargeUI},       // A mark, a heading.
 	}
 }
