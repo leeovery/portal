@@ -13,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 // Each state is told by its glyph and its word, so both must be its own.
@@ -276,6 +277,58 @@ func TestEverySessionHasABoxOnlyWhilePicking(t *testing.T) {
 					t.Errorf("with the pick over the list is\n%s\nwant it as it was\n%s", got, before)
 				}
 			})
+		}
+	}
+}
+
+// A picked session's name is bold and in its box's colour whatever its state, highlighted
+// or not, and nothing else on its row changes. With no colour the box alone says it.
+func TestThePickedNameHasTheBoxesColour(t *testing.T) {
+	sessions := append(orderedSessions(), Session{Name: "mute", NotAnswering: true}, Session{Name: "early", Asleep: true})
+	m := listModel(t, prefs.ModeAll, 120, 60, sessions, orderedCatalog())
+	m.multiSelectMode, m.selectedSessions = true, map[string]struct{}{}
+	th := m.themeState.active
+	pickedOf := func(m Model, name string) Model { m.selectedSessions = markedSet(name); return m }
+	for _, s := range sessions {
+		for _, cursor := range []string{s.Name, "ledger", "draft"} {
+			m.moveSessionCursor(cursor)
+			row, was := inkedRow(t, pickedOf(m, s.Name), s.Name), inkedRow(t, m, s.Name)
+			if got, want := inkedAs(t, row, th.AccentPrimary), pickedBox+"|"+s.Name; got != want {
+				t.Errorf("%s with the cursor on %s: %q is in the box's colour, want %q", s.Name, cursor, got, want)
+			}
+			if !strings.Contains(row, "\x1b[1;"+tokenFgSeq(t, th.AccentPrimary)) {
+				t.Errorf("%s's name isn't bold: %q", s.Name, row)
+			}
+			_, rest, _ := strings.Cut(row, s.Name)
+			if _, wasRest, _ := strings.Cut(was, s.Name); rest != wasRest {
+				t.Errorf("past %s's name the row is %q, want it as it was, %q", s.Name, rest, wasRest)
+			}
+			plain := m
+			plain.colourless = true
+			got := strings.Replace(inkedRow(t, pickedOf(plain, s.Name), s.Name), "\x1b[1m"+pickedBox+"\x1b[m", unpickedBox, 1)
+			if want := inkedRow(t, plain, s.Name); got != want {
+				t.Errorf("with no colour %s's row is %q but for its box, want it as it was, %q", s.Name, got, want)
+			}
+		}
+	}
+}
+
+// What a filter found in a picked name keeps its mark there.
+func TestWhatWasFoundInAPickedNameIsMarked(t *testing.T) {
+	for _, slug := range theme.BuiltinSlugs() {
+		th := themetest.Builtin(t, slug)
+		m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("ledger", agents.Idle, time.Hour), doing("ledges", agents.Idle, time.Hour)}, project.Catalog{})
+		m.themeState.active = th
+		m, _ = pressKeys(finding(m, "edg"), keyEnter)
+		m.multiSelectMode, m.selectedSessions = true, markedSet("ledger", "ledges")
+		for _, tt := range []struct{ name, marked, rest string }{{"ledger", "edg", "l|er"}, {"ledges", "edg", "l|es"}} {
+			row := inkedRow(t, m, tt.name)
+			if got := inkedAs(t, row, th.AccentAttention); got != tt.marked {
+				t.Errorf("%s: in %s %q is marked, want %q", slug, tt.name, got, tt.marked)
+			}
+			if got := inkedAs(t, row, th.AccentPrimary); got != pickedBox+"|"+tt.rest {
+				t.Errorf("%s: in %s %q is in the box's colour, want the box and %q", slug, tt.name, got, tt.rest)
+			}
 		}
 	}
 }

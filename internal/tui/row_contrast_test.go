@@ -99,8 +99,14 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 					m := listModel(t, o.order, width, height, sessions, orderedCatalog("Lumen"))
 					m.themeState.active, m.goneFlagged = th, markedSet("gone")
 					m.multiSelectMode, m.selectedSessions = true, markedSet("ledger")
+					every := m
+					every.selectedSessions = map[string]struct{}{}
+					for _, s := range sessions {
+						every.selectedSessions[s.Name] = struct{}{}
+					}
 					found, _ := pressKeys(finding(m, "e"), keyEnter)
-					for _, m := range []Model{m, finding(m, "e"), found} {
+					everyFound, _ := pressKeys(finding(every, "e"), keyEnter)
+					for _, m := range []Model{m, finding(m, "e"), found, every, everyFound} {
 						for i := range m.sessionList.VisibleItems() {
 							m.sessionList.Select(i)
 							for _, d := range drawnTexts(t, listView(m)) {
