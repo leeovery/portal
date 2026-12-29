@@ -494,7 +494,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next.noteChange(was, msg)
 	asks := next.settleCard(msg)
 	follows := next.followSignpost(m)
-	return next, tea.Batch(cmd, lasting, reads, asks, follows, next.followSpinner())
+	spins := next.followSpinner()
+	return next, tea.Batch(cmd, lasting, reads, asks, follows, spins)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
