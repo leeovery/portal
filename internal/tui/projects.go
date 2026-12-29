@@ -28,13 +28,16 @@ func (m *Model) setCatalog(stored project.Catalog) {
 // showCatalog has everything read the projects with what is being saved of them
 // made, but for a group's name, and what is worked out from them follow.
 func (m *Model) showCatalog() {
+	// The index keeps its key, and m.keyOf would keep with it the whole Model it is taken
+	// from, whose own index keeps the one before that.
+	key := keyedBy(m.dirKeys)
 	m.catalog = m.storedCatalog
 	for _, save := range m.saves {
 		if save.naming == (naming{}) {
-			m.catalog = save.show(m.catalog, m.keyOf)
+			m.catalog = save.show(m.catalog, key)
 		}
 	}
-	m.places.index, m.alone = project.NewIndexBy(m.catalog, m.keyOf), m.alone.within(m.catalog)
+	m.places.index, m.alone = project.NewIndexBy(m.catalog, key), m.alone.within(m.catalog)
 	m.tellCards()
 }
 
