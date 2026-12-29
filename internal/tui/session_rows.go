@@ -314,6 +314,9 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	if r.chosen {
 		look = look.chosen()
 	}
+	if r.picking && !r.colourless && isSelected(r.picked, s.Name) {
+		look.name = bold(accentPrimary)
+	}
 	name, detail := look.name, look.detail
 	age, ageEnd := inkedText{detail, ageLabel(s, r.now)}, r.width-dotCells
 	if isSelected(r.gone, s.Name) {
