@@ -112,11 +112,17 @@ func (w *walk) refused(key tea.KeyPressMsg, verbs ...string) bool {
 }
 
 // goesOn holds the highlight to having stepped off gone, just asked to end, where it was
-// on it, and past each of others, going with it.
-func (w *walk) goesOn(is frame, gone lineID, others ...string) {
+// on it, and past every other on its way out, back up where back is.
+func (w *walk) goesOn(is frame, gone lineID, back bool) {
+	off := leaving{back: back}
+	for _, did := range w.doing {
+		if did.going != "" {
+			off.going = append(off.going, did.name)
+		}
+	}
 	to := is.high
 	if to == gone {
-		to = w.step(is, is.high, onward, others...)
+		to = w.stepOff(is, is.high, onward, off)
 		w.foldedIn = lineID{}
 		w.leftIt()
 	}
@@ -214,13 +220,46 @@ func (w *walk) landsEnd() {
 
 func (w *walk) confirmKill(is frame) {
 	before, s := len(w.acts), w.pendingKill
+	if s.Asleep && w.runs(s.Name) {
+		w.asksAgain([]string{s.Name})
+		return
+	}
 	w.say("y, to kill %s", s.Name)
 	w.send(press('y'))
 	w.uncovers(is)
 	w.viewed(is, w.frame())
 	w.began(before, "kill", s.Name, s.DisplayName())
-	w.goesOn(is, lineID{lineSession, s.Name})
+	w.goesOn(is, lineID{lineSession, s.Name}, false)
 	w.tally["kills"]++
+}
+
+func (w *walk) runs(name string) bool {
+	return slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == name && !s.Asleep })
+}
+
+// asksAgain holds y, on a kill prompt that called asleep a session that runs since, to
+// killing nothing and asking again, of names as they are now.
+func (w *walk) asksAgain(names []string) {
+	before, prompt := len(w.acts), w.modal
+	w.say("y, on what is asleep no more of %v", names)
+	w.send(press('y'))
+	asks := []Session{w.pendingKill}
+	if prompt == modalKillSeveral {
+		asks = nil
+		for _, of := range w.several.sessions {
+			asks = append(asks, of.Session)
+		}
+	}
+	if len(w.acts) != before || w.modal != prompt || len(asks) != len(names) {
+		w.failf("%d more things are under way, under modal %v, asking of %v; want it to ask again of %v", len(w.acts)-before, w.modal, asks, names)
+	}
+	for i, s := range asks {
+		if s.Name != names[i] || s.Asleep == w.runs(s.Name) {
+			w.failf("it asks again of %v, asleep %v, want %s as it is", s.Name, s.Asleep, names[i])
+		}
+	}
+	w.cameUp()
+	w.tally["kill prompts asked again"]++
 }
 
 // pickActs presses z or k over a pick, which asks of those picked that it is of use on,
@@ -256,6 +295,9 @@ func (w *walk) pickActs() {
 			w.goesUnder(is)
 		default:
 			w.asksSnooze(is, lineID{lineSession, s.Name}, key)
+			if len(w.acts) > before {
+				w.pickOver()
+			}
 		}
 		w.tally["one picked acted on"]++
 	default:
@@ -312,6 +354,10 @@ func (w *walk) confirmSeveral(is frame) {
 		return !slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == name })
 	})
 	left, before := w.usefulOn(listed, snoozing), len(w.acts)
+	if !snoozing && slices.ContainsFunc(w.several.sessions, func(of severalOf) bool { return of.Asleep && w.runs(of.Name) }) {
+		w.asksAgain(left)
+		return
+	}
 	shown := make([]string, len(left))
 	for i, name := range left {
 		shown[i] = w.rowOf(name).DisplayName()
@@ -330,7 +376,7 @@ func (w *walk) confirmSeveral(is frame) {
 	if slices.Contains(left, is.high.key) {
 		gone = is.high
 	}
-	w.goesOn(is, gone, left...)
+	w.goesOn(is, gone, true)
 	w.tally["several to "+verb]++
 }
 

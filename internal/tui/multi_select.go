@@ -57,7 +57,10 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 // marked it needs windows, which Portal can't open in every terminal.
 func (m Model) opensPicked() bool { return len(m.selectedSessions) < 2 || !m.DetectUnsupported() }
 
+// exitMultiSelect ends the pick. A prompt over it that has closed uncovers the list as it
+// was in the pick, since its end changes what the header names, and maybe the bands.
 func (m Model) exitMultiSelect() Model {
+	m.uncover()
 	m.multiSelectMode = false
 	m.selectedSessions = nil
 	return m

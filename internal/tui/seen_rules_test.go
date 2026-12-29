@@ -36,6 +36,8 @@ import (
 //     not, and z and k on the list act on those too, but for any the key is no use on.
 //     Of one marked they ask, or don't, as of one highlighted outside a pick, and of
 //     more they always ask. Esc there goes back to the pick as it was, and y ends it.
+//     One snoozed unasked ends it too, and the keys rest from then: another z was for
+//     that one, not for what is highlighted.
 //     Space is one that rests, to close the preview beside the list too. They rest too as
 //     the first list is drawn of a picker that opens on the session just left, whose
 //     highlight the picker put there, unless it opens on a prompt that names it.
@@ -59,12 +61,12 @@ import (
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
-//     there is none. A snooze or a kill steps so too, down to the next session, and never
-//     round, but only from the session it is of: with the highlight moved off it already,
-//     it stays, as it does on a session snoozed from inside it. Where several go at once it
-//     steps past any going too, and with none left below, up to the last that isn't, or
-//     nowhere. It then goes with that session, and once that is folded away, with the line
-//     it folded into.
+//     there is none. A snooze or a kill steps so too, down to the next session, past
+//     any on its way out already, whatever asked for that, and never round, but only from
+//     the session it is of: with the highlight moved off it already, it stays, as it does
+//     on a session snoozed from inside it. Where several go at once, with none left below,
+//     it goes up to the last that isn't going, or nowhere. It then goes with that session,
+//     and once that is folded away, with the line it folded into.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -92,7 +94,10 @@ import (
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
 //     session, nor the snooze prompt, of one session or of several, which not every snooze
-//     asks. Only time ends that. It is no rest: it neither begins nor ends one, and a tap is no key.
+//     asks. Nor does a kill prompt drawn again: y on one that called a session asleep
+//     kills nothing where that runs since, and has it ask again, of things as they are.
+//     Only time ends that. It is no rest: it neither begins nor ends one, and a tap is no
+//     key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
@@ -247,7 +252,7 @@ func (f frame) first() lineID {
 
 // after is where by goes from the line from: false where the frame has no such
 // line.
-func (f frame) after(from lineID, by move, going ...string) (lineID, bool) {
+func (f frame) after(from lineID, by move, off leaving) (lineID, bool) {
 	stops := f.stops()
 	at := slices.Index(stops, from)
 	if at < 0 {
@@ -261,12 +266,12 @@ func (f frame) after(from lineID, by move, going ...string) (lineID, bool) {
 		return stops[(at+1)%n], true
 	case onward:
 		for _, id := range stops[at+1:] {
-			if id.kind == lineSession && !slices.Contains(going, id.key) {
+			if id.kind == lineSession && !slices.Contains(off.going, id.key) {
 				return id, true
 			}
 		}
-		for i := at - 1; i >= 0 && len(going) > 0; i-- {
-			if id := stops[i]; id.kind == lineSession && !slices.Contains(going, id.key) {
+		for i := at - 1; i >= 0 && off.back; i-- {
+			if id := stops[i]; id.kind == lineSession && !slices.Contains(off.going, id.key) {
 				return id, true
 			}
 		}
@@ -348,7 +353,14 @@ func (h *hand) pass(d time.Duration) {
 	h.older = slices.DeleteFunc(h.older, func(f replacedFrame) bool { return !f.meant(h.now) })
 }
 
-func (h *hand) rest()         { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
+func (h *hand) rest() { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
+
+// pickOver is the one picked having gone unasked: the next key may be for that still.
+func (h *hand) pickOver() {
+	h.older = append(h.older, replacedFrame{at: h.now})
+	h.rest()
+}
+
 func (h *hand) resting() bool { return h.now.Before(h.rested) }
 
 // spent is whether an arrow just pressed rests the keys no more, the rest it came in
@@ -510,8 +522,17 @@ func (h *hand) aimAt(id lineID) {
 	}
 }
 
-// step is where by takes the highlight from the line from, onward past each of going too.
-func (h *hand) step(is frame, from lineID, by move, going ...string) lineID {
+// leaving is what a move onward is off: the sessions on their way out, and whether it may
+// go back with none left below.
+type leaving struct {
+	going []string
+	back  bool
+}
+
+// step is where by takes the highlight from the line from.
+func (h *hand) step(is frame, from lineID, by move) lineID { return h.stepOff(is, from, by, leaving{}) }
+
+func (h *hand) stepOff(is frame, from lineID, by move, off leaving) lineID {
 	if h.resting() {
 		h.rested = h.now.Add(min(moveSettle, 2*moveSettle-h.now.Sub(h.began)))
 	}
@@ -519,7 +540,7 @@ func (h *hand) step(is frame, from lineID, by move, going ...string) lineID {
 	if !is.has(from) {
 		from = is.cursor
 	}
-	to := h.stepTo(is, from, by, going...)
+	to := h.stepTo(is, from, by, off)
 	if (by == sessionAbove || by == sessionBelow) && to.kind != lineSession {
 		to = is.high
 	}
@@ -539,8 +560,8 @@ func (h *hand) follow() {
 	h.read, h.arrowed = read, h.now
 }
 
-func (h *hand) stepTo(is frame, from lineID, by move, going ...string) lineID {
-	to, ok := is.after(from, by, going...)
+func (h *hand) stepTo(is frame, from lineID, by move, off leaving) lineID {
+	to, ok := is.after(from, by, off)
 	if !ok {
 		to = is.high
 	}
@@ -550,14 +571,14 @@ func (h *hand) stepTo(is frame, from lineID, by move, going ...string) lineID {
 	}
 	for _, frames := range [][]replacedFrame{h.older, h.frames} {
 		for i, f := range frames {
-			frames[i].aim, _ = f.after(f.aim, by, going...)
+			frames[i].aim, _ = f.after(f.aim, by, off)
 			frames[i].aimedAt = h.now
 		}
 	}
 	if len(h.frames) == 0 {
 		return to
 	}
-	meant, told := h.frames[0].after(from, by, going...)
+	meant, told := h.frames[0].after(from, by, off)
 	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == onward; {
 	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):

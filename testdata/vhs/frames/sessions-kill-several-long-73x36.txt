@@ -16,16 +16,16 @@
         │  reading list                                        │
         │  upgrade the engine                                  │
         │  dev server                                          │
-        │  clean the import                 asleep             │
-        │  cost alert overnight             asleep             │
-        │  dark mode                        asleep             │
-        │  email templates                  asleep             │
-        │  fix the feed                     asleep             │
-        │  keyboard shortcuts               asleep             │
-        │  new billing page                 asleep             │
-        │  new laptop                       asleep             │
-        │  nightly export                   asleep             │
-        │  old exports                      asleep             │
+        │  clean the import       asleep                       │
+        │  cost alert overnight   asleep                       │
+        │  dark mode              asleep                       │
+        │  email templates        asleep                       │
+        │  fix the feed           asleep                       │
+        │  keyboard shortcuts     asleep                       │
+        │  new billing page       asleep                       │
+        │  new laptop             asleep                       │
+        │  nightly export         asleep                       │
+        │  old exports            asleep                       │
         │                                                      │
         │  Ends the sessions, and deletes those asleep. Can't  │
         │  be undone.                                          │

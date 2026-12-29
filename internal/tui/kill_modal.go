@@ -70,7 +70,11 @@ func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	s, fromInside := m.pendingKill, m.killFromInside
 	switch {
-	case isRuneKey(keyMsg, "y"):
+	case isRuneKey(keyMsg, killKeyConfirm) && m.wokenSince(s):
+		m.pendingKill, _ = m.sessionNamed(s.Name)
+		m.deafen()
+		return m, nil
+	case isRuneKey(keyMsg, killKeyConfirm):
 		killer := m.sessionKiller
 		if fromInside {
 			killer = m.askedKiller
@@ -85,6 +89,14 @@ func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.closeKillConfirm(), nil
 	}
 	return m, nil
+}
+
+// wokenSince reports whether s, which a kill prompt called asleep, runs now: the yes was
+// to deleting what was saved of it, not to ending what it runs. The prompt is then drawn
+// again, to be answered again.
+func (m Model) wokenSince(s Session) bool {
+	now, listed := m.sessionNamed(s.Name)
+	return s.Asleep && listed && !now.Asleep
 }
 
 func (m Model) closeKillConfirm() Model {

@@ -465,6 +465,9 @@ func (w *walk) change() {
 	if (w.filtered() || w.IntN(4) == 0) && w.IntN(2) == 0 && w.matchesGo() {
 		return
 	}
+	if w.IntN(2) == 0 && w.askedOfWakes() {
+		return
+	}
 	w.sessions = slices.Clone(w.sessions)
 	for len(w.sessions) < 2 {
 		w.sessions = append(w.sessions, w.makes())
@@ -506,6 +509,24 @@ func (w *walk) matchesGo() bool {
 	w.sessions = left
 	w.lands(w.listing())
 	return true
+}
+
+// askedOfWakes brings back elsewhere each session a kill prompt calls asleep, reporting
+// whether there was any.
+func (w *walk) askedOfWakes() bool {
+	asked := append(w.asksOf(), w.pendingKill.Name)
+	woke := false
+	w.sessions = slices.Clone(w.sessions)
+	for i := range w.sessions {
+		if s := &w.sessions[i]; s.Asleep && slices.Contains(asked, s.Name) {
+			s.Asleep, s.Snoozed, woke = false, false, true
+		}
+	}
+	if woke {
+		w.say("what is to be killed asleep, of %v, wakes", asked)
+		w.lands(w.listing())
+	}
+	return woke
 }
 
 // stops is the last stop told of elsewhere, or, once it has been, another.
@@ -1350,7 +1371,7 @@ func (w *walk) snoozed(is frame, want lineID, before int, shown string) {
 		return
 	}
 	w.began(before, "snooze", want.key, shown)
-	w.goesOn(is, want)
+	w.goesOn(is, want, false)
 	w.tally["snoozes"]++
 }
 
@@ -1573,7 +1594,7 @@ var mustCover = []string{
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
 	"marks turned",
-	"one picked acted on", "several asked of", "several to kill", "several to snooze",
+	"one picked acted on", "kill prompts asked again", "several asked of", "several to kill", "several to snooze",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
 

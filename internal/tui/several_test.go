@@ -456,6 +456,7 @@ func TestTheFooterOfAPick(t *testing.T) {
 		"several":                        {picked: []string{"alpha", "charlie"}, open: true, snooze: true, kill: true},
 		"one, where no window opens":     {picked: []string{"alpha"}, stage: windowless, open: true, snooze: true, kill: true},
 		"several, where no window opens": {picked: []string{"alpha", "echo"}, stage: windowless, snooze: true, kill: true},
+		"while its windows open":         {picked: []string{"alpha", "echo"}, stage: func(m *Model) { m.burstPending, m.burstTotal = true, 2 }, open: true},
 		"all being killed": {picked: []string{"alpha"}, stage: func(m *Model) {
 			m.acts = append(m.acts, actOf(Session{Name: "alpha"}, "killing", "killed", dies, nil))
 		}, open: true},
@@ -513,6 +514,25 @@ func TestAnOrderTappedAsAPicksPromptCloses(t *testing.T) {
 	}
 }
 
+// The band a pick hides comes back as its prompt closes, which is the user's own doing: a
+// page down goes by the list as it then is, and rests no key.
+func TestAPageDownAsAPicksPromptCloses(t *testing.T) {
+	var rows []Session
+	for i := range 60 {
+		rows = append(rows, Session{Name: fmt.Sprintf("s%02d", i)})
+	}
+	rows[59].Asleep = true
+	m, _ := stoppedList(t, prefs.ModeMostRecent, 120, 30, restartedAt(testNow), rows...)
+	m.sessionKiller = keymapParityKiller{}
+	m, _ = pressKeys(m, pressM, keyDown, keyDown, keyK, keyY)
+	if !m.tellsOfStop() {
+		t.Fatal("precondition: the band must be back once the pick is over")
+	}
+	if m, _ = pressKeys(m, pageDownKey); m.keysRest() {
+		t.Error("a page down rests the keys, though the user has seen no other list")
+	}
+}
+
 // Enter waiting to hear which terminal it is in is over once something else is asked of
 // those picked: no window opens behind the prompt.
 func TestAnEnterStillWaitingIsDroppedByWhatIsAskedNext(t *testing.T) {
@@ -528,5 +548,162 @@ func TestAnEnterStillWaitingIsDroppedByWhatIsAskedNext(t *testing.T) {
 		if m = deliver(t, m, terminalDetectedMsg{identity: ghosttyIdentity()}); m.burstPending || m.modal == modalNone {
 			t.Errorf("%s: a burst begun %v, under modal %v", key, m.burstPending, m.modal)
 		}
+	}
+}
+
+// A yes to deleting what was saved of a session asleep is none to ending what it runs
+// now: the prompt asks again, of things as they are, and hears nothing at first.
+func TestAKillOfOneWokenSinceItWasAskedOfAsksAgain(t *testing.T) {
+	woken := slices.Clone(pickedRows)
+	woken[2].Asleep = false
+	for name, tt := range map[string]struct {
+		picked       []string
+		prompt       modalState
+		first, again string
+		kills        int
+	}{
+		"one":                      {nil, modalKillConfirm, "Deletes the session.", "Ends the session.", 1},
+		"the one picked":           {[]string{"charlie"}, modalKillConfirm, "Deletes the session.", "Ends the session.", 1},
+		"one of several":           {[]string{"alpha", "charlie"}, modalKillSeveral, "deletes those asleep.", "Ends the sessions. Can't", 2},
+		"one of several, one gone": {[]string{"charlie", "zulu"}, modalKillSeveral, "deletes those asleep.", "Ends the sessions. Can't", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := listModel(t, prefs.ModeMostRecent, 120, 40, append(slices.Clone(pickedRows), Session{Name: "zulu"}), project.Catalog{})
+			m.sessionKiller = keymapParityKiller{}
+			if tt.picked != nil {
+				WithInitialMultiSelect(tt.picked)(&m)
+			}
+			m.moveSessionCursor("charlie")
+			m, _ = pressKeys(m, keyK)
+			if view := drawn(m); m.modal != tt.prompt || !strings.Contains(view, tt.first) {
+				t.Fatalf("it asks under modal %v:\n%s", m.modal, view)
+			}
+
+			m = deliver(t, m, SessionsMsg{Sessions: woken})
+			m, _ = pressKeys(m, keyY)
+			if view := drawn(m); len(m.acts) != 0 || m.modal != tt.prompt || !strings.Contains(view, tt.again) || strings.Contains(view, "asleep") {
+				t.Errorf("y began %d kills, leaving modal %v:\n%s\nwant it to ask again", len(m.acts), m.modal, view)
+			}
+			if m, _ = pressKeys(m, keyY); len(m.acts) != 0 {
+				t.Error("a second y already on its way answered what it now asks")
+			}
+			if m, _ = pressKeys(stood(m), keyY); len(m.acts) != tt.kills || m.modal != modalNone {
+				t.Errorf("a yes to what it now asks began %d kills, want %d", len(m.acts), tt.kills)
+			}
+		})
+	}
+}
+
+// The one picked being snoozed unasked, a second z was for that too: it does nothing to
+// the session highlighted, which was never picked.
+func TestASecondZAfterAPickOfOneIsForNoOther(t *testing.T) {
+	for on, next := range map[string]string{"alpha": "alpha", "delta": "echo"} {
+		snoozer := &snoozerStub{}
+		m, _ := pressKeys(pickPicker(t, snoozer, nil, on, "delta"), keyZ, keyZ)
+		if got := snoozer.snoozed(m); !slices.Equal(got, []string{"delta"}) || selectedSessionName(t, m) != next {
+			t.Errorf("with %s highlighted z z snoozed %q, and left the cursor on %q; want delta alone, and %s", on, got, selectedSessionName(t, m), next)
+		}
+		if m, _ = pressKeys(stood(m), keyZ); len(snoozer.snoozed(m)) != 2 {
+			t.Errorf("a moment on, z snoozed %q, want %s too", snoozer.snoozed(m), next)
+		}
+	}
+}
+
+// The highlight goes past a session on its way out by an earlier key, as past one going
+// by the same.
+func TestTheHighlightMovesPastWhatIsGoingAlready(t *testing.T) {
+	for name, tt := range map[string]struct {
+		on     string
+		picked []string
+		going  []string
+		goes   string
+	}{
+		"one killed":                      {"alpha", nil, []string{"bravo"}, "charlie"},
+		"one killed, none left below":     {"delta", nil, []string{"echo"}, "delta"},
+		"several killed":                  {"alpha", []string{"alpha", "bravo"}, []string{"charlie"}, "delta"},
+		"several killed, none left below": {"delta", []string{"delta", "echo"}, []string{"charlie"}, "bravo"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := listModel(t, prefs.ModeMostRecent, 120, 40, pickedRows, project.Catalog{})
+			m.sessionKiller = keymapParityKiller{}
+			for _, s := range tt.going {
+				m.acts = append(m.acts, actOf(Session{Name: s}, "snoozing", "snoozed", sleeps, nil))
+			}
+			if tt.picked != nil {
+				WithInitialMultiSelect(tt.picked)(&m)
+			}
+			m.moveSessionCursor(tt.on)
+			m, _ = pressKeys(m, keyK, keyY)
+			if got := selectedSessionName(t, m); got != tt.goes {
+				t.Errorf("the cursor is on %q, want %q", got, tt.goes)
+			}
+		})
+	}
+	t.Run("but not past one being renamed", func(t *testing.T) {
+		m := pickPicker(t, nil, keymapParityKiller{}, "alpha", "alpha", "echo")
+		m.acts = append(m.acts, actOf(Session{Name: "bravo"}, "renaming", "renamed", stays, nil))
+		if m, _ = pressKeys(m, keyK, keyY); selectedSessionName(t, m) != "bravo" {
+			t.Errorf("the cursor is on %q, want bravo", selectedSessionName(t, m))
+		}
+	})
+}
+
+// Each session has one row where its name and what is said beside it fit on one: the
+// prompt is as wide as that needs, up to a width of its own. What doesn't fit goes under
+// the name, whole.
+func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
+	runs := func(name string, suspended bool) agents.Work { return agents.Work{Program: name, Suspended: suspended} }
+	of := []severalOf{
+		{Session: Session{Name: "move secrets out of the cluster"}, work: agents.NotAtWork},
+		{Session: Session{Name: "worker shutdown breaks jobs"}, work: agents.AtWork},
+		{Session: Session{Name: "dev server"}, work: runs("terraform-provider-docs", true)},
+	}
+	for name, tt := range map[string]struct {
+		width int
+		of    []severalOf
+		rows  []string
+		wide  int
+	}{
+		"with room": {width: 116, of: of, wide: 71, rows: []string{
+			"move secrets out of the cluster",
+			"worker shutdown breaks jobs  its agent is working",
+			"dev server                   terraform-provider-docs is suspended",
+		}},
+		"too narrow for one column": {width: 56, of: of, wide: 56, rows: []string{
+			"move secrets out of the cluster",
+			"worker shutdown breaks jobs  its agent is working",
+			"dev server    terraform-provider-docs is suspended",
+		}},
+		"too narrow for one row": {width: 38, of: of, wide: 37, rows: []string{
+			"move secrets out of the cluster",
+			"worker shutdown breaks jobs",
+			"  its agent is working",
+			"dev server",
+			"  terraform-provider-docs is",
+			"  suspended",
+		}},
+		"short ones, no wider than a prompt of one": {width: 116, of: of[:1], wide: 40, rows: []string{"move secrets out of the cluster"}},
+		"never past its own width": {
+			width: 200, wide: 76, rows: []string{strings.Repeat("x", 70), strings.Repeat("y", 68), "  yyy"},
+			of: []severalOf{
+				{Session: Session{Name: strings.Repeat("x", 70)}, work: agents.NotAtWork},
+				{Session: Session{Name: strings.Repeat("y", 71)}, work: agents.NotAtWork},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			th := testDarkTheme(t)
+			layout := destructiveConfirmLayout(several{key: snoozeKey, sessions: tt.of}.spec(th, true), tt.width, 40, th, true)
+			var rows []string
+			for _, row := range layout.compartments[1][:len(layout.compartments[1])-layout.held] {
+				rows = append(rows, strings.TrimRight(ansi.Strip(row), " "))
+			}
+			if !slices.Equal(rows, tt.rows) {
+				t.Errorf("its rows are\n%s\nwant\n%s", strings.Join(rows, "\n"), strings.Join(tt.rows, "\n"))
+			}
+			if _, inner := framedPanelRows(layout.compartments, th.Border, th, true); inner+2 != tt.wide {
+				t.Errorf("it is %d cells wide, want %d", inner+2, tt.wide)
+			}
+		})
 	}
 }

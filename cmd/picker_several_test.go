@@ -14,8 +14,9 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// Many sessions snoozed or killed at once wait on locks they share, each for only so
-// long, so the picker has a few at a time under way, and none fails for it.
+// Every session of a big pick is snoozed or killed through the locks they really share,
+// and the picker sees them all through as it closes. That only a few are under way at a
+// time is held to in internal/tui, where a lock can be held for long enough to tell.
 func TestManySessionsActedOnFromAPick(t *testing.T) {
 	const many = 40
 	for name, tt := range map[string]struct {

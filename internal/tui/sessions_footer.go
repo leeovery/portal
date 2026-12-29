@@ -109,7 +109,7 @@ func (m Model) worksHere(e keymapEntry) bool {
 	case m.multiSelectMode && e.Key == openKeyGlyph:
 		return m.opensPicked()
 	case m.multiSelectMode && (e.Key == snoozeKey || e.Key == killKey):
-		return slices.ContainsFunc(m.pickedSessions(), func(s Session) bool { return m.worksOn(e.Key, s) })
+		return !m.burstPending && slices.ContainsFunc(m.pickedSessions(), func(s Session) bool { return m.worksOn(e.Key, s) })
 	}
 	if !e.OfSession {
 		return true

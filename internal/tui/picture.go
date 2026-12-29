@@ -101,7 +101,7 @@ const (
 	// the lines that are none.
 	sessionAbove
 	sessionBelow
-	// onward is the move off a session on its way out, to the next below.
+	// onward is the move off a session on its way out.
 	onward
 )
 
@@ -146,19 +146,13 @@ func (p picture) after(from lineID, by move) lineID {
 		return nextSession(stops, at, +1)
 	case pageUp:
 		return p.paged(stops, at, -1)
-	case pageDown:
-		return p.paged(stops, at, +1)
 	}
-	below := stops[at+1:]
-	if i := slices.IndexFunc(below, func(id lineID) bool { return id.kind == lineSession }); i >= 0 {
-		return below[i]
-	}
-	return from
+	return p.paged(stops, at, +1)
 }
 
-// past is what a step off from, a session going with each of going, goes to: the next
-// session below that isn't, or with none the last above, or from where every one is.
-func (p picture) past(from lineID, going []string) lineID {
+// past is where a step off from, one of the sessions going, goes: the next session below
+// that isn't one, or else, where it may go back, the last above, or nowhere.
+func (p picture) past(from lineID, going []string, back bool) lineID {
 	if !p.holds(from) {
 		return lineID{}
 	}
@@ -169,7 +163,7 @@ func (p picture) past(from lineID, going []string) lineID {
 		return stops[at+i]
 	}
 	for _, id := range slices.Backward(stops[:at]) {
-		if stays(id) {
+		if back && stays(id) {
 			return id
 		}
 	}

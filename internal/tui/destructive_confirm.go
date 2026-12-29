@@ -16,6 +16,7 @@ const (
 	// The most cells a row takes, however long the target's name, and what the panel
 	// takes round it.
 	destructiveBodyWidth   = 52
+	listedBodyWidth        = 76 - promptFrameWidth
 	promptFrameWidth       = 2*panelRowInset + 2
 	destructiveKeyCancel   = "esc"
 	destructiveLabelCancel = "cancel"
@@ -72,7 +73,7 @@ const listedFloor = 3
 // destructiveConfirmLayout is the framed confirmation in a region width by height: its
 // title and key hints hold still, and its body scrolls.
 func destructiveConfirmLayout(spec destructiveConfirmSpec, width, height int, th theme.Theme, colourless bool) panelLayout {
-	room := promptRoom(destructiveBodyWidth, width)
+	room := promptRoom(max(listedNeeds(spec.listed, listedBodyWidth), destructiveBodyWidth), width)
 	layout := panelLayout{compartments: destructiveConfirmCompartments(spec, room, th, colourless), head: 1, foot: 1}
 	if len(spec.listed) == 0 {
 		return layout
@@ -133,51 +134,81 @@ func destructiveNameRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 	return rows
 }
 
-// besideGap parts a name listed from what is said beside it.
-const besideGap = 2
+const (
+	// besideGap parts a name listed from what is said beside it.
+	besideGap = 2
+	// listedIndent sets the rows under a listed name's first in from it, so that none
+	// passes for the next name.
+	listedIndent = 2
+)
 
-// besideRoom is the most cells what is said beside a name has of a row of room.
-func besideRoom(room int) int { return room / 2 }
-
-// listedIndent sets the rows a listed name goes on to in from its first, so that none
-// passes for the next name.
-const listedIndent = 2
-
-// listedRows is each name whole, on the rows it needs of those left of what is said
-// beside any, and that beside the first.
-func listedRows(listed []listedName, room int, style lipgloss.Style, th theme.Theme, colourless bool) []string {
-	beside, widest := 0, 0
+// listedColumn is the cell what is said beside the names listed starts at, those of them
+// that room cells have both for on one row, and most how many cells the most said takes.
+func listedColumn(listed []listedName, room int) (at, most int) {
 	for _, l := range listed {
-		beside, widest = max(beside, ansi.StringWidth(l.beside)), max(widest, ansi.StringWidth(l.name))
+		if l.beside != "" && l.fitsIn(room) {
+			at, most = max(at, ansi.StringWidth(l.name)+besideGap), max(most, ansi.StringWidth(l.beside))
+		}
 	}
-	at := widest + besideGap
-	if beside > 0 {
-		beside = min(beside, besideRoom(room))
-		at = min(at, max(room-beside, besideGap+1))
+	return at, most
+}
+
+func (l listedName) fitsIn(room int) bool {
+	return ansi.StringWidth(l.name)+besideGap+ansi.StringWidth(l.beside) <= room
+}
+
+// listedNeeds is the cells of a row that has each of listed on one, and what is said
+// beside them in one column, or as much of that as most.
+func listedNeeds(listed []listedName, most int) int {
+	at, beside := listedColumn(listed, most)
+	needs := at + beside
+	for _, l := range listed {
+		needs = max(needs, ansi.StringWidth(l.name))
 	}
+	return min(needs, most)
+}
+
+// listedRows is each name whole with what is said beside it on its one row, that in a
+// column where there is room, or on rows of its own under the name where the two don't
+// fit on one.
+func listedRows(listed []listedName, room int, style lipgloss.Style, th theme.Theme, colourless bool) []string {
+	column, _ := listedColumn(listed, room)
+	quiet := headerStyle(th.TextMuted, th, colourless)
 	var rows []string
 	for _, l := range listed {
-		for i, row := range listedNameRows(l.name, min(at-besideGap, room)) {
-			drawn := style.Render(row)
-			if i == 0 && l.beside != "" {
-				drawn += headerCanvasBg(th, colourless).Render(spaces(at-ansi.StringWidth(row))) +
-					headerStyle(th.TextMuted, th, colourless).Render(cutCells(l.beside, beside, "…"))
+		if l.beside != "" && l.fitsIn(room) {
+			at := min(column, room-ansi.StringWidth(l.beside))
+			gap := headerCanvasBg(th, colourless).Render(spaces(at - ansi.StringWidth(l.name)))
+			rows = append(rows, style.Render(l.name)+gap+quiet.Render(l.beside))
+			continue
+		}
+		under := listedIndentIn(room)
+		for i, row := range listedNameRows(l.name, room, under) {
+			if i > 0 {
+				row = spaces(under) + row
 			}
-			rows = append(rows, drawn)
+			rows = append(rows, style.Render(row))
+		}
+		for _, row := range nameRows(l.beside, room-under) {
+			rows = append(rows, quiet.Render(spaces(under)+row))
 		}
 	}
 	return rows
 }
 
-func listedNameRows(name string, room int) []string {
-	if ansi.StringWidth(name) <= room || room <= 2*listedIndent {
-		return nameRows(name, room)
+func listedNameRows(name string, room, under int) []string {
+	if ansi.StringWidth(name) <= room {
+		return []string{name}
 	}
-	rows := nameRows(name, room-listedIndent)
-	for i := range rows[1:] {
-		rows[i+1] = spaces(listedIndent) + rows[i+1]
+	return nameRows(name, room-under)
+}
+
+// listedIndentIn is listedIndent where rows of room cells can spare it.
+func listedIndentIn(room int) int {
+	if room <= 2*listedIndent {
+		return 0
 	}
-	return rows
+	return listedIndent
 }
 
 // destructiveSaidRows are the rows of the body under those: what the act costs, and the

@@ -83,11 +83,20 @@ func (m Model) actOnPicked(key string) (Model, tea.Cmd) {
 	case len(picked) == 0, key == snoozeKey && m.sessionSnoozer == nil:
 		return m, nil
 	case len(picked) == 1 && key == snoozeKey:
-		return m.askSnooze(picked[0], SnoozeAsk{})
+		m, cmd := m.askSnooze(picked[0], SnoozeAsk{})
+		if !m.multiSelectMode {
+			m.restKeys() // A second z was for the one picked too, not for the one highlighted.
+		}
+		return m, cmd
 	case len(picked) == 1:
 		return m.askKill(picked[0])
 	}
-	left := slices.DeleteFunc(picked, func(s Session) bool { return !m.worksOn(key, s) })
+	return m.askSeveral(key, picked)
+}
+
+// askSeveral asks before key's act on each of picked that it is of use on.
+func (m Model) askSeveral(key string, picked []Session) (Model, tea.Cmd) {
+	left := slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.worksOn(key, s) })
 	if len(left) == 0 {
 		return m.sayNoneLeft(key)
 	}
@@ -106,6 +115,17 @@ func (m Model) actOnPicked(key string) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// listedNow are the sessions the prompt lists, those still listed, as they are now.
+func (m Model) listedNow() []Session {
+	var now []Session
+	for _, of := range m.several.sessions {
+		if s, listed := m.sessionNamed(of.Name); listed {
+			now = append(now, s)
+		}
+	}
+	return now
+}
+
 func (m Model) sayNoneLeft(key string) (Model, tea.Cmd) {
 	does := killLabelConfirm
 	if key == snoozeKey {
@@ -120,7 +140,12 @@ func (m Model) updateSeveral(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	woken := func(of severalOf) bool { return m.wokenSince(of.Session) }
 	switch {
+	case isRuneKey(pressed, severalKeyConfirm) && m.several.key == killKey && slices.ContainsFunc(m.several.sessions, woken):
+		m, cmd := m.askSeveral(killKey, m.listedNow())
+		m.deafen()
+		return m, cmd
 	case isRuneKey(pressed, severalKeyConfirm):
 		asked := m.several
 		return m.closeSeveral().actOnSeveral(asked)
@@ -173,7 +198,7 @@ func (m *Model) scrollSeveral(by int) {
 // and where that takes no row the prompt hasn't.
 func (m Model) severalLayout() panelLayout {
 	width, height, th := m.contentWidth(), m.contentHeight(), m.themeState.active
-	spec := m.several.spec(promptRoom(destructiveBodyWidth, width), th, m.colourless)
+	spec := m.several.spec(th, m.colourless)
 	layout := destructiveConfirmLayout(spec, width, height, th, m.colourless)
 	if layout.maxOffset(modalRoom(height)) == 0 {
 		return layout
@@ -189,8 +214,8 @@ func (m Model) viewSeveral() string {
 	return placeModal(m.severalLayout(), m.several.top, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 }
 
-// spec is the prompt with rows of room cells, drawn as the one of one session.
-func (a several) spec(room int, th theme.Theme, colourless bool) destructiveConfirmSpec {
+// spec is the prompt, drawn as the one of one session.
+func (a several) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
 	count := sessionsCounted(len(a.sessions))
 	spec := destructiveConfirmSpec{confirmKey: severalKeyConfirm, consequence: a.costs()}
 	if a.key == snoozeKey {
@@ -200,14 +225,14 @@ func (a several) spec(room int, th theme.Theme, colourless bool) destructiveConf
 		spec.title, spec.confirmLabel = "Kill "+count+"?", killLabelConfirm
 	}
 	for _, of := range a.sessions {
-		spec.listed = append(spec.listed, listedName{name: of.DisplayName(), beside: a.beside(of, besideRoom(room))})
+		spec.listed = append(spec.listed, listedName{name: of.DisplayName(), beside: a.beside(of)})
 	}
 	return spec
 }
 
-// beside is what is said beside of's name, in room cells: what a snooze would cut short
-// of it, or of one to be killed that it is asleep.
-func (a several) beside(of severalOf, room int) string {
+// beside is what is said beside of's name: what a snooze would cut short of it, or of one
+// to be killed that it is asleep.
+func (a several) beside(of severalOf) string {
 	switch work := of.work; {
 	case a.key == killKey && of.Asleep:
 		return severalAsleep
@@ -218,8 +243,7 @@ func (a several) beside(of severalOf, room int) string {
 	case work.Program == "":
 		return severalUntold
 	default:
-		does := programDoes(work)
-		return cutCells(work.Program, max(room-len(does), 1), "…") + does
+		return cutCells(work.Program, longestProgram, "…") + programDoes(work)
 	}
 }
 

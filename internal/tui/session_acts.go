@@ -54,7 +54,7 @@ type sessionActedMsg struct {
 func (m Model) actOn(a *sessionAct) (Model, tea.Cmd) {
 	m = m.begins(a)
 	if a.fate != stays && !a.keeps && m.highlightsOneOf([]string{a.session.Name}) {
-		m.step(onward)
+		m.stepOff(false)
 	}
 	return m, m.awaitAct(a)
 }
@@ -72,7 +72,7 @@ type actedTogether struct {
 }
 
 // actOnAll is actOn for each of all, which begin in turn, a few at a time. A highlight on
-// one of them moves on past every other. all are of one fate, a session's end.
+// one of them moves on, or back with none below. all are of one fate, a session's end.
 func (m Model) actOnAll(all actedTogether) (Model, tea.Cmd) {
 	names, landings := make([]string, len(all.acts)), make([]tea.Cmd, len(all.acts))
 	turns := make(chan *sessionAct, len(all.acts)) // All there will be, so nothing waits to send.
@@ -92,7 +92,7 @@ func (m Model) actOnAll(all actedTogether) (Model, tea.Cmd) {
 		}()
 	}
 	if m.highlightsOneOf(names) {
-		m.stepPast(names)
+		m.stepOff(true)
 	}
 	return m, tea.Batch(landings...)
 }

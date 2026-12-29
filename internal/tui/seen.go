@@ -79,7 +79,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 		m.replace(was, now)
 	}
 	if now.asksOfSnooze(was) || !own && now.cameUp(was) {
-		m.unheard = m.clock().Add(moveSettle)
+		m.deafen()
 	}
 	switch {
 	case now.signpostUp(was) && m.lastDrawn != nil:
@@ -89,6 +89,10 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	}
 	m.uncover()
 }
+
+// deafen has no key do anything for a moment, since one on its way may have been meant
+// for something else than what is up.
+func (m *Model) deafen() { m.unheard = m.clock().Add(moveSettle) }
 
 // signpostUp is whether a signpost has come up since was.
 func (l look) signpostUp(was look) bool {
@@ -146,20 +150,12 @@ func (m *Model) noteOwn(was, now look, msg tea.Msg) {
 // noteOwnBehind notes what the user's own key did to the list behind a card, as noteOwn
 // does of one on the list. A group chosen there gives them another, whose highlight is
 // where they left it, unless anything else had moved it before. One whose lines are the
-// same, but not its rows, as where the band over them came or went, they moved. What the
-// header names once a prompt over a pick has ended that, it named as it was last drawn.
+// same, but not its rows, as where the band over them came or went, they moved.
 func (m *Model) noteOwnBehind(was, now look) {
-	if m.lastDrawn == nil {
+	if m.lastDrawn == nil || was.same(now.picture) {
 		return
 	}
 	last := *m.lastDrawn
-	if !slices.Equal(was.orders, now.orders) {
-		last.orders = now.orders
-		m.lastDrawn = &last
-	}
-	if was.same(now.picture) {
-		return
-	}
 	if slices.Equal(was.lines, now.lines) {
 		last.scrolled = true
 	} else {
@@ -345,9 +341,16 @@ func (m *Model) step(by move) {
 	m.stepBy(by, func(p picture, from lineID) lineID { return p.after(from, by) })
 }
 
-// stepPast is step, onward, off a session that goes with each of going.
-func (m *Model) stepPast(going []string) {
-	m.stepBy(onward, func(p picture, from lineID) lineID { return p.past(from, going) })
+// stepOff is step, onward, off the session highlighted, past every other on its way out,
+// whatever asked for that, and back up, where back is, with none left below.
+func (m *Model) stepOff(back bool) {
+	var going []string
+	for _, a := range m.acts {
+		if a.fate != stays {
+			going = append(going, a.session.Name)
+		}
+	}
+	m.stepBy(onward, func(p picture, from lineID) lineID { return p.past(from, going, back) })
 }
 
 // stepBy is step to where next has it on a list.
