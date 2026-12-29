@@ -40,8 +40,10 @@ const (
 	goneBadge   = "session gone"
 	openDot     = "●"
 	// openLetter is openDot with no colour, which the mark of a pick would else be.
-	openLetter  = "A"
-	foldedGlyph = "►"
+	openLetter = "A"
+	// foldedGlyph is the triangle, openGlyph turned, and not the pointer ►, which many
+	// fonts draw at half its height.
+	foldedGlyph = "▶"
 	openGlyph   = "▼"
 	noGroup     = "no group"
 )

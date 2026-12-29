@@ -1121,14 +1121,21 @@ func (w *walk) shuts(by tea.Msg) {
 	w.chose(was, is, lineID{})
 }
 
-// toggles opens or shuts the preview from the list.
+// toggles is Space on the list, which opens or shuts the preview, or on a heading folds.
 func (w *walk) toggles() {
 	was := w.frame()
+	if was.high != (lineID{}) && was.high.kind != lineSession && !w.resting() {
+		w.pressFold(keySpace)
+		return
+	}
 	w.say("␣ on %v", was.high)
 	w.send(keySpace)
 	is := w.frame()
 	if is.high != was.high {
 		w.failf("␣ on %v went to %v", was.high, is.high)
+	}
+	if w.resting() && is.form != was.form {
+		w.failf("␣ in a rest took the preview from form %d to %d", was.form, is.form)
 	}
 	w.chose(was, is, lineID{})
 	if is.form != was.form {
@@ -1200,9 +1207,18 @@ func (w *walk) foldsHere() {
 		w.arrow()
 		return
 	}
-	folded, _ := pressKeys(w.Model, keyEnter)
-	w.requireFolded(folded, is.high)
-	w.chooses("enter on "+is.high.key, keyEnter)
+	w.pressFold(keyEnter)
+}
+
+// pressFold presses key on the heading highlighted.
+func (w *walk) pressFold(key tea.KeyPressMsg) {
+	on, form := w.frame().high, w.previewForm()
+	folded, _ := pressKeys(w.Model, key)
+	w.requireFolded(folded, on)
+	w.chooses(fmt.Sprintf("%s on %s", key, on.key), key)
+	if w.previewForm() != form {
+		w.failf("%s on %v took the preview from form %d to %d", key, on, form, w.previewForm())
+	}
 	w.foldedIn = lineID{}
 }
 

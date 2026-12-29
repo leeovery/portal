@@ -33,9 +33,9 @@ import (
 //  4. The keys that act on the highlight act on its line. They rest for 300 ms once
 //     anything but the user has moved it: a change, or one behind a cover, from when that
 //     closes. Enter in a pick opens those marked, whatever is highlighted, and rested or
-//     not. They rest too as the first list is drawn of a picker that opens on the session
-//     just left, whose highlight the picker put there, unless it opens on a prompt that
-//     names it.
+//     not. Space is one that rests, to close the preview beside the list too. They rest
+//     too as the first list is drawn of a picker that opens on the session just left,
+//     whose highlight the picker put there, unless it opens on a prompt that names it.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts the
 //     highlight on a line: a tap, or a key that hands the keys to what a filter found. A
 //     key that leaves the highlight where a change put it, the band's Esc among them,
@@ -136,10 +136,10 @@ import (
 //     does, and Shift+Tab to the one before, as a tap on it would. With a filter applied
 //     none of the three does anything.
 //  21. A heading, of a group or of a state, is a line as any other
-//     is: the highlight goes to it, stays with it and is judged by it. Enter on it, or a
-//     tap, folds away the sessions under it, or opens it, and leaves the highlight on it.
-//     That gives the user another list, by 3. Nothing else folds one or opens one, but
-//     for 18.
+//     is: the highlight goes to it, stays with it and is judged by it. Enter on it, but
+//     in a pick, Space or a tap folds away the sessions under it, or opens it, and leaves
+//     the highlight on it. That gives the user another list, by 3. Nothing else folds one
+//     or opens one, but for 18.
 //  22. A session can come to be under a folded heading by none of the user's doing, its
 //     state or its group having changed. The highlight on it goes to that heading, since
 //     there is no line of its own to keep it on, and the keys rest by 4. It goes back,

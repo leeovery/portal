@@ -53,6 +53,28 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 	}
 }
 
+// So does Space with the preview open, which it would close: it may have been meant for a
+// heading.
+func TestSpaceAsTheListMovesLeavesThePreviewOpen(t *testing.T) {
+	p := watchedList(t, workingSessions(3)...)
+	p.history = newPreviewHistory(keymapParityHistory{})
+	p.Model = resizedTo(t, p.Model, 120, 30)
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, keySpace)
+	if p.previewForm() != previewBeside {
+		t.Fatalf("setup: the preview is in form %d, want beside the list", p.previewForm())
+	}
+
+	p.Model = listed(t, p.Model, without(workingSessions(3), "s01"))
+	if p.Model, _ = pressKeys(p.Model, keySpace); !previewing(p.Model) {
+		t.Fatal("pressed as s01 went, it closed the preview")
+	}
+	*p.now = p.now.Add(moveSettle)
+	if p.Model, _ = pressKeys(p.Model, keySpace); previewing(p.Model) {
+		t.Error("pressed once the list had stood a moment, it left the preview open")
+	}
+}
+
 // So does a key that folds or hides a group, once what the cursor was on has
 // given way to another line.
 func TestAFoldMeantForAnotherLineDoesNothing(t *testing.T) {
@@ -62,7 +84,8 @@ func TestAFoldMeantForAnotherLineDoesNothing(t *testing.T) {
 		on   lineID
 		gone []string
 	}{
-		"fold": {keyEnter, groupLine("lumen"), []string{"chart", "mast"}}, "hide": {keyH, lineID{lineSession, "chart"}, []string{"chart"}},
+		"fold": {keyEnter, groupLine("lumen"), []string{"chart", "mast"}}, "fold by space": {keySpace, groupLine("lumen"), []string{"chart", "mast"}},
+		"hide": {keyH, lineID{lineSession, "chart"}, []string{"chart"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, keeper, hider := byGroupModel(t)

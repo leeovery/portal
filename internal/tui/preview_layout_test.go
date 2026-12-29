@@ -230,16 +230,14 @@ func TestPreview_GivesWayToTheListAUserIsBusyWith(t *testing.T) {
 		m, _, _ := byGroupModel(t)
 		m.history = newPreviewHistory(keymapParityHistory{})
 		m = resizedTo(t, m, 120, 40)
-		m.sessionList.moveTo(lineID{lineGroup, "acme"})
-		m, _ = pressKeys(m, keySpaceMsg())
+		m.moveSessionCursor("banner")
+		m, _ = pressKeys(m, keySpaceMsg(), keyUp)
+		requireOn(t, m, groupLine("acme"))
 		if text := strings.Join(screen(m), "\n"); !strings.Contains(text, previewNoSession) {
 			t.Errorf("beside a heading it says nothing of there being no session:\n%s", text)
 		}
 		if m = resizedTo(t, m, 73, 36); previewing(m) {
 			t.Error("it hides the list with nothing to show")
-		}
-		if m, _ = pressKeys(m, keySpaceMsg()); previewing(m) {
-			t.Error("Space on a heading opened it over the list, with nothing to show")
 		}
 	})
 }

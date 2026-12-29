@@ -26,7 +26,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `↑` / `↓` | Move up / down |
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful, in the preview while it's open |
 | `Enter` | Attach to / open the highlighted session, or [fold or open](#headings) the highlighted heading |
-| `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session |
+| `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session, or [fold or open](#headings) the highlighted heading, as `Enter` does |
 | `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot. [More keys](#scrollback-preview) page it |
 | `/` | Filter the sessions, to [find one](#finding-a-session) |
 | `s`, `Tab` | Change the [order](#the-session-list): all, by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
@@ -60,7 +60,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A group in the [groups card](#the-groups-card) | Highlights it |
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
-| A heading in the list | [Folds or opens](#headings) it, as `Enter` would |
+| A heading in the list | [Folds or opens](#headings) it, as `Enter` or `Space` would |
 | The preview beside the list | Nothing |
 | A key named on the last line of a preview that has the whole screen | Presses it, `␣ back` among them |
 
@@ -114,10 +114,11 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 
 ### Headings
 
-By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `►` one folded. The highlight stops on headings as it does on sessions.
+By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `▶` one folded. The highlight stops on headings as it does on sessions.
 
-- **`Enter`, or a tap,** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) only a tap does.
-- **A folded group** says how many of its sessions are asking or waiting, as `► HARBOUR  14   ? 1  ← 2`.
+- **`Enter`, `Space` or a tap** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) `Enter` opens what you've picked instead.
+- **An open [preview](#scrollback-preview)** stays open as you fold. `Esc` closes it, and so does `Space` on a session.
+- **A folded group** says how many of its sessions are asking or waiting, as `▶ HARBOUR  14   ? 1  ← 2`.
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
@@ -281,11 +282,11 @@ It has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`�
 
 ## Scrollback preview
 
-`Space` opens a preview of the highlighted session's screen and scrollback, read live from the session, so you can see where it has got to without attaching. It follows the highlight from session to session, and reads the one it shows again about once a second, holding the place you scrolled to.
+`Space` on a session opens a preview of its screen and scrollback, read live from the session, so you can see where it has got to without attaching. It follows the highlight from session to session, and reads the one it shows again about once a second, holding the place you scrolled to.
 
 The preview is read-only: it changes nothing about the session, and doesn't count as opening it.
 
-- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` or `Esc` closes it, and `Esc` does nothing else as it does: what you're finding by, what you've picked and one group shown alone stay as they were. Only what you're still typing in the find box, and a line saying what failed, have `Esc` first. Leave it open, and the next picker opens with it too.
+- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Esc` closes it, or `Space` on a session, and `Esc` does nothing else as it does: what you're finding by, what you've picked and one group shown alone stay as they were. Only what you're still typing in the find box, and a line saying what failed, have `Esc` first. Leave it open, and the next picker opens with it too.
 - **In a narrower one,** it takes the whole screen, and `Space` or `Esc` goes back to the list. The picker always opens on its list there.
 
 | Key | Action |
@@ -332,7 +333,7 @@ Press **`Enter`** to open all you've picked at once, each in its own window. The
 |---|---|
 | `m` | Pick the highlighted session, or unpick it |
 | `↑` / `↓` | Move between sessions |
-| `Space` | Open or close the preview |
+| `Space` | Open or close the preview, or [fold or open](#headings) a heading |
 | `/` | [Find](#finding-a-session) |
 | `Enter` | Open every session picked. One alone opens in this window, and with none you leave the mode |
 | `Esc` | Close the preview, or with it closed, unpick them all and leave the mode |

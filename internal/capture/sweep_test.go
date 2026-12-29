@@ -546,7 +546,7 @@ func bandRows(rows []string) int {
 // isHeading reports whether text is a heading's row, the cursor on it or not.
 func isHeading(text string) bool {
 	text = strings.TrimPrefix(text, "▌ ")
-	return strings.HasPrefix(text, "▼ ") || strings.HasPrefix(text, "► ")
+	return strings.HasPrefix(text, "▼ ") || strings.HasPrefix(text, "▶ ")
 }
 
 // lastItem is the last of the rows that isn't blank, where the run of them it ends
