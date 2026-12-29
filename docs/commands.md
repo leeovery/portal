@@ -105,7 +105,7 @@ portal open --resuming 3f9c-11 \
 | `/<term>` *(a target, not a flag)* | | searches, as above |
 | `-e, --exec <cmd>` / `-- <cmd>` | | the command to run in a **new** session; refused for a session there already |
 
-`--resuming` is for a program that knows a conversation by its id, and not the session it is in. The word is one whole word of the command, as a shell would read it, quotes aside and in the same case: an id that only starts with it is another. Of several sessions, a running one comes before one that's asleep, then the one used last, as the picker's most recent order has it. A running session whose agent has ended isn't one. If no session has the word it says so and exits 1, so a script can go on to start its own. Portal keeps the word out of its log.
+`--resuming` is for a program that knows a conversation by its id, and not the session it is in. The word is one whole word of the command, as a shell would read it, quotes aside and in the same case: an id that only starts with it is another, and one inside another shell's quotes, as in `zsh -ic 'agent --resume 3f9c-11'`, isn't found, since all that's quoted is one word. Of several sessions, a running one comes before one that's asleep, then the one used last, as the picker's most recent order has it. A running session whose agent has ended isn't one, though one whose command you set by hand always is, since Portal doesn't know what program that belongs to. If no session has the word it says so and exits 1, so a script can go on to start its own. Portal keeps the word out of its log.
 
 With no target, `-e` or `--` opens the picker's [new-session card](picker.md#starting-a-session) to ask where. Add `-f` and its text is typed in the card already.
 

@@ -9,19 +9,19 @@ import (
 	"github.com/leeovery/portal/internal/resolver"
 )
 
-// fakeResuming gives sessions as they stand, those named in left being left.
+// fakeResuming gives sessions as they stand, the programs of those named in ended having ended.
 type fakeResuming struct {
 	sessions []resolver.Resumable
-	left     []string
+	ended    []string
 	err      error
 	asked    []string
 }
 
 func (f *fakeResuming) Resumable() ([]resolver.Resumable, error) { return f.sessions, f.err }
 
-func (f *fakeResuming) Left(name string) bool {
+func (f *fakeResuming) Ended(name string) bool {
 	f.asked = append(f.asked, name)
-	return slices.Contains(f.left, name)
+	return slices.Contains(f.ended, name)
 }
 
 type keepsNone struct{}
@@ -66,7 +66,7 @@ func TestResolveResumingPin_MatchesAWholeWordOfTheCommand(t *testing.T) {
 }
 
 func TestResolveResumingPin_TakesTheFirstStillThere(t *testing.T) {
-	f := &fakeResuming{left: []string{"first"}, sessions: []resolver.Resumable{
+	f := &fakeResuming{ended: []string{"first"}, sessions: []resolver.Resumable{
 		{Name: "other", Command: "agent 9"}, {Name: "first", Command: "agent 1"},
 		{Name: "second", Asleep: true, Command: "agent 1"}, {Name: "third", Asleep: true, Command: "agent 1"},
 	}}
@@ -76,7 +76,7 @@ func TestResolveResumingPin_TakesTheFirstStillThere(t *testing.T) {
 		t.Errorf("ResolveResumingPin = %v, %v; want %v", got, err, want)
 	}
 	if !slices.Equal(f.asked, []string{"first"}) {
-		t.Errorf("asked whether %q were left, want the running match alone", f.asked)
+		t.Errorf("asked whether the programs of %q had ended, want the running match alone", f.asked)
 	}
 
 	// A session kept no longer as it is brought back is looked for again so.

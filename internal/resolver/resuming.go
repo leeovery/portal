@@ -29,9 +29,9 @@ func (r Resumable) has(word string) bool {
 type ResumeLookup interface {
 	// Resumable is those sessions, the one to open first of several leading.
 	Resumable() ([]Resumable, error)
-	// Left reports whether the program the command of the running session name
+	// Ended reports whether the program the command of the running session name
 	// belongs to has ended, and is false where that can't be told.
-	Left(name string) bool
+	Ended(name string) bool
 }
 
 // WithResuming is a copy of qr that finds a session by its resume command, as
@@ -59,7 +59,7 @@ func (qr *QueryResolver) ResolveResumingPin(word string) (QueryResult, error) {
 			if qr.kept != nil {
 				return &KeptResult{Name: s.Name}, nil
 			}
-		case !qr.resuming.Left(s.Name):
+		case !qr.resuming.Ended(s.Name):
 			return &SessionResult{Name: s.Name, Domain: DomainResuming}, nil
 		}
 	}

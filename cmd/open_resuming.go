@@ -17,17 +17,19 @@ import (
 // The log withholds its value (log.Args), since such a command may hold a secret.
 const resumingFlag = "resuming"
 
-// wordError is a failure whose words give a word --resuming was given, for the
+// WordError is a failure whose words give a word --resuming was given, for the
 // user alone: LoggedFailure is what the log gets.
-type wordError struct{ error }
+type WordError struct{ Err error }
 
-func (e wordError) Unwrap() error { return e.error }
+func (e WordError) Error() string { return e.Err.Error() }
+
+func (e WordError) Unwrap() error { return e.Err }
 
 var errWordWithheld = fmt.Errorf("nothing found for a word given to --%s", resumingFlag)
 
 // LoggedFailure is err as the log may hold it.
 func LoggedFailure(err error) error {
-	if _, ok := errors.AsType[wordError](err); ok {
+	if _, ok := errors.AsType[WordError](err); ok {
 		return errWordWithheld
 	}
 	return err
@@ -37,7 +39,7 @@ func LoggedFailure(err error) error {
 // where one of them was given to --resuming.
 func withholdingWords(err error, targets []Target) error {
 	if slices.ContainsFunc(targets, func(t Target) bool { return t.Domain == resolver.DomainResuming }) {
-		return wordError{err}
+		return WordError{err}
 	}
 	return err
 }
@@ -57,7 +59,7 @@ func validateResumingWord(cmd *cobra.Command) error {
 func resolveResumingPin(qr *resolver.QueryResolver, word string) (resolver.QueryResult, error) {
 	result, err := qr.ResolveResumingPin(word)
 	if errors.Is(err, resolver.ErrNoneResuming) {
-		return nil, wordError{fmt.Errorf("No session found whose resume command has the word %s", word)} //nolint:staticcheck // user-facing message
+		return nil, WordError{fmt.Errorf("No session found whose resume command has the word %s", word)} //nolint:staticcheck // user-facing message
 	}
 	return result, err
 }
@@ -129,7 +131,7 @@ func asleepLast(a, b tui.Session) int {
 	return -1
 }
 
-func (r resumingSessions) Left(name string) bool {
+func (r resumingSessions) Ended(name string) bool {
 	b, err := sessionBackend()
 	if err != nil {
 		return false
@@ -138,6 +140,6 @@ func (r resumingSessions) Left(name string) bool {
 	if err != nil {
 		return false
 	}
-	left, err := commandOwner().LeftIn(b, store)(r.ctx, name)
-	return err == nil && left
+	ended, err := commandOwner().EndedIn(b, store)(r.ctx, name)
+	return err == nil && ended
 }

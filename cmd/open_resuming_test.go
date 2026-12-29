@@ -177,6 +177,13 @@ func TestOpenResuming_AProgramThatHasEnded(t *testing.T) {
 		w.assertMissed(t, w.open(t, "--resuming", talk))
 	})
 
+	t.Run("nor is one whose command was kept, its program having ended with others", func(t *testing.T) {
+		w := newResumingWorld(t)
+		w.running(t, "api", joinCreated)
+		w.hook(t, "api", "agent --resume "+talk, &hooks.Owner{Nearest: gone, Outermost: gone, Kept: true})
+		w.assertMissed(t, w.open(t, "--resuming", talk))
+	})
+
 	t.Run("one that can't be told of is one", func(t *testing.T) {
 		w := newResumingWorld(t)
 		w.running(t, "api", joinCreated)
