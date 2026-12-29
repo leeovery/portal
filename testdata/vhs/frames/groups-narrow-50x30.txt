@@ -11,7 +11,7 @@
   ├────────────────────────────────────────────┤
   │                                            │
   │   all groups                               │
-  │ ▌ harbour             ? 1  ← 1  ⠋ 2  · 1   │
+  │   harbour             ? 1  ← 1  ⠋ 2  · 1   │
   │   orchard                       ? 1  ← 2   │
   │   personal            ? 1  ← 1  ⠋ 2  · 2   │
   │   lumen                           hidden   │

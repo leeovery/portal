@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/prefs"
 )
 
@@ -38,7 +37,7 @@ func newChromePanelModel(t *testing.T) Model {
 
 func chromeFrame(t *testing.T, m Model) []string {
 	t.Helper()
-	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+	lines := strings.Split(drawn(m), "\n")
 	contentW, contentH := m.contentWidth(), m.pageHeight()
 	leftPad, _, topPad, _ := gutterPadding(m.termWidth, m.termHeight, contentW, contentH)
 
@@ -232,7 +231,7 @@ func TestPanelChrome_InnerGutter(t *testing.T) {
 		_, panel := chromeSplit(m, rows[row])
 		cells := []rune(panel)
 		if got := string(cells[contentColumn]); got != selectorBar {
-			t.Errorf("the cursor row carries %q at the content column, want the %q left bar — the cursor column did not move with the gutter", got, selectorBar)
+			t.Errorf("the cursor row carries %q at the content column, want its tint, shown as %q, to begin there — the cursor column did not move with the gutter", got, selectorBar)
 		}
 	})
 

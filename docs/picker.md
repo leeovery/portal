@@ -327,7 +327,7 @@ Each stays only until there is something to show. The preview keeps reading, so 
 
 Press **`m`** on the list to pick several sessions, to open, snooze or kill together. It starts with the highlighted one, or on a heading with none. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`. It works in every terminal, over SSH too; only opening several needs [one Portal can open windows in](#which-terminals).
 
-While you pick, the lines under the header and over the footer take the colour of the marks. The footer leads with open, snooze and kill, each with how many sessions it would act on: with four picked and one of them asleep, `⏎ open 4 · z snooze 3 · k kill 4`. It leaves out any that would do nothing, as opening is while one of those picked is being killed.
+While you pick, every session has a box at its left: `■` once it is picked, and `□` until then. The lines under the header and over the footer take the colour of a picked one's. The footer leads with open, snooze and kill, each with how many sessions it would act on: with four picked and one of them asleep, `⏎ open 4 · z snooze 3 · k kill 4`. It leaves out any that would do nothing, as opening is while one of those picked is being killed.
 
 Press **`Enter`** to open all you've picked at once, each in its own window. The picker's own window takes one of them, so no empty picker is left behind. `Esc` unpicks them all and leaves the mode.
 

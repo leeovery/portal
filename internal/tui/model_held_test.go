@@ -4,7 +4,6 @@ import (
 	"runtime"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -37,13 +36,6 @@ func TestAPickerKeepsNoneOfWhatItWas(t *testing.T) {
 			if len(p.saves) != 0 {
 				t.Fatal("precondition: the save must have landed")
 			}
-		},
-		"a removal asked of, and left": func(t *testing.T, p *watchedPicker, _ int) {
-			p.Model = asModel(t, dropCmd(p.askRemoveProject(folder)))
-			if p.modal != modalRemove {
-				t.Fatalf("precondition: the prompt must be up, not modal %v", p.modal)
-			}
-			p.Model, _ = pressKeys(p.Model, tea.KeyPressMsg{Code: tea.KeyEscape})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

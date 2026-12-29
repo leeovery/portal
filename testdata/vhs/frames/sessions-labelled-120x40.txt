@@ -3,7 +3,7 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  2
-  ▌ ? notes on the outage                         untracked-scratch                                               4h
+    ? notes on the outage                         untracked-scratch                                               4h
     ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
     ▼ WAITING  1

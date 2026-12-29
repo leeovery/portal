@@ -9,7 +9,7 @@
   ├────────────────────────────────────────────┤
   │  / ~/Code/█                                │
   ├────────────────────────────────────────────┤
-  │ ▌ ~/Code              linked to personal   │
+  │   ~/Code              linked to personal   │
   │   ~/Code/atelier                           │
   │   ~/Code/harbour       linked to harbour   │
   │   ~/Code/kiln                              │

@@ -8,7 +8,7 @@
     ▼ HARBOUR  14
     ⏾ cost alert overnight             infra                       1d
     ⏾ dark mode                        web                        12d
-  ▌ ⏾ duplicate invoices               api                         4m
+    ⏾ duplicate invoices               api                         4m
     ⏾ move secrets out of the cluster  infra                      22m
     ⏾ new billing page                 web                         3d
     ⏾ nightly export                   workflows                   8d

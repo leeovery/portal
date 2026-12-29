@@ -206,9 +206,6 @@ func panelRowTrailing(t *testing.T, frame string) map[string]string {
 			continue
 		}
 		fields := strings.Fields(panel)
-		if len(fields) > 0 && fields[0] == "▌" {
-			fields = fields[1:]
-		}
 		if len(fields) == 0 {
 			continue
 		}

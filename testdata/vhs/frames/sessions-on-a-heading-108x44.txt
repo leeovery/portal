@@ -2,7 +2,7 @@
   P O R T A L ▌   all  by state  by group  most recent                   15 running · 22 asleep · 3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ ▼ HARBOUR  14
+    ▼ HARBOUR  14
     ⏾ cost alert overnight                   infra                          asleep                    1d
     ⏾ dark mode                              web                            asleep                   12d
     ? duplicate invoices                     api                            asking                    4m

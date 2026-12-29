@@ -99,7 +99,7 @@ func renderedPanelRows(t *testing.T, m Model) []renderedPanelRow {
 	if got := m.themePanel.list.Paginator.TotalPages; got != 1 {
 		t.Fatalf("fixture: the panel paginates over %d pages, so the drawn body is not the whole union", got)
 	}
-	lines := themePanelLines(renderRecomputePanel(m))
+	lines := strings.Split(highlightText(m, renderRecomputePanel(m)), "\n")
 	from := panelHeaderRowsOf(m) + themePanelDirRowHeight(m.themePanel.union.DirUnusable)
 
 	rows := make([]renderedPanelRow, 0, len(m.themePanel.union.Rows))

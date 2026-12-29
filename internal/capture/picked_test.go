@@ -106,6 +106,12 @@ func ofTheSpinner(diff difference) bool {
 	return diff.frame.glyph == "…" && diff.drawn == was
 }
 
+// ofTheBar is whether diff is only of the bar a highlighted row has since lost, which its
+// tint alone tells.
+func ofTheBar(diff difference, selection colour) bool {
+	return diff.frame.glyph == "▌" && diff.drawn.glyph == " " && diff.frame.bg == selection && diff.drawn.bg == selection
+}
+
 // remarked is frame with what two states have since come to be marked and called: a
 // finished session waits, in the same colour, and one asleep has the symbol for sleep.
 func remarked(frame grid) grid {
@@ -222,6 +228,8 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(redrawn[name], diff.row) })
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofANewColour(diff, result.Theme) })
 			diffs = slices.DeleteFunc(diffs, ofTheSpinner)
+			selection := colourOf(result.Theme.BgSelection.Color())
+			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheBar(diff, selection) })
 			if ends, ok := ages[name]; ok {
 				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheAge(diff, ends) })
 			}

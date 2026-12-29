@@ -10,7 +10,7 @@
 
     ▼ RUNNING  3
     › clean the import                       orchard/data                   a-very-long-name-of-a-…   1d
-  ▌ › dev server                             sundial                        npm                       2m
+    › dev server                             sundial                        npm                       2m
     › on-call runbook                        harbour/docs                   vim                       3h
 
     ▼ SHELL  1

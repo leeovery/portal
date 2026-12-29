@@ -3,11 +3,11 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
     ▼ ASKING  3                                                                         │ Themes
-  ▌ ? lumen-sync-engine                           lumen                                 │
+    ? lumen-sync-engine                           lumen                                 │
     ? orchard-pipeline-codify                     orchard-pipeline                      │ ⚠ dir unreadable
     ? quill-Ue9fLr                                quill                                 │   solarized-dusk   ⚠ ● light
                                                                                         │   tokyo-night
-    ▼ WAITING  2                                                                        │ ▌ tokyo-night-day
+    ▼ WAITING  2                                                                        │   tokyo-night-day
     ← lumen webhooks and watchers                 lumen                                 │
     ← relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │

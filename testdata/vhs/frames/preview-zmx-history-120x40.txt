@@ -9,7 +9,7 @@
     ← lumen-sync-engine                   1h   │scrollback 10                                                        │
                                                │scrollback 11                                                        │
     ▼ WORKING  1                               │scrollback 12                                                        │
-  ▌ ⠋ tessera-proxy-Vb3kQw                3m   │scrollback 13                                                        │
+    ⠋ tessera-proxy-Vb3kQw                3m   │scrollback 13                                                        │
                                                │scrollback 14                                                        │
     ▼ IDLE  1                                  │scrollback 15                                                        │
     · kiln-relayx-explore                31m   │scrollback 16                                                        │

@@ -5,7 +5,7 @@
   ▌ ⚠ label refused: it holds a control or formatting character, such as a newline, tab or escape
 
     ▼ ASKING  3
-  ▌ ? lumen-sync-engine                           lumen                                                           4h
+    ? lumen-sync-engine                           lumen                                                           4h
     ? orchard-pipeline-codify                     orchard-pipeline                                               10m
     ? quill-Ue9fLr                                quill                                                          14h
 

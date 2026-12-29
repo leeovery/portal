@@ -4,7 +4,7 @@
 
     ▼ ASKING  3                                ╭─ ◉ preview duplicate invoices ──────────── ? asking 4m ─╮
     ? checkout on small screens           1h   │   invoice gets made.                                    │
-  ▌ ? duplicate invoices                  4m   │                                                         │
+    ? duplicate invoices                  4m   │                                                         │
     ? new look for settings              12m   │ ✻ Worked for 24s · done 15:14                           │
                                                │                                                         │
     ▼ WAITING  4                               │ ❯ one order is getting two invoices. can you find       │

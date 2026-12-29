@@ -97,7 +97,8 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 			for _, width := range []int{50, 80, 120} {
 				for _, height := range []int{12, 60} {
 					m := listModel(t, o.order, width, height, sessions, orderedCatalog("Lumen"))
-					m.themeState.active, m.goneFlagged, m.selectedSessions = th, markedSet("gone"), markedSet("ledger")
+					m.themeState.active, m.goneFlagged = th, markedSet("gone")
+					m.multiSelectMode, m.selectedSessions = true, markedSet("ledger")
 					found, _ := pressKeys(finding(m, "e"), keyEnter)
 					for _, m := range []Model{m, finding(m, "e"), found} {
 						for i := range m.sessionList.VisibleItems() {
@@ -118,7 +119,7 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "npm", "⏾", "●"} {
+	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "npm", "⏾", "●", "■", "□"} {
 		if !seen[want] {
 			t.Errorf("no row drawn said %q", want)
 		}

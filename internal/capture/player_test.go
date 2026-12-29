@@ -11,6 +11,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 // player plays a model as a Bubble Tea program would, on a synctest bubble's
@@ -95,13 +97,24 @@ func (p *player) press(at time.Duration, keys ...tea.KeyPressMsg) {
 
 // screen is the model's screen as text, a line per row of the terminal, as a
 // golden frame's text keeps it.
-func (p *player) screen() string {
+func (p *player) screen() string { return Plain(p.painted()) }
+
+// highlighted is screen, its highlighted row begun with a bar, which stands for its tint.
+func (p *player) highlighted() string {
+	var themes []theme.Theme
+	for _, th := range builtins() {
+		themes = append(themes, th)
+	}
+	return Plain(themetest.HighlightText(p.painted(), themes...))
+}
+
+func (p *player) painted() string {
 	rows := p.rows()
 	rows = rows[:min(len(rows), p.size.Height)]
 	for len(rows) < p.size.Height {
 		rows = append(rows, "")
 	}
-	return Plain(strings.Join(rows, "\n") + "\n")
+	return strings.Join(rows, "\n") + "\n"
 }
 
 // rows are the model's screen's rows as drawn, escape codes and all.
