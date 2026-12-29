@@ -114,7 +114,7 @@ func openBurstBy(cmd *cobra.Command, qr *resolver.QueryResolver, ordered []Targe
 			// A single glob expanding to zero is N=1 arity — keep the -f hint.
 			return singleMissError(misses[0])
 		}
-		return aggregatedMissError(misses)
+		return withholdingWords(aggregatedMissError(misses), ordered)
 	}
 
 	if len(surfaces) == 1 {

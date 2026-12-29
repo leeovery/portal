@@ -20,6 +20,7 @@ import (
 	"github.com/leeovery/portal/internal/shellquote"
 	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 var startCmd = &cobra.Command{
@@ -38,8 +39,10 @@ These say which kind of target it is, and try no other:
   -p, --path      a folder that exists; always makes a new session
   -a, --alias     an alias, or a pattern of them; always makes a new session
   -z, --zoxide    zoxide's best match; always makes a new session
+      --resuming  the session whose resume command has this word in it; never
+                  makes one
 Each can be given again. Targets with no flag are started first, in turn, then
-those of -s, of -p, of -a and of -z.
+those of -s, of -p, of -a, of -z and of --resuming.
 
 What follows -- is the command a new session runs, its arguments passed on as
 they are. One argument alone is run as a line of shell. Your own shell reads it, or
@@ -80,6 +83,7 @@ var startPins = []struct {
 	{"path", "p", resolver.DomainPath, "a new session for this `folder`, which must exist"},
 	{"alias", "a", resolver.DomainAlias, "a new session where this `alias` points, or where each a pattern matches does"},
 	{"zoxide", "z", resolver.DomainZoxide, "a new session for zoxide's best match for this `query`"},
+	{resumingFlag, "", resolver.DomainResuming, "the session whose resume command has this `word`, whole; never makes one"},
 }
 
 const startLabelFlag = "label"
@@ -111,8 +115,9 @@ func startTargets(cmd *cobra.Command, args []string) []Target {
 		targets = append(targets, Target{Value: arg, Domain: resolver.DomainBare})
 	}
 	for _, pin := range startPins {
-		values, _ := cmd.Flags().GetStringArray(pin.flag)
-		for _, value := range values {
+		// GetStringArray would read one empty value as none given.
+		values := cmd.Flags().Lookup(pin.flag).Value.(pflag.SliceValue)
+		for _, value := range values.GetSlice() {
 			targets = append(targets, Target{Value: value, Domain: pin.domain})
 		}
 	}
@@ -175,7 +180,7 @@ func runStart(cmd *cobra.Command, line startLine) error {
 	if err != nil {
 		return err
 	}
-	found, err := resolveStart(qr, line.targets)
+	found, err := resolveStart(qr.WithResuming(resumingSessions{ctx: cmd.Context(), list: names.listed}), line.targets)
 	if err != nil {
 		return fmt.Errorf("%w\nNothing was started. portal list --long shows every session by its exact name, for -s, and -p takes a folder.", err) //nolint:staticcheck // user-facing message
 	}
@@ -205,7 +210,11 @@ func runStart(cmd *cobra.Command, line startLine) error {
 // listedNames is the user's sessions by name, as one listing had them, for every
 // target of a line to resolve against. The resolver takes sessions it can't read
 // for none, and would go on to make a new session from one's name.
-type listedNames struct{ running, asleep []string }
+type listedNames struct {
+	running, asleep []string
+	sessions        []tui.Session
+	shown           shownIndex
+}
 
 func listNames(ctx context.Context, b backend.Backend) (listedNames, error) {
 	live, err := userSessions(ctx, b)
@@ -216,8 +225,8 @@ func listNames(ctx context.Context, b backend.Backend) (listedNames, error) {
 	if err != nil {
 		return listedNames{}, err
 	}
-	var names listedNames
-	for _, s := range shown.all(ctx, b, live) {
+	names := listedNames{sessions: shown.all(ctx, b, live), shown: shown}
+	for _, s := range names.sessions {
 		if s.Asleep {
 			names.asleep = append(names.asleep, s.Name)
 		} else {
@@ -230,6 +239,8 @@ func listNames(ctx context.Context, b backend.Backend) (listedNames, error) {
 func (l listedNames) ListSessionNames() ([]string, error) { return l.running, nil }
 func (l listedNames) IsKept(name string) (bool, error)    { return slices.Contains(l.asleep, name), nil }
 func (l listedNames) KeptNames() ([]string, error)        { return l.asleep, nil }
+
+func (l listedNames) listed() (shownIndex, []tui.Session, error) { return l.shown, l.sessions, nil }
 
 // resolveStart is what targets resolve to, by the resolver open takes them
 // through, each session once. Any that finds nothing fails them all, each saying
@@ -448,6 +459,7 @@ func init() {
 	_ = startCmd.RegisterFlagCompletionFunc("alias", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return completeAliasKeys(toComplete)
 	})
+	_ = startCmd.RegisterFlagCompletionFunc(resumingFlag, cobra.NoFileCompletions)
 	_ = startCmd.RegisterFlagCompletionFunc(startLabelFlag, cobra.NoFileCompletions)
 	rootCmd.AddCommand(startCmd)
 }

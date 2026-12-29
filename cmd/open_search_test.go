@@ -392,9 +392,9 @@ func TestValidateOpenArgs_RefusesSearchFormWithFilter(t *testing.T) {
 func TestValidateOpenArgs_RefusesSearchFormWithEachDomainPin(t *testing.T) {
 	installSearchFormSeams(t)
 
-	for _, pin := range []string{"-s", "-p", "-a", "-z"} {
+	for _, pin := range []string{"-s", "-p", "-a", "-z", "--resuming"} {
 		t.Run(pin, func(t *testing.T) {
-			executeOpenExpectingUsage(t, "cannot use a /term search with a domain pin (-s/-p/-z/-a)", "/port", pin, "api")
+			executeOpenExpectingUsage(t, "cannot use a /term search with a domain pin (-s/-p/-z/-a/--resuming)", "/port", pin, "api")
 		})
 	}
 }
@@ -835,7 +835,7 @@ func TestValidateOpenArgs_RefusesAMalformedFilterLineBeforeBootstrap(t *testing.
 		{
 			name: "beside a positional target",
 			argv: []string{"-f", "blog", "api"},
-			want: "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a)",
+			want: "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a/--resuming)",
 		},
 	}
 
@@ -847,9 +847,9 @@ func TestValidateOpenArgs_RefusesAMalformedFilterLineBeforeBootstrap(t *testing.
 }
 
 func TestValidateOpenArgs_RefusesFilterBesideEachDomainPinBeforeBootstrap(t *testing.T) {
-	want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a)"
+	want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a/--resuming)"
 
-	for _, pin := range []string{"-s", "-p", "-a", "-z"} {
+	for _, pin := range []string{"-s", "-p", "-a", "-z", "--resuming"} {
 		t.Run(pin, func(t *testing.T) {
 			executeOpenExpectingPreBootstrapUsage(t, want, "-f", "blog", pin, "api")
 		})

@@ -66,6 +66,18 @@ func resolveOpenSurfaces(qr *resolver.QueryResolver, targets []Target) (surfaces
 				continue
 			}
 			collect([]resolver.QueryResult{r})
+		case resolver.DomainResuming:
+			// Sessions or resume commands that can't be read are no miss, so they
+			// abort the whole resolve too.
+			r, rerr := qr.ResolveResumingPin(t.Value)
+			if errors.Is(rerr, resolver.ErrNoneResuming) {
+				misses = append(misses, t.Value)
+				continue
+			}
+			if rerr != nil {
+				return nil, nil, nil, rerr
+			}
+			collect([]resolver.QueryResult{r})
 		}
 	}
 

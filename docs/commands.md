@@ -64,6 +64,12 @@ x ~/Code/shop -- npm start
 
 # Three, a window each
 x work 'api-*' ~/new
+
+# The session a conversation is in,
+# else a new one that picks it up
+portal open --resuming 3f9c-11 \
+  || portal open -p ~/Code/api \
+    -- claude --resume 3f9c-11
 ```
 
 **What a target finds.** A target with no flag is tried as each of these in turn, and the first match wins: **exact session name → sleeping session → glob → path → alias → zoxide query.**
@@ -86,7 +92,7 @@ x work 'api-*' ~/new
 
 `x /` opens the picker with its finding box empty and ready. `x /tmp` is a search too, though `/tmp` is a folder: for a session there, type `x -p /tmp`. A search takes nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
 
-**Flags.** The first four say what a target is, so nothing else is tried. One that finds nothing fails, and never opens the picker:
+**Flags.** The first five say what a target is, so nothing else is tried. One that finds nothing fails, and never opens the picker:
 
 | Flag / form | Looks for | What it does |
 |---|---|---|
@@ -94,9 +100,12 @@ x work 'api-*' ~/new
 | `-p, --path <dir>` | a directory, which must exist | makes a session at its git root |
 | `-a, --alias <key/glob>` | an alias | makes a session at its directory's git root |
 | `-z, --zoxide <query>` | zoxide's best match | makes a session at its git root; fails if zoxide isn't installed |
-| `-f, --filter <text>` | | always opens the picker, [finding](picker.md#finding-a-session) by the text; not with a target, or with the four above |
+| `--resuming <word>` | a session whose [resume command](resume.md) has the word in it | opens it; never makes one |
+| `-f, --filter <text>` | | always opens the picker, [finding](picker.md#finding-a-session) by the text; not with a target, or with the five above |
 | `/<term>` *(a target, not a flag)* | | searches, as above |
 | `-e, --exec <cmd>` / `-- <cmd>` | | the command to run in a **new** session; refused for a session there already |
+
+`--resuming` is for a program that knows a conversation by its id, and not the session it is in. The word is one whole word of the command, as a shell would read it, quotes aside and in the same case: an id that only starts with it is another, and one inside another shell's quotes, as in `zsh -ic 'agent --resume 3f9c-11'`, isn't found, since all that's quoted is one word. Of several sessions, a running one comes before one that's asleep, then the one used last, as the picker's most recent order has it. A running session whose agent has ended isn't one, though one whose command you set by hand always is, since Portal doesn't know what program that belongs to. If no session has the word it says so and exits 1, so a script can go on to start its own. Portal keeps the word out of its log.
 
 With no target, `-e` or `--` opens the picker's [new-session card](picker.md#starting-a-session) to ask where. Add `-f` and its text is typed in the card already.
 
@@ -176,12 +185,13 @@ A target is what [`x`](#x-open) takes, found by the same rules, but for a search
 | `-p, --path <dir>` | A new session at the directory's git root |
 | `-a, --alias <key/glob>` | A new session at the aliased directory's git root |
 | `-z, --zoxide <query>` | A new session at the git root of zoxide's best match |
+| `--resuming <word>` | The session whose resume command has the word in it, as [`x`](#x-open) finds it; never makes one |
 | `--label <text>` | Labels the session it makes; for one new session alone |
 | `-- <command>` | What a new session runs; not for a session there already |
 
 Several arguments after `--` reach the program as they were given, and one alone is a line of shell. Your own shell runs it, or `/bin/sh` if Portal can't quote for yours, as for Nushell. The shell you get after it is always your own.
 
-The first four can be repeated and mixed. Targets with no flag are started first, then those of `-s`, `-p`, `-a` and `-z`, in that order. `start` prints one line for each session, tab-separated, as soon as that session runs:
+The first five can be repeated and mixed. Targets with no flag are started first, then those of `-s`, `-p`, `-a`, `-z` and `--resuming`, in that order. `start` prints one line for each session, tab-separated, as soon as that session runs:
 
 | Column | What it holds |
 |---|---|
