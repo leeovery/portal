@@ -13,7 +13,7 @@
 //	capturetool --fixture contrast-validation --theme ~/themes/mytheme.theme
 //	capturetool --fixture sessions-few --print                    its frame as text, at its own size
 //	capturetool --fixture sessions-few --print --ansi --size 100x30
-//	capturetool --scenario portal-cold                             played full screen, in real time
+//	capturetool --scenario portal-agents                           played full screen, in real time
 //	capturetool --frames testdata/vhs/frames                       every frame, written afresh
 //	capturetool --frames testdata/vhs/frames sessions-few loading-screen
 //

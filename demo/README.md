@@ -12,17 +12,17 @@ Night's own colours, its `Set Theme`; the themes clip previews the other built-i
 
 ```bash
 demo/record.sh                        # every tape: record it, then make its art
-demo/record.sh portal-cold loading    # the tapes named
+demo/record.sh portal-agents loading  # the tapes named
 ```
 
 ## What's recorded
 
 | Tape | Scenario or fixture | Size | Art |
 |---|---|---|---|
-| `portal-cold` | `portal-cold` | 120 × 40 | `art/portal-cold.webp`, `.mp4`: the README's lead: the first launch after a restart, the loading page bringing back the three eager sessions, the picker landing on the list with every other asleep, and one of those previewed, then opened into its resume command |
+| `portal-agents` | `portal-agents` | 120 × 40 | `art/portal-agents.webp`, `.mp4`: the README's lead: agents at work, one that begins to ask something, previewed, opened and answered, then seen to finish from the list; and a restart, which leaves every session asleep, and its conversation opened again and carried on |
 | `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state and by group, one group shown alone, then by most recent and by name, the preview beside it, a session snoozed, found and opened again, and one started from the card |
 | `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
-| `loading` | `portal-cold` | 120 × 40 | `art/loading.webp`, a still: the loading page, 2 of 3 eager sessions brought back |
+| `loading` | `loading` | 120 × 40 | `art/loading.webp`, a still: the loading page, 2 of 3 eager sessions brought back |
 | `sessions-by-group` | fixture `sessions-by-group` | 108 × 44 | `art/sessions-by-group.webp`, a still: the sessions by group |
 | `preview` | fixture `preview-beside-tablet` | 108 × 44 | `art/preview.webp`, a still: the screen of a session asking something, beside the list |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
@@ -32,7 +32,7 @@ demo/record.sh portal-cold loading    # the tapes named
 | `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
 
 A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills: every
-tape that runs a fixture, and `loading`, which stops the `portal-cold` scenario at 1.35 seconds. A
+tape that runs a fixture, and `loading`, which stops its scenario at 1.35 seconds. A
 fixture's still types the fixture's keys while hidden, so its last frame is the one the golden frame
 draws.
 
@@ -40,35 +40,62 @@ draws.
 
 A scenario, in `internal/capture/scenarios.go`, is a fixture's world and its cues: what the
 bootstrap streams to the loading page, each step at its offset in seconds from the start, and the
-moment the restore lands:
+moment the restore lands. It may also have sessions whose agents go on by themselves, and a restart
+part way:
 
-- **`portal-cold`**, forty sessions as a restart leaves them, all asleep, and three servers whose
+- **`portal-agents`**, in `internal/capture/portal_agents.go`: eighteen sessions, one or more in
+  every state, named as Portal names them, with a label on a few. The one highlighted, `api-Hq8sWd`,
+  asks something at 2.5s. Once answered it makes its edit 0.8s on, begins its tests 0.9s after that,
+  and is done 3.3s after that. The Mac restarts at 15s, and a new terminal opens at 15.5. The same
+  sessions are all asleep when Portal is run in it, 1.3s after the bootstrap begins.
+- **`loading`**, forty sessions as a restart leaves them, all asleep, and three servers whose
   resume hooks are eager. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the
   three come back at 0.9, 1.2 and 1.5, 2 of 3 from 1.2 as the loading frame draws it; the restore is
   done at 1.6 and the latch written at 1.7; and the bootstrap completes at 1.8. The lister lists no
-  session before then and every one after, so the picker lands on them.
+  session before then and every one after.
 - **`portal-tour`**, forty sessions in the groups harbour, lumen, orchard and personal, opened by
   state, so `s` steps through every order.
 - **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
   so the panel previews each one as its cursor reaches it.
 
 ```go
-checks(0.25),             // zmx checked
-saverStep(0.5, 2),        // the first of the steps the loading page shows as starting the saver
-restores(0.9, 0.3, 3),    // three sessions brought back, one every 0.3s from 0.9
-completes(coldCompletes), // the bootstrap complete, at 1.8: the picker lands on the sessions
+checks(0.25),                // zmx checked
+saverStep(0.5, 2),           // the first of the steps the loading page shows as starting the saver
+restores(0.9, 0.3, 3),       // three sessions brought back, one every 0.3s from 0.9
+completes(loadingCompletes), // the bootstrap complete, at 1.8: the picker lands on the sessions
 ```
+
+A session whose agent goes on by itself has a script (`internal/capture/script.go`), a list of
+beats. Each beat has what the agent is doing and the screen the session shows. It comes a time after
+the beat before it, or as a key is pressed in the session. The list, the preview and the opened
+session all read the one script, so they always agree. What follows a key is timed from that key, so
+one that lands a little late in a recording cuts nothing short.
+
+```go
+{after: offset(2.5), mark: agents.Asking, screen: asks},       // it asks something, 2.5s in
+{on: "enter", mark: agents.Working, screen: isAnswered},       // answered, whenever that is
+{after: offset(0.8), mark: agents.Working, screen: hasEdited}, // its edit lands 0.8s after that
+```
+
+A `restart` cuts to black at its moment, whatever is on the screen, then shows a new terminal.
+`Enter` there begins the act after it: a picker of its own, with its own world, bootstrap and scripts,
+its cues counted from that key.
 
 A scenario's sessions change as the keys change them (`internal/capture/played.go`): one snoozed is
 asleep, one opened is awake, and one started is on the list. Opening one shows a screen of the
 scenario's own where Portal would attach: the session's scrollback, then what its resume command
-prints if it was asleep. `Alt+D` there goes back to the picker, on that session, and `Ctrl+C` ends
-the play.
+prints if it was asleep, or its script's screen. `Alt+D` there goes back to the picker, on that
+session, and `Ctrl+C` ends the play. The preview is open in the next picker if it was left open, as
+in Portal.
 
-A scenario's world leaves every spawn, detector, persister, runner and hydrating seam nil, as a
-fixture does, so nothing it plays reaches a terminal window, a session or a file, and nothing is
-ever written. The preview reads each session's scrollback from the scenario's histories: a coding
-agent's or a shell's, naming no tool and nothing personal.
+A session brought back shows its saved scrollback, then whatever its resume command prints. Portal
+never prints the command itself, so a script's screens don't either.
+
+A scenario's world leaves every spawn, detector, runner and hydrating seam nil, as a fixture does,
+and every persister but the preview's, which is kept in memory. So nothing it plays reaches a
+terminal window, a session or a file, and nothing is ever written. The preview reads each session's
+scrollback from the scenario's histories, or its script: a coding agent's or a shell's, naming no
+tool and nothing personal.
 
 The picker runs as it does live. `Scenario.Model` builds the world first, then reads the clock, so
 a cue at 1.5 seconds plays 1.5 seconds after the capture tool builds the model. That is a little
@@ -84,7 +111,8 @@ gutter's inset, so a reader sees what was typed: the capture tool draws them, no
 shows for 1.5 seconds after the last key, the latest four at most, each named as Portal's footer
 names keys (`⏎ ␣ ↑ ↓ ← → ^↑ ^↓ shift-tab`), bold, in the canvas colour on the theme's `accent.key`.
 They follow the theme the screen shows, the theme panel's previews included, and are drawn in
-reverse video under `NO_COLOR`. They never widen the row or touch the page under it.
+reverse video under `NO_COLOR`. They never widen the row or touch the page under it. A
+sentence typed to an agent shows none, since its screen shows the sentence.
 
 Each tape runs the capture tool under `TZ=UTC`, so the art never depends on the recording machine's
 zone.
@@ -110,7 +138,7 @@ hands them to `finalize.sh`, which makes the art:
   becomes a lossless animated WebP, which GitHub shows inline, at the tapes' 30 frames a second, and
   an H.264 MP4 of the same frames; a still becomes a lossless WebP of its last frame.
 - **The size.** A cell is 10 × 22 px
-  ([the calibrated settings](../testdata/vhs/README.md#the-calibrated-settings)), so a 120 × 40 tape is 1248 × 928
+  ([the calibrated settings](../testdata/vhs/README.md#the-calibrated-settings)), so a 120 × 40 tape is 1276 × 940
   with its margin. The README shows the clips at 840 px and the stills at 430, so a high-density
   screen draws them sharp.
 - **The colours** are the themes' own: nothing is graded.
@@ -140,7 +168,7 @@ a scenario or fixture that exists; and to quitting its program while hidden, so 
 quit and nothing it types reaches the shell. `record.sh` lists stills only of tapes there are.
 
 **The quarter-second rule.** No checkpoint sits within a quarter second of anything that changes
-the screen: a key, a cue, the restore, or a run of keycaps fading. A recording starts its clock when
+the screen: a key, a cue, the restore, a script's beat, a restart, or a run of keycaps fading. A recording starts its clock when
 vhs sees the program's first screen, a little after the program's own, and its keys land a little
 late, so a screen checked closer than that could be recorded either side of the change. A tape whose
 art has to sit closer, by design, is listed in `tightCheckpoints` with its window and why: `loading`,

@@ -11,7 +11,7 @@
 # the size. The colours are the themes' own, ungraded: beside the signed-off
 # frames, which carry a Display P3 profile, they don't read flat.
 #
-# Usage:  demo/finalize.sh <name>...           a clip each, such as portal-cold
+# Usage:  demo/finalize.sh <name>...           a clip each, such as portal-agents
 #         demo/finalize.sh --still <name>...   a still each, such as loading
 # Input:  demo/out/<name>/   the frames demo/record.sh <name> recorded
 # Output: art/<name>.webp, and for a clip, art/<name>.mp4
