@@ -130,17 +130,14 @@ func (m Model) listBusy() bool {
 	return m.sessionList.SettingFilter() || m.themePanel.open || m.burstPending || m.abortBannerText != ""
 }
 
-// togglePreview opens the preview on what is under the cursor, or closes it.
+// togglePreview opens the preview on the session under the cursor, or closes it.
 // Whether it is open is kept only as it stands beside the list: over the whole
 // screen it is a look at one session, which no later picker should open on.
 // Keeping it is best-effort, as keeping the order is.
 func (m Model) togglePreview() (tea.Model, tea.Cmd) {
 	open := m.previewForm() == previewNowhere
-	if open {
-		chosen := m.chosenItem()
-		if _, onSession := chosen.(SessionItem); m.history.reader == nil || chosen == nil || !onSession && !m.roomBeside() {
-			return m, nil
-		}
+	if _, onSession := m.chosenSession(); open && (m.history.reader == nil || !onSession) {
+		return m, nil
 	}
 	m.preview.open(open)
 	if m.roomBeside() {

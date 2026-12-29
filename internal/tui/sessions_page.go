@@ -258,7 +258,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Bound before the rune handlers so it never collides with them.
 		if keyIsCode(msg, tea.KeySpace) {
-			return m.togglePreview()
+			return m.handleListSpace()
 		}
 		switch {
 		case keyIsCode(msg, tea.KeyEscape):
@@ -340,6 +340,18 @@ func (m Model) handleListEnter() (tea.Model, tea.Cmd) {
 		return m.foldHeading(heading), nil
 	}
 	return m.handleSessionListEnter()
+}
+
+// handleListSpace folds or opens a heading, in a pick too, and otherwise opens the
+// preview or closes it.
+func (m Model) handleListSpace() (tea.Model, tea.Cmd) {
+	if m.keysRest() {
+		return m, nil
+	}
+	if heading, ok := m.chosenItem().(HeadingItem); ok {
+		return m.foldHeading(heading), nil
+	}
+	return m.togglePreview()
 }
 
 // handleOrderKey puts the list in order to. Behind a filter no order shows, so it does

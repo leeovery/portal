@@ -105,15 +105,13 @@ func foldedList(t *testing.T, w int) Model {
 	return m
 }
 
-// acts reports whether key does anything of use to m: more than a box that says there
-// is no session here.
+// acts reports whether key does anything of use to m.
 func acts(m Model, key tea.KeyPressMsg) bool {
 	was := drawn(m)
 	after, cmd := pressKeys(m, key)
 	is := drawn(after)
 	_, whatever := pressKeys(m, press('x')) // An open preview is read again after any key.
-	empty := m.previewForm() == previewNowhere && strings.Contains(is, previewNoSession)
-	return cmd != nil && whatever == nil || after.Selected() != "" || is != was && !empty
+	return cmd != nil && whatever == nil || after.Selected() != "" || is != was
 }
 
 // The footer names the keys that work on the line the cursor is on, as the keys
@@ -174,7 +172,11 @@ func TestSessionsFooter_NamesWhatWorksOnTheLine(t *testing.T) {
 				if tt.order == prefs.ModeByState {
 					keys = footerKeys
 				}
+				onHeading := tt.line.kind != lineSession
 				for _, key := range keys {
+					if onHeading && key == previewKeyGlyph {
+						continue // It folds, as ⏎ is said to.
+					}
 					// m there begins a pick, marking nothing.
 					if key != "m" && acts(m, pressOf(key)) && !slices.Contains(named, key) {
 						t.Errorf("it names %q, and not %s, which works there", named, key)
@@ -202,8 +204,9 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 		{"no group's", 108, groupLine(""), func(*Model) {}, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
 		{"folded", 108, groupLine("acme"), func(m *Model) { m.setFolded(groupLine("acme"), true) }, "⏎ unfold · / filter · s switch view · n new · t theme · g groups · h hide"},
 		{"a state's", 108, stateAsleep.line(), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
-		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · ␣ close preview · s switch view · n new · t theme · g groups · h hide"},
+		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide"},
 		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · ⏎ open · esc cancel"},
+		{"in a pick, the preview open", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true; m.preview.open(true) }, "↑↓ navigate · ⏎ open · esc close preview"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := foldedList(t, tt.width)

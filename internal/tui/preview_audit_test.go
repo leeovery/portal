@@ -9,8 +9,8 @@ import (
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
-// Space is bound once on the list, so no second binding can shadow the
-// preview's.
+// Space is bound once on the list, so no second binding can shadow what
+// it does there.
 func TestExactlyOneSpaceBranchInUpdateSessionList(t *testing.T) {
 	const handler = "updateSessionList"
 	var found bool

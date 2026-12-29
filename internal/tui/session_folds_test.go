@@ -81,7 +81,7 @@ func headingRow(t *testing.T, m Model, heading lineID) string {
 
 const wholeByGroup = "[acme] banner dock hero ledger schema [Lumen] chart mast [] draft scratch wedge"
 
-// By state and by group fold alike: Enter or a tap on a heading, the highlight staying on
+// By state and by group fold alike: Enter, Space or a tap on a heading, the highlight staying on
 // it, and the fold kept.
 func TestAHeadingFoldsAndOpens(t *testing.T) {
 	const byState = "banner draft schema chart ledger hero scratch dock mast wedge"
@@ -107,6 +107,11 @@ func TestAHeadingFoldsAndOpens(t *testing.T) {
 	} {
 		for by, press := range map[string]func(*testing.T, Model) Model{
 			"enter": func(t *testing.T, m Model) Model { return folding(t, m, tt.on) },
+			"space": func(t *testing.T, m Model) Model {
+				m.highlight(tt.on)
+				m, _ = pressKeys(m, keySpace)
+				return m
+			},
 			"a tap": func(t *testing.T, m Model) Model {
 				m, cmd := tapAt(t, m, m.firstListRow()+screenRow(t, m, " "+tt.text+"  "))
 				if cmd != nil && !ticks(cmd) || m.Selected() != "" {
@@ -138,7 +143,7 @@ func TestAHeadingFoldsAndOpens(t *testing.T) {
 	}
 }
 
-func TestOnlyEnterFolds(t *testing.T) {
+func TestOnlyEnterAndSpaceFold(t *testing.T) {
 	for _, o := range orderNames {
 		m, keeper, hider := byGroupModel(t)
 		m.sessionListMode = o.order
@@ -179,6 +184,52 @@ func TestInAPickEnterOpensAndATapFolds(t *testing.T) {
 	}
 }
 
+// Space on a heading is never the preview's, shut or open beside the list. In a pick,
+// where Enter opens what is marked, it still folds.
+func TestSpaceOnAHeadingLeavesThePreviewAndAPickAsTheyAre(t *testing.T) {
+	for name, tt := range map[string]struct {
+		width         int
+		open, picking bool
+	}{
+		"with room beside the list":   {width: 120},
+		"on a phone":                  {width: 73},
+		"with the preview open":       {width: 120, open: true},
+		"in a pick":                   {width: 120, picking: true},
+		"in a pick, the preview open": {width: 120, open: true, picking: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, keeper, _ := byGroupModel(t)
+			m.history = newPreviewHistory(keymapParityHistory{})
+			m = resizedTo(t, m, tt.width, 40)
+			m.moveSessionCursor("banner")
+			if tt.picking {
+				m, _ = pressKeys(m, press('m'))
+			}
+			if tt.open {
+				m, _ = pressKeys(m, keySpace)
+			}
+			m.highlight(groupLine("acme"))
+			for presses, want := range []string{"[acme 5] [Lumen] chart mast [] draft scratch wedge", wholeByGroup} {
+				m, _ = pressKeys(m, keySpace)
+				if got := itemsOf(m.sessionList.Items()); got != want || len(keeper.kept) != presses+1 {
+					t.Errorf("pressed %d times, the list holds %q, kept %d times; want %q", presses+1, got, len(keeper.kept), want)
+				}
+				if previewing(m) != tt.open || m.Selected() != "" {
+					t.Errorf("previewing %v, opened %q; want the preview as it was, and nothing opened", previewing(m), m.Selected())
+				}
+				if m.multiSelectMode != tt.picking || m.IsSessionSelected("banner") != tt.picking {
+					t.Errorf("picking %v, with %v; want the pick as it was", m.multiSelectMode, m.selectedSessions)
+				}
+				requireOn(t, m, groupLine("acme"))
+			}
+			m.moveSessionCursor("banner")
+			if m, _ = pressKeys(m, keySpace); previewing(m) == tt.open {
+				t.Error("on a session it neither opened the preview nor closed it")
+			}
+		})
+	}
+}
+
 // Another order that hasn't the heading highlighted starts at its top.
 func TestAnotherOrderWithoutTheHeadingHighlightedStartsAtItsTop(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 100, 20, orderedSessions(), orderedCatalog())
@@ -199,11 +250,11 @@ func TestAHeadingsText(t *testing.T) {
 		on           lineID
 		open, folded string
 	}{
-		"a group's":          {prefs.ModeByGroup, groupLine("acme"), "  ▼ ACME  6", "  ► ACME  6   ? 2  ← 1"},
-		"with none waiting":  {prefs.ModeByGroup, groupLine("lumen"), "  ▼ LUMEN  2", "  ► LUMEN  2"},
-		"over those in none": {prefs.ModeByGroup, groupLine(""), "  ▼ NO GROUP  5", "  ► NO GROUP  5   ? 1"},
-		"a state's":          {prefs.ModeByState, stateAsking.line(), "  ▼ ASKING  3", "  ► ASKING  3"},
-		"asleep":             {prefs.ModeByState, stateAsleep.line(), "  ▼ ASLEEP  4", "  ► ASLEEP  4"},
+		"a group's":          {prefs.ModeByGroup, groupLine("acme"), "  ▼ ACME  6", "  ▶ ACME  6   ? 2  ← 1"},
+		"with none waiting":  {prefs.ModeByGroup, groupLine("lumen"), "  ▼ LUMEN  2", "  ▶ LUMEN  2"},
+		"over those in none": {prefs.ModeByGroup, groupLine(""), "  ▼ NO GROUP  5", "  ▶ NO GROUP  5   ? 1"},
+		"a state's":          {prefs.ModeByState, stateAsking.line(), "  ▼ ASKING  3", "  ▶ ASKING  3"},
+		"asleep":             {prefs.ModeByState, stateAsleep.line(), "  ▼ ASLEEP  4", "  ▶ ASLEEP  4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := stoppedList(t, tt.order, 100, 60, restartedAt(testNow), sessions...)
@@ -241,7 +292,7 @@ func TestAHeadingsColours(t *testing.T) {
 			"▼":      {drawn(prefs.ModeByGroup, groupLine("acme"), false), th.AccentPrimary},
 			"ACME":   {drawn(prefs.ModeByGroup, groupLine("acme"), false), th.AccentPrimary},
 			"ASKING": {drawn(prefs.ModeByState, stateAsking.line(), false), th.AccentAttention},
-			"►":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentPrimary},
+			"▶":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentPrimary},
 			"?":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentAttention},
 			"←":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.StatePositive},
 		} {
@@ -251,6 +302,15 @@ func TestAHeadingsColours(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A folded heading's name starts where an open one's does.
+func TestTheFoldArrowsAreACellEach(t *testing.T) {
+	for _, arrow := range []string{openGlyph, foldedGlyph} {
+		if cells := ansi.StringWidth(arrow); cells != 1 {
+			t.Errorf("%q is %d cells wide, want 1", arrow, cells)
+		}
+	}
 }
 
 // inkedAs is the text of drawn in tok's colour, a bar where another comes between.
@@ -563,7 +623,7 @@ func TestAGroupThatCantBeHiddenSaysWhy(t *testing.T) {
 // some.
 func TestAHeadingIsNoSession(t *testing.T) {
 	for on, order := range map[lineID]prefs.SessionListMode{groupLine("acme"): prefs.ModeByGroup, stateAsking.line(): prefs.ModeByState} {
-		for _, press := range []tea.KeyPressMsg{keySpace, press('z'), press('k'), press('r'), press('e'), press('m')} {
+		for _, press := range []tea.KeyPressMsg{press('z'), press('k'), press('r'), press('e'), press('m')} {
 			m, _, _ := byGroupModel(t)
 			snoozer := &snoozerStub{}
 			m.sessionSnoozer, m.sessionKiller, m.sessionLabeller = snoozer, &killerStub{}, &recordingLabeller{}

@@ -97,14 +97,10 @@ func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
 	return slices.Insert(dropKeymapKey(entries, openKeyGlyph), 0, keymapEntry{Key: openKeyGlyph, Action: does})
 }
 
-// worksHere reports whether e does anything of use on the line under the cursor. The
-// preview of any but a session is empty, though one open there still closes.
+// worksHere reports whether e does anything of use on the line under the cursor.
 func (m Model) worksHere(e keymapEntry) bool {
-	switch {
-	case e.Key == hideKey:
+	if e.Key == hideKey {
 		return m.hides(m.highlighted()) != ""
-	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
-		return true
 	}
 	if !e.OfSession {
 		return true

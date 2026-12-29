@@ -62,7 +62,8 @@ func TestAFoldMeantForAnotherLineDoesNothing(t *testing.T) {
 		on   lineID
 		gone []string
 	}{
-		"fold": {keyEnter, groupLine("lumen"), []string{"chart", "mast"}}, "hide": {keyH, lineID{lineSession, "chart"}, []string{"chart"}},
+		"fold": {keyEnter, groupLine("lumen"), []string{"chart", "mast"}}, "fold by space": {keySpace, groupLine("lumen"), []string{"chart", "mast"}},
+		"hide": {keyH, lineID{lineSession, "chart"}, []string{"chart"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, keeper, hider := byGroupModel(t)

@@ -25,7 +25,8 @@ const groupsKey = "g"
 // helpKey opens help, and closes it.
 const helpKey = "?"
 
-// previewKeyGlyph is the key that opens the preview, and closes it.
+// previewKeyGlyph is the key that opens the preview, and closes it. On a heading it does
+// as openKeyGlyph.
 const previewKeyGlyph = "␣"
 
 const (
