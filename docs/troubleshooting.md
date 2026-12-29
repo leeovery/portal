@@ -171,7 +171,7 @@ While the stale hooks can't be counted, the line reads not evaluable, never fail
 
 **`stale projects`** counts the remembered projects whose directory no longer exists, and fails if there are any. `--fix` prunes them. A directory that can't be read doesn't count, nor does one on a disk under `/Volumes` that isn't connected.
 
-It also fails, saying why, when Portal can't make sense of `projects.json`. The JSON is broken, or a field isn't what Portal expects, such as a `groups` that isn't a list, or the file is another version's. For 1.1.5's, which says no version, see [Coming from an older version](upgrading.md). Portal never writes over such a file. Until you mend it, sessions open as usual, but no new project is remembered and no change to one is kept.
+It also fails, saying why, when Portal can't make sense of `projects.json`. The JSON is broken, or a field isn't what Portal expects, such as a `groups` that isn't a list, or the file is another version's. For 1.1.5's, which says no version, see [Coming from an older version](upgrading.md#from-115). Portal never writes over such a file. Until you mend it, sessions open as usual, but no new project is remembered and no change to one is kept.
 
 It reads not evaluable when doctor can't work out where `projects.json` is.
 
@@ -293,7 +293,7 @@ Some of the remedies below end in restarting your computer. That ends everything
 
 **The saved state can't be used.**
 
-- **`state directory <dir>:`** and a fault in `sessions.json`. `unsupported sessions.json version` means another version of Portal wrote it, so leave the file alone. If the version it gives is above the current one, upgrade this Portal. Version 1 is the tmux version's: see [Coming from an older version](upgrading.md). Otherwise the file is damaged. First copy everything Portal keeps:
+- **`state directory <dir>:`** and a fault in `sessions.json`. `unsupported sessions.json version` means another version of Portal wrote it, so leave the file alone. If the version it gives is above the current one, upgrade this Portal. Version 1 is the tmux version's: see [Coming from an older version](upgrading.md#from-the-tmux-version). Otherwise the file is damaged. First copy everything Portal keeps:
 
   ```bash
   cp -RL ~/.config/portal ~/portal-backup

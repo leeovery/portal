@@ -12,7 +12,7 @@ Type `x` to see them all, and press Enter to step into one. Everything keeps run
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8.svg)](https://go.dev)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](#install)
 
-[Docs](docs/README.md) · [Sessions](docs/sessions.md) · [Resuming](docs/resume.md) · [Commands](docs/commands.md) · [Configuration](docs/configuration.md) · [Troubleshooting](docs/troubleshooting.md)
+[Install](#install) · [Quick start](#quick-start) · [Docs](docs/README.md) · [Sessions](docs/sessions.md) · [Resuming](docs/resume.md) · [Commands](docs/commands.md) · [Configuration](docs/configuration.md) · [Troubleshooting](docs/troubleshooting.md)
 
 <br>
 
@@ -26,7 +26,7 @@ Type `x` to see them all, and press Enter to step into one. Everything keeps run
 
 Run a few agents at once and they end up scattered over windows and tabs. You go round them all to find the one that stopped an hour ago to ask you something. Then your Mac restarts, and you're left to remember what was running, and which folder each conversation was in.
 
-- **See which agent needs you.** Each session shows whether its agent is asking you something, waiting for your reply, working or idle, and for how long. Put the list in order of state and the ones that need you come first, and it keeps up with them all while it's open. [The picker](docs/picker.md)
+- **See which agent needs you.** Each session shows whether its agent is asking you something, waiting for your reply, working or idle, and for how long. Press `s` for the list by state, and the ones that need you come first. The list keeps up with them all while it's open. [The picker](docs/picker.md)
 - **Get your conversations back.** A session remembers the conversation its agent is in, with no scripts to write. After a restart, or a week asleep, open the session and Claude Code is back in that conversation, in the folder it was working in. [Resume hooks](docs/resume.md)
 - **Answer without losing your place.** `Space` shows a session's live screen beside the list, `Enter` takes you into it, and `Alt+D` brings you back to the list. Open a session on your phone, and your Mac lets it go. [Sessions](docs/sessions.md)
 - **Snooze what can wait.** `z` puts a session to sleep, so nothing of it runs. It keeps its place in the list, its scrollback and its conversation until you open it again. [Sessions](docs/sessions.md)
@@ -76,10 +76,10 @@ brew install neurosnap/tap/zmx leeovery/tools/portal
 
 Your agent does the rest. It leaves alone what's done already, and tells you what it changes:
 
-- **Your shell** gets the line that gives you `x` and `xctl`.
-- **The agent's own settings** get Portal's line, so [its conversations come back](docs/resume.md#an-agents-conversations) with their sessions. If a script of yours does that already, it asks before replacing it.
-- **A short skill** lets you ask it, from then on, to [list, start, snooze or group](docs/commands.md#portal-setup-and-portal-agent) your sessions.
-- **Your terminal's Option key** has to send Alt for [Portal's keys](docs/sessions.md#keys-in-a-session). It asks before it changes that.
+- **Your shell** gets the line that gives you `x`, which opens Portal, and `xctl`, which runs its other commands.
+- **Claude Code's settings** get Portal's line, so [its conversations come back](docs/resume.md#an-agents-conversations) with their sessions. If a script of yours does that already, your agent asks before replacing it.
+- **A short skill** lets you ask Claude, from then on, to [list, start, snooze or group](docs/commands.md#portal-setup-and-portal-agent) your sessions.
+- **Your terminal's Option key** has to send Alt for [Portal's keys](docs/sessions.md#keys-in-a-session). Your agent asks before it changes that.
 
 When it has finished, start a new shell and type `x`.
 
@@ -120,8 +120,7 @@ x
 # repository's root
 x ~/Code/api -e claude
 
-# The same with a dev server, or a plain shell
-x ~/Code/api -e "make dev"
+# The same with a plain shell
 x ~/Code/api
 
 # Go back to one: search your sessions
@@ -131,9 +130,10 @@ x /api
 xctl alias set work ~/Code/work
 x work
 
-# In a dev server's session, the command it
-# comes back to. An agent sets its own.
+# In a plain session: start a dev server, and have
+# it start again when the session comes back
 xctl hook set --on-resume "make dev"
+make dev
 
 # Is everything well?
 xctl doctor
@@ -147,7 +147,7 @@ While attached, `Alt+D` detaches back to the picker, with the session highlighte
 
 ## Shell integration
 
-`portal init` prints the functions `x` and `xctl`. Add one line to your shell profile, then start a new shell:
+`portal init` prints two functions: `x` opens Portal, and `xctl` runs its other commands. Add one line to your shell profile, then start a new shell:
 
 ```bash
 # zsh, in ~/.zshrc
