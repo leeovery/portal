@@ -76,7 +76,7 @@ func everyScenario(t *testing.T) []Scenario {
 
 func TestScenarioNamesNameEveryScenarioOnceSorted(t *testing.T) {
 	names := ScenarioNames()
-	if want := []string{"portal-cold", "portal-tour", "themes"}; !slices.Equal(names, want) {
+	if want := []string{"loading", "portal-agents", "portal-tour", "themes"}; !slices.Equal(names, want) {
 		t.Errorf("ScenarioNames() = %q, want %q", names, want)
 	}
 	if !slices.IsSorted(names) || len(slices.Compact(slices.Clone(names))) != len(names) {
@@ -91,9 +91,9 @@ func TestScenarioNamesNameEveryScenarioOnceSorted(t *testing.T) {
 
 func TestAnEmptyOrUnknownScenarioNameListsTheScenarios(t *testing.T) {
 	tests := map[string]string{
-		"":        "name a scenario (available: portal-cold, portal-tour, themes)",
-		"tour":    `unknown scenario "tour" (available: portal-cold, portal-tour, themes)`,
-		"loading": `unknown scenario "loading" (available: portal-cold, portal-tour, themes)`,
+		"":             "name a scenario (available: loading, portal-agents, portal-tour, themes)",
+		"tour":         `unknown scenario "tour" (available: loading, portal-agents, portal-tour, themes)`,
+		"sessions-few": `unknown scenario "sessions-few" (available: loading, portal-agents, portal-tour, themes)`,
 	}
 	for name, want := range tests {
 		if _, err := ScenarioNamed(name); err == nil || err.Error() != want {
@@ -175,34 +175,44 @@ func TestEveryScenarioPlaysTheSameWayTwice(t *testing.T) {
 	}
 }
 
-// A scenario's bootstrap reaches the loading page in the order it happens,
+// An act's bootstrap reaches the loading page in the order it happens,
 // ending in the complete, which the receiver needs to end, at the moment the
 // restore lands.
-func TestEveryScenariosBootEndsInItsCompleteAsItsRestoreLands(t *testing.T) {
+func TestEveryActsBootEndsInItsCompleteAsItsRestoreLands(t *testing.T) {
 	for _, s := range everyScenario(t) {
-		if len(s.boot) == 0 {
-			if s.restoredAt != 0 {
-				t.Errorf("%s restores at %s with no bootstrap, want its sessions listed from the start", s.Name, s.restoredAt)
+		for i, a := range s.acts() {
+			if len(a.boot) == 0 {
+				if a.restoredAt != 0 {
+					t.Errorf("%s's act %d restores at %s with no bootstrap, want its sessions listed from the start", s.Name, i+1, a.restoredAt)
+				}
+				continue
 			}
-			continue
-		}
-		if !slices.IsSortedFunc(s.boot, func(a, b bootCue) int { return int(a.at - b.at) }) {
-			t.Errorf("%s's bootstrap is out of order", s.Name)
-		}
-		last := s.boot[len(s.boot)-1]
-		if _, ok := last.msg.(tui.BootstrapCompleteMsg); !ok || last.at != s.restoredAt {
-			t.Errorf("%s's bootstrap ends %T at %s, want its complete as its restore lands, at %s", s.Name, last.msg, last.at, s.restoredAt)
+			if !slices.IsSortedFunc(a.boot, func(a, b bootCue) int { return int(a.at - b.at) }) {
+				t.Errorf("%s's act %d has its bootstrap out of order", s.Name, i+1)
+			}
+			last := a.boot[len(a.boot)-1]
+			if _, ok := last.msg.(tui.BootstrapCompleteMsg); !ok || last.at != a.restoredAt {
+				t.Errorf("%s's act %d has its bootstrap end %T at %s, want its complete as its restore lands, at %s", s.Name, i+1, last.msg, last.at, a.restoredAt)
+			}
 		}
 	}
 }
 
-func TestTheColdScenarioMatchesTheLoadingFrame(t *testing.T) {
+// acts are the scenario's acts, in turn.
+func (s Scenario) acts() []act {
+	if s.restart == nil {
+		return []act{s.act}
+	}
+	return []act{s.act, s.restart.then}
+}
+
+func TestTheLoadingScenarioMatchesTheLoadingFrame(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join(framesDir, "loading-screen-120x40.txt"))
 	if err != nil {
 		t.Fatalf("read the loading frame: %v", err)
 	}
 	synctest.Test(t, func(t *testing.T) {
-		p := playScenario(t, scenarioNamed(t, "portal-cold"), harnessSize)
+		p := playScenario(t, scenarioNamed(t, "loading"), harnessSize)
 		p.until(offset(1.35))
 		if got := p.screen(); got != string(want) {
 			t.Errorf("at 2 of 3, the screen is\n%s\nwant the loading frame\n%s", got, want)
@@ -212,14 +222,14 @@ func TestTheColdScenarioMatchesTheLoadingFrame(t *testing.T) {
 
 // After a restart only the sessions whose resume commands are eager run: the
 // loading page counts them alone, and the list has every other asleep.
-func TestTheColdScenarioBringsBackOnlyTheEagerSessions(t *testing.T) {
+func TestTheLoadingScenarioBringsBackOnlyTheEagerSessions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := playScenario(t, scenarioNamed(t, "portal-cold"), harnessSize)
-		p.until(offset(coldCompletes) - time.Millisecond)
+		p := playScenario(t, scenarioNamed(t, "loading"), harnessSize)
+		p.until(offset(loadingCompletes) - time.Millisecond)
 		if screen := p.screen(); !strings.Contains(screen, tui.LabelRestoringSessions) || strings.Contains(screen, "asleep") {
 			t.Errorf("as the restore lands, the screen is\n%s\nwant the loading page still", screen)
 		}
-		p.until(offset(coldCompletes))
+		p.until(offset(loadingCompletes))
 		if screen := p.screen(); !strings.Contains(screen, "3 running · 40 asleep") {
 			t.Fatalf("restored, the screen is\n%s\nwant the list, all but three asleep", screen)
 		}
@@ -228,7 +238,7 @@ func TestTheColdScenarioBringsBackOnlyTheEagerSessions(t *testing.T) {
 	for _, s := range eagerSessions() {
 		eager[s.Name] = true
 	}
-	for _, s := range coldWorld().Lister.sessions {
+	for _, s := range loadingWorld().Lister.sessions {
 		if s.Asleep == eager[s.Name] {
 			t.Errorf("%s is asleep %t, and eager %t", s.Name, s.Asleep, eager[s.Name])
 		}
@@ -330,21 +340,24 @@ func canvasSlug(t *testing.T, v tea.View) string {
 	return ""
 }
 
+// unplayed is the act on a stage whose clock stands still, no session on it.
+func unplayed(a act) *stage { return a.stagedOn(nil, func() time.Duration { return 0 }) }
+
 // A scenario's own theme source is the panel's, opened on the keys it gives, for
 // the palette the scenario is drawn in.
 func TestAScenariosOwnThemeSourceIsThePanels(t *testing.T) {
 	nord := themeNamed(t, "nord")
 	var asked theme.Theme
 	source := previewingThemeSource{slug: "nord"}
-	s := Scenario{Name: "own", Size: harnessSize, world: tourWorld, theme: nord, themes: func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys) {
+	s := Scenario{Name: "own", Size: harnessSize, act: act{world: tourWorld}, theme: nord, themes: func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys) {
 		asked = palette
 		return source, theme.RawKeys{Theme: "nord"}
 	}}
-	deps := s.deps(s.world(), &fakeLister{}, func() time.Duration { return 0 })
+	deps := s.deps(s.world(), unplayed(s.act))
 	if !reflect.DeepEqual(deps.ThemeSource, source) || deps.ThemeKeys != (theme.RawKeys{Theme: "nord"}) || asked != nord {
 		t.Errorf("the panel's source is %#v on %+v, asked for %v, want the scenario's own on its keys, for its palette", deps.ThemeSource, deps.ThemeKeys, asked)
 	}
-	if deps := scenarioNamed(t, "portal-tour").deps(tourWorld(), &fakeLister{}, func() time.Duration { return 0 }); deps.ThemeSource != nil {
+	if deps := scenarioNamed(t, "portal-tour").deps(tourWorld(), unplayed(act{})); deps.ThemeSource != nil {
 		t.Errorf("a scenario with no theme source of its own opens the world's, none, not %#v", deps.ThemeSource)
 	}
 }
@@ -402,7 +415,7 @@ func redirected() []string {
 func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 	for _, s := range everyScenario(t) {
 		t.Run(s.Name, func(t *testing.T) {
-			deps := s.deps(s.world(), &fakeLister{}, func() time.Duration { return 0 })
+			deps := s.deps(s.world(), unplayed(s.act))
 			seams := map[string]any{
 				"Detector": deps.Detector, "Resolve": deps.Resolve, "SpawnExe": deps.SpawnExe, "AckChannel": deps.AckChannel,
 				"SpawnEnv": deps.SpawnEnv, "Presence": deps.Presence, "DirRunner": deps.DirRunner,

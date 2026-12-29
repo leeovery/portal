@@ -69,14 +69,27 @@ func fixtureIn(name string) launch {
 // moment. A tape's keys are read from the tape itself; these are the screens
 // they lead to.
 var held = map[string]holding{
-	"portal-cold": {
-		plays: scenarioIn("portal-cold"),
+	"portal-agents": {
+		plays: scenarioIn("portal-agents"),
 		checkpoints: []checkpoint{
-			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "3 running"}}},
-			{at: 3.5, shows: shows{says: []string{"3 running · 40 asleep", "This Mac restarted at 08:12", "ASLEEP  40", "▌ ⏾ duplicate invoices"}, not: []string{"Restoring sessions"}}},
-			{at: 5.5, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}, not: []string{"agent --resume"}}},
+			{at: 1.5, shows: shows{says: []string{"ASKING  1", "WORKING  4", "▌ " + firstSpun + " api-Hq8sWd", "11 running · 7 asleep"}}},
+			{at: 3.25, shows: shows{says: []string{"ASKING  2", "WORKING  3", "▌ ? api-Hq8sWd"}, not: []string{"◉ preview"}}},
+			{at: 5.25, shows: shows{says: []string{"─ ◉ preview api-Hq8sWd", "Which fix do you want?", "❯ 1. Give each invoice a key"}}},
+			{at: 7.25, shows: shows{says: []string{"Which fix do you want?", "2. Ask the mailer first"}, not: []string{"P O R T A L"}}},
+			{at: 8.7, shows: shows{says: []string{"Working…"}, not: []string{"Which fix do you want?", "Edit"}}},
+			{at: 9.55, shows: shows{says: []string{"42 - return w.store.Insert", "42 + inv.Key", "Working…"}, not: []string{"go test"}}},
+			{at: 11.2, shows: shows{says: []string{"Running the tests… 1s"}, not: []string{"tests passed"}}},
+			{at: 12.5, shows: shows{says: []string{"WORKING  4", "▌ " + firstSpun + " api-Hq8sWd", "◉ preview api-Hq8sWd", "Running the tests… 2s"}}},
+			{at: 14.2, shows: shows{says: []string{"WAITING  4", "▌ ← api-Hq8sWd", "23 tests passed", "The tests pass."}}},
+			{at: 15.25, shows: shows{not: []string{"P O R T A L", "$", "❯"}}},
+			{at: 15.85, shows: shows{says: []string{"Last login:", "\n~ $\n"}, not: []string{"P O R T A L"}}},
+			{at: 17.18, shows: shows{says: []string{"✓   Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions"}}},
+			{at: 18.9, shows: shows{says: []string{"This Mac restarted at 12:03. Everything is asleep until you open it.", "18 asleep", "ASLEEP  18", "▌ ⏾ api-2kVnPz"}, not: []string{"running", "WORKING"}}},
+			{at: 20.65, shows: shows{says: []string{"▌ ⏾ api-Hq8sWd", "◉ preview api-Hq8sWd", "The tests pass."}}},
+			{at: 21.4, shows: shows{says: []string{"Some customers are charged twice", "The tests pass."}, not: []string{"P O R T A L", "resume"}}},
+			{at: 22.2, shows: shows{says: []string{"Some customers are charged twice", "The tests pass."}, not: []string{"P O R T A L", "resume"}}},
 		},
-		ends: shows{says: []string{"Which do you want?", "$ agent --resume invoices"}, not: []string{"P O R T A L"}},
+		ends: shows{says: []string{"❯ Good. Open a pull request.", "Pushing the branch… 2s"}, not: []string{"P O R T A L"}},
 	},
 	"portal-tour": {
 		plays: scenarioIn("portal-tour"),
@@ -110,7 +123,7 @@ var held = map[string]holding{
 		},
 		ends: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
-	"loading":           {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
+	"loading":           {plays: scenarioIn("loading"), ends: shows{frame: "loading-screen"}},
 	"sessions-by-group": {plays: fixtureIn("sessions-by-group")},
 	"preview":           {plays: fixtureIn("preview-beside-tablet")},
 	"help-modal":        {plays: fixtureIn("sessions-help")},
@@ -609,8 +622,8 @@ var tightCheckpoints = map[string]tightWindow{
 
 // changesOf are the moments the tape's screen changes but for what its
 // program does of itself, by what changes it: each key it presses; and where
-// it plays a scenario, each of its cues, its restore, and each run of keys'
-// keycaps fading.
+// it plays a scenario, each of its cues, its restore, each beat of its scripts, its
+// restart, and each run of keys' keycaps fading.
 func changesOf(t *testing.T, tp tape) map[time.Duration]string {
 	t.Helper()
 	changes := map[time.Duration]string{}
@@ -621,17 +634,53 @@ func changesOf(t *testing.T, tp tape) map[time.Duration]string {
 	if l.kind != "scenario" {
 		return changes
 	}
-	s := scenarioNamed(t, l.name)
-	for _, c := range s.boot {
-		changes[c.at] = fmt.Sprintf("the cue %T", c.msg)
-	}
-	changes[s.restoredAt] = "the restore"
+	maps.Copy(changes, cuesPlayed(t, tp))
 	for i, k := range tp.keys {
 		if fades := k.at + typedFor; i == len(tp.keys)-1 || tp.keys[i+1].at >= fades {
 			changes[fades] = "the keycaps fading after " + keyName(k.key)
 		}
 	}
 	return changes
+}
+
+// cuesPlayed are the moments the tape's scenario changes the screen of itself, by what
+// changes it, found by playing it, since those after a key, or a restart, hang on when
+// that comes.
+func cuesPlayed(t *testing.T, tp tape) map[time.Duration]string {
+	t.Helper()
+	const step = 50 * time.Millisecond
+	cues := map[time.Duration]string{}
+	var steps []time.Duration
+	for at := time.Duration(0); at <= tp.lastShownEnd(t); at += step {
+		steps = append(steps, at)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		var on *stage
+		beats := map[string]int{}
+		black := false
+		playedTape(t, tp, steps, func(at time.Duration, p *player) {
+			m := p.scenarioModel()
+			if m.stage != on {
+				on = m.stage
+				begun := at - on.elapsed()
+				for _, c := range on.boot {
+					cues[begun+c.at] = fmt.Sprintf("the cue %T", c.msg)
+				}
+				cues[begun+on.restoredAt] = "the restore"
+				clear(beats)
+			}
+			for name, script := range on.scripts {
+				if i, into := script.current(); i != beats[name] {
+					beats[name], cues[at-into] = i, fmt.Sprintf("the beat %d of %s", i+1, name)
+				}
+			}
+			if is := m.restarted != nil && m.now().Before(m.restarted.opensAt); is != black {
+				black = is
+				cues[at] = "the restart"
+			}
+		}, nil)
+	})
+	return cues
 }
 
 func TestNoCheckpointSitsWithinAQuarterSecondOfAKeyOrCue(t *testing.T) {

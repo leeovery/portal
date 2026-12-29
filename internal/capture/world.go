@@ -17,8 +17,6 @@ import (
 // fixtureNow is when every fixture is drawn, so its rows' ages never move.
 var fixtureNow = time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
 
-func fixtureClock() time.Time { return fixtureNow }
-
 // being is what a session's agent is doing, and for how long it has been.
 func being(mark agents.Mark, age time.Duration) agents.Doing {
 	return agents.Doing{Mark: mark, Since: fixtureNow.Add(-age)}

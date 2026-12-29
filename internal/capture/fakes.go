@@ -101,12 +101,12 @@ func (f *fakeLister) add(s tui.Session) {
 }
 
 // timedLister lists a scenario's sessions as a cold start's listings read them
-// either side of its restore: none before restoredAt into the scenario, every
+// either side of its restore: none before restoredAt into the act, every
 // one from then on.
 type timedLister struct {
 	elapsed    func() time.Duration
 	restoredAt time.Duration
-	from       *fakeLister
+	from       tui.SessionLister
 }
 
 func (l timedLister) ListSessions() ([]tui.Session, error) {

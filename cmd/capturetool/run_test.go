@@ -104,13 +104,13 @@ func TestRefusesWhatTheCommandLineCantMean(t *testing.T) {
 		{name: "frames into no directory", args: []string{"--frames=", "sessions-few"}, want: "--frames takes the directory to write the frames into"},
 		{name: "a flag there isn't", args: []string{"--fixture", "sessions-few", "--nope"}, want: "flag provided but not defined: -nope (--help lists the flags)"},
 		{name: "a flag's value missing", args: []string{"--fixture"}, want: "flag needs an argument: -fixture (--help lists the flags)"},
-		{name: "a scenario and a fixture", args: []string{"--scenario", "portal-cold", "--fixture", "sessions-few"}, want: "--scenario and --fixture: name one"},
-		{name: "a scenario printed", args: []string{"--scenario", "portal-cold", "--print"}, want: "--print takes a fixture: a scenario plays in time, full screen"},
-		{name: "a scenario at a size", args: []string{"--scenario", "portal-cold", "--size", "80x24"}, want: "--size takes a fixture's --print: a scenario plays at the terminal's size"},
-		{name: "a scenario's colours", args: []string{"--scenario", "portal-cold", "--ansi"}, want: "--ansi takes a fixture's --print: a scenario plays in colour, full screen"},
-		{name: "a scenario's frames", args: []string{"--frames", t.TempDir(), "--scenario", "portal-cold"}, want: "--frames takes the fixtures' names alone, not --scenario"},
+		{name: "a scenario and a fixture", args: []string{"--scenario", "portal-agents", "--fixture", "sessions-few"}, want: "--scenario and --fixture: name one"},
+		{name: "a scenario printed", args: []string{"--scenario", "portal-agents", "--print"}, want: "--print takes a fixture: a scenario plays in time, full screen"},
+		{name: "a scenario at a size", args: []string{"--scenario", "portal-agents", "--size", "80x24"}, want: "--size takes a fixture's --print: a scenario plays at the terminal's size"},
+		{name: "a scenario's colours", args: []string{"--scenario", "portal-agents", "--ansi"}, want: "--ansi takes a fixture's --print: a scenario plays in colour, full screen"},
+		{name: "a scenario's frames", args: []string{"--frames", t.TempDir(), "--scenario", "portal-agents"}, want: "--frames takes the fixtures' names alone, not --scenario"},
 		{name: "an unknown scenario", args: []string{"--scenario", "tour"}, want: `--scenario: unknown scenario "tour" (available: ` + strings.Join(capture.ScenarioNames(), ", ") + ")"},
-		{name: "a scenario without a terminal", args: []string{"--scenario", "portal-cold"}, want: "a scenario plays full screen: it needs a terminal"},
+		{name: "a scenario without a terminal", args: []string{"--scenario", "portal-agents"}, want: "a scenario plays full screen: it needs a terminal"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

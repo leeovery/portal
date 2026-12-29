@@ -167,11 +167,16 @@ func (p *player) run(cmd tea.Cmd) {
 	p.running.Go(func() { p.exec(order, cmd) })
 }
 
-// finish ends the play: nothing more is delivered, and every command still
+// finish ends the play: nothing more is delivered, the picker's watches are
+// ended, as Portal ends them, and every command still
 // running is waited for, the clock moving on to each timer it waits on, so the
 // bubble ends with none blocked.
 func (p *player) finish() {
 	p.quit = true
+	if m, ok := p.model.(ScenarioModel); ok {
+		picker := m.Picker()
+		picker.StopWatching()
+	}
 	p.running.Wait()
 }
 

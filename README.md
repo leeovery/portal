@@ -16,7 +16,7 @@ Type `x` to see them all, and press Enter to step into one. Everything keeps run
 
 <br>
 
-<img src="art/portal-cold.webp" alt="Portal's first launch after a restart: the list with its sessions asleep, one previewed, then opened, where its resume command runs" width="840">
+<img src="art/portal-agents.webp" alt="Portal's list of sessions with coding agents at work. One asks a question, is answered, and is seen to finish. The Mac restarts, every session is asleep, and that conversation opens again where it was left" width="840">
 
 </div>
 
