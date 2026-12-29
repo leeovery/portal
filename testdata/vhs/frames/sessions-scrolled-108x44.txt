@@ -16,29 +16,29 @@
     $ dev server                             sundial                                                  2m ●
 
     ▼ ASLEEP  24                                                                                 ▼ 1 more
-    z clean the import                       orchard/data                                             9d
-    z cost alert overnight                   harbour/infra                                            1d
-    z dark mode                              harbour/web                                             12d
-    z email templates                        lumen/api                                                7d
-    z fix the feed                           personal/pebble                                          1d
-    z keyboard shortcuts                     personal/atelier                                         6d
-    z new billing page                       harbour/web                                              3d
-    z new laptop                             personal/kiln                                           11d
-    z nightly export                         harbour/workflows                                        8d
-    z old exports                            personal/loom                                            9d
-    z on-call runbook                        harbour/docs                                             4d
-    z opening hours                          lumen/web                                                4d
-    z photo uploads                          orchard/shop                                             2d
-    z print styles                           personal/quill                                           5d
-    z rate limits per key                    harbour/api                                              5d
-    z release notes                          personal/foxglove                                        2d
-    z resize the node pool                   harbour/k8s                                              2d
-    z restore drill                          harbour/infra                                            6d
-    z retry failed webhooks                  harbour/api                                              3d
-    z search                                 personal/marlow                                         14d
-    z search ranking                         orchard/lab                                              5d
-    z sync conflicts                         personal/tessera                                         2d
-  ▌ z usage page                             orchard/relay                                            3d
+    ⏾ clean the import                       orchard/data                                             9d
+    ⏾ cost alert overnight                   harbour/infra                                            1d
+    ⏾ dark mode                              harbour/web                                             12d
+    ⏾ email templates                        lumen/api                                                7d
+    ⏾ fix the feed                           personal/pebble                                          1d
+    ⏾ keyboard shortcuts                     personal/atelier                                         6d
+    ⏾ new billing page                       harbour/web                                              3d
+    ⏾ new laptop                             personal/kiln                                           11d
+    ⏾ nightly export                         harbour/workflows                                        8d
+    ⏾ old exports                            personal/loom                                            9d
+    ⏾ on-call runbook                        harbour/docs                                             4d
+    ⏾ opening hours                          lumen/web                                                4d
+    ⏾ photo uploads                          orchard/shop                                             2d
+    ⏾ print styles                           personal/quill                                           5d
+    ⏾ rate limits per key                    harbour/api                                              5d
+    ⏾ release notes                          personal/foxglove                                        2d
+    ⏾ resize the node pool                   harbour/k8s                                              2d
+    ⏾ restore drill                          harbour/infra                                            6d
+    ⏾ retry failed webhooks                  harbour/api                                              3d
+    ⏾ search                                 personal/marlow                                         14d
+    ⏾ search ranking                         orchard/lab                                              5d
+    ⏾ sync conflicts                         personal/tessera                                         2d
+  ▌ ⏾ usage page                             orchard/relay                                            3d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups            ? help

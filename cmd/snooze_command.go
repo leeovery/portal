@@ -32,8 +32,8 @@ A sleeping session keeps its name, label, scrollback, folder and resume command,
 and nothing of it runs. One that is running a program is left running unless --force
 is given, one suspended at its prompt included, and so is one Portal can't tell of:
 the command can't ask first, as the picker does. A shell at its prompt is snoozed,
-and so is an agent that says it is idle, has finished, asks or has failed, where
-nothing else runs beside it. A job left running in the background isn't looked for.
+and so is an agent that is idle, waiting or asking, or was stopped by an error,
+where nothing else runs beside it. A job left running in the background isn't looked for.
 
 It prints a line for each session, tab-separated: its name, and snoozed or
 already asleep. Why one wasn't snoozed goes to standard error, and doesn't stop

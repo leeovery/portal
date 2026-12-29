@@ -45,8 +45,7 @@ type openedSession struct{ name, screen string }
 
 // opened is the session the picker has just picked: its scrollback, and what its
 // resume command prints if it was asleep, or a shell's prompt for one that has none.
-// It is awake from now on, and looked at, so what its agent finished is no longer
-// news.
+// It is awake from now on.
 func (s Scenario) opened(name string, sessions *fakeLister) openedSession {
 	screen, ok := s.histories[name]
 	sessions.change(name, func(session *tui.Session) {
@@ -56,9 +55,6 @@ func (s Scenario) opened(name string, sessions *fakeLister) openedSession {
 		if session.Asleep {
 			screen += s.resumes[name]
 			session.Asleep, session.Doing = false, being(agents.Idle, 0)
-		}
-		if session.Doing.Mark == agents.Finished {
-			session.Doing.Mark = agents.Idle
 		}
 	})
 	return openedSession{name: name, screen: screen}

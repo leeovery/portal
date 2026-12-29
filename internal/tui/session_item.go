@@ -33,9 +33,9 @@ type HeadingItem struct {
 	Group  string
 	state  sessionState
 	folded bool
-	// sessions is how many are under it, folded away or not. asking and finished are
+	// sessions is how many are under it, folded away or not. asking and waiting are
 	// how many of those a folded one says are.
-	sessions, asking, finished int
+	sessions, asking, waiting int
 }
 
 func (HeadingItem) FilterValue() string { return "" }
@@ -62,8 +62,8 @@ func (h HeadingItem) holding(s Session) HeadingItem {
 	switch s.state() {
 	case stateAsking:
 		h.asking++
-	case stateFinished:
-		h.finished++
+	case stateWaiting:
+		h.waiting++
 	}
 	return h
 }

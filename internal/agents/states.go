@@ -221,9 +221,9 @@ type Sessions struct {
 // stands now: by the program that has its terminal, or with none that reports
 // there, by the last to report that anything still counts of. What is said
 // counts while the program known to have reported it runs, since one that is
-// killed says nothing more, and how work ended, done or in an error, until
-// somebody looks at the session as well. A finish is idle from the look. Of what
-// counts, one blocked anywhere asks, since it waits on the user whatever goes on
+// killed says nothing more. How work ended, done or in an error, counts with that
+// program gone too, until somebody looks at the session. Of what counts, one
+// blocked anywhere asks, since it can't go on without the user whatever goes on
 // around it; then the root record, the program's own, speaks for its parts; and
 // with none, what presses the most.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
@@ -329,9 +329,6 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 	for _, said := range held.Said {
 		doing := Doing{Mark: marks[said.State], Since: said.Since}
 		seen := !looked.Before(said.Since)
-		if doing.Mark == Finished && seen {
-			doing = Doing{Mark: Idle, Since: looked}
-		}
 		switch {
 		case !stands(said) && (seen || !said.State.Ended()):
 		case said.State == programstatus.Blocked:
@@ -349,7 +346,7 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 // cut short, runs being what it runs now. An agent's word comes first: a record
 // that says it works, the root's or a part's, of the program with the terminal or
 // of one suspended, whatever else the session's agent is at. Then comes any program
-// that runs there but an agent that has said it is at rest: idle, finished, asking or
+// that runs there but an agent that has said it is at rest: idle, waiting, asking or
 // stopped by an error. Nothing can tell of a session of no known creation, of
 // one made again since under its name, of work said by a program that is yet to be
 // looked for, can't be read, or is one of a crowd, or of one program alone that runs

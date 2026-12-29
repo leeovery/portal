@@ -4,8 +4,8 @@
 
     $ dev server                             ~/Sites/sundial                shell                     2m ●
     ⠋ shape the importer                     personal/tessera               working                   1m
-    z sync conflicts                         personal/tessera               asleep                    2d
-    z resize the node pool                   harbour/k8s                    asleep                    2d
+    ⏾ sync conflicts                         personal/tessera               asleep                    2d
+    ⏾ resize the node pool                   harbour/k8s                    asleep                    2d
     ? new look for settings                  personal/atelier               asking                   12m
 
 

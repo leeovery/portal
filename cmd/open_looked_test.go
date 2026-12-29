@@ -172,30 +172,43 @@ func TestAnExecIsALookAtTheSessionItOpensAndTheOneItLeaves(t *testing.T) {
 	})
 }
 
-// An agent that finished is news until its session is opened or left. That a
-// preview is neither is soleCallers', since only an attach can look.
-func TestAFinishedAgentIsIdleOnceItsSessionIsOpened(t *testing.T) {
+// An agent that has ended its turn waits whether or not its session is opened and
+// left, while it is there. Gone, it waits for that alone. That a preview is
+// neither is soleCallers', since only an attach can look.
+func TestAWaitingAgentOnceItsSessionIsOpenedAndLeft(t *testing.T) {
 	const name = "api-x7Kd9a"
-	fake, _ := stageAttach(t)
-	fake.Add(backend.Session{Name: name, Created: joinCreated, PID: 4242})
-	dir := isolateStateDir(t)
-	stageAgents(t, dir, agents.Records{name: heardRecord(programstatus.Done, before, thisProcess(t))})
-	doing := func() agents.Mark {
-		t.Helper()
-		read, err := agents.In(dir).Read()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return read.Doing(name, joinCreated, 4242).Mark
-	}
+	waiting := agents.Doing{Mark: agents.Waiting, Since: before}
+	for title, tt := range map[string]struct {
+		program func(t *testing.T) backend.Process
+		want    agents.Doing
+	}{
+		"there still, it waits since its turn ended": {thisProcess, waiting},
+		"gone, it is a shell":                        {endedProgram, agents.Doing{}},
+	} {
+		t.Run(title, func(t *testing.T) {
+			fake, _ := stageAttach(t)
+			fake.Add(backend.Session{Name: name, Created: joinCreated, PID: 4242})
+			dir := isolateStateDir(t)
+			stageAgents(t, dir, agents.Records{name: heardRecord(programstatus.Done, before, tt.program(t))})
+			assertDoing := func(when string, want agents.Doing) {
+				t.Helper()
+				read, err := agents.In(dir).Read()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := read.Doing(name, joinCreated, 4242); got.Mark != want.Mark || !got.Since.Equal(want.Since) {
+					t.Errorf("%s, it is %v since %v, want %v since %v", when, got.Mark, got.Since, want.Mark, want.Since)
+				}
+			}
 
-	if got := doing(); got != agents.Finished {
-		t.Fatalf("unopened, it is %v, want finished", got)
-	}
-	if err := openSession(contextCommand(), name); err != nil {
-		t.Fatal(err)
-	}
-	if got := doing(); got != agents.Idle {
-		t.Errorf("opened, it is %v, want idle", got)
+			assertDoing("unopened", waiting)
+			if err := openSession(contextCommand(), name); err != nil {
+				t.Fatal(err)
+			}
+			if !lookedSince(t, dir, name) {
+				t.Fatal("opened and left, it was never looked at")
+			}
+			assertDoing("opened and left", tt.want)
+		})
 	}
 }

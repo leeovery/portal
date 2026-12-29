@@ -7,7 +7,7 @@
     ? duplicate invoices                     harbour/api                                              4m
     ? new look for settings                  personal/atelier                                        12m
 
-  ▌ ► FINISHED  4
+  ▌ ► WAITING  4
 
     ▼ WORKING  4
     ⠋ shape the importer                     personal/tessera                                         1m

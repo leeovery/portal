@@ -53,7 +53,7 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 		w.reports(work, "state=done")
 		w.exits(work, agent)
 		w.exits(work, helper)
-		w.assertShows(agents.Finished, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		w.look(work)
 		w.assertShows(agents.Shell, agents.NotAtWork)
 	})
@@ -152,7 +152,7 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 
 		w.foreground(work, crowd...)
 		w.reports(work, "state=done")
-		w.assertShows(agents.Finished, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		w.reports(work, "state=working")
 		w.assertShows(agents.Shell, agents.WorkUntold)
 		w.exits(work, pids[0])
@@ -268,7 +268,7 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.runs(work, second)
 		w.reports(work, "state=done")
 		w.exits(work, second)
-		w.assertShows(agents.Finished, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		w.look(work)
 
 		w.assertShows(agents.Asking, agents.NotAtWork)
@@ -282,9 +282,9 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.reports(work, "state=done")
 		w.exits(work, second)
 		w.foreground(work, agent)
-		finished := w.assertShows(agents.Finished, agents.AtWork)
+		finished := w.assertShows(agents.Waiting, agents.AtWork)
 		w.reports(work, "state=working:id=a")
-		if got := w.assertShows(agents.Finished, agents.AtWork); got != finished {
+		if got := w.assertShows(agents.Waiting, agents.AtWork); got != finished {
 			t.Errorf("once it speaks it is %+v, want %+v as before", got, finished)
 		}
 		w.look(work)
@@ -298,7 +298,7 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.exits(work, 4141)
 		w.runs(work, first)
 		w.reports(work, "state=working:id=a")
-		w.assertShows(agents.Finished, agents.AtWork)
+		w.assertShows(agents.Waiting, agents.AtWork)
 		w.runs(work, second)
 		w.reports(work, "state=idle")
 		w.exits(work, second)
@@ -399,7 +399,7 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 			says string
 			// mark is what is news of it at the prompt, Shell for nothing.
 			mark agents.Mark
-		}{{"state=clear", agents.Shell}, {"state=idle", agents.Shell}, {"state=working", agents.Shell}, {"state=blocked", agents.Shell}, {"state=done", agents.Finished}, {"state=error", agents.Asking}} {
+		}{{"state=clear", agents.Shell}, {"state=idle", agents.Shell}, {"state=working", agents.Shell}, {"state=blocked", agents.Shell}, {"state=done", agents.Waiting}, {"state=error", agents.Asking}} {
 			for _, heard := range []bool{true, false} {
 				hearingTest(t, fmt.Sprintf("the other's last word, %s, is none of its, %s, the other's first told %v", last.says, was.says, heard), func(t *testing.T, w *world) {
 					w.hear()

@@ -118,22 +118,33 @@ func TestDoingOfEachReport(t *testing.T) {
 
 	held := record(at(done, ""))
 	for _, p := range append(programGone(), programRuns()) {
-		t.Run("done is finished until somebody looks "+p.name, func(t *testing.T) {
-			assertDoing(t, doing(t, held, time.Time{}, p), agents.Finished, minute(0))
-			assertDoing(t, doing(t, held, minute(-1), p), agents.Finished, minute(0))
+		t.Run("done is waiting "+p.name+", with nobody looking since", func(t *testing.T) {
+			assertDoing(t, doing(t, held, time.Time{}, p), agents.Waiting, minute(0))
+			assertDoing(t, doing(t, held, minute(-1), p), agents.Waiting, minute(0))
 		})
 	}
-	t.Run("done is idle from the look while its program runs", func(t *testing.T) {
-		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Idle, minute(1))
+	t.Run("done is waiting while its program runs, since its turn ended, however often it is looked at", func(t *testing.T) {
+		for _, lookedAt := range []time.Time{minute(0), minute(1), minute(9)} {
+			assertDoing(t, doing(t, held, lookedAt, programRuns()), agents.Waiting, minute(0))
+		}
 	})
+	for _, next := range []struct {
+		state programstatus.State
+		want  agents.Mark
+	}{{working, agents.Working}, {idle, agents.Idle}, {blocked, agents.Asking}} {
+		t.Run("done ends as its program says it is "+next.state.String(), func(t *testing.T) {
+			held := record(at(done, ""), at(next.state, ""))
+			assertDoing(t, doing(t, held, time.Time{}, programRuns()), next.want, minute(1))
+		})
+	}
 	for _, p := range programGone() {
 		t.Run("done and looked at goes "+p.name, func(t *testing.T) {
 			assertDoing(t, doing(t, held, minute(1), p), agents.Shell, time.Time{})
 		})
 	}
-	t.Run("done again after a look is finished again", func(t *testing.T) {
+	t.Run("done again after a look is waiting from then", func(t *testing.T) {
 		held := record(at(done, ""), at(working, "a"), at(done, ""))
-		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Finished, minute(2))
+		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Waiting, minute(2))
 	})
 }
 
@@ -202,17 +213,17 @@ func TestDoingOfSeveralRecords(t *testing.T) {
 		{"and with the root done", []programstatus.Report{at(blocked, "a"), at(done, "")}, agents.Asking, minute(0)},
 		{"the root speaks for what is beneath it", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "")}, agents.Idle, minute(2)},
 		{"one at work for a failure beneath it", []programstatus.Report{at(failed, "a"), at(working, "")}, agents.Working, minute(1)},
-		{"one done for what goes on beneath it", []programstatus.Report{at(done, ""), at(working, "a"), at(idle, "b"), at(cleared, "a")}, agents.Finished, minute(0)},
+		{"one done for what goes on beneath it", []programstatus.Report{at(done, ""), at(working, "a"), at(idle, "b"), at(cleared, "a")}, agents.Waiting, minute(0)},
 		{"one that goes on is no longer done", []programstatus.Report{at(done, ""), at(working, "")}, agents.Working, minute(1)},
 		{"nor a part that goes on", []programstatus.Report{at(done, "a"), at(working, "a")}, agents.Working, minute(1)},
 		{"nor one that is cleared", []programstatus.Report{at(done, "a"), at(cleared, "a")}, agents.Shell, time.Time{}},
 		{"with no root, a failure presses most", []programstatus.Report{at(done, "a"), at(failed, "b"), at(working, "c")}, agents.Asking, minute(1)},
-		{"then one done", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "c")}, agents.Finished, minute(1)},
+		{"then one done", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "c")}, agents.Waiting, minute(1)},
 		{"then one at work", []programstatus.Report{at(idle, "a"), at(working, "b"), at(idle, "c")}, agents.Working, minute(1)},
 		{"then one idle", []programstatus.Report{at(idle, "a")}, agents.Idle, minute(0)},
 		{"it asks from the first that asks", []programstatus.Report{at(working, ""), at(blocked, "a"), at(blocked, "b"), at(blocked, "a")}, agents.Asking, minute(1)},
 		{"it works from the first at work", []programstatus.Report{at(working, "a"), at(working, "b"), at(working, "a")}, agents.Working, minute(0)},
-		{"it has finished with the last that has", []programstatus.Report{at(done, "a"), at(done, "b"), at(idle, "c")}, agents.Finished, minute(1)},
+		{"it waits from the last to be done", []programstatus.Report{at(done, "a"), at(done, "b"), at(idle, "c")}, agents.Waiting, minute(1)},
 		{"it is at rest from the last that came to be", []programstatus.Report{at(working, "b"), at(idle, "a"), at(idle, "b")}, agents.Idle, minute(2)},
 		{"a clear of them all is a shell", []programstatus.Report{at(done, ""), at(blocked, "a"), at(cleared, "")}, agents.Shell, time.Time{}},
 	} {
@@ -236,9 +247,9 @@ func TestDoingOfWhatIsUntraced(t *testing.T) {
 			assertDoing(t, doing(t, untraced(at(cleared, ""), at(state, "")), time.Time{}, programRuns()), agents.Shell, time.Time{})
 		})
 	}
-	t.Run("done is finished, until somebody looks", func(t *testing.T) {
+	t.Run("done is waiting, until somebody looks", func(t *testing.T) {
 		held := untraced(at(working, ""), at(done, ""))
-		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(1))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Waiting, minute(1))
 		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Shell, time.Time{})
 	})
 	t.Run("an error asks, until somebody looks", func(t *testing.T) {
@@ -263,22 +274,22 @@ func TestDoingOfWhatIsUntraced(t *testing.T) {
 func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 	gone := programGone()[0]
 
-	t.Run("finished shows again once the program that asks has gone", func(t *testing.T) {
+	t.Run("done shows again once the program that asks has gone", func(t *testing.T) {
 		held := record(at(done, ""), at(blocked, "a"))
-		assertDoing(t, doing(t, held, time.Time{}, gone), agents.Finished, minute(0))
+		assertDoing(t, doing(t, held, time.Time{}, gone), agents.Waiting, minute(0))
 		assertDoing(t, doing(t, held, minute(2), gone), agents.Shell, time.Time{})
 	})
 	t.Run("a part's shows once the root that spoke for it has gone", func(t *testing.T) {
-		assertDoing(t, doing(t, record(at(done, "a"), at(working, "")), time.Time{}, gone), agents.Finished, minute(0))
+		assertDoing(t, doing(t, record(at(done, "a"), at(working, "")), time.Time{}, gone), agents.Waiting, minute(0))
 	})
-	t.Run("a part's, looked at, shows what the others are at", func(t *testing.T) {
+	t.Run("a part's shows over what the others are at, looked at or not", func(t *testing.T) {
 		held := record(at(working, "a"), at(done, "b"))
-		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(1))
-		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Working, minute(0))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Waiting, minute(1))
+		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Waiting, minute(1))
 	})
-	t.Run("a look at one part's hides none finished since", func(t *testing.T) {
+	t.Run("a look at one part's hides none done since, once their program has gone", func(t *testing.T) {
 		held := record(at(done, "a"), at(done, "b"))
-		assertDoing(t, doing(t, held, minute(0), programRuns()), agents.Finished, minute(1))
+		assertDoing(t, doing(t, held, minute(0), gone), agents.Waiting, minute(1))
 	})
 
 	// left is what an earlier program had finished as the one running reported.
@@ -289,7 +300,7 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 	}
 	t.Run("an earlier program's stands over the parts of a later one until it is looked at, and is then nothing to it", func(t *testing.T) {
 		held := left(at(working, "a"))
-		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(0))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Waiting, minute(0))
 		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Working, minute(1))
 	})
 	t.Run("and is no agent's once looked at, with nothing held of the later one's", func(t *testing.T) {
@@ -318,8 +329,7 @@ func TestLastOfAnAgentThatHasGone(t *testing.T) {
 		since    time.Time
 	}{
 		{"at work", record(at(working, "")), time.Time{}, agents.Working, minute(0)},
-		{"finished", record(at(done, "")), time.Time{}, agents.Finished, minute(0)},
-		{"finished, and looked at", record(at(done, "")), minute(1), agents.Idle, minute(1)},
+		{"waiting, looked at or not", record(at(done, "")), minute(1), agents.Waiting, minute(0)},
 		{"stopped by an error, looked at or not", record(at(failed, "")), minute(1), agents.Asking, minute(0)},
 		{"at several things, one of which asks", record(at(done, ""), at(blocked, "a")), time.Time{}, agents.Asking, minute(1)},
 		{"at work, by a report not yet traced", untraced, time.Time{}, agents.Working, minute(1)},

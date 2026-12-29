@@ -131,15 +131,27 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 	a.ask(t, "report state=working:id=lint-run")
 	w.awaitDoing(t, a.session, agents.Working)
 	a.ask(t, "report state=done")
-	w.awaitDoing(t, a.session, agents.Finished)
+	w.awaitDoing(t, a.session, agents.Waiting)
 
+	// Opened, done again with the terminal there, and left, it waits all along.
+	waiting := w.doing(t, a.session)
 	p := a.attach(t)
-	w.awaitDoing(t, a.session, agents.Idle)
+	if now := w.doing(t, a.session); now != waiting {
+		t.Errorf("opened, it is %+v, want %+v as before", now, waiting)
+	}
 	a.ask(t, "report state=done:message=VHdpY2U=")
-	w.awaitDoing(t, a.session, agents.Finished)
+	var again agents.Doing
+	if !harnesstest.PollUntil(t, hearSettle, 20*time.Millisecond, func() bool {
+		again = w.doing(t, a.session)
+		return again.Mark == agents.Waiting && again.Since.After(waiting.Since)
+	}) {
+		t.Fatalf("done again, it is %+v, want it waiting since later than %v", again, waiting.Since)
+	}
 	p.typeIn(t, altD)
 	p.awaitAfter(t, 0, pickerMark)
-	w.awaitDoing(t, a.session, agents.Idle)
+	if now := w.doing(t, a.session); now != again {
+		t.Errorf("left, it is %+v, want %+v as before", now, again)
+	}
 
 	a.ask(t, "report state=working")
 	w.awaitDoing(t, a.session, agents.Working)
@@ -300,8 +312,8 @@ func TestAnAgentKilledAsPartOfItAsksHadFinishedAgainstZmx(t *testing.T) {
 	w.awaitDoing(t, a.session, agents.Asking)
 
 	a.ask(t, "crash")
-	w.awaitDoing(t, a.session, agents.Finished)
-	w.staysDoing(t, a.session, agents.Finished)
+	w.awaitDoing(t, a.session, agents.Waiting)
+	w.staysDoing(t, a.session, agents.Waiting)
 }
 
 // An agent stopped by an error with nobody there is news until its session is
@@ -414,7 +426,7 @@ func TestDaemonHearsAnAgentPrintingWithoutEndAgainstZmx(t *testing.T) {
 	}
 	a.hear(t)
 	over := time.Now()
-	w.awaitDoing(t, a.session, agents.Finished)
+	w.awaitDoing(t, a.session, agents.Waiting)
 	if late := time.Since(over); late > 5*time.Second {
 		t.Errorf("the last report was heard %s after it was printed, want the listener keeping up", late)
 	}
@@ -519,7 +531,7 @@ func TestWhatASessionWasDoingGoesWithItAgainstZmx(t *testing.T) {
 	// The detach is a look too, recorded by the time the picker shows.
 	p.awaitAfter(t, 0, pickerMark)
 	a.ask(t, "report state=done")
-	w.awaitDoing(t, a.session, agents.Finished)
+	w.awaitDoing(t, a.session, agents.Waiting)
 	looked := func() bool {
 		at, err := state.LookedAt(w.dir.StateDir, a.session)
 		return err == nil && !at.IsZero()

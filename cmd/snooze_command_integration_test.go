@@ -49,7 +49,7 @@ func TestSnoozeCommandFromInsideItsSessionAgainstZmx(t *testing.T) {
 	mark := p.mark()
 	p.typeIn(t, w.binary+" snooze \"$ZMX_SESSION\"\r")
 
-	p.awaitAfter(t, mark, "z Snoozed")
+	p.awaitAfter(t, mark, "⏾ Snoozed")
 	w.assertAsleep(t, name, workDir)
 	if log := w.log(); strings.Contains(log, "snooze failed") {
 		t.Errorf("the snooze failed as its own session ended\n--- portal.log ---\n%s", log)

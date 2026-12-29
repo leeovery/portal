@@ -32,7 +32,7 @@ A session Portal has saved that isn't running is asleep. One you [snooze](#snooz
 
 Nothing of a sleeping session runs, so it isn't in `zmx list`. It stays, however long it sleeps and however often you reboot, until you open it, bring it back with [`xctl start`](commands.md#xctl-start) or kill it.
 
-It is in the picker, dimmed and marked `z`, and in `xctl list` after the running ones. You open it as you open any session. It is made again under its own name, in its last working directory, with its scrollback put back. Its [resume hook](resume.md) runs once your terminal is attached.
+It is in the picker, dimmed and marked `⏾`, and in `xctl list` after the running ones. You open it as you open any session. It is made again under its own name, in its last working directory, with its scrollback put back. Its [resume hook](resume.md) runs once your terminal is attached.
 
 - `k` in the picker and `xctl kill` delete one for good.
 - If its folder is on a disk that isn't connected, it stays asleep, and a line names the disk. Connect the disk, then open the session again. A disk that takes more than 2 seconds to answer counts as not connected. This holds for a session with an eager hook too.
@@ -120,7 +120,7 @@ What runs in the session ends as it does when you close a terminal window. Only 
 - the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, or it runs on in the background;
 - Portal can't tell, as of `top` on macOS or anything under `sudo`, or of a session that isn't answering.
 
-A shell at its prompt is snoozed at once. So is an agent that is idle, has finished, is asking or was stopped by an error, where nothing else runs beside it.
+A shell at its prompt is snoozed at once. So is an agent that is idle, waiting or asking, or was stopped by an error, where nothing else runs beside it.
 
 `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z` or `Alt+Shift+Z`. The command can't ask, so it leaves the session running and says why, unless you give it `--force`.
 
@@ -251,7 +251,7 @@ It names where the session went as closely as Portal can tell:
 **Snoozed from somewhere else**, by another picker or by `xctl snooze`:
 
 ```
-z Snoozed
+⏾ Snoozed
 
 release checklist
 

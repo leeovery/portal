@@ -9,12 +9,12 @@ import (
 )
 
 // sessionState is the one state a session's row shows it in, in the order the
-// list puts them: what waits on the user first, what can't be told last.
+// list puts them: what needs the user first, what can't be told last.
 type sessionState int
 
 const (
 	stateAsking sessionState = iota
-	stateFinished
+	stateWaiting
 	stateWorking
 	stateIdle
 	stateRunning
@@ -59,19 +59,19 @@ func stateDestructive(th theme.Theme) theme.Token {
 func (s sessionState) look() stateLook {
 	return [stateCount]stateLook{
 		stateAsking:       {"?", "asking", "ASKING", bold(accentAttention), bold(accentAttention), bold(textPrimary)},
-		stateFinished:     {"✓", "finished", "FINISHED", bold(statePositive), bold(statePositive), bold(textPrimary)},
+		stateWaiting:      {"←", "waiting", "WAITING", bold(statePositive), bold(statePositive), bold(textPrimary)},
 		stateWorking:      {spinnerFrames[0], "working", "WORKING", bold(accentMode), bold(accentMode), plain(textPrimary)},
 		stateIdle:         {"·", "idle", "IDLE", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateRunning:      {"›", "running", "RUNNING", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateShell:        {"$", "shell", "SHELL", plain(textMuted), plain(textTertiary), plain(textTertiary)},
-		stateAsleep:       {"z", "asleep", "ASLEEP", plain(textMuted), plain(textMuted), plain(textMuted)},
+		stateAsleep:       {"⏾", "asleep", "ASLEEP", plain(textMuted), plain(textMuted), plain(textMuted)},
 		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", plain(textMuted), plain(textMuted), plain(textMuted)},
 	}[s]
 }
 
 // markStates is the state each mark shows a session in.
 var markStates = map[agents.Mark]sessionState{
-	agents.Asking: stateAsking, agents.Finished: stateFinished, agents.Working: stateWorking,
+	agents.Asking: stateAsking, agents.Waiting: stateWaiting, agents.Working: stateWorking,
 	agents.Idle: stateIdle, agents.Unheard: stateRunning, agents.Shell: stateShell,
 }
 

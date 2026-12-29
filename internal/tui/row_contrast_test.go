@@ -118,7 +118,7 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "npm", "z", "●"} {
+	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "npm", "⏾", "●"} {
 		if !seen[want] {
 			t.Errorf("no row drawn said %q", want)
 		}
@@ -131,7 +131,7 @@ func TestAStatesWordKeepsItsColourUnderTheCursor(t *testing.T) {
 		mark agents.Mark
 		word string
 		ink  func(theme.Theme) theme.Token
-	}{{agents.Asking, "asking", accentAttention}, {agents.Finished, "finished", statePositive}, {agents.Working, "working", accentMode}} {
+	}{{agents.Asking, "asking", accentAttention}, {agents.Waiting, "waiting", statePositive}, {agents.Working, "working", accentMode}} {
 		m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", tt.mark, time.Hour), doing("bravo", tt.mark, time.Hour)}, project.Catalog{})
 		for _, name := range []string{"alpha", "bravo"} {
 			if got := inkedAs(t, inkedRow(t, m, name), tt.ink(m.themeState.active)); !strings.Contains(got, tt.word) {

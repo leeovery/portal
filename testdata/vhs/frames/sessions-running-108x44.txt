@@ -17,7 +17,7 @@
     $ tidy the shell setup                   personal/kiln                                           26m
 
     ▼ ASLEEP  1
-    z print styles                           personal/quill                                           5d
+    ⏾ print styles                           personal/quill                                           5d
 
 
 

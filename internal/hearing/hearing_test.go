@@ -326,7 +326,7 @@ func TestHearing(t *testing.T) {
 			t.Errorf("since %v, want %v, when it was reported", r.Since, before)
 		}
 		w.reports(work, "state=done")
-		w.assertMark(work, agents.Finished, agent)
+		w.assertMark(work, agents.Waiting, agent)
 		w.reports(work, "state=clear")
 		w.assertMark(work, agents.Shell, agent)
 	})
@@ -378,7 +378,7 @@ func TestHearing(t *testing.T) {
 		w.hear()
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=done")
-		w.assertMark(work, agents.Finished, agent)
+		w.assertMark(work, agents.Waiting, agent)
 		want := w.written()[work]
 		w.fake.Remove(work)
 		time.Sleep(time.Minute)
@@ -513,7 +513,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 	hearingTest(t, "a report nothing can be found behind is nobody's", func(t *testing.T, w *world) {
 		w.hear()
 		w.reports(work, "state=done")
-		w.assertMark(work, agents.Finished, backend.Process{})
+		w.assertMark(work, agents.Waiting, backend.Process{})
 	})
 
 	hearingTest(t, "the processes unread leave a report to be traced once they can be", func(t *testing.T, w *world) {
@@ -805,7 +805,7 @@ func TestHearingWritesSparingly(t *testing.T) {
 		synctest.Wait()
 
 		w.stop()
-		w.assertMark(work, agents.Finished, agent)
+		w.assertMark(work, agents.Waiting, agent)
 	})
 
 	hearingTest(t, "again once a write that failed can be made, warning once", func(t *testing.T, w *world) {
@@ -1093,7 +1093,7 @@ func TestHearingManySessions(t *testing.T) {
 		for i := range 40 {
 			name := fmt.Sprint("s", i)
 			w.add(name, 1000+i)
-			want[name] = []agents.Mark{agents.Idle, agents.Working, agents.Finished, agents.Asking}[i%4]
+			want[name] = []agents.Mark{agents.Idle, agents.Working, agents.Waiting, agents.Asking}[i%4]
 		}
 		w.hear()
 		for i := range 40 {
@@ -1179,7 +1179,7 @@ func TestHearingListensAtASocketFileOnce(t *testing.T) {
 		w.foreground(work)
 		settle()
 		w.reports(work, "state=done")
-		w.assertMark(work, agents.Finished, backend.Process{})
+		w.assertMark(work, agents.Waiting, backend.Process{})
 	})
 
 	hearingTest(t, "but again and again at one that turns it away, whose session may yet hear", func(t *testing.T, w *world) {
@@ -1201,7 +1201,7 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 	// assertLater holds the session to have finished again since first.
 	assertLater := func(w *world, first agents.Doing, program backend.Process) {
 		w.t.Helper()
-		if again := w.assertMark(work, agents.Finished, program); !again.Since.After(first.Since) {
+		if again := w.assertMark(work, agents.Waiting, program); !again.Since.After(first.Since) {
 			w.t.Errorf("it finished at %v, want later than the %v of the finish before", again.Since, first.Since)
 		}
 	}
@@ -1210,7 +1210,7 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 		w.hear()
 		first := w.runs(work, 4242)
 		w.reports(work, "state=done")
-		finished := w.assertMark(work, agents.Finished, first)
+		finished := w.assertMark(work, agents.Waiting, first)
 		w.exits(work, 4242)
 		second := w.runs(work, 4343)
 		w.reports(work, "state=done")
@@ -1221,7 +1221,7 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 	hearingTest(t, "by another program, neither of them there by the time it was looked for", func(t *testing.T, w *world) {
 		w.hear()
 		w.reports(work, "state=done")
-		finished := w.assertMark(work, agents.Finished, backend.Process{})
+		finished := w.assertMark(work, agents.Waiting, backend.Process{})
 		w.reports(work, "state=done")
 
 		assertLater(w, finished, backend.Process{})
@@ -1232,7 +1232,7 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=working:id=b")
 		w.reports(work, "state=done:id=a")
-		finished := w.assertMark(work, agents.Finished, agent)
+		finished := w.assertMark(work, agents.Waiting, agent)
 		w.reports(work, "state=done:id=b")
 
 		assertLater(w, finished, agent)
@@ -1246,14 +1246,16 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 			w.hear()
 			agent := w.runs(work, 4242)
 			w.reports(work, "state=done")
+			finished := w.assertMark(work, agents.Waiting, agent)
 			w.look(work)
-			seen := w.assertMark(work, agents.Idle, agent)
 			settleFor(time.Hour)
 			meanwhile(w)
-			w.assertMark(work, agents.Idle, agent)
+			if got := w.assertMark(work, agents.Waiting, agent); got != finished {
+				t.Errorf("looked at, it is %+v, want %+v as before", got, finished)
+			}
 			w.reports(work, "state=done")
 
-			assertLater(w, seen, agent)
+			assertLater(w, finished, agent)
 		})
 	}
 
@@ -1261,24 +1263,24 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 		w.hear()
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=done")
-		finished := w.assertMark(work, agents.Finished, agent)
+		finished := w.assertMark(work, agents.Waiting, agent)
 		w.reports(work, "state=blocked:id=a")
 		w.assertMark(work, agents.Asking, agent)
 		w.reports(work, "state=clear:id=a")
 
-		if again := w.assertMark(work, agents.Finished, agent); again != finished {
+		if again := w.assertMark(work, agents.Waiting, agent); again != finished {
 			t.Errorf("it is %+v, want %+v as before", again, finished)
 		}
 	})
 }
 
-func TestHearingKeepsAFinishUntilItIsLookedAt(t *testing.T) {
+func TestHearingKeepsAFinishOfOneGoneUntilItIsLookedAt(t *testing.T) {
 	for _, body := range []string{"state=clear:id=helper", "state=idle:id=helper", "state=working:id=helper"} {
 		hearingTest(t, "though its program says "+body+" as it exits", func(t *testing.T, w *world) {
 			w.hear()
 			agent := w.runs(work, 4242)
 			w.reports(work, "state=done")
-			finished := w.assertMark(work, agents.Finished, agent)
+			finished := w.assertMark(work, agents.Waiting, agent)
 			// A report's rest leaves the next for the loop's next look, when the
 			// program has gone.
 			w.fake.Print(work, osc("state=idle:id=another"))
@@ -1288,7 +1290,7 @@ func TestHearingKeepsAFinishUntilItIsLookedAt(t *testing.T) {
 			w.exits(work, 4242)
 			settle()
 
-			if got := w.assertMark(work, agents.Finished, backend.Process{}); got != finished {
+			if got := w.assertMark(work, agents.Waiting, backend.Process{}); got != finished {
 				t.Errorf("it is %+v, want %+v as before", got, finished)
 			}
 			w.look(work)
@@ -1300,11 +1302,11 @@ func TestHearingKeepsAFinishUntilItIsLookedAt(t *testing.T) {
 		w.hear()
 		first := w.runs(work, 4242)
 		w.reports(work, "state=done")
-		finished := w.assertMark(work, agents.Finished, first)
+		finished := w.assertMark(work, agents.Waiting, first)
 		w.exits(work, 4242)
 		second := w.runs(work, 4343)
 		w.reports(work, "state=idle:id=x")
-		if got := w.assertMark(work, agents.Finished, second); got != finished {
+		if got := w.assertMark(work, agents.Waiting, second); got != finished {
 			t.Errorf("it is %+v, want %+v as before", got, finished)
 		}
 
@@ -1409,7 +1411,7 @@ func TestHearingKeepsAnErrorUntilItIsLookedAt(t *testing.T) {
 		w.assertMark(work, agents.Working, second)
 		w.reports(work, "state=done")
 		w.exits(work, 4343)
-		w.assertMark(work, agents.Finished, second)
+		w.assertMark(work, agents.Waiting, second)
 	})
 }
 
@@ -1458,7 +1460,7 @@ func TestHearingCountsNothingOfAProgramThatHasGone(t *testing.T) {
 		w.exits(work, 4242)
 		w.reports(work, "state=done")
 
-		w.assertMark(work, agents.Finished, backend.Process{})
+		w.assertMark(work, agents.Waiting, backend.Process{})
 		if said := w.written()[work].Said; len(said) != 1 {
 			t.Errorf("written = %+v, want nothing of the program killed", said)
 		}

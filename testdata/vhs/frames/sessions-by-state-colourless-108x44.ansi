@@ -7,11 +7,11 @@
   [1m▌[m [1m?[m [1mduplicate invoices[m                     harbour/api                                              4m    
     [1m?[m [1mnew look for settings[m                  personal/atelier                                        12m    
                                                                                                             
-    [1m▼ [m[1mFINISHED[m  4                                                                                           
-    [1m✓[m [1mcompare the two models[m                 orchard/data                                             2h    
-    [1m✓[m [1mcut the start-up time[m                  personal/quill                                          35m    
-    [1m✓[m [1mmove secrets out of the cluster[m        harbour/infra                                           22m    
-    [1m✓[m [1mwhy messages arrive twice[m              orchard/relay                                            3h    
+    [1m▼ [m[1mWAITING[m  4                                                                                            
+    [1m←[m [1mcompare the two models[m                 orchard/data                                             2h    
+    [1m←[m [1mcut the start-up time[m                  personal/quill                                          35m    
+    [1m←[m [1mmove secrets out of the cluster[m        harbour/infra                                           22m    
+    [1m←[m [1mwhy messages arrive twice[m              orchard/relay                                            3h    
                                                                                                             
     [1m▼ [m[1mWORKING[m  4                                                                                            
     [1m⠋[m shape the importer                     personal/tessera                                         1m    
@@ -29,16 +29,16 @@
     $ dev server                             sundial                                                  2m A  
                                                                                                             
     ▼ ASLEEP  24                                                                                ▼ 14 more   
-    z clean the import                       orchard/data                                             9d    
-    z cost alert overnight                   harbour/infra                                            1d    
-    z dark mode                              harbour/web                                             12d    
-    z email templates                        lumen/api                                                7d    
-    z fix the feed                           personal/pebble                                          1d    
-    z keyboard shortcuts                     personal/atelier                                         6d    
-    z new billing page                       harbour/web                                              3d    
-    z new laptop                             personal/kiln                                           11d    
-    z nightly export                         harbour/workflows                                        8d    
-    z old exports                            personal/loom                                            9d    
+    ⏾ clean the import                       orchard/data                                             9d    
+    ⏾ cost alert overnight                   harbour/infra                                            1d    
+    ⏾ dark mode                              harbour/web                                             12d    
+    ⏾ email templates                        lumen/api                                                7d    
+    ⏾ fix the feed                           personal/pebble                                          1d    
+    ⏾ keyboard shortcuts                     personal/atelier                                         6d    
+    ⏾ new billing page                       harbour/web                                              3d    
+    ⏾ new laptop                             personal/kiln                                           11d    
+    ⏾ nightly export                         harbour/workflows                                        8d    
+    ⏾ old exports                            personal/loom                                            9d    
                                                                                                             
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  
   ⏎ attach · / filter · ␣ preview · s switch view · n new · m multi · g groups · z snooze           ? help  

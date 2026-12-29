@@ -193,13 +193,13 @@ func TestAnotherOrderWithoutTheHeadingHighlightedStartsAtItsTop(t *testing.T) {
 // name in capitals over a session's, how many are under it and, folded, how many of
 // those want the user.
 func TestAHeadingsText(t *testing.T) {
-	sessions := append(orderedSessions(), in(acmeAPI, doing("quay", agents.Asking, 0)), ran("rope", agents.Asking, 0), ran("sail", agents.Finished, 0))
+	sessions := append(orderedSessions(), in(acmeAPI, doing("quay", agents.Asking, 0)), ran("rope", agents.Asking, 0), ran("sail", agents.Waiting, 0))
 	for name, tt := range map[string]struct {
 		order        prefs.SessionListMode
 		on           lineID
 		open, folded string
 	}{
-		"a group's":          {prefs.ModeByGroup, groupLine("acme"), "  ▼ ACME  6", "  ► ACME  6   ? 2  ✓ 1"},
+		"a group's":          {prefs.ModeByGroup, groupLine("acme"), "  ▼ ACME  6", "  ► ACME  6   ? 2  ← 1"},
 		"with none waiting":  {prefs.ModeByGroup, groupLine("lumen"), "  ▼ LUMEN  2", "  ► LUMEN  2"},
 		"over those in none": {prefs.ModeByGroup, groupLine(""), "  ▼ NO GROUP  5", "  ► NO GROUP  5   ? 1"},
 		"a state's":          {prefs.ModeByState, stateAsking.line(), "  ▼ ASKING  3", "  ► ASKING  3"},
@@ -243,7 +243,7 @@ func TestAHeadingsColours(t *testing.T) {
 			"ASKING": {drawn(prefs.ModeByState, stateAsking.line(), false), th.AccentAttention},
 			"►":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentPrimary},
 			"?":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.AccentAttention},
-			"✓":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.StatePositive},
+			"←":      {drawn(prefs.ModeByGroup, groupLine("acme"), true), th.StatePositive},
 		} {
 			inked := inkedAs(t, tt.row, tt.token)
 			if !strings.Contains(inked, text) {
@@ -305,14 +305,14 @@ func TestAStatesFoldIsKeptWhileNothingIsInIt(t *testing.T) {
 	m, keeper, _ := byGroupModel(t)
 	m.sessionListMode = prefs.ModeByState
 	m.rebuildSessionList()
-	m = folding(t, m, stateFinished.line())
+	m = folding(t, m, stateWaiting.line())
 	m = listed(t, m, without(orderedSessions(), "schema"))
-	if got := listText(m); strings.Contains(got, "FINISHED") {
-		t.Fatalf("with none finished the list reads\n%s", got)
+	if got := listText(m); strings.Contains(got, "WAITING") {
+		t.Fatalf("with none waiting the list reads\n%s", got)
 	}
 	m = listed(t, m, orderedSessions())
-	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "[finished 1]") || len(keeper.kept) != 1 {
-		t.Errorf("one finished again, the list holds %q, kept %d times; want it folded still", got, len(keeper.kept))
+	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "[waiting 1]") || len(keeper.kept) != 1 {
+		t.Errorf("one waiting again, the list holds %q, kept %d times; want it folded still", got, len(keeper.kept))
 	}
 }
 
@@ -324,7 +324,7 @@ func TestTheCursorOfASessionThatFoldsAway(t *testing.T) {
 		into  lineID
 		gone  Session
 	}{
-		"its state's": {prefs.ModeByState, stateFinished.line(), in(acmeAPI, doing("ledger", agents.Finished, 0))},
+		"its state's": {prefs.ModeByState, stateWaiting.line(), in(acmeAPI, doing("ledger", agents.Waiting, 0))},
 		"its group's": {prefs.ModeByGroup, groupLine("lumen"), in(lumenApp, doing("ledger", agents.Working, 0))},
 	} {
 		t.Run(name, func(t *testing.T) {

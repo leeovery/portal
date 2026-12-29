@@ -7,11 +7,11 @@
   ▌ ? duplicate invoices               harbour/api          4m   │                                                         │   Duplicate invoices  1   All projects 9     │
     ? new look for settings            personal/atelier    12m   │ ● Three things went out:                                │  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  │
                                                                  │                                                         │                                              │
-    ▼ FINISHED  4                                                │   - Invoices are numbered per customer                  │  Duplicate invoices · Harbour                │
-    ✓ compare the two models           orchard/data         2h   │   - Failed payments retry after a day                   │  Find why, and stop it                       │
-    ✓ cut the start-up time            personal/quill      35m   │   - The webhook for paid orders moved to a queue        │                                              │
-    ✓ move secrets out of the cluster  harbour/infra       22m   │                                                         │  ASKS ─────────────────────────── 1 waiting  │
-    ✓ why messages arrive twice        orchard/relay        3h   │   The last one is the only change to how an             │  ● Pick how to stop the duplicates       4m  │
+    ▼ WAITING  4                                                 │   - Invoices are numbered per customer                  │  Duplicate invoices · Harbour                │
+    ← compare the two models           orchard/data         2h   │   - Failed payments retry after a day                   │  Find why, and stop it                       │
+    ← cut the start-up time            personal/quill      35m   │   - The webhook for paid orders moved to a queue        │                                              │
+    ← move secrets out of the cluster  harbour/infra       22m   │                                                         │  ASKS ─────────────────────────── 1 waiting  │
+    ← why messages arrive twice        orchard/relay        3h   │   The last one is the only change to how an             │  ● Pick how to stop the duplicates       4m  │
                                                                  │   invoice gets made.                                    │    [ Unique index · recommended ]            │
     ▼ WORKING  4                                                 │                                                         │    [ Lock on the webhook's id ]              │
     ⠋ shape the importer               personal/tessera     1m   │ ✻ Worked for 24s · done 15:14                           │    [ comment ] [ ignore ] [ snooze ]         │
@@ -29,25 +29,25 @@
     $ dev server                       sundial              2m ● │ ● Both invoices come from the same webhook, sent        │                                              │
                                                                  │   twice. The second arrives before the first is         │                                              │
     ▼ ASLEEP  24                                       ▼ 5 more  │   saved, so the check for one finds nothing.            │                                              │
-    z clean the import                 orchard/data         9d   │                                                         │                                              │
-    z cost alert overnight             harbour/infra        1d   │   There are two ways to stop it:                        │                                              │
-    z dark mode                        harbour/web         12d   │                                                         │                                              │
-    z email templates                  lumen/api            7d   │   1. A unique index: the database refuses the           │                                              │
-    z fix the feed                     personal/pebble      1d   │      second. 212 duplicates need merging first.         │                                              │
-    z keyboard shortcuts               personal/atelier     6d   │   2. A lock on the webhook's id: no change to the       │                                              │
-    z new billing page                 harbour/web          3d   │      data, but the old duplicates stay.                 │                                              │
-    z new laptop                       personal/kiln       11d   │                                                         │                                              │
-    z nightly export                   harbour/workflows    8d   │   I'd go with the index. Which do you want?             │                                              │
-    z old exports                      personal/loom        9d   │                                                         │                                              │
-    z on-call runbook                  harbour/docs         4d   │ ✻ Worked for 1m 12s · done 15:19                        │                                              │
-    z opening hours                    lumen/web            4d   │                                                         │                                              │
-    z photo uploads                    orchard/shop         2d   │──────────────────────────────────────────────────────────────────────────────────── harbour-api-x7Kd ──│
-    z print styles                     personal/quill       5d   │ ❯ █                                                                                                    │
-    z rate limits per key              harbour/api          5d   │────────────────────────────────────────────────────────────────────────────────────────────────────────│
-    z release notes                    personal/foxglove    2d   │  api · fix/duplicate-invoices · 84k/467k                                                               │
-    z resize the node pool             harbour/k8s          2d   │  ▸▸ auto mode on (shift+tab to cycle)                                                                  │
-    z restore drill                    harbour/infra        6d   │                                                                                                        │
-    z retry failed webhooks            harbour/api          3d   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+    ⏾ clean the import                 orchard/data         9d   │                                                         │                                              │
+    ⏾ cost alert overnight             harbour/infra        1d   │   There are two ways to stop it:                        │                                              │
+    ⏾ dark mode                        harbour/web         12d   │                                                         │                                              │
+    ⏾ email templates                  lumen/api            7d   │   1. A unique index: the database refuses the           │                                              │
+    ⏾ fix the feed                     personal/pebble      1d   │      second. 212 duplicates need merging first.         │                                              │
+    ⏾ keyboard shortcuts               personal/atelier     6d   │   2. A lock on the webhook's id: no change to the       │                                              │
+    ⏾ new billing page                 harbour/web          3d   │      data, but the old duplicates stay.                 │                                              │
+    ⏾ new laptop                       personal/kiln       11d   │                                                         │                                              │
+    ⏾ nightly export                   harbour/workflows    8d   │   I'd go with the index. Which do you want?             │                                              │
+    ⏾ old exports                      personal/loom        9d   │                                                         │                                              │
+    ⏾ on-call runbook                  harbour/docs         4d   │ ✻ Worked for 1m 12s · done 15:19                        │                                              │
+    ⏾ opening hours                    lumen/web            4d   │                                                         │                                              │
+    ⏾ photo uploads                    orchard/shop         2d   │──────────────────────────────────────────────────────────────────────────────────── harbour-api-x7Kd ──│
+    ⏾ print styles                     personal/quill       5d   │ ❯ █                                                                                                    │
+    ⏾ rate limits per key              harbour/api          5d   │────────────────────────────────────────────────────────────────────────────────────────────────────────│
+    ⏾ release notes                    personal/foxglove    2d   │  api · fix/duplicate-invoices · 84k/467k                                                               │
+    ⏾ resize the node pool             harbour/k8s          2d   │  ▸▸ auto mode on (shift+tab to cycle)                                                                  │
+    ⏾ restore drill                    harbour/infra        6d   │                                                                                                        │
+    ⏾ retry failed webhooks            harbour/api          3d   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ close preview · s switch view · n new · t theme · m multi · g groups · z snooze                                                            ? help

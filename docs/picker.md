@@ -82,19 +82,19 @@ The top right counts what is running and what is asleep. While a [group is hidde
 
 | Mark | The session |
 |---|---|
-| `?` | Its agent is asking you something |
-| `✓` | Its agent has finished, and you haven't looked since |
+| `?` | Its agent can't go on without you: it is asking you something, or an error stopped it |
+| `←` | Its agent has ended its turn, and is waiting for your reply |
 | `⠋`, spinning | Its agent is working |
-| `·` | Its agent is idle |
+| `·` | Its agent is idle: it has done nothing since it started, or was interrupted |
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
 | `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |
-| `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
+| `⏾` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
 - **All**: every session in one list, by name, whatever the case. A first picker opens in this order.
-- **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, running, shell and asleep. Under it are its sessions, by name.
+- **By state**: what needs you first. Each state has a heading: asking, waiting, working, idle, running, shell and asleep. Under it are its sessions, by name.
 - **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. Under it are its sessions, by name. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
 
@@ -117,7 +117,7 @@ Opening a session that sleeps brings it back, alone or among those picked with `
 By state and by group, a heading says how many sessions are under it. `▼` marks one that is open and `►` one folded. The highlight stops on headings as it does on sessions.
 
 - **`Enter`, or a tap,** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) only a tap does.
-- **A folded group** says how many of its sessions are asking or finished, as `► HARBOUR  14   ? 1  ✓ 2`.
+- **A folded group** says how many of its sessions are asking or waiting, as `► HARBOUR  14   ? 1  ← 2`.
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
@@ -163,7 +163,7 @@ In [multi-select](#multi-select-and-new-windows) you can pick among the matches 
 
 `z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It stays in the list, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
 
-It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, has finished, or is asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
+It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, waiting or asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
 Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal sees it through first, as it does [a kill](#killing-a-session).
 
@@ -283,7 +283,7 @@ It has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`�
 
 `Space` opens a preview of the highlighted session's screen and scrollback, read live from the session, so you can see where it has got to without attaching. It follows the highlight from session to session, and reads the one it shows again about once a second, holding the place you scrolled to.
 
-The preview is read-only: it changes nothing about the session, and doesn't count as looking at one that has finished.
+The preview is read-only: it changes nothing about the session, and doesn't count as opening it.
 
 - **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` or `Esc` closes it, and `Esc` does nothing else as it does: what you're finding by, what you've picked and one group shown alone stay as they were. Only what you're still typing in the find box, and a line saying what failed, have `Esc` first. Leave it open, and the next picker opens with it too.
 - **In a narrower one,** it takes the whole screen, and `Space` or `Esc` goes back to the list. The picker always opens on its list there.

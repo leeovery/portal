@@ -50,7 +50,7 @@ Type "s"
 Sleep 400ms
 Type "s"
 Sleep 1050ms
-# The preview, of one that asks something and one that has finished.
+# The preview, of one that asks something and one that waits for a reply.
 Space
 Sleep 2450ms
 Down@320ms 5

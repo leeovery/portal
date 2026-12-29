@@ -7,11 +7,11 @@
   ▌ ? duplicate invoices          4m
     ? new look for settings      12m
 
-    ▼ FINISHED  4
-    ✓ compare the two models      2h
-    ✓ cut the start-up time      35m
-    ✓ move secrets out of the …  22m
-    ✓ why messages arrive twice   3h
+    ▼ WAITING  4
+    ← compare the two models      2h
+    ← cut the start-up time      35m
+    ← move secrets out of the …  22m
+    ← why messages arrive twice   3h
 
     ▼ WORKING  4
     ⠋ shape the importer          1m

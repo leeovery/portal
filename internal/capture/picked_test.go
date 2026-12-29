@@ -106,6 +106,38 @@ func ofTheSpinner(diff difference) bool {
 	return diff.frame.glyph == "…" && diff.drawn == was
 }
 
+// remarked is frame with what two states have since come to be marked and called: a
+// finished session waits, in the same colour, and one asleep has the symbol for sleep.
+func remarked(frame grid) grid {
+	now := make(grid, len(frame))
+	for r, row := range frame {
+		now[r] = slices.Clone(row)
+		for c := range row {
+			switch {
+			case row[c].glyph == "✓":
+				now[r][c].glyph = "←"
+			case spells(row, c, " z "):
+				now[r][c+1].glyph = "⏾"
+			case spells(row, c, "finished"):
+				for i, letter := range "waiting " {
+					now[r][c+i].glyph = string(letter)
+				}
+			}
+		}
+	}
+	return now
+}
+
+// spells is whether the cells of row from col read text, a cell to each of its letters.
+func spells(row []cell, col int, text string) bool {
+	for i, letter := range text {
+		if col+i >= len(row) || row[col+i].glyph != string(letter) {
+			return false
+		}
+	}
+	return true
+}
+
 // byName are those whose sessions, by the newest change under each heading as they were
 // picked, have since stood by name there.
 var byName = []string{
@@ -174,6 +206,7 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parsing the picked frame: %v", err)
 			}
+			frame = remarked(frame)
 			d := drawingNamed(t, name)
 			drawn, background := drawnIn(t, d, result.Theme)
 			var off []int

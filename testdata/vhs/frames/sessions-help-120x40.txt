@@ -26,12 +26,12 @@
                              │  esc          Close the preview, clear, cancel or quit    │
                              ├───────────────────────────────────────────────────────────┤
                              │  ●            Session attached                            │
-                             │  ?            Asking: it waits for you                    │
-                             │  ✓            Finished, and not looked at since           │
+                             │  ?            Asking: it can't go on without you          │
+                             │  ←            Waiting for your reply                      │
                              │  ⠋            Working                                     │
                              │  ·            Idle                                        │
                              │  ›/$          Running a program, or at its prompt         │
-                             │  z            Asleep: opening it brings it back           │
+                             │  ⏾            Asleep: opening it brings it back           │
                              │  !            Not answering                               │
                              ╰───────────────────────────────────────────────────────────╯
 

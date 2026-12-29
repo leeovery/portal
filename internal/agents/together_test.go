@@ -154,7 +154,7 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 			if got := judged(t, together(at(blocked, "")), time.Time{}, tt.procs, tt.unread...).Doing(session, created, sessionPID).Mark; got != wantAsk {
 				t.Errorf("blocked it is %s, want %s", got, wantAsk)
 			}
-			for state, mark := range map[programstatus.State]agents.Mark{done: agents.Finished, failed: agents.Asking} {
+			for state, mark := range map[programstatus.State]agents.Mark{done: agents.Waiting, failed: agents.Asking} {
 				if got := judged(t, together(at(state, "")), time.Time{}, tt.procs, tt.unread...).Doing(session, created, sessionPID).Mark; got != mark {
 					t.Errorf("%s and not looked at it is %s, want %s", state, got, mark)
 				}
@@ -167,7 +167,7 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 // said last, since a report it makes there may be
 // nobody's.
 func TestOneAloneInTheBackgroundMayBeAtWork(t *testing.T) {
-	for state, mark := range map[programstatus.State]agents.Mark{idle: agents.Idle, working: agents.Working, blocked: agents.Asking, done: agents.Finished, failed: agents.Asking} {
+	for state, mark := range map[programstatus.State]agents.Mark{idle: agents.Idle, working: agents.Working, blocked: agents.Asking, done: agents.Waiting, failed: agents.Asking} {
 		inBackground := agents.WorkUntold
 		if state == working {
 			inBackground = agents.AtWork
@@ -344,7 +344,7 @@ func TestOneOfACrowdReports(t *testing.T) {
 			if got := sessions.Work(session, created, sessionPID, foreground.Jobs{}); got != tt.work {
 				t.Errorf("Work = %+v, want %+v", got, tt.work)
 			}
-			assertDoing(t, judged(t, crowd(done), time.Time{}, tt.procs).Doing(session, created, sessionPID), agents.Finished, minute(0))
+			assertDoing(t, judged(t, crowd(done), time.Time{}, tt.procs).Doing(session, created, sessionPID), agents.Waiting, minute(0))
 		})
 	}
 	t.Run("and with the processes unread", func(t *testing.T) {
@@ -379,9 +379,9 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 		{"and with the last gone", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, suspended), agents.Asking, agents.NotAtWork},
 		{"and as one that waits on a shell of its own there", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, program, suspended).stopped(program).waitedOn(suspended), agents.Asking, agents.AtWork},
 		{"over what the last finished", said(at(done, "")), said(at(working, "")), time.Time{}, table{}.running(front, suspended), agents.Working, agents.AtWork},
-		{"but not over what it finished with no word of the program's own", said(at(done, "")), said(at(working, "a")), time.Time{}, table{}.running(front, suspended), agents.Finished, agents.AtWork},
+		{"but not over what it finished with no word of the program's own", said(at(done, "")), said(at(working, "a")), time.Time{}, table{}.running(front, suspended), agents.Waiting, agents.AtWork},
 		{"until that is looked at", said(at(done, "")), said(at(working, "a")), minute(1), table{}.running(front, suspended), agents.Working, agents.AtWork},
-		{"at the prompt, what the last finished speaks", said(at(done, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, suspended).stopped(suspended), agents.Finished, agents.NotAtWork},
+		{"at the prompt, what the last finished speaks", said(at(done, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, suspended).stopped(suspended), agents.Waiting, agents.NotAtWork},
 		{"on in the background, it may be at work", said(at(idle, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Idle, agents.WorkUntold},
 		{"though it has said nothing that is kept", said(at(idle, "")), nil, time.Time{}, table{}.running(front, program).running(background, suspended), agents.Idle, agents.WorkUntold},
 		{"which another known to be at work settles", said(at(working, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Working, agents.AtWork},

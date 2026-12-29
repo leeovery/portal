@@ -55,7 +55,7 @@ A raw `zmx list` shows `_portal-saver`. The picker and `xctl list` hide it.
 
 ## Hearing agents
 
-A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, finished or idle. Claude Code reports. One that never does shows as [any other program](#programs-portal-cant-hear), by its name. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and not once it is at rest, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
+A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, done or idle. Claude Code reports. One that never does shows as [any other program](#programs-portal-cant-hear), by its name. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and not once it is at rest, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
 
 - **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
 - **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, such as another agent it started. Portal keeps the names of those hashed.
@@ -67,7 +67,8 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 - **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
 - **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
-- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it has finished, or been stopped by an error, that is news again.
+- **An agent that says it is done shows as waiting**, since its turn has ended and the next move is yours. It shows so from then until it says something else, as it does once you reply. Portal can't tell whether you've read what it said, so opening its session, or leaving it, changes nothing.
+- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that was done stays waiting, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count.
 
 ### Programs Portal can't hear
 
@@ -137,9 +138,9 @@ An agent that ends while another program has its terminal, or on another machine
 
 ### More than one program in a session
 
-**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. Snoozing the session asks first, whatever the agent said. With more than 16 programs at once, only that the agent has finished, or met an error, shows.
+**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. Snoozing the session asks first, whatever the agent said. With more than 16 programs at once, only that the agent is waiting, or met an error, shows.
 
-**Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. A finish or an error of the second's that you haven't seen can still show over it.
+**Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. If the second had ended its turn or met an error, that can still show over it until you open the session or leave it.
 
 **In the background, with `bg`.** The agent may be at work whatever it said last, so snoozing its session asks first. What it says there may not show until it has the terminal back and says it again.
 

@@ -8,7 +8,7 @@
     › on-call runbook                        harbour/docs                   vim                       3h
     · booking calendar                       lumen/web                      idle                      5h
     › clean the import                       orchard/data                   a-very-long-name-of-a-…   1d
-    z print styles                           personal/quill                 asleep                    5d
+    ⏾ print styles                           personal/quill                 asleep                    5d
 
 
 
