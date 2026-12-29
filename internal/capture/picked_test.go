@@ -146,7 +146,7 @@ var byName = []string{
 }
 
 // sessionLine is a row of the list that is a session's, no heading: its mark, then its name.
-var sessionLine = regexp.MustCompile(`^  [ ▌] [^\s▼►] (\S+(?: \S+)*)`)
+var sessionLine = regexp.MustCompile(`^  [ ▌] [^\s▼▶] (\S+(?: \S+)*)`)
 
 // sessionsAt is the row each session in g stands on, from 0, by which run of rows it is
 // in, the list's width cut to wide, and its name.

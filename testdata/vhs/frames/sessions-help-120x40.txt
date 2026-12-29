@@ -7,7 +7,7 @@
                              │  ↑/↓          Move selection                              │
                              │  ^↑/↓         Next / prev page, or the preview's          │
                              │  ⏎            Open / attach session, fold a heading       │
-                             │  ␣            Preview scrollback                          │
+                             │  ␣            Preview scrollback, fold a heading          │
                              │  ⇧↑/↓         Scroll the preview, Home/End to its ends    │
                              │  PgUp/PgDn    Page the preview: b/f too, u/d by half      │
                              │  s            Switch view — all / state / group / recent  │
