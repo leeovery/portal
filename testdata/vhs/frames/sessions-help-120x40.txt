@@ -28,7 +28,7 @@
                              │  ●            Session attached                            │
                              │  ?            Asking: it waits for you                    │
                              │  ✓            Finished, and not looked at since           │
-                             │  …            Working                                     │
+                             │  ⠋            Working                                     │
                              │  ·            Idle                                        │
                              │  ›/$          Running a program, or at its prompt         │
                              │  z            Asleep: opening it brings it back           │

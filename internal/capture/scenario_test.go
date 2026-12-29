@@ -135,6 +135,19 @@ func TestEveryScenarioIsPlayedByATapeOfItsName(t *testing.T) {
 	}
 }
 
+// A scenario's marks turn as the picker's do, in real time.
+func TestAScenariosMarksSpinAsItPlays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
+		p.until(time.Second)
+		was := p.screen()
+		p.until(time.Second + 80*time.Millisecond)
+		if is := p.screen(); is == was || stilled(is) != stilled(was) {
+			t.Errorf("80 ms on, the screen went from\n%s\nto\n%s\nwant its marks that spin turned, and nothing else", was, is)
+		}
+	})
+}
+
 func TestEveryScenarioPlaysTheSameWayTwice(t *testing.T) {
 	const step = 250 * time.Millisecond
 	for _, s := range everyScenario(t) {

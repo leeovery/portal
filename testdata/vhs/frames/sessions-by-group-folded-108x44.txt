@@ -25,9 +25,9 @@
     · reading list                           marlow                         idle                      6h
     z release notes                          foxglove                       asleep                    2d
     z search                                 marlow                         asleep                   14d
-    … shape the importer                     tessera                        working                   1m
+    ⠋ shape the importer                     tessera                        working                   1m
     z sync conflicts                         tessera                        asleep                    2d
-    … tidy the shell setup                   kiln                           working                  26m
+    ⠋ tidy the shell setup                   kiln                           working                  26m
     z weather widget                         thicket                        asleep                    4d
 
     ▼ NO GROUP  1

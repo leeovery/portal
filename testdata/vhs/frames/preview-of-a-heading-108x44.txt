@@ -14,9 +14,9 @@
     z resize the node pool                2d   │                                                         │
     z restore drill                       6d   │                                                         │
     z retry failed webhooks               3d   │                                                         │
-    … sign-in redirects twice            11m   │                                                         │
+    ⠋ sign-in redirects twice            11m   │                                                         │
     · upgrade the engine                  2h   │                                                         │
-    … worker shutdown breaks jobs         3m ● │                                                         │
+    ⠋ worker shutdown breaks jobs         3m ● │                                                         │
                                                │                                                         │
     ▼ ORCHARD  7                               │                                                         │
     ? checkout on small screens           1h   │                                                         │

@@ -33,10 +33,10 @@
     z retry failed webhooks                  harbour/api                    asleep                    3d
     z search                                 personal/marlow                asleep                   14d
     z search ranking                         orchard/lab                    asleep                    5d
-    … shape the importer                     personal/tessera               working                   1m
-    … sign-in redirects twice                harbour/web                    working                  11m
+    ⠋ shape the importer                     personal/tessera               working                   1m
+    ⠋ sign-in redirects twice                harbour/web                    working                  11m
     z sync conflicts                         personal/tessera               asleep                    2d
-    … tidy the shell setup                   personal/kiln                  working                  26m
+    ⠋ tidy the shell setup                   personal/kiln                  working                  26m
     · upgrade the engine                     harbour/workflows              idle                      2h
                                                                                                  ▼ 4 more
 

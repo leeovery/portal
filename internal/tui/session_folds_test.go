@@ -109,7 +109,7 @@ func TestAHeadingFoldsAndOpens(t *testing.T) {
 			"enter": func(t *testing.T, m Model) Model { return folding(t, m, tt.on) },
 			"a tap": func(t *testing.T, m Model) Model {
 				m, cmd := tapAt(t, m, m.firstListRow()+screenRow(t, m, " "+tt.text+"  "))
-				if cmd != nil || m.Selected() != "" {
+				if cmd != nil && !ticks(cmd) || m.Selected() != "" {
 					t.Errorf("it ran a command, opening %q", m.Selected())
 				}
 				return m

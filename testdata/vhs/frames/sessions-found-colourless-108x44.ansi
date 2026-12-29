@@ -13,9 +13,9 @@
     z resize the node pool                   [1mharb[mour/k8s                    asleep                    2d    
     z restore drill                          [1mharb[mour/infra                  asleep                    6d    
     z retry failed webhooks                  [1mharb[mour/api                    asleep                    3d    
-    [1m…[m sign-in redirects twice                [1mharb[mour/web                    [1mworking[m                  11m    
+    [1m⠋[m sign-in redirects twice                [1mharb[mour/web                    [1mworking[m                  11m    
     · upgrade the engine                     [1mharb[mour/workflows              idle                      2h    
-    [1m…[m worker shutdown breaks jobs            [1mharb[mour/api                    [1mworking[m                   3m A  
+    [1m⠋[m worker shutdown breaks jobs            [1mharb[mour/api                    [1mworking[m                   3m A  
     z searc[1mh[m r[1ma[mnking                         o[1mr[mchard/la[1mb[m                    asleep                    5d    
                                                                                                             
                                                                                                             

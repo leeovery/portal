@@ -2,14 +2,14 @@
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    … shape the importer                     personal/tessera               working                   1m
+    ⠋ shape the importer                     personal/tessera               working                   1m
     $ dev server                             sundial                        shell                     2m ●
-    … worker shutdown breaks jobs            harbour/api                    working                   3m ●
+    ⠋ worker shutdown breaks jobs            harbour/api                    working                   3m ●
   ▌ ? duplicate invoices                     harbour/api                    asking                    4m
-    … sign-in redirects twice                harbour/web                    working                  11m
+    ⠋ sign-in redirects twice                harbour/web                    working                  11m
     ? new look for settings                  personal/atelier               asking                   12m
     ✓ move secrets out of the cluster        harbour/infra                  finished                 22m
-    … tidy the shell setup                   personal/kiln                  working                  26m
+    ⠋ tidy the shell setup                   personal/kiln                  working                  26m
     ✓ cut the start-up time                  personal/quill                 finished                 35m
     ? checkout on small screens              orchard/shop                   asking                    1h
     · upgrade the engine                     harbour/workflows              idle                      2h

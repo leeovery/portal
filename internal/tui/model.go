@@ -138,6 +138,8 @@ type Model struct {
 	watchEvery time.Duration
 	watchGen   uint64
 	stopWatch  context.CancelFunc
+	// spinner turns the marks of the sessions working (spinner.go).
+	spinner spinner
 	// colourless is the NO_COLOR carve-out; canvas-dependent surfaces read it
 	// rather than re-deriving NO_COLOR. No canvas is painted and detection skips.
 	colourless      bool
@@ -476,6 +478,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.passes(msg) {
 		return m, nil
 	}
+	if turn, ok := msg.(spinMsg); ok {
+		cmd := m.spinner.turn(turn)
+		return m, cmd
+	}
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
@@ -488,7 +494,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next.noteChange(was, msg)
 	asks := next.settleCard(msg)
 	follows := next.followSignpost(m)
-	return next, tea.Batch(cmd, lasting, reads, asks, follows)
+	spins := next.followSpinner()
+	return next, tea.Batch(cmd, lasting, reads, asks, follows, spins)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {

@@ -18,9 +18,9 @@
                ├────────────────────────────────────────────────────────────────────────────┤
                │                                                                            │
                │   all groups                      22 projects                              │
-               │ ▌ harbour      ~/Code/harbour     6 projects          ? 1  ✓ 1  … 2  · 1   │
+               │ ▌ harbour      ~/Code/harbour     6 projects          ? 1  ✓ 1  ⠋ 2  · 1   │
                │   orchard      ~/Code/orchard     4 projects                    ? 1  ✓ 2   │
-               │   personal     ~/Code             9 projects          ? 1  ✓ 1  … 2  · 2   │
+               │   personal     ~/Code             9 projects          ? 1  ✓ 1  ⠋ 2  · 2   │
                │   lumen        ~/Code/lumen       2 projects                      hidden   │
                │   no group                        1 project                          $ 1   │
                │                                                                            │

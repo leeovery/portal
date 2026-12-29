@@ -85,7 +85,7 @@ var held = map[string]holding{
 			{at: 4, shows: shows{says: []string{"▼ HARBOUR  14", "▼ LUMEN  3", "z cost alert overnight", "▌ ? duplicate invoices"}, not: []string{"ASKING"}}},
 			{at: 5.75, shows: shows{says: []string{"all groups", "▌ harbour", "⏎ show only this"}}},
 			{at: 8.5, shows: shows{says: []string{"Showing harbour only.", "▌ ? duplicate invoices"}, not: []string{"▼ LUMEN", "▼ ORCHARD"}}},
-			{at: 10.1, shows: shows{says: []string{"… shape the importer", "▌ ? duplicate invoices"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 10.1, shows: shows{says: []string{firstSpun + " shape the importer", "▌ ? duplicate invoices"}, not: []string{"ASKING", "HARBOUR"}}},
 			{at: 11.5, shows: shows{says: []string{"ASKING  3", "▌ ? duplicate invoices"}}},
 			{at: 14, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}}},
 			{at: 16.5, shows: shows{says: []string{"─ ◉ preview move secrets out of the cluster", "41 passed"}}},
@@ -230,10 +230,20 @@ func startedTape(t *testing.T, tp tape) *player {
 	return playing(t, tui.Build(fx.Deps(th)), Size{Width: resize.Width, Height: resize.Height})
 }
 
-// check fails the test where the play's screen doesn't show what's held.
+// firstSpun is the frame a fixture draws the marks that spin on.
+const firstSpun = "⠋"
+
+// spun is a mark that spins, on whatever frame: nothing else here draws braille.
+var spun = regexp.MustCompile("[\u2801-\u28ff]")
+
+// stilled is screen with its marks that spin as a golden frame has them.
+func stilled(screen string) string { return spun.ReplaceAllLiteralString(screen, firstSpun) }
+
+// check fails the test where the play's screen doesn't show what's held, whichever frame
+// its marks that spin are on.
 func (want shows) check(t *testing.T, at time.Duration, p *player) {
 	t.Helper()
-	screen := p.screen()
+	screen := stilled(p.screen())
 	for _, says := range want.says {
 		if !strings.Contains(screen, says) {
 			t.Errorf("%s in, it shows\n%s\nwant %q", at, screen, says)

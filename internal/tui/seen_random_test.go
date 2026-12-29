@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1439,6 +1440,7 @@ func (w *walk) closes() {
 func (w *walk) act() {
 	w.pass([]time.Duration{0, 10, 40, 90, 140, 250, 400}[w.IntN(7)] * time.Millisecond)
 	*w.watchedPicker.now = w.hand.now
+	w.turns()
 	switch n := w.IntN(100); {
 	case n < 22:
 		w.change()
@@ -1549,6 +1551,7 @@ var mustCover = []string{
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
+	"marks turned",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
 
@@ -1587,10 +1590,45 @@ func (w *walk) walk() {
 	w.leaves()
 }
 
+// turns is a frame's time being up, of the marks spinning now or of some that did, which
+// changes nothing but the marks, whatever is up.
+func (w *walk) turns() {
+	if w.IntN(2) == 0 {
+		return
+	}
+	was, before := w.Model, w.look()
+	cmd := w.send(spinMsg{gen: was.spinner.gen - uint64(w.IntN(2))})
+	if !reflect.DeepEqual(w.look(), before) {
+		w.failf("a mark turning made the list %+v, want it still %+v", w.look(), before)
+	}
+	if !reflect.DeepEqual(w.pictures, was.pictures) || w.lastDrawn != was.lastDrawn || w.Model.resting != was.resting || w.restBegan != was.restBegan || w.unheard != was.unheard {
+		w.failf("a mark turning left pictures, or a rest")
+	}
+	if w.asOf != was.asOf || w.watchGen != was.watchGen {
+		w.failf("a mark turning began a watch or told the ages again")
+	}
+	if turned := w.spinner.frame != was.spinner.frame; turned != (cmd != nil) || turned && !was.spinner.spinning {
+		w.failf("a tick turned the marks %v, another on its way %v, spinning %v", turned, cmd != nil, was.spinner.spinning)
+	} else if turned {
+		w.tally["marks turned"]++
+	}
+}
+
+// requireSpun holds the marks to spinning just while the screen draws one.
+func (w *walk) requireSpun() {
+	w.Helper()
+	if drawn := drawsSpinner(w.Model); drawn != w.spinner.spinning {
+		w.failf("the screen draws a mark that spins %v, but it ticks %v\n%s", drawn, w.spinner.spinning, ansi.Strip(w.View().Content))
+	}
+}
+
 func (w *walk) goes(steps int) {
 	for i := range steps {
 		w.act()
 		w.requireOnly()
+		if i%4 == 0 {
+			w.requireSpun()
+		}
 		if i%25 == 0 && !w.covered() {
 			w.requireDrawn(w.frame())
 		}

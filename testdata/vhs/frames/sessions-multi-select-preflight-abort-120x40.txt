@@ -14,9 +14,9 @@
     ✓ relay-v1-api-Hq7wNe                         relay                                                           7h
 
     ▼ WORKING  3
-  ● … atelier-web-m4TzpD                          atelier                                                         2h
-    … loom-p84cXa                                 loom                                                           11h
-    … orchard-pipeline-code-based                 orchard-pipeline                                                3m
+  ● ⠋ atelier-web-m4TzpD                          atelier                                                         2h
+    ⠋ loom-p84cXa                                 loom                                                           11h
+    ⠋ orchard-pipeline-code-based                 orchard-pipeline                                                3m
 
     ▼ IDLE  2
     · kiln-aws-migration                          kiln                                                            5h

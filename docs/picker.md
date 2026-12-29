@@ -84,7 +84,7 @@ The top right counts what is running and what is asleep. While a [group is hidde
 |---|---|
 | `?` | Its agent is asking you something |
 | `✓` | Its agent has finished, and you haven't looked since |
-| `…` | Its agent is working |
+| `⠋`, spinning | Its agent is working |
 | `·` | Its agent is idle |
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
 | `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |

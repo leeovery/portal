@@ -3,7 +3,7 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ WORKING  1
-    … duplicate invoices                     harbour/api                                              4m
+    ⠋ duplicate invoices                     harbour/api                                              4m
 
     ▼ IDLE  1
     · booking calendar                       lumen/web                                                5h

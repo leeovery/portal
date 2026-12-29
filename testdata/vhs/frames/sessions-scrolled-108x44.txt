@@ -2,9 +2,9 @@
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    … sign-in redirects twice                harbour/web                                             11m
-    … tidy the shell setup                   personal/kiln                                           26m
-    … worker shutdown breaks jobs            harbour/api                                              3m ●
+    ⠋ sign-in redirects twice                harbour/web                                             11m
+    ⠋ tidy the shell setup                   personal/kiln                                           26m
+    ⠋ worker shutdown breaks jobs            harbour/api                                              3m ●
 
     ▼ IDLE  4
     · booking calendar                       lumen/web                                                5h

@@ -86,7 +86,7 @@ func TestTheGroupsCardListsEachGroupWithItsFoldersProjectsAndSessions(t *testing
 	m := groupsStage().openGroups(t, "invoices")
 	want := []string{
 		"all groups 4 projects",
-		"▌ harbour ~/code/harbour 2 projects ? 1 … 2",
+		"▌ harbour ~/code/harbour 2 projects ? 1 ⠋ 2",
 		"lumen 1 project hidden",
 		"orchard 0 projects",
 		"no group 1 project · 1 ! 1",
@@ -139,7 +139,7 @@ func TestHidingAGroupOnTheCard(t *testing.T) {
 
 	m, show := pressKeys(m, keyH)
 	m = settledAll(t, m, show)
-	if got := onRow(t, m); !strings.HasSuffix(got, "? 1 … 2") || !strings.Contains(itemsOf(m.sessionList.Items()), "invoices") {
+	if got := onRow(t, m); !strings.HasSuffix(got, "? 1 ⠋ 2") || !strings.Contains(itemsOf(m.sessionList.Items()), "invoices") {
 		t.Errorf("shown again its row is %q and the list holds %q", got, itemsOf(m.sessionList.Items()))
 	}
 
@@ -193,7 +193,7 @@ func TestAGroupIsDeletedOnlyFromItsPrompt(t *testing.T) {
 	if want := []string{"delete harbour"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
 	}
-	if rows := cardRows(m); !slices.Contains(rows, "no group 3 projects ? 1 … 2 · 1 ! 1") {
+	if rows := cardRows(m); !slices.Contains(rows, "no group 3 projects ? 1 ⠋ 2 · 1 ! 1") {
 		t.Errorf("its projects and sessions aren't in no group:\n%s", drawn(m))
 	}
 	if len(m.sessions) != len(sessionsInGroups()) || len(m.catalog.Projects) != 4 {
@@ -373,7 +373,7 @@ func TestTwoGroupsTheStoreTellsApartAreTwoRows(t *testing.T) {
 			if got := onRow(t, m); !strings.HasPrefix(got, name+" ") {
 				t.Fatalf("opened on %q, want %s", got, name)
 			}
-			if rows := says(m); !strings.Contains(rows, "izmir ~/code/harbour 2 projects ? 1 … 2") || !strings.Contains(rows, "İzmir ~/code/loom 1 project · 1 ! 1") {
+			if rows := says(m); !strings.Contains(rows, "izmir ~/code/harbour 2 projects ? 1 ⠋ 2") || !strings.Contains(rows, "İzmir ~/code/loom 1 project · 1 ! 1") {
 				t.Errorf("the rows are:\n%s", drawn(m))
 			}
 			does(t, m, press('d'), press('y'))

@@ -30,7 +30,7 @@ type SessionsMsg struct {
 func (m Model) sessionRows() sessionRows {
 	return sessionRows{
 		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
-		picked: m.selectedSessions, gone: m.goneFlagged,
+		picked: m.selectedSessions, gone: m.goneFlagged, spun: m.spinner.frame,
 	}
 }
 

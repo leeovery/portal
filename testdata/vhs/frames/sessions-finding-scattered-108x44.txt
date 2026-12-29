@@ -2,8 +2,8 @@
   P O R T A L ▌   / srt█                                                                          11 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    … sign-in redirects twice                harbour/web                    working                  11m
-    … shape the importer                     personal/tessera               working                   1m
+    ⠋ sign-in redirects twice                harbour/web                    working                  11m
+    ⠋ shape the importer                     personal/tessera               working                   1m
     ✓ cut the start-up time                  personal/quill                 finished                 35m
     z sync conflicts                         personal/tessera               asleep                    2d
     $ dev server                             sundial                        shell                     2m ●
