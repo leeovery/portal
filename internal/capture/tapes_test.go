@@ -315,10 +315,10 @@ func stilled(screen string) string { return spun.ReplaceAllLiteralString(screen,
 // its marks that spin are on.
 func (want shows) check(t *testing.T, at time.Duration, p *player) {
 	t.Helper()
-	screen := stilled(p.screen())
+	screen, highlighted := stilled(p.screen()), stilled(p.highlighted())
 	for _, says := range want.says {
-		if !strings.Contains(screen, says) {
-			t.Errorf("%s in, it shows\n%s\nwant %q", at, screen, says)
+		if !strings.Contains(highlighted, says) {
+			t.Errorf("%s in, it shows\n%s\nwant %q", at, highlighted, says)
 		}
 	}
 	for _, not := range want.not {

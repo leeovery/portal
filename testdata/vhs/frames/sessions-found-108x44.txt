@@ -2,7 +2,7 @@
   P O R T A L ▌   / harb                                                                          15 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ ⏾ cost alert overnight                   harbour/infra                  asleep                    1d
+    ⏾ cost alert overnight                   harbour/infra                  asleep                    1d
     ⏾ dark mode                              harbour/web                    asleep                   12d
     ? duplicate invoices                     harbour/api                    asking                    4m
     ← move secrets out of the cluster        harbour/infra                  waiting                  22m

@@ -23,7 +23,7 @@
 
     ▼ IDLE  3
     · booking calendar                       lumen/web                                                5h
-  ▌ · reading list                           personal/marlow                                          6h
+    · reading list                           personal/marlow                                          6h
     · upgrade the engine                     harbour/workflows                                        2h
 
     ▼ SHELL  1

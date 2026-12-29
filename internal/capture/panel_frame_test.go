@@ -5,10 +5,13 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 const panelBorder = "│"
 
+// panelCursorBar is what panelLine.visible has for the cursor row's tint.
 const panelCursorBar = "▌"
 
 const panelFixtureNamePrefix = "theme-panel-"
@@ -29,13 +32,17 @@ func (l panelLine) fields() (fields []string, cursor bool) {
 func panelLines(t *testing.T, frame string) []panelLine {
 	t.Helper()
 
+	var themes []theme.Theme
+	for _, slug := range theme.BuiltinSlugs() {
+		themes = append(themes, themetest.Builtin(t, slug))
+	}
 	var lines []panelLine
 	for line := range strings.SplitSeq(frame, "\n") {
 		_, panel, onPanel := strings.Cut(line, panelBorder)
 		if !onPanel {
 			continue
 		}
-		lines = append(lines, panelLine{visible: strings.TrimRight(ansi.Strip(panel), " "), raw: panel})
+		lines = append(lines, panelLine{visible: strings.TrimRight(themetest.HighlightText(panel, themes...), " "), raw: panel})
 	}
 	if len(lines) == 0 {
 		t.Fatalf("no frame line carries the panel's left border %q, so the panel did not render:\n%s", panelBorder, ansi.Strip(frame))

@@ -365,22 +365,54 @@ func TestNextAge(t *testing.T) {
 	}
 }
 
+// The highlighted row is told by its tint alone, in all its cells whatever it says, and
+// with no colour by the bar at its left.
 func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
+	row := func(t *testing.T, m Model) string {
+		t.Helper()
+		l := m.sessionList
+		lines := l.lines()
+		at := slices.IndexFunc(lines, func(line listLine) bool { return line.item == l.cursor })
+		return m.sessionRows().draw(l)[at-l.view(lines).from]
+	}
+	stages := map[string]func(m Model) Model{
+		"on the list": func(m Model) Model { return m },
+		"in a pick":   func(m Model) Model { m, _ = pressKeys(m, press('m')); return m },
+		"found":       func(m Model) Model { m, _ = pressKeys(finding(m, "e"), keyEnter); return m },
+		"on their way out": func(m Model) Model {
+			for _, s := range m.sessions {
+				killing(s.Name)(&m)
+			}
+			return m
+		},
+		"gone": func(m Model) Model { m.goneFlagged = markedSet("ledger", "draft"); return m },
+	}
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
-		m := listModel(t, prefs.ModeByGroup, 120, 30, orderedSessions(), orderedCatalog())
-		m.themeState.active = th
-		for range len(m.sessionList.Items()) {
-			for line := range strings.SplitSeq(listView(m), "\n") {
-				if !strings.Contains(line, selectorBar) {
-					continue
-				}
-				for col, cell := range scanCellBackgrounds(line) {
-					if want := selectionBgParams(t, th); cell.params != want {
-						t.Fatalf("cell %d of the cursor's row is on %q, want %q: %q", col, cell.params, want, ansi.Strip(line))
+		for name, stage := range stages {
+			for _, width := range []int{20, 40, 73, 120} {
+				for _, o := range orderNames {
+					m := listModel(t, o.order, width, 30, orderedSessions(), orderedCatalog())
+					m.themeState.active = th
+					m = stage(m)
+					for range len(m.sessionList.VisibleItems()) {
+						drawn := row(t, m)
+						for col, cell := range scanCellBackgrounds(drawn) {
+							if want := selectionBgParams(t, th); cell.params != want {
+								t.Fatalf("%s, %s at %d: cell %d of the cursor's row is on %q, want %q: %q", name, o.name, width, col, cell.params, want, ansi.Strip(drawn))
+							}
+						}
+						if strings.Contains(drawn, selectorBar) {
+							t.Fatalf("%s, %s at %d: the cursor's row has a bar beside its tint: %q", name, o.name, width, ansi.Strip(drawn))
+						}
+						plain := m
+						plain.colourless = true
+						if drawn := ansi.Strip(row(t, plain)); !strings.HasPrefix(drawn, selectorBar) {
+							t.Fatalf("%s, %s at %d: with no colour the cursor's row is %q, want its bar", name, o.name, width, drawn)
+						}
+						m, _ = pressKeys(m, keyDown)
 					}
 				}
 			}
-			m, _ = pressKeys(m, keyDown)
 		}
 	})
 }

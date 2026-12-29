@@ -5,7 +5,7 @@
   ▌ ⚠ quill-Ue9fLr closed externally — list updated
 
     ▼ ASKING  1
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
+    ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
     ▼ WAITING  1
     ← tessera-proxy-Vb3kQw                        tessera                                                         1h

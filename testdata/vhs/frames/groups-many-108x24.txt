@@ -16,7 +16,7 @@
                │   client 08    …de/clients/client 08 +1  0 projects                        │
                │   client 09    …de/clients/client 09 +1  0 projects                        │
                │   client 10    …de/clients/client 10 +1  0 projects                        │
-               │ ▌ client 11    …de/clients/client 11 +1  0 projects                        │
+               │   client 11    …de/clients/client 11 +1  0 projects                        │
                ├────────────────────────────────────────────────────────────────────────────┤
                │  ⏎ show only this   h hide   n new   e edit   d delete   esc back          │
                ╰────────────────────────────────────────────────────────────────── ↑↓ more ─╯

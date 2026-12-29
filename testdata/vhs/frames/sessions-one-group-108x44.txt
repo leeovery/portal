@@ -5,7 +5,7 @@
   ▌ Showing harbour only.                                                                    esc show all
 
     ▼ ASKING  1
-  ▌ ? duplicate invoices                     api                                                      4m
+    ? duplicate invoices                     api                                                      4m
 
     ▼ WAITING  1
     ← move secrets out of the cluster        infra                                                   22m

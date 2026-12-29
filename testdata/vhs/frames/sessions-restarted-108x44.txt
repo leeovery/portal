@@ -13,7 +13,7 @@
     ⏾ cut the start-up time                  personal/quill                                          35m
     ⏾ dark mode                              harbour/web                                             12d
     ⏾ dev server                             sundial                                                  2m
-  ▌ ⏾ duplicate invoices                     harbour/api                                              4m
+    ⏾ duplicate invoices                     harbour/api                                              4m
     ⏾ email templates                        lumen/api                                                7d
     ⏾ fix the feed                           personal/pebble                                          1d
     ⏾ keyboard shortcuts                     personal/atelier                                         6d

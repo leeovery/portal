@@ -29,7 +29,7 @@ func pressed(t *testing.T, m Model, keys ...tea.KeyPressMsg) Model {
 }
 
 func drawn(m Model) string {
-	return ansi.Strip(m.View().Content)
+	return highlightText(m, m.View().Content)
 }
 
 // helpOpenAt is the list at w×h with its help modal open.

@@ -2,7 +2,7 @@
   P O R T A L ▌   / port                                                                                        5 of 6
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ ⠋ portal-a1b2                                 ~/code/portal                      working                      3m
+    ⠋ portal-a1b2                                 ~/code/portal                      working                      3m
     ← portal-design-exports-review                …n-exports/frames/archive/2026-q3  waiting                      1h
     $ portal-notes                                /opt/portal-tools                  shell                        1h
     · legacy-port-shim                                                               idle                        31m

@@ -2,7 +2,7 @@
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ · booking calendar                       lumen/web                      idle                      5h
+    · booking calendar                       lumen/web                      idle                      5h
     ? checkout on small screens              orchard/shop                   asking                    1h
     ⏾ clean the import                       orchard/data                   asleep                    9d
     ← compare the two models                 orchard/data                   waiting                   2h

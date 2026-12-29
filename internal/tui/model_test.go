@@ -18,6 +18,12 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
+// highlighted is what m drew as text, its highlighted row begun with a bar.
+func highlighted(t *testing.T, m tea.Model) string {
+	t.Helper()
+	return themetest.HighlightText(m.View().Content, themetest.DefaultDark(t))
+}
+
 func editFieldFocused(t *testing.T, view, label string) bool {
 	t.Helper()
 	probe := lipgloss.NewStyle().Foreground(themetest.DefaultDark(t).AccentPrimary.Color()).Render("x")
@@ -126,12 +132,15 @@ func TestView(t *testing.T) {
 			},
 			checks: func(t *testing.T, view string) {
 				t.Helper()
-				if !strings.Contains(view, "solo") {
-					t.Error("view missing session name 'solo'")
+				for line := range strings.SplitSeq(view, "\n") {
+					if strings.Contains(line, "solo") {
+						if !strings.Contains(line, "▌") {
+							t.Errorf("solo's row has no cursor indicator: %q", line)
+						}
+						return
+					}
 				}
-				if !strings.Contains(view, "▌") {
-					t.Error("view missing cursor indicator")
-				}
+				t.Error("view missing session name 'solo'")
 			},
 		},
 		{
@@ -157,8 +166,7 @@ func TestView(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := tui.NewModelWithSessions(tt.sessions)
-			view := m.View().Content
-			tt.checks(t, view)
+			tt.checks(t, highlighted(t, m))
 		})
 	}
 }
@@ -315,7 +323,7 @@ func TestKeyboardNavigation(t *testing.T) {
 	t.Run("view highlights correct row after navigation", func(t *testing.T) {
 		var m tea.Model = tui.NewModelWithSessions(threeSessions)
 		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-		view := m.View().Content
+		view := highlighted(t, m)
 
 		lines := strings.Split(view, "\n")
 		var alphaLine, bravoLine, charlieLine string
@@ -849,7 +857,7 @@ func TestKillSession(t *testing.T) {
 		msg := cmd()
 		model, _ = model.Update(msg)
 
-		view := model.View().Content
+		view := highlighted(t, model)
 		lines := strings.Split(view, "\n")
 		var alphaLine string
 		for _, line := range lines {

@@ -3,7 +3,7 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
     ▼ ASKING  1
-  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                               10m
+    ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
     ▼ IDLE  1
     · lumen-sync-engine                           lumen                                                          31m

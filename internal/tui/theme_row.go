@@ -134,7 +134,10 @@ func themeRowReason(it themeRowItem, free int) (string, int) {
 }
 
 func (d themeRowDelegate) cursorColumn(bg lipgloss.Style, selected bool) string {
-	return renderLeftBarColumn(bg, d.rowToken(d.Theme.AccentPrimary, true), selected)
+	if hasBar(selected, d.Colourless) {
+		return padTo(selectorBar, leftBarColumnWidth)
+	}
+	return bg.Render(spaces(leftBarColumnWidth))
 }
 
 // An invalid label is text.subtle, never text.faint — the user must still read

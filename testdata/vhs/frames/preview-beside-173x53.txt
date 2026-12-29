@@ -4,7 +4,7 @@
 
     ▼ ASKING  3                                                  ╭─ ◉ preview duplicate invoices ─────────────────────────────────────────────────────────── ? asking 4m ─╮
     ? checkout on small screens        orchard/shop         1h   │ ❯ what changed in billing this week?                    │                                              │
-  ▌ ? duplicate invoices               harbour/api          4m   │                                                         │   Duplicate invoices  1   All projects 9     │
+    ? duplicate invoices               harbour/api          4m   │                                                         │   Duplicate invoices  1   All projects 9     │
     ? new look for settings            personal/atelier    12m   │ ● Three things went out:                                │  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  │
                                                                  │                                                         │                                              │
     ▼ WAITING  4                                                 │   - Invoices are numbered per customer                  │  Duplicate invoices · Harbour                │

@@ -5,7 +5,7 @@
     ⠋ shape the importer                     personal/tessera               working                   1m
     $ dev server                             sundial                        shell                     2m ●
     ⠋ worker shutdown breaks jobs            harbour/api                    working                   3m ●
-  ▌ ? duplicate invoices                     harbour/api                    asking                    4m
+    ? duplicate invoices                     harbour/api                    asking                    4m
     ⠋ sign-in redirects twice                harbour/web                    working                  11m
     ? new look for settings                  personal/atelier               asking                   12m
     ← move secrets out of the cluster        harbour/infra                  waiting                  22m

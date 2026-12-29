@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/capture"
 	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -20,7 +20,7 @@ func stillFrame(t *testing.T, fixture string) (tui.Model, string) {
 		t.Fatalf("FixtureByName(%s): %v", fixture, err)
 	}
 	m := fx.ModelAt(darkBuiltinTheme(t), harnessWidth, harnessHeight)
-	return m, ansi.Strip(m.View().Content)
+	return m, themetest.HighlightText(m.View().Content, darkBuiltinTheme(t))
 }
 
 // assertLineHolds fails unless one line of the frame carries every part, in

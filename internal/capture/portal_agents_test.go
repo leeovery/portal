@@ -15,7 +15,8 @@ import (
 // in every state, all of them on the screen, and nothing cut.
 func TestTheAgentsScenarioOpensOnEveryStateWithNothingCut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		screen := playScenario(t, scenarioNamed(t, "portal-agents"), harnessSize).screen()
+		p := playScenario(t, scenarioNamed(t, "portal-agents"), harnessSize)
+		screen := p.screen()
 		for _, heading := range []string{"ASKING  1", "WAITING  3", "WORKING  4", "IDLE  1", "RUNNING  1", "SHELL  1", "ASLEEP  7"} {
 			if !strings.Contains(screen, "▼ "+heading) {
 				t.Errorf("the first frame has no heading %q:\n%s", heading, screen)
@@ -32,7 +33,7 @@ func TestTheAgentsScenarioOpensOnEveryStateWithNothingCut(t *testing.T) {
 		if strings.Contains(screen, "more") || strings.Contains(screen, "…") {
 			t.Errorf("the first frame has something cut:\n%s", screen)
 		}
-		if row := rowNaming(screen, asker); !strings.Contains(row, "▌ "+firstSpun) {
+		if row := rowNaming(p.highlighted(), asker); !strings.Contains(row, "▌ "+firstSpun) {
 			t.Errorf("its row reads %q, want the highlight on %s, at work", row, asker)
 		}
 	})

@@ -80,7 +80,7 @@ func (r sessionRows) draw(l sessionList) []string {
 	r.sought = l.sought()
 	for i := v.from; i < v.to; i++ {
 		line := lines[i]
-		row := r.lineRow(l.width, line.item >= 0 && line.item == l.cursor, line.lineKind == lineSession)
+		row := r.row(l.width, line.item >= 0 && line.item == l.cursor)
 		switch line.lineKind {
 		case lineGroup, lineState:
 			row.heading(items[line.item].(HeadingItem))
@@ -118,14 +118,8 @@ type rowCells struct {
 }
 
 func (r sessionRows) row(width int, chosen bool) *rowCells {
-	return r.lineRow(width, chosen, false)
-}
-
-// lineRow is row, but a session's in a pick has its box in the bar's place: its tint
-// tells the one under the cursor. With no colour there is none, so it has both.
-func (r sessionRows) lineRow(width int, chosen, session bool) *rowCells {
 	row := &rowCells{sessionRows: r, chosen: chosen, width: width}
-	if chosen && (r.colourless || !session || !r.picking) {
+	if hasBar(chosen, r.colourless) {
 		row.put(bold(accentPrimary), selectorBar)
 	}
 	return row

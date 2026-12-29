@@ -3,11 +3,11 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                      │
     ▼ ASKING  3                      │ Themes
-  ▌ ? lumen-sync-engine              │
+    ? lumen-sync-engine              │
     ? orchard-pipeline-codify        │   catppuccin-latte
     ? quill-Ue9fLr                   │   gitlab-dark-grey
                                      │   horizon
-    ▼ WAITING  2                     │ ▌ nord          ● dark
+    ▼ WAITING  2                     │   nord          ● dark
     ← lumen webhooks and watchers    │   nord-wave
     ← relay-v1-api-Hq7wNe            │   tokyo-night
                                      │   tokyo-night… ● light

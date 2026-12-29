@@ -1,9 +1,9 @@
 
   P O R T A L ▌   all  by state  by g▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁│ Themes
-                                     │ ▌ nord          ● dark
+                                     │   nord          ● dark
     ▼ ASKING  3                      │
-  ▌ ? lumen-sync-engine              │ ⚠ couldn't save theme
+    ? lumen-sync-engine              │ ⚠ couldn't save theme
     ? orchard-pipeline-codify        │ ⏎   set theme
                                      │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light

@@ -13,7 +13,7 @@
               ├──────────────────────────────────────────────────────────────────────────────┤
               │  / █ type a project, an alias or a path                                      │
               ├──────────────────────────────────────────────────────────────────────────────┤
-              │ ▌ tessera       personal    ~/Code/tessera                     you're here   │
+              │   tessera       personal    ~/Code/tessera                     you're here   │
               │   sundial                   ~/Sites/sundial                             2m   │
               │   api           harbour     ~/Code/harbour/api                          3m   │
               │   web           harbour     ~/Code/harbour/web                         11m   │
