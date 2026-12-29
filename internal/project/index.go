@@ -91,6 +91,15 @@ func (idx Index) FolderGroup(dirPath string) string {
 	}
 }
 
+// toSet is the group to set on the project at dirPath to have it in group: none where its
+// folder has it there.
+func (idx Index) toSet(dirPath, group string) string {
+	if idx.FolderGroup(dirPath) == group {
+		return ""
+	}
+	return group
+}
+
 // LinkedGroup is the group folder itself is linked to, empty for none.
 func (idx Index) LinkedGroup(folder string) string { return idx.linked[idx.keyOf(folder)] }
 

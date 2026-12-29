@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -198,6 +199,36 @@ func (l Look) To(path string, key func(path string) string) (string, bool) {
 	return l.moves.to(key(path))
 }
 
+// Now is where what was at path is, path itself where that is in no folder that has
+// moved, or the disk doesn't say.
+func (l Look) Now(path string) string {
+	if !l.Moved() {
+		return path
+	}
+	key, err := l.Keys([]string{path})
+	if err != nil {
+		return path
+	}
+	if to, moved := l.To(path, key); moved {
+		return to
+	}
+	return path
+}
+
+// Meant is the folder somebody means by path once the folders have been followed: what
+// is there now or, with nothing there, what was, wherever that has moved to.
+func (l Look) Meant(path string) string {
+	now := l.Now(path)
+	if now == path {
+		return path
+	}
+	gone := askEach([]string{path}, func(path string) bool { _, err := os.Stat(path); return errors.Is(err, fs.ErrNotExist) })
+	if gone[path] {
+		return now
+	}
+	return path
+}
+
 // newTo is where path is stored from now on, for one at or under a folder that has
 // moved, and whether that is anywhere new.
 func (l Look) newTo(path string) (string, bool) {
@@ -218,6 +249,21 @@ func (l Look) Moved() bool {
 func (l Look) Unsure() error {
 	if l.unsure {
 		return ErrUnsure
+	}
+	return nil
+}
+
+// Doubt is ErrUnsure where the disk hasn't said what became of the folder at path, or of
+// one above it: with nothing there, it may only have moved.
+func (l Look) Doubt(path string) error {
+	at, answered := askEach([]string{path}, CanonicalDirKey)[path]
+	if !answered {
+		return ErrUnsure
+	}
+	for _, stored := range l.stored.paths() {
+		if _, under := (move{from: l.key(stored)}).holds(at); under && l.sights[stored].fate == unsure {
+			return ErrUnsure
+		}
 	}
 	return nil
 }

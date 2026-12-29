@@ -247,23 +247,32 @@ func TestFollow_CutShortItIsFinishedByTheNext(t *testing.T) {
 		cut  func(t *testing.T, k kept) (mend func())
 		// sessions, aliases and projects are where each is left.
 		sessions, aliases, projects string
+		// rest is whether what is left is no session.
+		rest bool
 	}{
 		{"the sessions can't be read", func(t *testing.T, k kept) func() {
 			was := k.contents(t)[k.session]
 			write(t, k.session, "{")
 			return func() { write(t, k.session, was) }
-		}, "code/api", "code/api", "code/api"},
-		{"the projects can't be written", func(t *testing.T, k kept) func() { return closed(t, k.projects) }, "code/api", "code/api", "code/api"},
-		{"the sessions can't be written", func(t *testing.T, k kept) func() { return closed(t, k.session) }, "code/api", "code/ferry", "code/ferry"},
-		{"the aliases can't be written", func(t *testing.T, k kept) func() { return closed(t, k.aliases) }, "code/ferry", "code/api", "code/ferry"},
+		}, "code/api", "code/api", "code/api", false},
+		{"the projects can't be written", func(t *testing.T, k kept) func() { return closed(t, k.projects) }, "code/api", "code/api", "code/api", false},
+		{"the sessions can't be written", func(t *testing.T, k kept) func() { return closed(t, k.session) }, "code/api", "code/ferry", "code/ferry", false},
+		{"the aliases can't be written", func(t *testing.T, k kept) func() { return closed(t, k.aliases) }, "code/ferry", "code/api", "code/ferry", true},
+		{"neither the sessions nor the aliases can be written", func(t *testing.T, k kept) func() {
+			sessions, aliases := closed(t, k.session), closed(t, k.aliases)
+			return func() { sessions(); aliases() }
+		}, "code/api", "code/api", "code/ferry", false},
 	} {
 		for then, now := range map[string]string{"its folder stays there": "code/ferry", "its folder moves on": "clients/quay"} {
 			t.Run(tt.name+", and "+then, func(t *testing.T) {
 				k := staged(t)
 				mend := tt.cut(t, k)
 
-				k.follow(t, true)
-				k.follow(t, true)
+				for range 2 {
+					if _, err := k.follower.Follow(t.Context()); err == nil || errors.Is(err, follow.ErrRest) != tt.rest {
+						t.Errorf("Follow = %v, want it to fail, and as ErrRest: %v", err, tt.rest)
+					}
+				}
 
 				mend()
 				assertAt(t, k, tt.sessions, tt.aliases, tt.projects)
@@ -290,6 +299,22 @@ func TestFollow_CutShortItIsFinishedByTheNext(t *testing.T) {
 		mend()
 		k.follow(t, false)
 		assertAt(t, k, "clients/quay", "clients/quay", "clients/quay")
+	})
+
+	t.Run("all is done, but projects.json can't be written to say so", func(t *testing.T) {
+		k := staged(t)
+		sessions, aliases := closed(t, k.session), closed(t, k.aliases)
+		k.follow(t, true)
+		sessions()
+		aliases()
+		mend := closed(t, k.projects)
+		if _, err := k.follower.Follow(t.Context()); !errors.Is(err, follow.ErrRest) {
+			t.Errorf("Follow = %v, want ErrRest", err)
+		}
+		assertAt(t, k, "code/ferry", "code/ferry", "code/ferry")
+		mend()
+		k.follow(t, false)
+		k.assertSettled(t)
 	})
 
 	t.Run("Portal is ending", func(t *testing.T) {

@@ -65,14 +65,19 @@ var aliasSetCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
-		normalised := resolver.NormalisePath(args[1])
+		path := resolver.NormalisePath(args[1])
 
 		store, err := loadAliasStore()
 		if err != nil {
 			return err
 		}
+		// An alias goes with the folder last known at its path, so those that have moved
+		// are followed first. One is set whether or not projects.json can be found.
+		if projects, err := loadFollowedProjects(cmd.Context()); err == nil {
+			path = projects.meant(path)
+		}
 
-		err = store.SetAndSave(name, normalised, "cli")
+		err = store.SetAndSave(name, path, "cli")
 		if errors.Is(err, alias.ErrUnstorable) {
 			return NewUsageError(err.Error())
 		}

@@ -128,7 +128,7 @@ Rename a project's folder, or move it somewhere else on the same disk, and the p
 
 Portal follows a project's folder, a folder linked to a group, and either of them as one above it moves. It doesn't follow a folder you rename inside a project, nor a git worktree kept outside its repository. A session that was working in one of those starts in the folder it was made in, or in your home directory if that is the one that moved.
 
-The save daemon looks about once a minute, but for folders on a disk in `/Volumes`, which that would keep awake. Portal looks for every folder as the picker opens, as you open a session whose folder has gone, as you name a folder that isn't there by its path or an alias, as you start a session in one it doesn't know, and at `xctl doctor --fix`.
+The save daemon looks about once a minute, but for folders on a disk in `/Volumes`, which that would keep awake. Portal looks for every folder as the picker opens, as you open a sleeping session, as you name a folder that isn't there by its path or an alias, as you start a session in one it doesn't know, as you set an alias or put a folder in a group, and at `xctl doctor --fix`.
 
 It knows a folder by the number the disk gave it as it was made, which a move on that disk leaves alone. A disk formatted as exFAT or FAT gives none that lasts, so a folder there can't be followed. One Portal has yet to see, as in a `projects.json` you wrote by hand, has to be there at one of those looks first.
 

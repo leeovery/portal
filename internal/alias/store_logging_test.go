@@ -252,7 +252,7 @@ func TestRelocateLogging(t *testing.T) {
 		}
 	})
 
-	t.Run("emits WARN op=modify for each when the write fails", func(t *testing.T) {
+	t.Run("leaves a write that fails to its caller to log", func(t *testing.T) {
 		path := readOnlyDirAliasPath(t)
 		dir := filepath.Dir(path)
 		if err := os.Chmod(dir, 0o700); err != nil {
@@ -268,8 +268,8 @@ func TestRelocateLogging(t *testing.T) {
 		if err := alias.NewStore(path).Relocate(movedFrom("/code/api", "/work/ferry"), "internal"); !fileutil.IsWriteFailure(err) {
 			t.Errorf("Relocate = %v, want the write's failure", err)
 		}
-		if got := aliasesIn(t, sink, logtest.RecordWant{Level: slog.LevelWarn, Msg: "modify", Component: "aliases", Op: "modify", Via: "internal"}); !maps.Equal(got, want) {
-			t.Errorf("logged %q, want %q", got, want)
+		if got := sink.Records(); len(got) != 0 {
+			t.Errorf("logged %v, want nothing", got)
 		}
 	})
 }

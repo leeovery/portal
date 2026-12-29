@@ -550,6 +550,17 @@ func TestFollow_AProjectWhereOneIsAlreadyIsMadeOneWithIt(t *testing.T) {
 			s.link(t, "work", "work")
 			s.link(t, "home", "code")
 		}, "ferry"},
+		{"in the group the new place's folder gives it, before the moved one's own", func(t *testing.T, s site) {
+			s.set(t, "quay", "work/api")
+			s.link(t, "home", "code")
+		}, "ferry"},
+		{"in the group the new place's folder gives it, before one linked to the folder that moved", func(t *testing.T, s site) {
+			s.link(t, "work", "work/api")
+			s.link(t, "home", "code")
+		}, "ferry in home"},
+		{"in the group of the link that moved with it, the new place in none", func(t *testing.T, s site) {
+			s.link(t, "work", "work/api")
+		}, "ferry"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newSite(t, "work/api", "code/kiln")
@@ -568,6 +579,22 @@ func TestFollow_AProjectWhereOneIsAlreadyIsMadeOneWithIt(t *testing.T) {
 			s.assertSettled(t)
 		})
 	}
+
+	t.Run("one saved by two paths, in the group set on either, where its new place gives another", func(t *testing.T) {
+		s := newSite(t, "disk/api", "clients")
+		if err := os.Symlink(s.at("disk"), s.at("code")); err != nil {
+			t.Fatal(err)
+		}
+		s.open(t, "code/api")
+		s.set(t, "quay", "code/api")
+		s.open(t, "disk/api")
+		s.link(t, "work", "clients")
+		s.mv(t, "disk/api", "clients/api")
+
+		s.follow(t)
+
+		s.assertStored(t, map[string]string{"clients/api": "api in quay"})
+	})
 
 	t.Run("the later last use is the moved one's", func(t *testing.T) {
 		s := newSite(t, "code/api")
@@ -750,7 +777,7 @@ func TestFollowLogging(t *testing.T) {
 	s.link(t, "harbour", "code/harbour")
 	s.mv(t, "code/harbour", "clients/quay")
 
-	t.Run("a write that fails is a WARN for each change, and is done by the next look", func(t *testing.T) {
+	t.Run("a write that fails is its caller's to log, and is done by the next look", func(t *testing.T) {
 		sink := logtest.Install(t)
 		dir := filepath.Dir(s.file)
 		if err := os.Chmod(dir, 0o500); err != nil {
@@ -766,8 +793,8 @@ func TestFollowLogging(t *testing.T) {
 			t.Error("Follow = nil, want the write's failure")
 		}
 
-		if got := sink.Records().Matching("projects", "move").AtExactLevel(slog.LevelWarn); len(got) != 2 {
-			t.Errorf("logged %v, want a warning for the folder and the project", got)
+		if got := sink.Records(); len(got) != 0 {
+			t.Errorf("logged %v, want nothing", got)
 		}
 		if err := os.Chmod(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -892,6 +919,36 @@ func TestUpsert_ForgetsNoFolderWhosePlaceAnotherTook(t *testing.T) {
 	s.follow(t)
 
 	s.assertStored(t, map[string]string{"code/web": "Billing", "code/web-old": "web-old"})
+	// Stored before anything followed, a path is of the folder last seen there: whoever
+	// takes one from a person follows first.
+	s.assertLinked(t, map[string][]string{"work": {"code/web-old"}})
+}
+
+// A path is of the folder there now, and only with none there of the one that was.
+func TestLook_WhatSomebodyMeansByAPath(t *testing.T) {
+	s := newSite(t, "code/api", "code/web/cmd", "code/docs/cmd")
+	s.open(t, "code/api", "code/web", "code/docs")
+	s.mv(t, "code/api", "code/ferry")
+	s.mv(t, "code/web", "code/api")
+	s.mv(t, "code/docs", "work/docs")
+	look, err := s.store.Look()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]struct{ was, meant string }{
+		"code/api":      {"code/ferry", "code/api"},
+		"code/web":      {"code/api", "code/api"},
+		"code/web/cmd":  {"code/api/cmd", "code/api/cmd"},
+		"code/docs/cmd": {"work/docs/cmd", "work/docs/cmd"},
+		"code/other":    {"code/other", "code/other"},
+	} {
+		if got := s.short(look.Now(s.at(path))); got != want.was {
+			t.Errorf("what was at %s is at %s, want %s", path, got, want.was)
+		}
+		if got := s.short(look.Meant(s.at(path))); got != want.meant {
+			t.Errorf("%s means %s, want %s", path, got, want.meant)
+		}
+	}
 }
 
 // Between the look and the lock, another may have followed the same folder, and the
@@ -1038,6 +1095,39 @@ func TestFollow_ADoubtOnWhatMovedPutsItOff(t *testing.T) {
 				t.Errorf("projects = %q, want them followed once the disk answers", s.stored(t))
 			}
 		})
+	}
+}
+
+// A folder that isn't there has gone only where the disk has said what became of it.
+func TestLook_ADoubtIsOfWhatTheDiskSaidNothingOf(t *testing.T) {
+	s := newSite(t, "code/api/cmd", "code/web")
+	if err := os.Symlink(s.at("code"), s.at("link")); err != nil {
+		t.Fatal(err)
+	}
+	s.open(t, "code/api", "code/web")
+	s.mv(t, "code/api", "code/ferry")
+	s.rm(t, "code/web")
+	synctest.Test(t, func(t *testing.T) {
+		project.StickResolvesForTest(t, func(path string) bool { return path == s.at("code/api") })
+		look, err := s.store.Look()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if look.Moved() || look.Unsure() != nil {
+			t.Errorf("moved = %v and unsure = %v, want nothing moved, nor turning on it", look.Moved(), look.Unsure())
+		}
+		for path, doubted := range map[string]bool{"code/api": true, "code/api/cmd": true, "link/api/cmd": true, "code/web": false, "code/api-old": false, "code": false} {
+			if err := look.Doubt(s.at(path)); errors.Is(err, project.ErrUnsure) != doubted {
+				t.Errorf("Doubt(%s) = %v, want one: %v", path, err, doubted)
+			}
+		}
+	})
+	look, err := s.store.Look()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := look.Doubt(s.at("code/api")); err != nil {
+		t.Errorf("Doubt = %v once the disk answers, want none", err)
 	}
 }
 
@@ -1193,6 +1283,20 @@ func TestFollower_AFolderThatDoesNotAnswerPutsItAllOff(t *testing.T) {
 			s.assertStored(t, map[string]string{"code/ferry": "ferry"})
 		})
 	}
+}
+
+// The sessions haven't followed, so it is no ErrRest, which says that they have.
+func TestFollower_ADoubtOnWhatMovedIsSaid(t *testing.T) {
+	s := newSite(t, "code/api/cmd")
+	s.open(t, "code/api", "code/api/cmd")
+	f := follow.Follower{Projects: s.store, Aliases: alias.NewStore(filepath.Join(t.TempDir(), "aliases")), StateDir: t.TempDir()}
+	s.mv(t, "code/api", "code/ferry")
+	synctest.Test(t, func(t *testing.T) {
+		project.StickResolvesForTest(t, func(path string) bool { return path == s.at("code/api/cmd") })
+		if _, err := f.Follow(t.Context()); !errors.Is(err, project.ErrUnsure) || errors.Is(err, follow.ErrRest) {
+			t.Errorf("Follow = %v, want ErrUnsure alone", err)
+		}
+	})
 }
 
 func TestMovesTo(t *testing.T) {

@@ -286,9 +286,10 @@ func TestARestoreWhoseSessionsWereNeverLookedForIsUnfinished(t *testing.T) {
 func (w *world) followed(t *testing.T, after ...sessionindex.Entry) *int {
 	t.Helper()
 	times := new(int)
-	restore.FollowWith(w.r.Restorer, func(context.Context) {
+	restore.FollowWith(w.r.Restorer, func(context.Context) func(string) error {
 		*times++
 		w.save(t, after...)
+		return func(string) error { return nil }
 	})
 	return times
 }
@@ -340,74 +341,132 @@ func TestASessionWhoseFolderHasMovedStartsWhereItIsNow(t *testing.T) {
 	}
 }
 
-// The daemon a bootstrap starts follows them too, and an entry it changed between the
-// look and the restore would be left asleep, the restore unfinished.
-func TestABootstrapFollowsBeforeItLooks(t *testing.T) {
-	t.Run("whether or not a session's own folder has gone", func(t *testing.T) {
-		w := newWorld(t)
-		saved, now := entry(t, "agent"), t.TempDir()
-		saved.Dir, saved.Cwd = goneFolder(t), t.TempDir()
-		moved := saved
-		moved.Dir = now
-		w.save(t, saved)
-		times := w.followed(t, moved)
+// Another folder may have taken the place of its own, and the daemon a bootstrap starts
+// follows them too: an entry it changed between the look and the restore would be left
+// asleep, the restore unfinished.
+func TestWhatIsSavedFollowsBeforeAnyLook(t *testing.T) {
+	for name, was := range map[string]func(t *testing.T) string{
+		"its folder there still": func(t *testing.T) string { return t.TempDir() },
+		"its folder gone":        goneFolder,
+		"its disk away":          func(*testing.T) string { return onAwayDisk },
+	} {
+		for how, look := range map[string]func(w *world){
+			"opened":         func(w *world) { w.r.LookFor(t.Context(), "agent") },
+			"by a bootstrap": func(w *world) { w.r.LookAhead(t.Context()) },
+		} {
+			t.Run(how+", "+name, func(t *testing.T) {
+				w := newWorld(t)
+				saved, now := in(entry(t, "agent"), was(t)), t.TempDir()
+				w.save(t, saved)
+				times := w.followed(t, in(saved, now))
 
-		w.r.LookAhead(t.Context())
-		if *times != 1 {
-			t.Errorf("followed %d times, want once", *times)
-		}
-		w.save(t, moved)
+				look(w)
 
-		if res := w.r.Restorer.Restore(t.Context()); res != (restore.Result{Restored: 1}) {
-			t.Errorf("Restore = %+v, want it made, with nothing left unlooked at", res)
+				if *times != 1 {
+					t.Errorf("followed %d times, want once", *times)
+				}
+				if _, err := w.r.Restorer.BringBack(t.Context(), "agent"); err != nil {
+					t.Fatalf("BringBack: %v", err)
+				}
+				if got := w.onlyCreate(t); got.Dir != now {
+					t.Errorf("started in %q, want %q", got.Dir, now)
+				}
+			})
 		}
-	})
+	}
 
 	t.Run("but not with nothing to restore", func(t *testing.T) {
 		w := newWorld(t)
 		w.eager = func() (func(string) bool, error) { return func(string) bool { return false }, nil }
 		w.save(t, entry(t, "agent"))
 		times := w.followed(t, entry(t, "agent"))
-		if w.r.LookAhead(t.Context()); *times != 0 {
+		w.r.LookAhead(t.Context())
+		w.r.LookFor(t.Context(), "other")
+		if *times != 0 {
 			t.Errorf("followed %d times, want never", *times)
 		}
 	})
 }
 
-func TestOnlyAFolderThatHasGoneIsFollowed(t *testing.T) {
+func TestOneWhoseFolderHasGoneForGoodStartsAtHomeAsEver(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	w := newWorld(t)
+	gone := entry(t, "agent")
+	gone.Dir, gone.Cwd = goneFolder(t), goneFolder(t)
+	w.save(t, gone)
+	w.followed(t, gone)
 
-	t.Run("one still there isn't", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, entry(t, "agent"))
-		times := w.followed(t, entry(t, "agent"))
-		if _, err := w.r.BringBack(t.Context(), "agent"); err != nil || *times != 0 {
-			t.Errorf("BringBack = %v, having followed %d times; want it brought back, and never", err, *times)
-		}
-	})
+	if _, err := w.r.BringBack(t.Context(), "agent"); err != nil {
+		t.Fatalf("BringBack: %v", err)
+	}
 
-	t.Run("nor is one on a disk that is away", func(t *testing.T) {
-		w := newWorld(t)
-		away := in(entry(t, "agent"), onAwayDisk)
-		w.save(t, away)
-		times := w.followed(t, away)
-		if _, err := w.r.BringBack(t.Context(), "agent"); err == nil || *times != 0 {
-			t.Errorf("BringBack = %v, having followed %d times; want its disk said to be away, and never", err, *times)
-		}
-	})
+	if got := w.onlyCreate(t); got.Dir != home {
+		t.Errorf("started in %q, want %q", got.Dir, home)
+	}
+}
 
-	t.Run("one that has gone for good sends its session home, as ever", func(t *testing.T) {
+// Sent home while nothing could say where its folder went, a session would be recorded
+// as working there, for good.
+func TestASessionWhoseFolderMayHaveMovedUnseenStaysAsleep(t *testing.T) {
+	unsure := errors.New("a disk hasn't said")
+	staged := func(t *testing.T, e sessionindex.Entry, of ...string) *world {
 		w := newWorld(t)
-		gone := entry(t, "agent")
-		gone.Dir = goneFolder(t)
-		w.save(t, gone)
-		times := w.followed(t, gone)
-		if _, err := w.r.BringBack(t.Context(), "agent"); err != nil {
-			t.Fatalf("BringBack: %v", err)
-		}
-		if got := w.onlyCreate(t); got.Dir != home || *times != 1 {
-			t.Errorf("started in %q, having followed %d times; want %q, and once", got.Dir, *times, home)
+		w.save(t, e)
+		restore.FollowWith(w.r.Restorer, func(context.Context) func(string) error {
+			return func(dir string) error {
+				if slices.Contains(of, dir) {
+					return unsure
+				}
+				return nil
+			}
+		})
+		return w
+	}
+	for name, missing := range map[string]func(t *testing.T, e *sessionindex.Entry) (gone string){
+		"where it last worked": func(t *testing.T, e *sessionindex.Entry) string { e.Cwd = goneFolder(t); return e.Cwd },
+		"where it was made, nothing saying where it worked": func(t *testing.T, e *sessionindex.Entry) string {
+			e.Dir, e.Cwd = goneFolder(t), ""
+			return e.Dir
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			away := entry(t, "agent")
+			gone := missing(t, &away)
+
+			t.Run("opened, it says why", func(t *testing.T) {
+				w := staged(t, away, gone)
+				_, err := w.r.BringBack(t.Context(), "agent")
+				if want := "its folder, " + gone + ", isn't there, and Portal can't tell whether it has moved: a disk hasn't said"; err == nil || err.Error() != want {
+					t.Errorf("BringBack = %v, want %q", err, want)
+				}
+				w.assertLeftAsleep(t, away)
+			})
+
+			t.Run("a bootstrap leaves it, and fails nothing", func(t *testing.T) {
+				w := staged(t, away, gone)
+				if res := w.r.Restore(t.Context()); res != (restore.Result{}) {
+					t.Errorf("Restore = %+v, want nothing made and nothing to finish", res)
+				}
+				w.assertLeftAsleep(t, away)
+				rec := w.sink.Records().WithMessage("session left asleep").AtExactLevel(slog.LevelWarn).Only(t, "why it is asleep")
+				if err := rec.ErrorAttr(t, "error"); !errors.Is(err, unsure) {
+					t.Errorf("logged %v, want why its folder couldn't be looked for", err)
+				}
+			})
+		})
+	}
+
+	t.Run("one whose folder is there, or the one it was made in once another has gone, starts in it", func(t *testing.T) {
+		for _, cwd := range []string{"", goneFolder(t)} {
+			there := in(entry(t, "agent"), cwd)
+			w := staged(t, there, there.Dir, "")
+			if _, err := w.r.BringBack(t.Context(), "agent"); err != nil {
+				t.Fatalf("BringBack: %v", err)
+			}
+			if got := w.onlyCreate(t); got.Dir != there.Dir {
+				t.Errorf("started in %q, want %q", got.Dir, there.Dir)
+			}
 		}
 	})
 }

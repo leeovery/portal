@@ -43,8 +43,6 @@ type startPoint struct {
 	// away is why the session can't start yet, its folder out of reach rather
 	// than gone.
 	away error
-	// gone is that a folder of its own, one it would sooner start in, has gone.
-	gone bool
 }
 
 // wanted picks the entries whose folders are to be looked at.
@@ -52,32 +50,19 @@ type wanted func(sessionindex.Index) ([]sessionindex.Entry, error)
 
 // LookFor looks at the folders of the saved session named name, ahead of a
 // BringBack of it: call it before taking the bootstrap.lock BringBack runs
-// under. A folder gone may only have been moved, so once what is saved has followed
-// it, it looks again.
+// under.
 func (r *Restorer) LookFor(ctx context.Context, name string) {
-	named := func(idx sessionindex.Index) ([]sessionindex.Entry, error) {
+	r.look(ctx, func(idx sessionindex.Index) ([]sessionindex.Entry, error) {
 		if e, ok := idx.Lookup(name); ok {
 			return []sessionindex.Entry{e}, nil
 		}
 		return nil, nil
-	}
-	if gone := r.look(ctx, named); gone {
-		r.follow(ctx)
-		r.look(ctx, named)
-	}
+	})
 }
 
 // LookAhead looks at the folders of every session a Restore may make, as LookFor
-// does for a BringBack, all of them within the one LookWait. What is saved follows the
-// folders that have moved first, whether or not one of these has: the daemon the
-// bootstrap starts looks for them as well, and an entry it changed after this look
-// would be one no look had looked at.
-func (r *Restorer) LookAhead(ctx context.Context) {
-	if entries, _ := r.pick(r.restorable); len(entries) > 0 {
-		r.follow(ctx)
-	}
-	r.look(ctx, r.restorable)
-}
+// does for a BringBack, all of them within the one LookWait.
+func (r *Restorer) LookAhead(ctx context.Context) { r.look(ctx, r.restorable) }
 
 // restorable are the entries a Restore may make: those of an eager session, but for one
 // a snooze put to sleep.
@@ -107,12 +92,19 @@ func (r *Restorer) pick(those wanted) ([]sessionindex.Entry, error) {
 }
 
 // look finds where each of those entries starts, each asked about on its own, so one
-// whose disk doesn't answer costs the others nothing but the wait, and reports whether a
-// folder of any has gone. One that can't read what to look for looks at none, and
-// startOf says why.
-func (r *Restorer) look(ctx context.Context, those wanted) (gone bool) {
+// whose disk doesn't answer costs the others nothing but the wait. One that can't read
+// what to look for looks at none, and startOf says why.
+//
+// With any to look for, what is saved follows the folders that have moved first, whether
+// or not one of theirs is missing: another folder may have taken its place, and an entry
+// the daemon had follow after the look would be one no look had looked at.
+func (r *Restorer) look(ctx context.Context, those wanted) {
 	r.starts = map[folders]startPoint{}
 	entries, err := r.pick(those)
+	if len(entries) > 0 {
+		r.doubt = r.follow(ctx)
+		entries, err = r.pick(those)
+	}
 	r.lookErr = err
 	asked := map[folders]bool{}
 	for _, e := range entries {
@@ -128,11 +120,9 @@ func (r *Restorer) look(ctx context.Context, those wanted) (gone bool) {
 			found.Lock()
 			defer found.Unlock()
 			r.starts[f] = at
-			gone = gone || at.gone
 		})
 	}
 	looks.Wait()
-	return gone
 }
 
 // startIn is where a session with folders f starts: the last it worked in, else
@@ -140,23 +130,29 @@ func (r *Restorer) look(ctx context.Context, those wanted) (gone bool) {
 // session can start in, else the root. The saver records the directory a
 // session's work runs in at each poll, so the last may be a worktree its program
 // made, not only where the session was made. It starts nowhere while a folder of
-// its own is out of reach: sent elsewhere, its command would run there.
+// its own is out of reach, or may have moved nobody can say where: sent elsewhere, its
+// command would run there, and the saver would record that as its folder.
 func (r *Restorer) startIn(ctx context.Context, f folders) startPoint {
-	gone := false
 	for _, dir := range []string{f.cwd, f.dir} {
-		switch err := r.lookAt(ctx, dir); {
-		case err == nil:
-			return startPoint{dir: dir, gone: gone}
-		case !errors.Is(err, errFolderGone):
-			return startPoint{away: err, gone: gone}
+		if dir == "" {
+			continue
 		}
-		gone = gone || dir != ""
+		err := r.lookAt(ctx, dir)
+		if err == nil {
+			return startPoint{dir: dir}
+		}
+		if !errors.Is(err, errFolderGone) {
+			return startPoint{away: err}
+		}
+		if doubt := r.doubt(dir); doubt != nil {
+			return startPoint{away: fmt.Errorf("its folder, %s, isn't there, and Portal can't tell whether it has moved: %w", dir, doubt)}
+		}
 	}
 	home, _ := os.UserHomeDir()
 	if r.lookAt(ctx, home) == nil {
-		return startPoint{dir: home, gone: gone}
+		return startPoint{dir: home}
 	}
-	return startPoint{dir: "/", gone: gone}
+	return startPoint{dir: "/"}
 }
 
 // errFolderGone is a folder no session can start in, that no wait brings back.

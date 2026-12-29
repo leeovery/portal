@@ -81,7 +81,8 @@ var ErrChanged = errors.New("projects.json has changed since its folders were lo
 // left is what else is to go with them, by its caller's account: it is kept until
 // Settle is told that it is done, so that whatever is cut short is finished later, by
 // the moves as they were then. A file that changed since the look is ErrChanged, with
-// nothing followed. It writes nothing where look found nothing new.
+// nothing followed. It writes nothing where look found nothing new, and leaves a write
+// that fails for its caller to log: the daemon tries again each minute.
 func (s *Store) Follow(look Look, left json.RawMessage, via string) error {
 	if !look.Moved() && !look.learnt() && bytes.Equal(left, look.Left()) {
 		return nil
@@ -95,10 +96,13 @@ func (s *Store) Follow(look Look, left json.RawMessage, via string) error {
 		c.left = left
 		return true, nil
 	})
-	for _, m := range made {
-		m.tell(via, err)
+	if err != nil {
+		return err
 	}
-	return err
+	for _, m := range made {
+		m.tell(via, nil)
+	}
+	return nil
 }
 
 // Settle forgets left, what a Follow left to be done, now that it is, but not what
@@ -192,7 +196,8 @@ func (c *Catalog) followLinks(look Look) []change {
 
 // followProjects has each project that has moved stored where it is now, by the name
 // of its folder there unless it was given one, before being its groups until then. One
-// whose folder is a project already is made one with it.
+// whose folder is a project already is made one with it, in the group that was in,
+// however it came by it.
 func (c *Catalog) followProjects(look Look, before Index) []change {
 	folders := NewIndexBy(Catalog{Groups: c.Groups}, look.key)
 	var kept, moving []Project
@@ -203,6 +208,7 @@ func (c *Catalog) followProjects(look Look, before Index) []change {
 			kept = append(kept, p)
 		}
 	}
+	stayed := len(kept)
 	var made []change
 	for _, was := range moving {
 		to, _ := look.newTo(was.Path)
@@ -211,6 +217,9 @@ func (c *Catalog) followProjects(look Look, before Index) []change {
 			p.Group = before.FolderGroup(was.Path)
 		}
 		if i := slices.IndexFunc(kept, func(k Project) bool { return look.key(k.Path) == to }); i >= 0 {
+			if place := before.Group(to); i < stayed && place != "" {
+				p.Group = folders.toSet(to, place)
+			}
 			kept[i] = kept[i].joinedBy(p)
 			p = kept[i]
 		} else {
@@ -235,7 +244,7 @@ func (p Project) at(path string) Project {
 func (p Project) named() bool { return p.Name != "" && p.Name != DefaultName(p.Path) }
 
 // joinedBy is p with moved, a project whose folder turns out to be p's, made one with
-// it: by the name either was given, and in the group, p's own before moved's.
+// it: by the name either was given, and in the group set on either, p's before moved's.
 func (p Project) joinedBy(moved Project) Project {
 	if !p.named() && moved.named() {
 		p.Name = moved.Name

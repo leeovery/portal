@@ -46,10 +46,11 @@ type Config struct {
 	// Unopened says nobody is opening the sessions made, so the login shell
 	// each ends up in starts from a login's environment, not its maker's.
 	Unopened bool
-	// Follow has what is saved go with the folders that have moved, before a LookAhead
-	// looks and once a LookFor finds one gone; nil follows nothing. Its own looks at the
-	// disk are bounded, as LookWait bounds a look's.
-	Follow func(ctx context.Context)
+	// Follow has the sessions saved go with the folders that have moved, before each look
+	// at any, and returns why one that isn't there may have moved all the same, nil for one
+	// that has gone. Nil follows nothing. What it and that ask of the disk is bounded, as
+	// LookWait bounds a look.
+	Follow func(ctx context.Context) (doubt func(dir string) error)
 	// Logger records the run under its caller's component; nil discards.
 	Logger *slog.Logger
 }
@@ -85,7 +86,7 @@ type Restorer struct {
 	exe      string
 	eager    func() (func(session string) bool, error)
 	unopened bool
-	follow   func(ctx context.Context)
+	follow   func(ctx context.Context) (doubt func(dir string) error)
 	logger   *slog.Logger
 	progress func(n, m int)
 	// claimRule, bootTime, bootID, now and wait are state.ClaimRule over the
@@ -97,11 +98,13 @@ type Restorer struct {
 	now       func() time.Time
 	wait      func(ctx context.Context, d time.Duration) error
 	// readFolder and lookWait are readFolder and LookWait but in tests. starts
-	// is what the last look found, and lookErr why it couldn't look.
+	// is what the last look found, lookErr why it couldn't look, and doubt what follow gave
+	// it.
 	readFolder func(dir string) error
 	lookWait   time.Duration
 	starts     map[folders]startPoint
 	lookErr    error
+	doubt      func(dir string) error
 }
 
 // exeName is the base name of every portal binary, as the daemon's identity
@@ -144,7 +147,7 @@ func New(cfg Config) (*Restorer, error) {
 	}
 	follow := cfg.Follow
 	if follow == nil {
-		follow = func(context.Context) {}
+		follow = func(context.Context) func(string) error { return func(string) error { return nil } }
 	}
 	return &Restorer{
 		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, follow: follow, logger: log.OrDiscard(cfg.Logger),

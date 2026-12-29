@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/leeovery/portal/internal/alias"
 	"github.com/leeovery/portal/internal/project"
@@ -19,6 +20,10 @@ const via = "internal"
 // tries is how many looks one Follow takes at projects.json, each changed by another
 // before what it found could be stored.
 const tries = 3
+
+// ErrRest is a Follow that has the projects and the sessions where their folders are, and
+// something else yet to go with them, which the next sees to.
+var ErrRest = errors.New("not everything has followed the folders that moved")
 
 // Follower follows the folders of Projects. Every look at the disk it makes is bounded,
 // and none is made under a lock.
@@ -34,7 +39,7 @@ type Follower struct {
 // Follow looks for the folders that have moved, and has what is kept of each stored
 // where it is now. The look is what the projects went by, for where anything else is,
 // with nothing moved in it where none did. A doubt moves nothing, and what is cut short
-// is finished by the next.
+// is finished by the next: ErrRest, where that is no session.
 func (f Follower) Follow(ctx context.Context) (project.Look, error) {
 	for range tries {
 		look, err := f.follow(ctx)
@@ -61,10 +66,14 @@ func (f Follower) follow(ctx context.Context) (project.Look, error) {
 	if err := f.Projects.Follow(look, left, via); err != nil {
 		return project.Look{}, err
 	}
-	if err := errors.Join(f.sessions(todo), f.aliases(todo)); err != nil {
-		return look, err
+	sessions, rest := f.sessions(todo), f.aliases(todo)
+	if sessions == nil && rest == nil {
+		rest = f.Projects.Settle(left)
 	}
-	return look, cmp.Or(f.Projects.Settle(left), look.Unsure())
+	if rest != nil {
+		rest = fmt.Errorf("%w: %w", ErrRest, rest)
+	}
+	return look, cmp.Or(sessions, look.Unsure(), rest)
 }
 
 func (f Follower) look() (project.Look, error) {

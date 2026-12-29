@@ -37,7 +37,9 @@ func ReadFoldersWith(r *Restorer, wait time.Duration, read func(dir string) erro
 }
 
 // FollowWith has r follow the folders that have moved through follow.
-func FollowWith(r *Restorer, follow func(ctx context.Context)) { r.follow = follow }
+func FollowWith(r *Restorer, follow func(ctx context.Context) (doubt func(dir string) error)) {
+	r.follow = follow
+}
 
 // ReadFolder is the look's own reading of the disk.
 var ReadFolder = readFolder

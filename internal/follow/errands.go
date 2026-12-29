@@ -58,6 +58,12 @@ func (e errands) alias(name, was string) string {
 
 // errands are those look calls for, with what is left of any before them, which goes on
 // from where that was to take it.
+//
+// Every path recorded is taken to be from before the moves. One that somebody names is,
+// since what has moved is followed before it is stored, but a poll waits for no follow:
+// where another folder has taken the place of one that left, a cwd recorded there before
+// this look goes with the one that left. The next poll puts that right, but for a session
+// snoozed before it, which is accepted.
 func (f Follower) errands(look project.Look) (errands, error) {
 	todo := errands{Sessions: map[string]errand[sessionindex.Folders]{}, Aliases: map[string]errand[string]{}}
 	if !look.Moved() && look.Left() == nil {

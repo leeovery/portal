@@ -196,11 +196,11 @@ func (s *Store) DeleteNaming(name, via string, ours func(path string) bool) (els
 
 // Relocate gives each alias the path now has for it, in the file as it stands. Only the
 // path in the alias's own line changes. One whose new path no line can hold keeps its
-// old. via records the mutation origin.
+// old. via records the mutation origin. A file it can't read or write is its caller's to
+// log: the daemon tries again each minute.
 func (s *Store) Relocate(now func(Alias) (path string), via string) error {
 	lines, err := s.read()
 	if err != nil {
-		logger.Warn("modify", "op", "modify", "via", via, "error", err)
 		return err
 	}
 	var made []Alias
@@ -223,11 +223,13 @@ func (s *Store) Relocate(now func(Alias) (path string), via string) error {
 	if len(made) == 0 {
 		return nil
 	}
-	err = s.write(lines)
-	for _, a := range made {
-		tellWritten("modify", a, via, err)
+	if err := s.write(lines); err != nil {
+		return fmt.Errorf("failed to write aliases file: %w", err)
 	}
-	return err
+	for _, a := range made {
+		tellWritten("modify", a, via, nil)
+	}
+	return nil
 }
 
 func (s *Store) deleteFrom(lines []string, name, via string) (existed bool, err error) {
