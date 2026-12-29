@@ -1,0 +1,48 @@
+# Coming from an older version
+
+- [From 1.1.5](#from-115)
+- [From the tmux version](#from-the-tmux-version)
+
+## From 1.1.5
+
+Your running sessions, labels, aliases, themes and resume hooks all carry on.
+
+**Before you upgrade,** answer any session still waiting on the old resume panel. This version doesn't know the panel, so one left waiting can end as you open it, and not come back.
+
+**Once you've upgraded,** press `Alt+Shift+D` in each terminal that has Portal open and run `x` again, since it keeps the old version until you leave it. Then move 1.1.5's `projects.json` aside. This version can't read it, and starts a new one:
+
+```bash
+mv ~/.config/portal/projects.json \
+  ~/.config/portal/projects.json.1.1.5
+```
+
+What you'll meet:
+
+- **Nothing resumes until you open it.** The resume panel has gone. After a restart your sessions are [asleep](sessions.md), and opening one runs its resume command straight away.
+- **The panel's discard has gone with it.** To drop a sleeping session's command without running it, use `xctl hook rm --on-resume --key <name>`.
+- **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](resume.md) still runs the command by itself.
+- **The list has new orders,** and by project and by tag aren't among them. `s` steps through every session by name, as before, then by state, by group and most recent, and `Tab` does too. By state and by group, the sessions under each heading are by name. To see one project's sessions, find it by name with `/`.
+- **The highlight stops on headings,** which it used to pass over. `Enter` or a tap on one folds its sessions away, and opens them again.
+- **Finding looks in more.** It is fuzzy as before, and still looks in the label, the name and the directory. Now it looks in the project and the group too, and in sleeping sessions. What you typed whole comes first, in name order, and the letters that matched stand out.
+- **Each row starts with [a mark](picker.md)** for what its session is doing. The green dot still says that a session is open in a terminal. The other one, for a session waiting on the resume panel, went with the panel. An agent already running may show `›` and its name, as any other program does, until you start it again.
+- **Groups take the place of tags.** Your projects' names and tags stay behind in the old `projects.json`. A project is remembered again as you start a session in it, and you make your [groups](picker.md#groups) afresh.
+- **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list. With no sessions, Portal opens on the empty list.
+- **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
+- **Leave a session, and the picker opens on it.** The highlight used to start on the first row. It still does where the session's group is hidden, as the list leaves it out.
+- **`Alt+Z` snoozes the session you're in,** and so does `Alt+Shift+Z`, which goes to the shell. Neither reaches the program there any more. If you had bound one to another action, it stays that action's, and you can [give `snooze` or `snooze_to_shell`](configuration.md) a key of its own.
+- **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](resume.md) there. Leave both in, and whichever runs last wins.
+- **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.
+
+### The preview's keys
+
+`Space` opens the [preview](picker.md) beside the list, whose own keys still work, and closes it.
+
+| Key | In 1.1.5 | Now |
+|---|---|---|
+| `j` / `k` | Scroll the preview | `Shift+↓` / `Shift+↑` do. `j` does nothing, and `k` asks to kill the session |
+
+In a terminal under 100 columns wide the preview takes the whole screen, as it did. `Esc` closes it either way, as it did. Over the whole screen `k` does nothing.
+
+## From the tmux version
+
+This version is incompatible with its saved state: ask your agent to migrate it.
