@@ -1,5 +1,5 @@
 class Portal < Formula
-  desc "Interactive session picker for zmx"
+  desc "Agent-aware session manager for your terminal"
   homepage "https://github.com/leeovery/portal"
   version "{{version}}"
   license "MIT"
