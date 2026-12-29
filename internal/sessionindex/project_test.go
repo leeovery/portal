@@ -71,9 +71,16 @@ func TestRelocate(t *testing.T) {
 		{"name":"elsewhere","dir":"/code/web","project":"/code/web","cwd":"/code/web"},
 		{"name":"bare"}
 	]}`
-	moved := func(dir string) (string, bool) {
-		rest, under := strings.CutPrefix(dir, "/code/api")
-		return "/work/ferry" + rest, under
+	moved := func(name string, was sessionindex.Folders) sessionindex.Folders {
+		return was.Moved(map[string]sessionindex.Folders{
+			"running":   {Dir: "/code/api", Project: "/code/api", Cwd: "/code/api/cmd"},
+			"asleep":    {Dir: "/trees/fix", Project: "/code/api", Cwd: "/code/api"},
+			"elsewhere": {Dir: "/code/api", Project: "/code/api"},
+		}[name], map[string]sessionindex.Folders{
+			"running":   {Dir: "/work/ferry", Project: "/work/ferry", Cwd: "/work/ferry/cmd"},
+			"asleep":    {Dir: "/trees/fix", Project: "/work/ferry", Cwd: "/work/ferry"},
+			"elsewhere": {Dir: "/work/ferry", Project: "/work/ferry"},
+		}[name])
 	}
 	relocate := func(t *testing.T, dir string) {
 		t.Helper()

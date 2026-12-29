@@ -3,10 +3,12 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -18,6 +20,7 @@ import (
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
+	"github.com/spf13/cobra"
 )
 
 // movable is a folder, api, that is a project called Billing, in the group quay and
@@ -35,7 +38,13 @@ func stageMovable(t *testing.T) movable {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Portal finds a folder that has moved on macOS alone")
 	}
-	base, err := filepath.EvalSymlinks(t.TempDir())
+	// The daemon leaves /Volumes out, and the test's own directory may be there.
+	dir, err := os.MkdirTemp("/tmp", "pd-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	base, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,13 +96,13 @@ func TestDaemonFollowsFoldersEachMinute(t *testing.T) {
 		ended := make(chan struct{})
 		go func() { defer close(ended); followingFolders(m.stateDir, m.projects)(ctx) }()
 
-		synctest.Wait()
+		synctest.Sleep(followEvery - time.Second)
+		m.assertAt(t, "api")
+		synctest.Sleep(time.Second)
 		m.assertAt(t, "ferry")
 
 		m.mv(t, "ferry", "boats")
-		synctest.Sleep(followEvery - time.Second)
-		m.assertAt(t, "ferry")
-		synctest.Sleep(time.Second)
+		synctest.Sleep(followEvery)
 		m.assertAt(t, "boats")
 
 		cancel()
@@ -132,22 +141,71 @@ func TestDaemonSaysOnceWhyItCannotFollow(t *testing.T) {
 	})
 }
 
-func TestDaemonFollowsFoldersBesideItsLoop(t *testing.T) {
+// As it starts, the daemon records the project of each session saved with none, and one
+// whose folder has only moved is of the project that did, not of the folder it left.
+func TestDaemonFollowsFoldersBeforeItRecordsProjects(t *testing.T) {
 	m := stageMovable(t)
-	saveIndex(t, m.stateDir, sessionindex.Entry{Name: "work", Dir: m.at("api"), Project: m.at("api"), CreatedAt: savedBeforeBoot})
+	saveIndex(t, m.stateDir, sessionindex.Entry{Name: "work", Dir: m.at("api"), CreatedAt: savedBeforeBoot})
 	m.mv(t, "api", "ferry")
 	deps, _ := newTestDaemon(t, &fakeSaver{})
-	deps.FollowFolders = newDaemonDeps(m.stateDir, backendtest.New(), nil, nil).FollowFolders
+	deps.RecordProjects = newDaemonDeps(m.stateDir, backendtest.New(), nil, nil).RecordProjects
 	stop := make(chan os.Signal, 1)
 	deps.Signals = stop
 	loop := startLoop(t, deps)
 
 	awaitProject(t, m.stateDir, "work", m.at("ferry"))
 
+	if e := savedEntry(t, m.stateDir, "work"); e.Dir != m.at("ferry") {
+		t.Errorf("entry = %+v, want it in ferry", e)
+	}
+	m.assertAt(t, "ferry")
 	stop <- os.Interrupt
 	if err := loop.awaitReturn(t, 10*time.Second); err != nil {
 		t.Errorf("runLoop = %v", err)
 	}
+}
+
+// Asked each minute, a share's disk would never sleep, so only what looks now and then
+// asks after a folder in /Volumes. The startup disk is in there too, by a link.
+func TestDaemonAsksNothingEachMinuteOfADiskInVolumes(t *testing.T) {
+	m := stageMovable(t)
+	volumes, err := filepath.Glob("/Volumes/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(volumes, func(volume string) bool { to, _ := os.Readlink(volume); return to == "/" })
+	if i < 0 {
+		t.Skip("the startup disk isn't in /Volumes")
+	}
+	projects := os.Getenv("PORTAL_PROJECTS_FILE")
+	content := fmt.Sprintf(`{"version":2,"projects":{%q:{"name":"api"}},"groups":[]}`, volumes[i]+m.at("api"))
+	if err := os.WriteFile(projects, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		go followingFolders(m.stateDir, m.projects)(t.Context())
+		synctest.Sleep(3 * followEvery)
+	})
+	if got := string(readFileBytes(t, projects)); got != content {
+		t.Errorf("projects.json = %s, want nothing seen there", got)
+	}
+
+	followFolders(t.Context(), m.stateDir, m.projects)
+	if got := string(readFileBytes(t, projects)); !strings.Contains(got, `"born"`) {
+		t.Errorf("projects.json = %s, want the folder there seen", got)
+	}
+}
+
+func TestDaemonIsGivenFoldersToFollow(t *testing.T) {
+	m := stageMovable(t)
+	m.mv(t, "api", "ferry")
+	follows := newDaemonDeps(m.stateDir, backendtest.New(), nil, nil).FollowFolders
+	synctest.Test(t, func(t *testing.T) {
+		go follows(t.Context())
+		synctest.Sleep(followEvery)
+		m.assertAt(t, "ferry")
+	})
 }
 
 // Renamed, then opened before the daemon has looked, a session starts in its folder and
@@ -230,6 +288,9 @@ func TestASessionStartedInAProjectsNewPlaceIsThatProjects(t *testing.T) {
 
 func TestAProjectStoredWhereASessionStartsIsLookedForNoFurther(t *testing.T) {
 	m := stageMovable(t)
+	if err := os.Mkdir(m.at("web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	followed := 0
 	store := followedProjects{Store: m.projects, follow: func() { followed++ }}
 
@@ -248,6 +309,95 @@ func TestAProjectStoredWhereASessionStartsIsLookedForNoFurther(t *testing.T) {
 	if _, err := store.Upsert(m.at("docs"), "docs", "cli"); err == nil || followed != 1 {
 		t.Errorf("Upsert = %v, having followed %d times; want its own failure alone", err, followed)
 	}
+}
+
+// Another project's folder has just left the place a session is started in.
+func TestASessionStartedInAnotherProjectsOldPlaceIsOfTheOneThereNow(t *testing.T) {
+	fake, rec := stageAttach(t)
+	stageMint(t, fake, time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC))
+	m := stageMovable(t)
+	if err := os.Mkdir(m.at("web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.projects.Upsert(m.at("web"), "web", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	m.mv(t, "web", "web-old")
+	m.mv(t, "api", "web")
+
+	if err := openPath(contextCommand(), m.at("web"), nil); err != nil {
+		t.Fatalf("openPath: %v", err)
+	}
+
+	if name := rec.onlyRun(t).Session; !strings.HasPrefix(name, "Billing-") {
+		t.Errorf("session = %q, want it named after Billing", name)
+	}
+	c, err := m.projects.Load()
+	if err != nil || len(c.Projects) != 2 {
+		t.Fatalf("projects = %+v, %v; want two still", c.Projects, err)
+	}
+	for _, p := range c.Projects {
+		if want := map[string]string{m.at("web"): "Billing", m.at("web-old"): "web-old"}[p.Path]; p.Name != want {
+			t.Errorf("%s = %q, want %q", p.Path, p.Name, want)
+		}
+	}
+}
+
+// Named by an alias or a path before the daemon has looked, a folder that has moved is
+// found where it is.
+func TestATargetWhoseFolderHasMovedIsWhereItIsNow(t *testing.T) {
+	targets := map[string][]string{"an alias": {"a"}, "an alias, pinned": {"-a", "a"}, "a path": {"{api}"}, "a path, pinned": {"-p", "{api}"}}
+	for name, target := range targets {
+		stage := func(t *testing.T) (movable, []string) {
+			m := stageMovable(t)
+			m.mv(t, "api", "ferry")
+			var args []string
+			for _, arg := range target {
+				args = append(args, strings.Replace(arg, "{api}", m.at("api"), 1))
+			}
+			return m, args
+		}
+		t.Run("open: "+name, func(t *testing.T) {
+			withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
+			withBootstrapDeps(t, BootstrapDeps{})
+			m, args := stage(t)
+			minted := ""
+			withFuncSeam(t, &openPathFunc, func(_ *cobra.Command, dir string, _ []string) error { minted = dir; return nil })
+
+			if err := runOpen(args...); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			if minted != m.at("ferry") {
+				t.Errorf("opened %q, want ferry", minted)
+			}
+			m.assertAt(t, "ferry")
+		})
+		t.Run("start: "+name, func(t *testing.T) {
+			w := newStartWorld(t)
+			m, args := stage(t)
+			openDeps.AliasLookup = &testAliasLookup{aliases: map[string]string{"a": m.at("api")}}
+			openDeps.DirValidator = &testDirValidator{existing: map[string]bool{m.at("ferry"): true}}
+
+			lines, err := w.start(t, args...)
+
+			if err != nil || len(lines) != 1 || lines[0][1] != m.at("ferry") {
+				t.Errorf("start = %q, %v; want one session, in ferry", lines, err)
+			}
+			m.assertAt(t, "ferry")
+		})
+	}
+
+	t.Run("one that has gone is not found", func(t *testing.T) {
+		withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
+		withBootstrapDeps(t, BootstrapDeps{})
+		m := stageMovable(t)
+		if err := os.Remove(m.at("api")); err != nil {
+			t.Fatal(err)
+		}
+		if err := runOpen("a"); err == nil || err.Error() != "Directory not found: "+m.at("api") {
+			t.Errorf("open = %v, want its folder not found", err)
+		}
+	})
 }
 
 // The picker prunes as it opens.

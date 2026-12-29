@@ -666,14 +666,14 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 }
 
 func buildQueryResolver(cmd *cobra.Command) (*resolver.QueryResolver, error) {
-	return queryResolverOver(resolverSessions(cmd), resolverKept(cmd))
+	return queryResolverOver(cmd.Context(), resolverSessions(cmd), resolverKept(cmd))
 }
 
 // queryResolverOver is the one resolver a target goes through, over sessions
 // and kept.
-func queryResolverOver(sessions resolver.SessionLister, kept resolver.KeptLookup) (*resolver.QueryResolver, error) {
+func queryResolverOver(ctx context.Context, sessions resolver.SessionLister, kept resolver.KeptLookup) (*resolver.QueryResolver, error) {
 	if openDeps != nil {
-		return resolver.NewQueryResolver(sessions, openDeps.AliasLookup, openDeps.Zoxide, openDeps.DirValidator).WithKept(kept), nil
+		return resolver.NewQueryResolver(sessions, openDeps.AliasLookup, openDeps.Zoxide, openDeps.DirValidator).WithKept(kept).WithMoved(movedTo(ctx)), nil
 	}
 
 	store, err := loadAliasStore()
@@ -684,7 +684,7 @@ func queryResolverOver(sessions resolver.SessionLister, kept resolver.KeptLookup
 	zoxide := resolver.NewZoxideResolver(&resolver.RealCommandRunner{}, exec.LookPath)
 	dirValidator := &resolver.OSDirValidator{}
 
-	return resolver.NewQueryResolver(sessions, store, zoxide, dirValidator).WithKept(kept), nil
+	return resolver.NewQueryResolver(sessions, store, zoxide, dirValidator).WithKept(kept).WithMoved(movedTo(ctx)), nil
 }
 
 func resolverSessions(cmd *cobra.Command) resolver.SessionLister {

@@ -148,11 +148,16 @@ func (c change) warn(via string, failure ...any) {
 //
 // The folder there is kept with it, so the project can be followed once that moves, and
 // path is stored in the case the disk has it in, so typing it in another makes no
-// second project. Both are asked of the disk before the lock is taken.
+// second project, nor a name the folder hasn't. Both are asked of the disk before the
+// lock is taken.
 func (s *Store) Upsert(path, name, via string) (string, error) {
-	look := Catalog{}.look(path)
-	folder := look.sights[path].here
-	path = inDiskCase(path, look.key(path))
+	c, _ := s.Load()
+	look := c.look([]string{path})
+	folder, spelled := look.sights[path].here, inDiskCase(path, look.key(path))
+	if name == DefaultName(path) {
+		name = DefaultName(spelled)
+	}
+	path = spelled
 	goesBy := name
 	_, _, err := s.mutate(change{op: "set", path: path}, via, func(c *Catalog) (*change, error) {
 		op, i := "modify", c.projectAt(path)
@@ -186,10 +191,16 @@ func (s *Store) storedName(path string) string {
 	return ""
 }
 
-// Holds reports whether a project is stored at path, as that is spelled.
-func (s *Store) Holds(path string) (bool, error) {
+// Knows reports whether a project is stored at path, in any case the disk takes for it,
+// for the folder that is there now.
+func (s *Store) Knows(path string) (bool, error) {
 	c, err := s.Load()
-	return c.projectAt(path) >= 0, err
+	if err != nil {
+		return false, err
+	}
+	look := c.look([]string{path})
+	stored := inDiskCase(path, look.key(path))
+	return c.projectAt(stored) >= 0 && look.sights[path].here.is(c.seen[stored]), nil
 }
 
 // StaleEntries returns the records whose directory has gone from disk for good. It is

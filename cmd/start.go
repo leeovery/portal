@@ -171,7 +171,7 @@ func runStart(cmd *cobra.Command, line startLine) error {
 	if err != nil {
 		return err
 	}
-	qr, err := queryResolverOver(names, names)
+	qr, err := queryResolverOver(cmd.Context(), names, names)
 	if err != nil {
 		return err
 	}

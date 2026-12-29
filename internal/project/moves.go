@@ -1,50 +1,59 @@
 package project
 
 import (
+	"bytes"
 	"cmp"
+	"encoding/json"
+	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/leeovery/portal/internal/resolver"
 )
 
-// Moves are the folders that have moved, the deepest first, so what is in two of them
-// goes with the nearer.
-type Moves []move
+// moves are what became of the folders stored, but for those nowhere to be found, the
+// deepest first, so what is in two of them goes with the nearer.
+type moves []move
 
-// move is a folder that was at from and is at to now, each a CanonicalDirKey.
+// move is a folder that was at from and is at to now, each a CanonicalDirKey, or that
+// is at from still, with no to.
 type move struct {
 	from, to string
 	anyCase  bool
 }
 
-func movesIn(sights map[string]sight) Moves {
-	var moves Moves
+func movesIn(sights map[string]sight) moves {
+	var in moves
 	for _, s := range sights {
-		if s.now != "" {
-			moves = append(moves, move{from: s.key, to: s.now, anyCase: s.anyCase})
+		if s.fate == stays || s.fate == moved {
+			in = append(in, move{from: s.key, to: s.now, anyCase: s.anyCase})
 		}
 	}
-	slices.SortFunc(moves, func(a, b move) int {
-		return cmp.Or(cmp.Compare(strings.Count(b.from, "/"), strings.Count(a.from, "/")), cmp.Compare(a.from, b.from))
+	slices.SortFunc(in, func(a, b move) int {
+		return cmp.Or(cmp.Compare(strings.Count(b.from, "/"), strings.Count(a.from, "/")), cmp.Compare(a.from, b.from), cmp.Compare(b.to, a.to))
 	})
-	return moves
+	return in
 }
 
-// To is where path is now, for one at or under a folder that has moved, and whether it
-// is. key is asked for path's CanonicalDirKey, and nothing is read of the disk besides.
-func (m Moves) To(path string, key func(path string) string) (string, bool) {
-	if !filepath.IsAbs(resolver.ExpandTilde(path)) {
-		return "", false
-	}
-	was := key(path)
-	for _, moved := range m {
-		if rest, under := moved.holds(was); under {
-			return filepath.Join(moved.to, rest), true
+// to is where what is at key, a CanonicalDirKey, is now, and whether that is in a folder
+// that has moved. Every path goes by where each folder was before any of them moved, so
+// two that changed places, or one gone where another was, are each found.
+func (m moves) to(key string) (string, bool) {
+	for _, one := range m {
+		if rest, under := one.holds(key); under {
+			return filepath.Join(one.to, rest), one.to != ""
 		}
 	}
 	return "", false
+}
+
+// touch reports whether any folder moved from or to key, or one it is in.
+func (m moves) touch(key string) bool {
+	return slices.ContainsFunc(m, func(one move) bool {
+		_, from := one.holds(key)
+		_, to := move{from: one.to, anyCase: one.anyCase}.holds(key)
+		return one.to != "" && (from || to)
+	})
 }
 
 // holds is what of path, a CanonicalDirKey, is under the folder that moved, empty for
@@ -63,18 +72,28 @@ func (m move) sameName(a, b string) bool {
 	return a == b || m.anyCase && strings.EqualFold(a, b)
 }
 
+// ErrChanged is a projects.json that isn't as a look found it, by the time that was to
+// be followed.
+var ErrChanged = errors.New("projects.json has changed since its folders were looked for")
+
 // Follow stores each project and each linked folder that look found moved where it is
 // now, and which folder it saw at each of the others, so that one can be followed too.
-// It writes nothing where look found nothing new.
-func (s *Store) Follow(look Look, via string) error {
-	if !look.news() {
+// left is what else is to go with them, by its caller's account: it is kept until
+// Settle is told that it is done, so that whatever is cut short is finished later, by
+// the moves as they were then. A file that changed since the look is ErrChanged, with
+// nothing followed. It writes nothing where look found nothing new.
+func (s *Store) Follow(look Look, left json.RawMessage, via string) error {
+	if !look.Moved() && !look.learnt() && bytes.Equal(left, look.Left()) {
 		return nil
 	}
 	var made []change
 	_, _, err := s.update(func(c *Catalog) (bool, error) {
-		learned := c.learn(look)
+		if !c.asLookedAt(look.stored) {
+			return false, ErrChanged
+		}
 		made = c.follow(look)
-		return learned || len(made) > 0, nil
+		c.left = left
+		return true, nil
 	})
 	for _, m := range made {
 		m.tell(via, err)
@@ -82,34 +101,63 @@ func (s *Store) Follow(look Look, via string) error {
 	return err
 }
 
-// learn keeps which folder look saw at each path c holds, and reports whether any is
-// new.
-func (c *Catalog) learn(look Look) bool {
-	learned := false
-	for _, path := range c.paths() {
-		learned = c.saw(path, look.sights[path].here) || learned
+// Settle forgets left, what a Follow left to be done, now that it is, but not what
+// another has left since.
+func (s *Store) Settle(left json.RawMessage) error {
+	if len(left) == 0 {
+		return nil
 	}
-	return learned
+	_, _, err := s.update(func(c *Catalog) (bool, error) {
+		if !bytes.Equal(c.left, left) {
+			return false, nil
+		}
+		c.left = nil
+		return true, nil
+	})
+	return err
 }
 
-// saw keeps folder as the last one seen at path, and reports whether another was, or
-// none. None seen now changes nothing.
-func (c *Catalog) saw(path string, folder folderID) bool {
-	if !folder.known() || folder.is(c.seen[path]) {
-		return false
+// asLookedAt reports whether c has what a look at was went by: the same folders last seen
+// at the same paths, and the same left to be done.
+func (c *Catalog) asLookedAt(was Catalog) bool {
+	return maps.EqualFunc(c.seen, was.seen, folderID.is) && bytes.Equal(c.left, was.left)
+}
+
+// saw keeps folder as the last one seen at path. None seen now changes nothing.
+func (c *Catalog) saw(path string, folder folderID) {
+	if !folder.known() {
+		return
 	}
 	if c.seen == nil {
 		c.seen = map[string]folderID{}
 	}
 	c.seen[path] = folder
-	return true
 }
 
 // follow moves what c holds with look's folders, and returns each change it made.
 func (c *Catalog) follow(look Look) []change {
 	before := NewIndexBy(*c, look.key)
+	c.followSeen(look)
 	made := c.followLinks(look)
 	return append(made, c.followProjects(look, before)...)
+}
+
+// followSeen has each folder last seen at a path that moved the last one seen where
+// that is now, and each other the one look saw there.
+func (c *Catalog) followSeen(look Look) {
+	was, going := c.seen, map[string]string{}
+	c.seen = nil
+	for _, path := range c.paths() {
+		if to, moved := look.newTo(path); moved {
+			going[path] = to
+			continue
+		}
+		c.saw(path, was[path])
+		c.saw(path, look.sights[path].here)
+	}
+	for path, to := range going {
+		c.saw(to, was[path])
+	}
 }
 
 // followLinks keeps each linked folder that has moved linked, where it is now. One
@@ -134,7 +182,6 @@ func (c *Catalog) followLinks(look Look) []change {
 			default:
 				linked[to] = true
 				kept = append(kept, to)
-				c.carry(folder, to)
 				made = append(made, change{op: "move", path: to, attrs: []any{"value", g.Name, "detail", "was " + folder}})
 			}
 		}
@@ -169,16 +216,10 @@ func (c *Catalog) followProjects(look Look, before Index) []change {
 		} else {
 			kept = append(kept, p)
 		}
-		c.carry(was.Path, to)
 		made = append(made, change{op: "move", path: p.Path, attrs: []any{"project", p.Name, "value", p.Name, "detail", "was " + was.Path}})
 	}
 	c.Projects = kept
 	return made
-}
-
-// carry has the folder last seen at from the last one seen at to, where it is now.
-func (c *Catalog) carry(from, to string) {
-	c.saw(to, c.seen[from])
 }
 
 // at is p with its folder at path now: by the name of that, unless p's own was given.

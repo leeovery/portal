@@ -16,23 +16,47 @@ func (idx *Index) RecordProject(name, dir, project string) bool {
 	return true
 }
 
-// Relocate has each folder an entry records, the one its session was made in, its
-// project's and the one it last worked in, recorded where now says it is, for one that
-// has moved. Its caller is what follows the folders that move, alone: a guard holds to
-// it.
-func (idx *Index) Relocate(now func(dir string) (to string, moved bool)) {
+// Folders are those an entry records: the one its session was made in, its project's
+// and the one it last worked in.
+type Folders struct {
+	Dir     string `json:"dir,omitempty"`
+	Project string `json:"project,omitempty"`
+	Cwd     string `json:"cwd,omitempty"`
+}
+
+func (e Entry) Folders() Folders { return Folders{Dir: e.Dir, Project: e.Project, Cwd: e.Cwd} }
+
+// Moved is f with each folder that is as was has it as now has it instead, so one moved
+// already, or recorded anew since, stays as it is.
+func (f Folders) Moved(was, now Folders) Folders {
+	for _, field := range []struct {
+		held     *string
+		was, now string
+	}{{&f.Dir, was.Dir, now.Dir}, {&f.Project, was.Project, now.Project}, {&f.Cwd, was.Cwd, now.Cwd}} {
+		if *field.held == field.was {
+			*field.held = field.now
+		}
+	}
+	return f
+}
+
+// Relocate has each entry record the folders now has for it, given its session's name
+// and those it records. Its caller is what follows the folders that move, alone: a guard
+// holds to it.
+func (idx *Index) Relocate(now func(name string, was Folders) Folders) {
 	for i := range idx.sessions {
 		e := &idx.sessions[i]
+		to := now(e.Name, e.Folders())
 		for _, field := range []struct {
-			op  string
-			dir *string
-		}{{"move-dir", &e.Dir}, {"move-project", &e.Project}, {"move-cwd", &e.Cwd}} {
-			to, moved := now(*field.dir)
-			if !moved || to == *field.dir {
+			op   string
+			held *string
+			to   string
+		}{{"move-dir", &e.Dir, to.Dir}, {"move-project", &e.Project, to.Project}, {"move-cwd", &e.Cwd, to.Cwd}} {
+			if *field.held == field.to {
 				continue
 			}
-			idx.changes = append(idx.changes, change{op: field.op, session: e.Name, value: to, detail: "was " + *field.dir})
-			*field.dir = to
+			idx.changes = append(idx.changes, change{op: field.op, session: e.Name, value: field.to, detail: "was " + *field.held})
+			*field.held = field.to
 		}
 	}
 }

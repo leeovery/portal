@@ -340,6 +340,40 @@ func TestASessionWhoseFolderHasMovedStartsWhereItIsNow(t *testing.T) {
 	}
 }
 
+// The daemon a bootstrap starts follows them too, and an entry it changed between the
+// look and the restore would be left asleep, the restore unfinished.
+func TestABootstrapFollowsBeforeItLooks(t *testing.T) {
+	t.Run("whether or not a session's own folder has gone", func(t *testing.T) {
+		w := newWorld(t)
+		saved, now := entry(t, "agent"), t.TempDir()
+		saved.Dir, saved.Cwd = goneFolder(t), t.TempDir()
+		moved := saved
+		moved.Dir = now
+		w.save(t, saved)
+		times := w.followed(t, moved)
+
+		w.r.LookAhead(t.Context())
+		if *times != 1 {
+			t.Errorf("followed %d times, want once", *times)
+		}
+		w.save(t, moved)
+
+		if res := w.r.Restorer.Restore(t.Context()); res != (restore.Result{Restored: 1}) {
+			t.Errorf("Restore = %+v, want it made, with nothing left unlooked at", res)
+		}
+	})
+
+	t.Run("but not with nothing to restore", func(t *testing.T) {
+		w := newWorld(t)
+		w.eager = func() (func(string) bool, error) { return func(string) bool { return false }, nil }
+		w.save(t, entry(t, "agent"))
+		times := w.followed(t, entry(t, "agent"))
+		if w.r.LookAhead(t.Context()); *times != 0 {
+			t.Errorf("followed %d times, want never", *times)
+		}
+	})
+}
+
 func TestOnlyAFolderThatHasGoneIsFollowed(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

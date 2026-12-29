@@ -39,10 +39,12 @@ func assertAliasesFile(t *testing.T, path, want string) {
 }
 
 // movedFrom says each path at or under from is there under to instead.
-func movedFrom(from, to string) func(path string) (string, bool) {
-	return func(path string) (string, bool) {
-		rest, under := strings.CutPrefix(path, from)
-		return to + rest, under
+func movedFrom(from, to string) func(alias.Alias) string {
+	return func(a alias.Alias) string {
+		if rest, under := strings.CutPrefix(a.Path, from); under {
+			return to + rest
+		}
+		return a.Path
 	}
 }
 

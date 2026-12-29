@@ -66,7 +66,10 @@ func realPath(abs string, links int) string {
 // Keys is the CanonicalDirKey of each of paths, as askEach asks the disk. One it didn't
 // answer for, or that isn't among paths, has its SpelledDirKey.
 func Keys(paths []string) func(path string) string {
-	keys := askEach(paths, CanonicalDirKey)
+	return keyedBy(askEach(paths, CanonicalDirKey))
+}
+
+func keyedBy(keys map[string]string) func(path string) string {
 	return func(path string) string {
 		if key, answered := keys[path]; answered {
 			return key

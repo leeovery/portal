@@ -33,7 +33,7 @@ func SearchTerm(arg string) string {
 }
 
 // ResolvePath expands a tilde and returns the absolute path, erroring unless it
-// exists and is a directory.
+// exists and is a directory: with *DirNotFoundError where nothing is there.
 func ResolvePath(arg string) (string, error) {
 	expanded := ExpandTilde(arg)
 
@@ -44,7 +44,7 @@ func ResolvePath(arg string) (string, error) {
 
 	info, err := os.Stat(abs)
 	if err != nil {
-		return "", fmt.Errorf("Directory not found: %s", abs) //nolint:staticcheck // user-facing message per spec
+		return "", &DirNotFoundError{Path: abs}
 	}
 
 	if !info.IsDir() {

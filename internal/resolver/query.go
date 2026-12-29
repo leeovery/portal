@@ -92,6 +92,7 @@ type QueryResolver struct {
 	aliases      AliasLookup
 	zoxide       ZoxideQuerier
 	dirValidator DirValidator
+	moved        func(path string) (string, bool)
 }
 
 // NewQueryResolver returns a resolver that keeps no saved session: WithKept
@@ -110,6 +111,14 @@ func NewQueryResolver(sessions SessionLister, aliases AliasLookup, zoxide Zoxide
 func (qr *QueryResolver) WithKept(kept KeptLookup) *QueryResolver {
 	c := *qr
 	c.kept = kept
+	return &c
+}
+
+// WithMoved is a copy of qr that has moved say where a folder that isn't there has been
+// moved to, if it has, before it fails for want of it; nil says so of none.
+func (qr *QueryResolver) WithMoved(moved func(path string) (string, bool)) *QueryResolver {
+	c := *qr
+	c.moved = moved
 	return &c
 }
 
@@ -162,11 +171,7 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 	}
 
 	if IsPathArgument(query) {
-		resolved, err := ResolvePath(query)
-		if err != nil {
-			return nil, err
-		}
-		return &PathResult{Path: resolved, Domain: DomainPath}, nil
+		return qr.ResolvePathPin(query)
 	}
 
 	if path, ok := qr.aliases.Get(query); ok {
@@ -286,6 +291,9 @@ func (qr *QueryResolver) ResolveSessionPin(query string) (QueryResult, error) {
 // metacharacters is reachable here, unlike the same value as a bare positional.
 func (qr *QueryResolver) ResolvePathPin(dir string) (QueryResult, error) {
 	resolved, err := ResolvePath(dir)
+	if gone, ok := errors.AsType[*DirNotFoundError](err); ok {
+		return qr.movedPath(gone, DomainPath)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +331,17 @@ func unknownAliasError(value string) error {
 
 func (qr *QueryResolver) validatedPath(path string, domain Domain) (QueryResult, error) {
 	if !qr.dirValidator.Exists(path) {
-		return nil, &DirNotFoundError{Path: path}
+		return qr.movedPath(&DirNotFoundError{Path: path}, domain)
 	}
 	return &PathResult{Path: path, Domain: domain}, nil
+}
+
+// movedPath is where the folder gone names has moved to, or gone itself.
+func (qr *QueryResolver) movedPath(gone *DirNotFoundError, domain Domain) (QueryResult, error) {
+	if qr.moved != nil {
+		if to, ok := qr.moved(gone.Path); ok && qr.dirValidator.Exists(to) {
+			return &PathResult{Path: to, Domain: domain}, nil
+		}
+	}
+	return nil, gone
 }

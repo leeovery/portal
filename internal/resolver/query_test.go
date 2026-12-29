@@ -2,6 +2,7 @@ package resolver_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1217,4 +1218,77 @@ func TestQueryResolver_Resolve_NonExistentResolvedDirectory(t *testing.T) {
 			t.Errorf("expected DirNotFoundError, got %T", err)
 		}
 	})
+}
+
+// A folder that isn't where it is asked for may only have been moved.
+func TestQueryResolver_AFolderThatHasMovedIsTheOneWhereItIsNow(t *testing.T) {
+	gone, there := filepath.Join(t.TempDir(), "api"), t.TempDir()
+	const now = "/code/ferry"
+	resolving := func(asked *[]string, moved map[string]string) *resolver.QueryResolver {
+		return resolver.NewQueryResolver(
+			&mockSessionLister{},
+			&mockAliasLookup{aliases: map[string]string{"a": gone, "here": there}},
+			&mockZoxideQuerier{result: gone},
+			&mockDirValidator{existing: map[string]bool{there: true, now: true}},
+		).WithMoved(func(path string) (string, bool) {
+			*asked = append(*asked, path)
+			to, ok := moved[path]
+			return to, ok
+		})
+	}
+	for name, resolve := range map[string]struct {
+		domain resolver.Domain
+		by     func(*resolver.QueryResolver) (resolver.QueryResult, error)
+	}{
+		"an alias, bare":      {resolver.DomainAlias, func(qr *resolver.QueryResolver) (resolver.QueryResult, error) { return qr.Resolve("a") }},
+		"an alias, pinned":    {resolver.DomainAlias, func(qr *resolver.QueryResolver) (resolver.QueryResult, error) { return qr.ResolveAliasPin("a") }},
+		"a path, bare":        {resolver.DomainPath, func(qr *resolver.QueryResolver) (resolver.QueryResult, error) { return qr.Resolve(gone) }},
+		"a path, pinned":      {resolver.DomainPath, func(qr *resolver.QueryResolver) (resolver.QueryResult, error) { return qr.ResolvePathPin(gone) }},
+		"a zoxide match":      {resolver.DomainZoxide, func(qr *resolver.QueryResolver) (resolver.QueryResult, error) { return qr.Resolve("nothing") }},
+		"an alias of several": {resolver.DomainAlias, func(qr *resolver.QueryResolver) (resolver.QueryResult, error) { return first(qr.ResolveBareAll("a")) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked []string
+			got, err := resolve.by(resolving(&asked, map[string]string{gone: now}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p, ok := got.(*resolver.PathResult); !ok || *p != (resolver.PathResult{Path: now, Domain: resolve.domain}) {
+				t.Errorf("resolved to %#v, want %s", got, now)
+			}
+			if !slices.Equal(asked, []string{gone}) {
+				t.Errorf("asked where %q is, want %s alone, once", asked, gone)
+			}
+		})
+	}
+
+	t.Run("one nowhere to be found, or moved out of reach, is not found where it was", func(t *testing.T) {
+		for _, moved := range []map[string]string{{}, {gone: "/code/unreachable"}} {
+			var asked []string
+			_, err := resolving(&asked, moved).ResolveAliasPin("a")
+			if want := "Directory not found: " + gone; err == nil || err.Error() != want {
+				t.Errorf("ResolveAliasPin = %v, want %q", err, want)
+			}
+		}
+	})
+
+	t.Run("one that is there is asked nothing more of", func(t *testing.T) {
+		var asked []string
+		qr := resolving(&asked, nil)
+		for _, query := range []string{"here", there} {
+			if _, err := qr.Resolve(query); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(asked) != 0 {
+			t.Errorf("asked where %q is, want nothing asked", asked)
+		}
+	})
+}
+
+func first(results []resolver.QueryResult, err error) (resolver.QueryResult, error) {
+	if err != nil || len(results) != 1 {
+		return nil, fmt.Errorf("resolved to %d results: %w", len(results), err)
+	}
+	return results[0], nil
 }

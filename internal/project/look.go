@@ -1,74 +1,148 @@
 package project
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
+	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/leeovery/portal/internal/resolver"
 )
+
+// ErrUnsure is a disk that hasn't said where a folder is, which what has moved turns
+// on. Nothing is followed on a guess: the next look asks again.
+var ErrUnsure = errors.New("a disk hasn't said where a folder is")
 
 // Look is where the folders projects.json holds are, as the disk says.
 type Look struct {
-	// Moves are those that are somewhere else now.
-	Moves  Moves
 	stored Catalog
 	sights map[string]sight
+	moves  moves
+	unsure bool
 }
 
-// sight is what the disk says of one stored folder. One it gives no answer for has
-// none, which changes nothing.
+// sight is what the disk says of the folder stored at one path.
 type sight struct {
-	// key is its CanonicalDirKey.
-	key string
-	// here is the folder there, the zero one for none.
+	// key is the path's CanonicalDirKey.
+	key  string
+	fate fate
+	// here is the folder there, the zero one for none, or for one brought there from
+	// another path Portal knows it by.
 	here folderID
-	// now is where the folder last seen there has moved to, empty where it hasn't,
-	// and anyCase that its volume finds a name typed in any case.
+	// now is where a moved folder is, and anyCase that its volume finds a name typed in
+	// any case.
 	now     string
 	anyCase bool
-	// lost is that it has gone, and is nowhere to be found.
-	lost bool
 }
+
+// fate is what became of the folder stored at a path.
+type fate int
+
+const (
+	// unsure is a disk that says too little to tell.
+	unsure fate = iota
+	// stays is there still, or another made in its place.
+	stays
+	moved
+	// gone is nowhere to be found, and replaced is that with one brought to its place.
+	gone
+	replaced
+)
 
 // Look asks the disk where each project's folder is, and each folder linked to a
 // group. It changes nothing.
 func (s *Store) Look() (Look, error) {
+	return s.lookAt(func(string) bool { return true })
+}
+
+// LookOffVolumes is Look leaving out the folders on a disk in /Volumes, which one that
+// looks time and again would never let sleep.
+func (s *Store) LookOffVolumes() (Look, error) {
+	return s.lookAt(func(path string) bool { return VolumeSpelled(path) == "" })
+}
+
+func (s *Store) lookAt(wanted func(path string) bool) (Look, error) {
 	c, err := s.Load()
 	if err != nil {
 		return Look{}, err
 	}
-	return c.look(), nil
+	return c.look(slices.DeleteFunc(c.paths(), func(path string) bool { return !wanted(path) })), nil
 }
 
 // lookWith is Look with others looked at too, for a change to take before it takes the
 // lock. A file that can't be read is the change's own to meet.
 func (s *Store) lookWith(others ...string) Look {
 	c, _ := s.Load()
-	return c.look(others...)
+	return c.look(append(c.paths(), others...))
 }
 
-func (c Catalog) look(others ...string) Look {
-	sights := askEach(append(c.paths(), others...), func(path string) sight { return sightOf(path, c.seen[path]) })
-	return Look{Moves: movesIn(sights), stored: c, sights: sights}
+func (c Catalog) look(paths []string) Look {
+	l := Look{stored: c, sights: askEach(paths, c.sightOf)}
+	l.moves = movesIn(l.sights)
+	l.unsure = slices.ContainsFunc(c.paths(), func(path string) bool {
+		return l.sights[path].fate == unsure && l.moves.touch(l.key(path))
+	})
+	if l.unsure {
+		l.moves = nil
+	}
+	return l
 }
 
-// sightOf is what the disk says of the folder stored at path, last being the one last
-// seen there.
-func sightOf(path string, last folderID) sight {
+// sightOf is what the disk says of the folder c stores at path.
+func (c Catalog) sightOf(path string) sight {
 	s := sight{key: CanonicalDirKey(path)}
+	last := c.seen[path]
 	here, err := folderAt(path)
+	there := err == nil || errors.Is(err, errNoFolder)
 	switch {
-	case err == nil:
-		s.here = here
+	case there && (here.is(last) || !c.brought(s.key)):
+		s.fate, s.here = stays, here
 		// The disk answers to its old name still, where only its case has changed.
 		if spelled := inDiskCase(path, s.key); spelled != path {
-			s.now = spelled
+			s.fate, s.now = moved, spelled
 		}
+	case there:
+		s.fate, s.now = trace(last, s.key, replaced)
 	case errors.Is(err, fs.ErrNotExist) && awayUnder(volumesDir, s.key) == "":
-		s.now, err = whereNow(last, s.key)
-		s.lost = errors.Is(err, fs.ErrNotExist)
+		s.fate, s.now = trace(last, s.key, gone)
 	}
-	s.anyCase = s.now != "" && ignoresCase(s.now)
+	s.anyCase = s.fate == moved && ignoresCase(s.now)
 	return s
+}
+
+// trace is what became of the folder last seen at key, which isn't there now, and
+// where it is if it moved. One that is nowhere is nowhere's fate.
+func trace(last folderID, key string, nowhere fate) (fate, string) {
+	now, err := whereNow(last, key)
+	switch {
+	case err == nil:
+		return moved, now
+	case errors.Is(err, fs.ErrNotExist):
+		return nowhere, ""
+	}
+	return unsure, ""
+}
+
+// brought reports whether what is at key, a CanonicalDirKey, came there in a folder c
+// knows by another path, one that no longer leads to it. What was at key until then has
+// moved as well, where a folder made in its place would be the one it is stored for.
+func (c Catalog) brought(key string) bool {
+	for dir := key; ; dir = filepath.Dir(dir) {
+		here, _ := folderAt(dir)
+		for path, last := range c.seen {
+			if !here.is(last) {
+				continue
+			}
+			if there, err := folderAt(path); err != nil || !there.is(here) {
+				return true
+			}
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }
 
 // inDiskCase is key, path's CanonicalDirKey, where only case tells the two apart, and
@@ -78,6 +152,23 @@ func inDiskCase(path, key string) string {
 		return key
 	}
 	return path
+}
+
+// Keys is Keys of paths, but ErrUnsure where the disk didn't answer for one that may be
+// in a folder that has moved. One on a volume in /Volumes that none of those was on
+// can't be, and isn't asked about.
+func (l Look) Keys(paths []string) (func(path string) string, error) {
+	paths = slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
+		volume := VolumeSpelled(path)
+		return volume != "" && !slices.ContainsFunc(l.moves, func(m move) bool { return m.to != "" && VolumeSpelled(m.from) == volume })
+	})
+	keys := askEach(paths, CanonicalDirKey)
+	for _, path := range paths {
+		if _, answered := keys[path]; !answered {
+			return nil, ErrUnsure
+		}
+	}
+	return keyedBy(keys), nil
 }
 
 // key is path's CanonicalDirKey, as Keys has it.
@@ -98,28 +189,52 @@ func (l Look) folder(key string) folderID {
 	return folderID{}
 }
 
+// To is where path is now, for one at or under a folder that has moved, and whether it
+// is. key is asked for path's CanonicalDirKey, and nothing is read of the disk besides.
+func (l Look) To(path string, key func(path string) string) (string, bool) {
+	if len(l.moves) == 0 || !filepath.IsAbs(resolver.ExpandTilde(path)) {
+		return "", false
+	}
+	return l.moves.to(key(path))
+}
+
 // newTo is where path is stored from now on, for one at or under a folder that has
 // moved, and whether that is anywhere new.
 func (l Look) newTo(path string) (string, bool) {
-	to, moved := l.Moves.To(path, l.key)
+	to, moved := l.To(path, l.key)
 	return to, moved && to != path
 }
+
+// Moved reports whether anything stored has moved.
+func (l Look) Moved() bool {
+	return slices.ContainsFunc(l.stored.paths(), func(path string) bool {
+		_, moved := l.newTo(path)
+		return moved
+	})
+}
+
+// Unsure is ErrUnsure where the disk didn't say of a folder that what has moved turns
+// on, and l has nothing move for it.
+func (l Look) Unsure() error {
+	if l.unsure {
+		return ErrUnsure
+	}
+	return nil
+}
+
+// Left is what an earlier Follow left to be done, as it was given it.
+func (l Look) Left() json.RawMessage { return l.stored.left }
 
 // lost reports whether the project at path has gone for good, with nothing to follow.
 func (l Look) lost(path string) bool {
 	_, moved := l.newTo(path)
-	return l.sights[path].lost && !moved
+	return l.sights[path].fate == gone && !moved && !l.unsure
 }
 
-// news reports whether projects.json has anything to learn from l.
-func (l Look) news() bool {
-	if len(l.Moves) > 0 {
-		return true
-	}
-	for path, s := range l.sights {
-		if s.here.known() && !s.here.is(l.stored.seen[path]) {
-			return true
-		}
-	}
-	return false
+// learnt reports whether l saw a folder projects.json has yet to know.
+func (l Look) learnt() bool {
+	return slices.ContainsFunc(l.stored.paths(), func(path string) bool {
+		here := l.sights[path].here
+		return here.known() && !here.is(l.stored.seen[path])
+	})
 }

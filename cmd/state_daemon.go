@@ -397,7 +397,12 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		Projects: projectStore,
 		Hooks:    hookStore,
 		Hear:     hearSessions(dir, b),
+		// A session whose folder has only moved would be recorded as of one that has
+		// gone, so that is followed first.
 		RecordProjects: func(ctx context.Context) {
+			if projectStore != nil {
+				followFolders(ctx, dir, projectStore)
+			}
 			projectRecorder(ctx, dir).RecordAll(ctx)
 		},
 		FollowFolders: followingFolders(dir, projectStore),

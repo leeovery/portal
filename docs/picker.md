@@ -220,7 +220,7 @@ A session is in its project, and its project may be in a group. The session list
 
 ### Which project a session is in
 
-A session's project is the repository its folder is in, or the folder itself outside one. A session in a git worktree is in the repository the worktree came from, wherever the worktree is. Portal records the project as it makes the session, so the session stays in it whatever becomes of the folder. If the repository itself [moves](how-it-works.md#when-a-folder-moves), the project and its sessions go with it. One saved before Portal recorded projects gets its own the next time you open it, or when the save daemon next starts.
+A session's project is the repository its folder is in, or the folder itself outside one. A session in a git worktree is in the repository the worktree came from, wherever the worktree is. Portal records the project as it makes the session, so the session stays in it whatever becomes of the folder. If the repository itself [moves](how-it-works.md#when-a-folder-moves), the project goes with it, and so do the sessions inside it. A worktree kept outside its repository isn't followed, though its sessions stay in the project. One saved before Portal recorded projects gets its own the next time you open it, or when the save daemon next starts.
 
 ### Which group a project is in
 

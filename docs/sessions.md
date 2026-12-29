@@ -24,7 +24,7 @@ This page covers getting into a session, by name, by folder or by search, and wh
 - **A glob**, a target holding `*`, `?` or `[`, matches the names of your sessions, running and asleep, as the shell matches files. Quote it from the shell: `x 'api-*'`. One match is attached, and several open [one window each](#several-sessions-at-once). One that is asleep is brought back as it opens. A glob that matches nothing never goes on to the steps after it.
 - **A path, alias or zoxide match** makes a new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
 - **A target is read as a path** when it holds a `/` or starts with `.` or `~`. So `x src` doesn't look for a folder `src` here: type `x ./src`. A [search](#searching-your-sessions), such as `x /port`, is the exception.
-- **Nothing:** a target that resolves to nothing fails, and the error names each that missed. The picker doesn't open. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone.
+- **Nothing:** a target that resolves to nothing fails, and the error names each that missed. The picker doesn't open. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone. A project's folder that has [moved](how-it-works.md#when-a-folder-moves) since Portal last looked opens where it is now.
 
 ### Sleeping sessions
 

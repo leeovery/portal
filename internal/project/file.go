@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ type currentFile struct {
 	Projects map[string]projectRecord `json:"projects"`
 	Groups   []groupRecord            `json:"groups"`
 	Seen     seenRecords              `json:"folder_ids,omitempty"`
+	Left     json.RawMessage          `json:"following,omitempty"`
 }
 
 type projectRecord struct {
@@ -97,6 +99,9 @@ func decodeCurrent(data []byte) (Catalog, error) {
 	for path, r := range f.Seen {
 		c.saw(path, folderID{id: r.ID, born: r.Born})
 	}
+	if left := new(bytes.Buffer); json.Compact(left, f.Left) == nil && left.Len() > 0 {
+		c.left = left.Bytes()
+	}
 	c.sort()
 	return c, nil
 }
@@ -115,7 +120,7 @@ func (c *Catalog) namedGroup(raw string) (int, bool) {
 }
 
 func encode(c Catalog) ([]byte, error) {
-	f := currentFile{Version: fileVersion, Projects: make(map[string]projectRecord, len(c.Projects)), Groups: make([]groupRecord, 0, len(c.Groups)), Seen: seenRecords{}}
+	f := currentFile{Version: fileVersion, Projects: make(map[string]projectRecord, len(c.Projects)), Groups: make([]groupRecord, 0, len(c.Groups)), Seen: seenRecords{}, Left: c.left}
 	for _, p := range c.Projects {
 		f.Projects[p.Path] = projectRecord{Name: p.Name, LastUsed: p.LastUsed, Group: p.Group}
 	}

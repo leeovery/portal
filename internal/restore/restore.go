@@ -46,9 +46,9 @@ type Config struct {
 	// Unopened says nobody is opening the sessions made, so the login shell
 	// each ends up in starts from a login's environment, not its maker's.
 	Unopened bool
-	// Follow has what is saved go with the folders that have moved. A look that finds
-	// a folder gone calls it, then looks again; nil follows nothing. Its own looks at
-	// the disk are bounded, as LookWait bounds a look's.
+	// Follow has what is saved go with the folders that have moved, before a LookAhead
+	// looks and once a LookFor finds one gone; nil follows nothing. Its own looks at the
+	// disk are bounded, as LookWait bounds a look's.
 	Follow func(ctx context.Context)
 	// Logger records the run under its caller's component; nil discards.
 	Logger *slog.Logger
@@ -142,8 +142,12 @@ func New(cfg Config) (*Restorer, error) {
 	case filepath.Base(cfg.Exe) != exeName:
 		return nil, fmt.Errorf("restore: the hydrate helper's executable %q is not named %s", cfg.Exe, exeName)
 	}
+	follow := cfg.Follow
+	if follow == nil {
+		follow = func(context.Context) {}
+	}
 	return &Restorer{
-		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, follow: cfg.Follow, logger: log.OrDiscard(cfg.Logger),
+		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, follow: follow, logger: log.OrDiscard(cfg.Logger),
 		claimRule: func(dir string) sessionindex.Rule { return state.ClaimRule(dir, cfg.Backend.ValidateName) },
 		bootTime:  state.BootTime, bootID: state.BootID, now: time.Now, wait: backend.Pause,
 		readFolder: func(dir string) error { return readFolder(dir, project.VolumeAway) }, lookWait: LookWait,

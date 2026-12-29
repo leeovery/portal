@@ -16,17 +16,20 @@ var projectsLogger = log.For("projects")
 
 // followFolders has what Portal keeps of the folders that have moved follow them: what
 // projects holds, the aliases, and the sessions saved in the state directory dir. What
-// can't be done now is logged, and done by the next.
-func followFolders(ctx context.Context, dir string, projects *project.Store) {
-	warnUnfollowed(ctx, tryFollow(ctx, dir, projects))
+// can't be done now is logged, and done by the next. The look is Follow's.
+func followFolders(ctx context.Context, dir string, projects *project.Store) project.Look {
+	folders, err := tryFollow(ctx, follow.Follower{Projects: projects, StateDir: dir})
+	warnUnfollowed(ctx, err)
+	return folders
 }
 
-func tryFollow(ctx context.Context, dir string, projects *project.Store) error {
+func tryFollow(ctx context.Context, f follow.Follower) (project.Look, error) {
 	aliases, err := aliasFilePath()
 	if err != nil {
-		return err
+		return project.Look{}, err
 	}
-	return follow.Follower{Projects: projects, Aliases: alias.NewStore(aliases), StateDir: dir}.Follow(ctx)
+	f.Aliases = alias.NewStore(aliases)
+	return f.Follow(ctx)
 }
 
 // warnUnfollowed logs err, why the folders weren't followed, where there is one. A
@@ -48,12 +51,34 @@ func followFoldersIn(dir string) func(ctx context.Context) {
 	return func(ctx context.Context) { followFolders(ctx, dir, projects) }
 }
 
+// movedTo is where the folder that was at a path is now, once what Portal keeps has
+// followed it there, and whether it has moved.
+func movedTo(ctx context.Context) func(path string) (string, bool) {
+	return func(path string) (string, bool) {
+		dir, err := state.Dir()
+		if err != nil {
+			return "", false
+		}
+		projects, err := loadProjectStore()
+		if err != nil {
+			return "", false
+		}
+		folders := followFolders(ctx, dir, projects)
+		key, err := folders.Keys([]string{path})
+		if err != nil {
+			return "", false
+		}
+		return folders.To(path, key)
+	}
+}
+
 // followEvery is how far apart the daemon looks for folders that have moved.
 const followEvery = time.Minute
 
 // followingFolders is followFolders time and again, every followEvery, until its
-// context is done. A reason it fails for that is the last one's is logged no more: a
-// file nobody mends stays so for days.
+// context is done, but for the folders on a disk in /Volumes: asked each minute, a
+// share's would never sleep. A reason it fails for that is the last one's is logged no
+// more: a file nobody mends stays so for days.
 func followingFolders(dir string, projects *project.Store) func(ctx context.Context) {
 	if projects == nil {
 		return nil
@@ -63,15 +88,15 @@ func followingFolders(dir string, projects *project.Store) func(ctx context.Cont
 		defer tick.Stop()
 		last := ""
 		for {
-			err := tryFollow(ctx, dir, projects)
-			if why := reasonOf(err); why != last {
-				warnUnfollowed(ctx, err)
-				last = why
-			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
+			}
+			_, err := tryFollow(ctx, follow.Follower{Projects: projects, StateDir: dir, OffVolumes: true})
+			if why := reasonOf(err); why != last {
+				warnUnfollowed(ctx, err)
+				last = why
 			}
 		}
 	}
@@ -106,7 +131,7 @@ func loadFollowedProjects(ctx context.Context) (followedProjects, error) {
 
 // Upsert is the store's. A file that can't be read is its own to meet.
 func (p followedProjects) Upsert(path, name, via string) (string, error) {
-	if held, err := p.Holds(path); err == nil && !held {
+	if known, err := p.Knows(path); err == nil && !known {
 		p.follow()
 	}
 	return p.Store.Upsert(path, name, via)

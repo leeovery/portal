@@ -55,7 +55,7 @@ The line says why, and that the session is still asleep. Nothing saved for it is
 - **`Couldn't bring back <label>: its disk, <disk>, isn't answering.`** The disk is there, but gave no answer within 2 seconds, as a network share can fail to. Open the session again once the disk answers. A folder on your own disk that doesn't answer is named instead.
 - **Any other reason:** try again, then look at doctor's `zmx` and `sessions` lines and the log's `restore:` lines.
 
-Portal can tell that a disk is away only for those macOS mounts in `/Volumes`. A folder on a disk mounted anywhere else reads as gone while the disk is away. A session whose folder has gone still wakes, in the folder it was made in, or in your home directory. If the folder was only renamed or moved on its disk, the session wakes [where it is now](how-it-works.md#when-a-folder-moves).
+Portal can tell that a disk is away only for those macOS mounts in `/Volumes`. A folder on a disk mounted anywhere else reads as gone while the disk is away. A session whose folder has gone still wakes, in the folder it was made in, or in your home directory. If its project's folder was only renamed or moved on its disk, the session wakes [where that is now](how-it-works.md#when-a-folder-moves). That goes for no folder renamed inside a project, nor for a worktree kept outside its repository.
 
 If you no longer want the session, `k` in the picker or `xctl kill` deletes it.
 

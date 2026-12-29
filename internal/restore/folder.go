@@ -47,59 +47,72 @@ type startPoint struct {
 	gone bool
 }
 
+// wanted picks the entries whose folders are to be looked at.
+type wanted func(sessionindex.Index) ([]sessionindex.Entry, error)
+
 // LookFor looks at the folders of the saved session named name, ahead of a
 // BringBack of it: call it before taking the bootstrap.lock BringBack runs
-// under.
+// under. A folder gone may only have been moved, so once what is saved has followed
+// it, it looks again.
 func (r *Restorer) LookFor(ctx context.Context, name string) {
-	r.look(ctx, func(idx sessionindex.Index) ([]sessionindex.Entry, error) {
+	named := func(idx sessionindex.Index) ([]sessionindex.Entry, error) {
 		if e, ok := idx.Lookup(name); ok {
 			return []sessionindex.Entry{e}, nil
 		}
 		return nil, nil
-	})
+	}
+	if gone := r.look(ctx, named); gone {
+		r.follow(ctx)
+		r.look(ctx, named)
+	}
 }
 
 // LookAhead looks at the folders of every session a Restore may make, as LookFor
-// does for a BringBack, all of them within the one LookWait.
+// does for a BringBack, all of them within the one LookWait. What is saved follows the
+// folders that have moved first, whether or not one of these has: the daemon the
+// bootstrap starts looks for them as well, and an entry it changed after this look
+// would be one no look had looked at.
 func (r *Restorer) LookAhead(ctx context.Context) {
-	r.look(ctx, func(idx sessionindex.Index) ([]sessionindex.Entry, error) {
-		if idx.Len() == 0 || r.eager == nil {
-			return nil, nil
-		}
-		eager, err := r.eager()
-		if err != nil {
-			return nil, err
-		}
-		var wanted []sessionindex.Entry
-		for _, e := range idx.Entries() {
-			if !e.Snoozed() && eager(e.Name) {
-				wanted = append(wanted, e)
-			}
-		}
-		return wanted, nil
-	})
-}
-
-// look finds where each entry wanted picks starts. A folder gone may only have been
-// moved, so once what is saved has followed it, it looks again.
-func (r *Restorer) look(ctx context.Context, wanted func(sessionindex.Index) ([]sessionindex.Entry, error)) {
-	if gone := r.lookOnce(ctx, wanted); gone && r.follow != nil {
+	if entries, _ := r.pick(r.restorable); len(entries) > 0 {
 		r.follow(ctx)
-		r.lookOnce(ctx, wanted)
 	}
+	r.look(ctx, r.restorable)
 }
 
-// lookOnce is one look, each folder asked about on its own, so one whose disk
-// doesn't answer costs the others nothing but the wait, and reports whether any of
-// them has gone. One that can't read what to look for looks at none, and startOf
-// says why.
-func (r *Restorer) lookOnce(ctx context.Context, wanted func(sessionindex.Index) ([]sessionindex.Entry, error)) (gone bool) {
-	r.starts = map[folders]startPoint{}
-	idx, err := sessionindex.Read(r.dir)
-	var entries []sessionindex.Entry
-	if err == nil {
-		entries, err = wanted(idx)
+// restorable are the entries a Restore may make: those of an eager session, but for one
+// a snooze put to sleep.
+func (r *Restorer) restorable(idx sessionindex.Index) ([]sessionindex.Entry, error) {
+	if idx.Len() == 0 || r.eager == nil {
+		return nil, nil
 	}
+	eager, err := r.eager()
+	if err != nil {
+		return nil, err
+	}
+	var entries []sessionindex.Entry
+	for _, e := range idx.Entries() {
+		if !e.Snoozed() && eager(e.Name) {
+			entries = append(entries, e)
+		}
+	}
+	return entries, nil
+}
+
+func (r *Restorer) pick(those wanted) ([]sessionindex.Entry, error) {
+	idx, err := sessionindex.Read(r.dir)
+	if err != nil {
+		return nil, err
+	}
+	return those(idx)
+}
+
+// look finds where each of those entries starts, each asked about on its own, so one
+// whose disk doesn't answer costs the others nothing but the wait, and reports whether a
+// folder of any has gone. One that can't read what to look for looks at none, and
+// startOf says why.
+func (r *Restorer) look(ctx context.Context, those wanted) (gone bool) {
+	r.starts = map[folders]startPoint{}
+	entries, err := r.pick(those)
 	r.lookErr = err
 	asked := map[folders]bool{}
 	for _, e := range entries {

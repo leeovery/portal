@@ -1,6 +1,7 @@
 package project_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,8 +20,11 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/leeovery/portal/internal/alias"
+	"github.com/leeovery/portal/internal/follow"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/sessionindex"
 )
 
 // site is a disk's folders, and a projects.json that knows some of them.
@@ -32,10 +36,15 @@ type site struct {
 
 func newSite(t *testing.T, folders ...string) site {
 	t.Helper()
+	return newSiteIn(t, t.TempDir(), folders...)
+}
+
+func newSiteIn(t *testing.T, dir string, folders ...string) site {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Portal finds a folder that has moved on macOS alone")
 	}
-	base, err := filepath.EvalSymlinks(t.TempDir())
+	base, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +118,7 @@ func (s site) follow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Look: %v", err)
 	}
-	if err := s.store.Follow(look, "internal"); err != nil {
+	if err := s.store.Follow(look, nil, "internal"); err != nil {
 		t.Fatalf("Follow: %v", err)
 	}
 }
@@ -403,8 +412,26 @@ func TestUpsert_AFolderTypedInAnotherCaseIsNoSecondProject(t *testing.T) {
 
 	s.open(t, "code/Notes", "code/notes", "code/NOTES")
 
-	s.assertStored(t, map[string]string{"code/notes": "Notes"})
+	s.assertStored(t, map[string]string{"code/notes": "notes"})
 	s.assertSettled(t)
+	if known, err := s.store.Knows(s.at("code/Notes")); !known || err != nil {
+		t.Errorf("Knows = %v, %v; want the project known by it", known, err)
+	}
+	s.mv(t, "code/notes", "code/ferry")
+	s.follow(t)
+	s.assertStored(t, map[string]string{"code/ferry": "ferry"})
+}
+
+func TestKnows(t *testing.T) {
+	s := newSite(t, "code/api", "code/web", "code/new")
+	s.open(t, "code/api", "code/web")
+	s.mv(t, "code/web", "code/web-old")
+	s.mkdir(t, "code/web")
+	for folder, want := range map[string]bool{"code/api": true, "code/new": false, "code/web": false, "code/web-old": false, "code/nowhere": false} {
+		if known, err := s.store.Knows(s.at(folder)); known != want || err != nil {
+			t.Errorf("Knows(%s) = %v, %v; want %v", folder, known, err, want)
+		}
+	}
 }
 
 func TestFollow_KeepsAProjectInItsGroup(t *testing.T) {
@@ -735,7 +762,7 @@ func TestFollowLogging(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := s.store.Follow(look, "internal"); err == nil {
+		if err := s.store.Follow(look, nil, "internal"); err == nil {
 			t.Error("Follow = nil, want the write's failure")
 		}
 
@@ -764,6 +791,410 @@ func TestFollowLogging(t *testing.T) {
 	})
 }
 
+// Two folders that changed places are each where the other was, and one renamed to a
+// name another has just left is where that was. Each is told by what it is.
+func TestFollow_FoldersThatTakeEachOthersPlacesAreEachFollowed(t *testing.T) {
+	swap := func(t *testing.T, s site) {
+		s.mv(t, "code/web", "code/tmp")
+		s.mv(t, "code/api", "code/web")
+		s.mv(t, "code/tmp", "code/api")
+	}
+	for _, tt := range []struct {
+		name    string
+		folders []string
+		move    func(t *testing.T, s site)
+		stored  map[string]string
+		linked  map[string][]string
+	}{
+		{"one renamed to what another was called", nil, func(t *testing.T, s site) {
+			s.mv(t, "code/web", "code/web-old")
+			s.mv(t, "code/api", "code/web")
+		}, map[string]string{"code/web": "Billing in quay", "code/web-old": "web-old in harbour"}, nil},
+		{"two that changed places", nil, swap, map[string]string{"code/web": "Billing in quay", "code/api": "api in harbour"}, nil},
+		{"a chain of three", []string{"code/lumen"}, func(t *testing.T, s site) {
+			s.mv(t, "code/lumen", "code/kiln")
+			s.mv(t, "code/web", "code/lumen")
+			s.mv(t, "code/api", "code/web")
+		}, map[string]string{"code/web": "Billing in quay", "code/lumen": "lumen in harbour", "code/kiln": "kiln"}, nil},
+		{"three that went round", []string{"code/lumen"}, func(t *testing.T, s site) {
+			s.mv(t, "code/lumen", "code/tmp")
+			s.mv(t, "code/web", "code/lumen")
+			s.mv(t, "code/api", "code/web")
+			s.mv(t, "code/tmp", "code/api")
+		}, map[string]string{"code/web": "Billing in quay", "code/lumen": "lumen in harbour", "code/api": "api"}, nil},
+		{"two that changed places, a project of the same name in each", []string{"code/web/cmd", "code/api/cmd"}, func(t *testing.T, s site) {
+			s.rename(t, "code/api/cmd", "Invoices")
+			swap(t, s)
+		}, map[string]string{"code/web": "Billing in quay", "code/api": "api in harbour", "code/web/cmd": "Invoices", "code/api/cmd": "cmd"}, nil},
+		{"two that changed places, a folder of the same name in each, one a project", []string{"code/web/cmd"}, func(t *testing.T, s site) {
+			s.mkdir(t, "code/api/cmd")
+			swap(t, s)
+		}, map[string]string{"code/web": "Billing in quay", "code/api": "api in harbour", "code/api/cmd": "cmd"}, nil},
+		{"one gone inside what took its place", nil, func(t *testing.T, s site) {
+			s.mv(t, "code/web", "code/tmp")
+			s.mv(t, "code/api", "code/web")
+			s.mv(t, "code/tmp", "code/web/old")
+		}, map[string]string{"code/web": "Billing in quay", "code/web/old": "old in harbour"}, nil},
+		{"two linked folders that changed places", []string{"code/web/cmd"}, func(t *testing.T, s site) {
+			s.link(t, "work", "code/web")
+			s.link(t, "home", "code/api")
+			swap(t, s)
+		}, map[string]string{"code/web": "Billing in quay", "code/api": "api in harbour", "code/api/cmd": "cmd"},
+			map[string][]string{"work": {"code/api"}, "home": {"code/web"}}},
+		{"one deleted, whose place another took, is made one with that", nil, func(t *testing.T, s site) {
+			s.rm(t, "code/web")
+			s.mv(t, "code/api", "code/web")
+		}, map[string]string{"code/web": "Billing in harbour"}, nil},
+		{"one that stayed in a folder made again in its folder's place", []string{"code/web/cmd"}, func(t *testing.T, s site) {
+			s.mv(t, "code/web", "code/tmp")
+			s.mv(t, "code/api", "code/web")
+			s.mv(t, "code/tmp/cmd", "code/web/cmd")
+			s.mv(t, "code/tmp", "code/web-old")
+		}, map[string]string{"code/web": "Billing in quay", "code/web-old": "web-old in harbour", "code/web/cmd": "cmd"}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			folders := append([]string{"code/web", "code/api"}, tt.folders...)
+			s := newSite(t, folders...)
+			s.open(t, folders...)
+			s.rename(t, "code/api", "Billing")
+			s.set(t, "quay", "code/api")
+			s.set(t, "harbour", "code/web")
+			tt.move(t, s)
+			s.assertStale(t)
+
+			s.follow(t)
+
+			s.assertStored(t, tt.stored)
+			if tt.linked != nil {
+				s.assertLinked(t, tt.linked)
+			}
+			s.assertSettled(t)
+			s.mv(t, "code/web", "clients/ferry")
+			s.follow(t)
+			if got := s.stored(t)["clients/ferry"]; !strings.HasPrefix(got, "Billing") {
+				t.Errorf("projects = %q, want Billing followed on to clients/ferry", s.stored(t))
+			}
+		})
+	}
+}
+
+// A session is started in the place another project's folder has just left before Portal
+// has looked, and what was last seen there is all that tells where that went.
+func TestUpsert_ForgetsNoFolderWhosePlaceAnotherTook(t *testing.T) {
+	s := newSite(t, "code/web", "code/api")
+	s.open(t, "code/web", "code/api")
+	s.rename(t, "code/api", "Billing")
+	s.mv(t, "code/web", "code/web-old")
+	s.mv(t, "code/api", "code/web")
+
+	s.open(t, "code/web")
+	s.link(t, "work", "code/web")
+	s.follow(t)
+
+	s.assertStored(t, map[string]string{"code/web": "Billing", "code/web-old": "web-old"})
+}
+
+// Between the look and the lock, another may have followed the same folder, and the
+// folder have gone on.
+func TestFollow_ALookGoneStaleIsNotApplied(t *testing.T) {
+	for name, meanwhile := range map[string]func(t *testing.T, s site){
+		"followed elsewhere, and moved on": func(t *testing.T, s site) {
+			s.follow(t)
+			s.mv(t, "code/ferry", "code/quay")
+			s.follow(t)
+			s.mkdir(t, "code/api")
+			s.open(t, "code/api")
+		},
+		"another folder's project there now": func(t *testing.T, s site) {
+			s.mkdir(t, "code/api")
+			s.open(t, "code/api")
+		},
+		"removed": func(t *testing.T, s site) {
+			if err := s.store.Remove(s.at("code/api"), "tui"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSite(t, "code/api")
+			s.open(t, "code/api")
+			s.mv(t, "code/api", "code/ferry")
+			look, err := s.store.Look()
+			if err != nil {
+				t.Fatal(err)
+			}
+			meanwhile(t, s)
+			before := s.content(t)
+
+			if err := s.store.Follow(look, json.RawMessage(`{"a":1}`), "internal"); !errors.Is(err, project.ErrChanged) {
+				t.Errorf("Follow = %v, want ErrChanged", err)
+			}
+
+			if after := s.content(t); after != before {
+				t.Errorf("projects.json = %s, want it as it was, %s", after, before)
+			}
+		})
+	}
+}
+
+// What a session's start or a rename changes is no reason to look again.
+func TestFollow_AProjectUsedOrRenamedSinceTheLookIsFollowed(t *testing.T) {
+	s := newSite(t, "code/api", "code/web")
+	s.open(t, "code/api", "code/web")
+	s.mv(t, "code/api", "code/ferry")
+	look, err := s.store.Look()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.rename(t, "code/api", "Billing")
+	s.open(t, "code/web")
+
+	if err := s.store.Follow(look, nil, "internal"); err != nil {
+		t.Fatal(err)
+	}
+
+	s.assertStored(t, map[string]string{"code/ferry": "Billing", "code/web": "web"})
+}
+
+// What is left to be done is its caller's to read, and is kept through every other
+// change until it is done.
+func TestFollow_KeepsWhatIsLeftToDoUntilItIsDone(t *testing.T) {
+	s := newSite(t, "code/api")
+	s.open(t, "code/api")
+	left := func(t *testing.T) string {
+		t.Helper()
+		look, err := s.store.Look()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(look.Left())
+	}
+	look, err := s.store.Look()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const todo = `{"b":{"was":"~/R\u0026D"},"a":[1]}`
+	if err := s.store.Follow(look, json.RawMessage(todo), "internal"); err != nil {
+		t.Fatal(err)
+	}
+
+	s.rename(t, "code/api", "Billing")
+	if got := left(t); got != todo {
+		t.Errorf("left = %s, want %s", got, todo)
+	}
+	if err := s.store.Settle(json.RawMessage(`{"another":"follow's"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(t); got != todo {
+		t.Errorf("left = %s, want it kept, another's being what was done", got)
+	}
+	if err := s.store.Settle(json.RawMessage(todo)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.content(t); left(t) != "" || strings.Contains(got, "following") {
+		t.Errorf("projects.json = %s, want nothing left", got)
+	}
+}
+
+// A folder that doesn't answer may be anywhere, so nothing moves with one it is in, nor
+// to the place it was in.
+func TestFollow_ADoubtOnWhatMovedPutsItOff(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		stuck string
+		move  func(t *testing.T, s site)
+		want  map[string]string
+	}{
+		{"of a folder in the one that moved", "code/api/cmd", func(t *testing.T, s site) { s.mv(t, "code/api", "code/ferry") },
+			map[string]string{"code/api": "api", "code/api/cmd": "cmd", "code/web": "web"}},
+		{"of the one whose place it took", "code/web", func(t *testing.T, s site) {
+			s.mv(t, "code/web", "code/web-old")
+			s.mv(t, "code/api", "code/web")
+		}, map[string]string{"code/api": "api", "code/api/cmd": "cmd", "code/web": "web"}},
+		{"but not of one it has nothing to do with", "code/web", func(t *testing.T, s site) { s.mv(t, "code/api", "code/ferry") },
+			map[string]string{"code/ferry": "ferry", "code/ferry/cmd": "cmd", "code/web": "web"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newSite(t, "code/api/cmd", "code/web")
+			s.open(t, "code/api", "code/api/cmd", "code/web")
+			tt.move(t, s)
+			synctest.Test(t, func(t *testing.T) {
+				project.StickResolvesForTest(t, func(path string) bool { return path == s.at(tt.stuck) })
+				look, err := s.store.Look()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if put := errors.Is(look.Unsure(), project.ErrUnsure); put != (tt.want["code/api"] != "") {
+					t.Errorf("Unsure = %v", look.Unsure())
+				}
+				if err := s.store.Follow(look, nil, "internal"); err != nil {
+					t.Fatal(err)
+				}
+				s.assertStored(t, tt.want)
+				s.assertStale(t)
+			})
+			s.follow(t)
+			if _, still := s.stored(t)["code/api"]; still {
+				t.Errorf("projects = %q, want them followed once the disk answers", s.stored(t))
+			}
+		})
+	}
+}
+
+// Nothing is dropped on a doubt either: what is gone from there may be where the folder
+// it was in is.
+func TestStaleEntries_ADoubtOnWhatMovedDropsNothing(t *testing.T) {
+	s := newSite(t, "code/api/cmd", "code/api/notes")
+	s.open(t, "code/api", "code/api/cmd", "code/api/notes")
+	s.rm(t, "code/api/notes")
+	s.mv(t, "code/api", "code/ferry")
+	synctest.Test(t, func(t *testing.T) {
+		project.StickResolvesForTest(t, func(path string) bool { return path == s.at("code/api/cmd") })
+		s.assertStale(t)
+	})
+}
+
+// What was last seen of a folder outlasts a look that can't find it.
+func TestFollow_AFolderPutBackFromATrashIsFollowed(t *testing.T) {
+	s := newSite(t, "code/api", "code/web")
+	s.open(t, "code/api", "code/web")
+	s.mv(t, "code/api", "home/.Trash/api")
+	s.mv(t, "code/web", "code/ferry")
+	s.follow(t)
+	s.assertStale(t, "code/api")
+
+	s.mv(t, "home/.Trash/api", "code/quay")
+	s.assertStale(t)
+	s.follow(t)
+
+	s.assertStored(t, map[string]string{"code/quay": "quay", "code/ferry": "ferry"})
+}
+
+func TestLookOffVolumes_AsksNothingOfADiskInVolumes(t *testing.T) {
+	// The test's own directory may be on a disk in /Volumes.
+	dir, err := os.MkdirTemp("/tmp", "pd-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	s := newSiteIn(t, dir, "code/api")
+	s.open(t, "code/api")
+	const onDisk = "/Volumes/Portal Test Disk/code/kiln"
+	content := strings.Replace(s.content(t), `"projects": {`, fmt.Sprintf(`"projects": {%q: {"name": "kiln"},`, onDisk), 1)
+	if err := os.WriteFile(s.file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.mv(t, "code/api", "code/ferry")
+	var asked atomic.Bool
+	project.WatchResolvesForTest(t, func(path string) {
+		if strings.HasPrefix(path, "/Volumes/") {
+			asked.Store(true)
+		}
+	})
+
+	look, err := s.store.LookOffVolumes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.Follow(look, nil, "internal"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := look.Keys([]string{s.at("code/api"), onDisk, "", "../kiln"}); err != nil {
+		t.Errorf("Keys = %v", err)
+	}
+	if asked.Load() {
+		t.Error("a folder in /Volumes was asked about")
+	}
+	if got := s.stored(t); len(got) != 2 || got["code/ferry"] != "ferry" {
+		t.Errorf("projects = %q, want ferry followed, and kiln as it was", got)
+	}
+
+	if _, err := s.store.Look(); err != nil {
+		t.Fatal(err)
+	}
+	if !asked.Load() {
+		t.Error("Look left out a folder in /Volumes")
+	}
+}
+
+// A session's or an alias's folder that doesn't answer may be in one that has moved.
+func TestLookKeys_SaysWhichPathIsWhichOrNothing(t *testing.T) {
+	s := newSite(t, "code/api")
+	s.open(t, "code/api")
+	s.mv(t, "code/api", "code/ferry")
+	synctest.Test(t, func(t *testing.T) {
+		look, err := s.store.Look()
+		if err != nil {
+			t.Fatal(err)
+		}
+		project.StickResolvesForTest(t, func(path string) bool { return strings.HasPrefix(path, "/mnt/gone") })
+		if _, err := look.Keys([]string{s.at("code/api"), "/mnt/gone/api"}); !errors.Is(err, project.ErrUnsure) {
+			t.Errorf("Keys = %v, want ErrUnsure", err)
+		}
+		key, err := look.Keys([]string{s.at("code/api")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if to, _ := look.To(s.at("code/api"), key); to != s.at("code/ferry") {
+			t.Errorf("To = %q, want ferry", to)
+		}
+	})
+}
+
+// By its spelling alone a session's folder could be missed, and once projects.json has
+// moved on nothing would say that it went too.
+func TestFollower_AFolderThatDoesNotAnswerPutsItAllOff(t *testing.T) {
+	for name, saved := range map[string]struct{ session, alias string }{
+		"a session's": {"link/api", "code/api"},
+		"an alias's":  {"code/api", "link/api"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSite(t, "code/api")
+			if err := os.Symlink(s.at("code"), s.at("link")); err != nil {
+				t.Fatal(err)
+			}
+			s.open(t, "code/api")
+			aliases, state := filepath.Join(t.TempDir(), "aliases"), t.TempDir()
+			f := follow.Follower{Projects: s.store, Aliases: alias.NewStore(aliases), StateDir: state}
+			write := func(path, content string) {
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(aliases, "a="+s.at(saved.alias)+"\n")
+			write(sessionindex.Path(state), fmt.Sprintf(`{"version":2,"sessions":[{"name":"api","dir":%q}]}`, s.at(saved.session)))
+			s.mv(t, "code/api", "code/ferry")
+			before := s.content(t)
+
+			synctest.Test(t, func(t *testing.T) {
+				project.StickResolvesForTest(t, func(path string) bool { return path == s.at("link/api") })
+				if _, err := f.Follow(t.Context()); !errors.Is(err, project.ErrUnsure) {
+					t.Errorf("Follow = %v, want ErrUnsure", err)
+				}
+			})
+			if after := s.content(t); after != before {
+				t.Errorf("projects.json = %s, want it as it was, %s", after, before)
+			}
+
+			if _, err := f.Follow(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			idx, err := sessionindex.Read(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line, err := os.ReadFile(aliases)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e, _ := idx.Lookup("api"); e.Dir != s.at("code/ferry") || string(line) != "a="+s.at("code/ferry")+"\n" {
+				t.Errorf("dir = %q and aliases %q, want both in ferry once the disk answers", e.Dir, line)
+			}
+			s.assertStored(t, map[string]string{"code/ferry": "ferry"})
+		})
+	}
+}
+
 func TestMovesTo(t *testing.T) {
 	s := newSite(t, "code/api/docs")
 	s.open(t, "code/api")
@@ -785,7 +1216,7 @@ func TestMovesTo(t *testing.T) {
 		{"a path from wherever Portal is run", "../api", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			to, moved := look.Moves.To(tt.path, project.Keys([]string{tt.path}))
+			to, moved := look.To(tt.path, project.Keys([]string{tt.path}))
 			if s.short(to) != tt.want || moved != (tt.want != "") {
 				t.Errorf("To(%q) = %q, %v; want %q", tt.path, to, moved, tt.want)
 			}
@@ -795,7 +1226,7 @@ func TestMovesTo(t *testing.T) {
 	t.Run("one typed in another case, where the disk takes it for the same", func(t *testing.T) {
 		s.needsAnyCase(t)
 		path := s.at("code/API/docs")
-		if to, _ := look.Moves.To(path, project.Keys([]string{path})); to != s.at("code/ferry/docs") {
+		if to, _ := look.To(path, project.Keys([]string{path})); to != s.at("code/ferry/docs") {
 			t.Errorf("To(%q) = %q, want it under ferry", path, to)
 		}
 	})

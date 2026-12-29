@@ -91,7 +91,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 - **Those come back in that same first step,** with nobody opening them: the ones whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
 - **Every other session comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
 - **It runs its [resume hook](resume.md)** once your terminal is attached. With none, it opens at a login shell.
-- **It starts in its last working directory,** or where that is now if you have [renamed or moved it](#when-a-folder-moves). If it has gone, it starts in the one it was made in, or in your home directory if that has gone too.
+- **It starts in its last working directory,** or where that is now if its [project's folder has moved](#when-a-folder-moves). If it has gone, it starts in the one it was made in, or in your home directory if that has gone too.
 - **If the directory is on a disk that isn't connected,** the session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares. A disk mounted anywhere else reads as gone while it is away.
 
 ## What comes back, and what doesn't
@@ -126,7 +126,11 @@ Rename a project's folder, or move it somewhere else on the same disk, and the p
 - **Moved onto another project's folder, the two become one.** A name you gave comes before a folder's, and the group and name of the project already there before the other's.
 - **A copy, a fresh clone or a move to another disk is a new project.** A folder that has been deleted, or put in the Trash, has gone, and so [does its project](configuration.md#projectsjson).
 
-The save daemon looks about once a minute. Portal looks too as the picker opens, as you open a session whose folder has gone, as you start one in a folder it doesn't know, and at `xctl doctor --fix`. It knows a folder by the number the disk gave it as it was made, which a move on that disk leaves alone. A folder it has yet to see, as in a `projects.json` you wrote by hand, has to be there at one of those looks before Portal can follow it.
+Portal follows a project's folder, a folder linked to a group, and either of them as one above it moves. It doesn't follow a folder you rename inside a project, nor a git worktree kept outside its repository. A session that was working in one of those starts in the folder it was made in, or in your home directory if that is the one that moved.
+
+The save daemon looks about once a minute, but for folders on a disk in `/Volumes`, which that would keep awake. Portal looks for every folder as the picker opens, as you open a session whose folder has gone, as you name a folder that isn't there by its path or an alias, as you start a session in one it doesn't know, and at `xctl doctor --fix`.
+
+It knows a folder by the number the disk gave it as it was made, which a move on that disk leaves alone. A disk formatted as exFAT or FAT gives none that lasts, so a folder there can't be followed. One Portal has yet to see, as in a `projects.json` you wrote by hand, has to be there at one of those looks first.
 
 ## The zmx directory
 

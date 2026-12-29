@@ -150,7 +150,7 @@ func TestChangesResolveNoPathUnderTheLock(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return s.Follow(look, "internal")
+			return s.Follow(look, nil, "internal")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

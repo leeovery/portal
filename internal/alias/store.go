@@ -194,10 +194,10 @@ func (s *Store) DeleteNaming(name, via string, ours func(path string) bool) (els
 	return "", err
 }
 
-// Relocate gives every alias whose path has moved, as now says, the path it is at now,
-// in the file as it stands. Only the path in the alias's own line changes. One whose
-// new path no line can hold keeps its old. via records the mutation origin.
-func (s *Store) Relocate(now func(path string) (to string, moved bool), via string) error {
+// Relocate gives each alias the path now has for it, in the file as it stands. Only the
+// path in the alias's own line changes. One whose new path no line can hold keeps its
+// old. via records the mutation origin.
+func (s *Store) Relocate(now func(Alias) (path string), via string) error {
 	lines, err := s.read()
 	if err != nil {
 		logger.Warn("modify", "op", "modify", "via", via, "error", err)
@@ -206,16 +206,18 @@ func (s *Store) Relocate(now func(path string) (to string, moved bool), via stri
 	var made []Alias
 	for i, line := range lines {
 		was, ok := parseLine(line)
-		to, moved := now(was.Path)
-		if !ok || !moved || to == was.Path {
+		if !ok {
 			continue
 		}
-		a := Alias{Name: was.Name, Path: to}
+		a := Alias{Name: was.Name, Path: now(was)}
+		if a == was {
+			continue
+		}
 		if _, err := formatLine(a); err != nil {
 			logger.Warn("modify", "op", "modify", "alias", a.Name, "value", a.Path, "via", via, "error", err)
 			continue
 		}
-		lines[i] = strings.Replace(line, "="+was.Path, "="+to, 1)
+		lines[i] = strings.Replace(line, "="+was.Path, "="+a.Path, 1)
 		made = append(made, a)
 	}
 	if len(made) == 0 {

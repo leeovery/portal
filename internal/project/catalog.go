@@ -2,6 +2,7 @@ package project
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"maps"
 	"path/filepath"
@@ -46,6 +47,9 @@ type Catalog struct {
 	// seen is the folder last seen at each path the catalog holds, by the path as it
 	// is stored: what tells that folder once it has moved.
 	seen map[string]folderID
+	// left is what is to go with the folders that moved and has yet to, as Store.Follow
+	// was given it.
+	left json.RawMessage
 }
 
 // ErrGroupName refuses a name no group can have. Its text is the user's to
