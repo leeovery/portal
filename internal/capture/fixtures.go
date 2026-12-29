@@ -846,10 +846,9 @@ func themePanelConstantPreviewingFixture() *Fixture {
 	return fx
 }
 
-// The README's still of the panel: the six built-ins alone, the constant
-// tokyo-night marked and under the cursor, so the theme the panel previews is
-// the frames' own and the still is the truth. Capture with `--theme
-// tokyo-night`.
+// The panel as it opens: the six built-ins alone, the constant tokyo-night marked
+// and under the cursor, so the theme the panel previews is the frames' own. Capture
+// with `--theme tokyo-night`.
 func themePanelOpenFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "theme-panel-open"

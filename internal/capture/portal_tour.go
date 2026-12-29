@@ -45,9 +45,9 @@ func tourWorld() *Fixture {
 
 // docs is the conversation in the session snoozed.
 var docs = said("Write up how we take a payment, for new starters.") +
-	step("Read", "docs/index.md", "40 lines") +
-	step("Read", "api/payments.go", "162 lines") +
-	step("Write", "docs/payments.md", "58 lines") + "\n" +
+	step("Read", "index.md", "40 lines") +
+	step("Read", "../api/payments.go", "162 lines") +
+	step("Write", "payments.md", "58 lines") + "\n" +
 	tells(
 		"Done. It follows one payment from the basket to the",
 		"receipt, and says where each step is in the code.",

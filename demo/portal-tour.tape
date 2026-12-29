@@ -64,8 +64,8 @@ Type "z"
 Sleep 2450ms
 Type "/"
 Sleep 200ms
-Type@100ms "docs"
-Sleep 900ms
+Type@100ms "docs-2"
+Sleep 700ms
 Enter
 Sleep 700ms
 Enter

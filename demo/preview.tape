@@ -1,5 +1,6 @@
-# A still: the screen of a session asking something, beside the list. capturetool plays the portal-tour scenario
-# (internal/capture/portal_tour.go) as far as this; its last frame is the art.
+# A still: the screen of a session asking something, beside the list. capturetool
+# plays the portal-tour scenario (internal/capture/portal_tour.go) as far as this; its
+# last frame is the art.
 #
 # Record it, and make art/preview.webp:
 #   demo/record.sh preview

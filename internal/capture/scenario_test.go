@@ -459,13 +459,21 @@ func pressEveryWritingKey(t *testing.T, s Scenario) {
 	t.Helper()
 	p := playScenario(t, s, harnessSize)
 	p.until(s.restoredAt + 2*time.Second)
-	if screen := p.screen(); !strings.Contains(screen, "P O R T A L") {
-		t.Fatalf("the screen is\n%s\nwant the list, to press the keys on", screen)
+	pressOnTheList := func(keys ...tea.KeyPressMsg) {
+		t.Helper()
+		if screen := p.screen(); !strings.Contains(screen, "P O R T A L") || !strings.Contains(screen, "n new") {
+			t.Fatalf("the screen is\n%s\nwant the list, to press the keys on", screen)
+		}
+		p.press(time.Since(p.start)+time.Second, keys...)
 	}
-	p.press(s.restoredAt+3*time.Second, keySpace, keySpace, keyRune('k'), keyRune('y'), keyRune('r'), keyRune('z'), keyEnter(),
-		keyRune('z'), keyRune('s'), keyRune('t'), keyEnter(), keyEsc, keyRune('m'), keyEsc, keyRune('n'), keyEnter())
-	if p.scenarioModel().opened == nil {
-		t.Errorf("the last keys start no session: the screen is\n%s", p.screen())
+	pressOnTheList(keySpace, keySpace, keyRune('k'), keyRune('y'), keyRune('r'), keyRune('z'), keyEnter(), keyRune('z'), keyRune('s'))
+	if s.themes != nil {
+		pressOnTheList(keyRune('t'), keyEnter(), keyEsc)
+	}
+	pressOnTheList(keyRune('m'), keyEsc)
+	pressOnTheList(keyRune('n'), keyEnter())
+	if opened := p.scenarioModel().opened; opened == nil || !strings.HasSuffix(opened.name, madeID) {
+		t.Errorf("the card started no session: the screen is\n%s", p.screen())
 	}
 }
 

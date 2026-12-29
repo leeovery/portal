@@ -9,7 +9,7 @@ import (
 )
 
 // scenarios are every scenario, at the frames' size: the README's demos. Each
-// one's comment names the keys its tape, in demo/, presses as its cues come.
+// is played by the tape of its name in demo/.
 func scenarios() []Scenario {
 	return []Scenario{
 		{Name: "loading", Size: harnessSize, act: act{world: loadingWorld, boot: loadingBoot(), restoredAt: offset(loadingCompletes)}},

@@ -26,6 +26,41 @@ import (
 type shows struct {
 	says, not    []string
 	frame, theme string
+	// under are sessions each on the row right under the one before.
+	under []string
+	page  page
+}
+
+// page is the whole of a still's screen, which has no golden frame: its title and its
+// footer, each a row as it reads between its borders, and how many sessions or projects it
+// lists. The zero page holds it to nothing.
+type page struct {
+	title, footer string
+	lists         int
+}
+
+var (
+	// listedRow is a row of a session's on the list, or a project's on the card.
+	listedRow = regexp.MustCompile(`(?m)^  [▌ ] [?←⠋·›$⏾] |│ [▌ ] .*~/`)
+	// bandRow is a notice's: what is highlighted without a session's mark.
+	bandRow = regexp.MustCompile(`(?m)^  ▌ [^?←⠋·›$⏾]`)
+)
+
+func (want page) check(t *testing.T, screen string) {
+	t.Helper()
+	if want == (page{}) {
+		return
+	}
+	var rows []string
+	for row := range strings.Lines(screen) {
+		rows = append(rows, strings.Trim(strings.Join(strings.Fields(row), " "), "│ "))
+	}
+	if !slices.Contains(rows, want.title) || !slices.Contains(rows, want.footer) {
+		t.Errorf("it shows\n%s\nwant a row that reads %q, and one that reads %q", screen, want.title, want.footer)
+	}
+	if lists := len(listedRow.FindAllString(screen, -1)); lists != want.lists || bandRow.MatchString(screen) {
+		t.Errorf("it shows\n%s\nwant %d listed, not %d, and no band", screen, want.lists, lists)
+	}
 }
 
 // checkpoint is what a tape's screen shows, a moment into its play.
@@ -98,15 +133,15 @@ var held = map[string]holding{
 			{at: 4, shows: shows{says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe"}, not: []string{"ASKING"}}},
 			{at: 5.75, shows: shows{says: []string{"all groups", "▌ orchard", "⏎ show only this"}}},
 			{at: 8.25, shows: shows{says: []string{"Showing orchard only.", "▌ ? shop-q7KpVe"}, not: []string{"▼ LUMEN", "▼ HARBOUR"}}},
-			{at: 10.75, shows: shows{says: []string{"▌ ? shop-q7KpVe", "import clean-up"}, not: []string{"ASKING", "HARBOUR"}}},
-			{at: 12, shows: shows{says: []string{"▌ ? shop-q7KpVe", "tessera-Jd6RwQ"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 10.75, shows: shows{under: []string{"search-9cRjXa", "shop-q7KpVe", "api-Hq8sWd"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 12, shows: shows{under: []string{"search-9cRjXa", "shop-q7KpVe", "tessera-Jd6RwQ"}, not: []string{"ASKING", "HARBOUR"}}},
 			{at: 13.1, shows: shows{says: []string{"ASKING  1", "▌ ? shop-q7KpVe"}}},
 			{at: 14.6, shows: shows{says: []string{"─ ◉ preview shop-q7KpVe", "Shall I fix the basket too?"}}},
 			{at: 17.4, shows: shows{says: []string{"─ ◉ preview api-Rf4TmZ", "31 tests passed"}}},
 			{at: 18.6, shows: shows{says: []string{"─ ◉ preview docs-2nVbLw", "Refunds aren't in it yet."}}},
 			{at: 19.5, shows: shows{says: []string{"▌ ← docs-2nVbLw"}, not: []string{"─ ◉ preview"}}},
 			{at: 22, shows: shows{says: []string{"Snoozed docs-2nVbLw. Open it to bring it back.", "▌ ← refund emails", "10 running · 9 asleep"}}},
-			{at: 23.7, shows: shows{says: []string{"/ docs", "⏾ docs-2nVbLw", "⏾ docs-Yb5KcR"}}},
+			{at: 23.7, shows: shows{says: []string{"/ docs-2", "1 of 19", "⏾ docs-2nVbLw"}}},
 			{at: 25.1, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
 			{at: 26.8, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
 			{at: 28.25, shows: shows{says: []string{"▌ · docs-2nVbLw", "11 running · 8 asleep"}}},
@@ -129,24 +164,33 @@ var held = map[string]holding{
 	"loading":    {plays: scenarioIn("loading"), ends: shows{frame: "loading-screen"}},
 	"help-modal": {plays: fixtureIn("sessions-help")},
 	"sessions-by-group": {plays: scenarioIn("portal-tour"), ends: shows{
-		says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe", "refund emails"},
+		says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe"},
+		page: page{title: header + " 11 running · 8 asleep", footer: "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · g groups · … ? help", lists: 19},
 	}},
 	"preview": {plays: scenarioIn("portal-tour"), ends: shows{
 		says: []string{"▌ ? shop-q7KpVe", "─ ◉ preview shop-q7KpVe", "? asking", "Shall I fix the basket too?", "❯ 1. Yes, the same way"},
+		page: page{title: header + " 11 running · 8 asleep", footer: "⏎ attach · / filter · ␣ close preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help", lists: 19},
 	}},
 	"filtering": {plays: scenarioIn("portal-tour"), ends: shows{
 		says: []string{"/ harbour", "11 of 19", "⏾ harbour photos", "⏾ api-2kVnPz", firstSpun + " api-Hq8sWd", "← docs-2nVbLw", "· infra-Lw5uNe", "› web-Ks2dVf"},
+		page: page{title: "P O R T A L ▌ / harbour█ 11 of 19", footer: "type to filter · ↵ / ↓ browse results · esc clear", lists: 11},
 	}},
 	"new-session": {plays: scenarioIn("portal-tour"), ends: shows{
-		says: []string{"Start a new session", "▌ api", "you're here", "~/Code/lumen/search", "~/Code/relay"},
+		says: []string{"▌ api", "you're here", "~/Code/lumen/search", "~/Code/relay", "▼ 2 more"},
+		page: page{title: "Start a new session", footer: "⏎ start ↑↓ move ⇥ edit project esc back", lists: 14},
 	}},
 	"edit-project": {plays: scenarioIn("portal-tour"), ends: shows{
-		says: []string{"Edit project relay", "│ rl │", "harbour", "orchard", "Set on this project."},
+		says: []string{"│ rl │", "harbour", "orchard", "Set on this project."},
+		page: page{title: "Edit project relay", footer: "←→ choose f use its folder ⇥ next field esc close"},
 	}},
 	"theme-panel": {plays: scenarioIn("themes"), ends: shows{
 		says: []string{"│ Themes", "▌ tokyo-night ", "gitlab-dark-grey", "? shop-q7KpVe"}, theme: "tokyo-night",
+		page: page{title: header, footer: "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups│ esc close", lists: 19},
 	}},
 }
+
+// header is the list's first row, but for what it counts.
+const header = "P O R T A L ▌ all by state by group most recent"
 
 // heldTape is the named tape and what it's held to.
 func heldTape(t *testing.T, name string) (tape, holding) {
@@ -282,6 +326,12 @@ func (want shows) check(t *testing.T, at time.Duration, p *player) {
 			t.Errorf("%s in, it shows\n%s\nwant no %q", at, screen, not)
 		}
 	}
+	for i, name := range want.under[min(1, len(want.under)):] {
+		if _, below, _ := strings.Cut(screen, rowNaming(screen, want.under[i])+"\n"); !strings.HasPrefix(below, rowNaming(screen, name)) {
+			t.Errorf("%s in, it shows\n%s\nwant %s right under %s", at, screen, name, want.under[i])
+		}
+	}
+	want.page.check(t, screen)
 	if want.frame != "" {
 		if frame := frameText(t, want.frame); screen != frame {
 			t.Errorf("%s in, it shows\n%s\nwant %s's frame\n%s", at, screen, want.frame, frame)
@@ -495,8 +545,8 @@ func TestRecordShListsOnlyTapesThatExist(t *testing.T) {
 		switch l := readTape(t, name).launched(t); {
 		case l.kind == "fixture" && !still:
 			t.Errorf("demo/%s.tape runs a fixture, which plays nothing in time, but record.sh makes a clip of it", name)
-		case l.kind == "scenario" && still && held[name].ends.frame == "" && len(held[name].ends.says) == 0:
-			t.Errorf("demo/%s.tape is a still of a scenario, but its art is held to nothing it shows", name)
+		case l.kind == "scenario" && still && held[name].ends.frame == "" && held[name].ends.page == (page{}):
+			t.Errorf("demo/%s.tape is a still of a scenario, but its art is held to neither a golden frame nor a page", name)
 		}
 	}
 }
@@ -613,6 +663,23 @@ func TestEachFixtureStillShowsItsFixturesFrame(t *testing.T) {
 	}
 	if !ran {
 		t.Fatal("no tape runs a fixture")
+	}
+}
+
+// A still shows no keycap of the keys that reached its screen.
+func TestNoStillShowsAKeycap(t *testing.T) {
+	for _, name := range stillsListed(t) {
+		tp := readTape(t, name)
+		if tp.launched(t).kind != "scenario" {
+			continue
+		}
+		synctest.Test(t, func(t *testing.T) {
+			playedTape(t, tp, []time.Duration{tp.lastShownEnd(t)}, func(at time.Duration, p *player) {
+				if m := p.scenarioModel(); len(m.typed.shown(m.now())) > 0 {
+					t.Errorf("demo/%s.tape still shows %q as its art is taken, %s in", name, m.typed.keys, at)
+				}
+			}, nil)
+		})
 	}
 }
 

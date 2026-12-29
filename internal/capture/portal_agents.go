@@ -29,7 +29,7 @@ const (
 // edits, and runs the tests; and the tape goes back to the list before that is done, so
 // it is seen to finish there. The Mac restarts, whatever the keys have done by then. In
 // the new terminal the tape runs Portal, goes down to asker, opens it, and types what is
-// next. The tape's comments say when it presses each key.
+// next.
 func agentsScenario() Scenario {
 	return Scenario{
 		Name: "portal-agents", Size: harnessSize,

@@ -38,23 +38,23 @@ fixture.
 
 ## The scenarios
 
-A scenario, in `internal/capture/scenarios.go`, is a fixture's world and its cues: what the
-bootstrap streams to the loading page, each step at its offset in seconds from the start, and the
-moment the restore lands. It may also have sessions whose agents go on by themselves, and a restart
-part way:
+A scenario is a fixture's world and its cues: what the bootstrap streams to the loading page, each
+step at its offset in seconds from the start, and the moment the restore lands. `scenarios`, in
+`internal/capture/scenarios.go`, lists every one. A scenario may also have sessions whose agents go
+on by themselves, and a restart part way:
 
 - **`portal-agents`**, in `internal/capture/portal_agents.go`: eighteen sessions, one or more in
   every state, named as Portal names them, with a label on a few. The one highlighted, `api-Hq8sWd`,
   asks something. Once answered, it makes its edit, runs its tests and is done. Then the Mac
   restarts. The same sessions are all asleep when the list comes up, a moment after Portal is run in
   the new terminal.
-- **`loading`**, forty sessions as a restart leaves them, all asleep, and three servers whose
-  resume hooks are eager, which the bootstrap brings back one by one. The lister lists no session
-  before it completes and every one after.
+- **`loading`**, in `internal/capture/scenarios.go`: forty sessions as a restart leaves them, all
+  asleep, and three servers whose resume hooks are eager, which the bootstrap brings back one by one.
+  The lister lists no session before it completes and every one after.
 - **`portal-tour`**, in `internal/capture/portal_tour.go`: the lead's sessions and one more, in the
   groups harbour, lumen, orchard and personal, opened by state, so `s` steps through every order.
-- **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
-  so the panel previews each one as its cursor reaches it.
+- **`themes`**, in `internal/capture/portal_tour.go`: the tour's world, with a theme source whose rows
+  keep each built-in's own palette, so the panel previews each one as its cursor reaches it.
 
 ```go
 checks(0.25),                // zmx checked
@@ -116,8 +116,8 @@ sentence typed to an agent shows none, since its screen shows the sentence.
 Each tape runs the capture tool under `TZ=UTC`, so the art never depends on the recording machine's
 zone.
 
-The keys are the tape's, timed to the cues: each tape's comments say when it presses each. The
-themes tape never presses `Enter`, which would commit the theme.
+The keys are the tape's, timed to the cues, and its comments name each beat as it comes. The themes
+tape never presses `Enter`, which would commit the theme.
 
 ## How a tape becomes art
 
@@ -157,20 +157,22 @@ with the `Escape` as one key, alt and the key: the tapes give it a 200 ms beat.
 checkpoints: text it says, text it no longer says, a golden frame whose text it is, or the built-in
 it's drawn in, at a moment into its play, and as its last `Show` ends, which is a still's art. Each
 tape plays under `testing/synctest` at its header's grid, its keys pressed at their times. A
-fixture's still is held to its golden frame's text, and a scenario's to that or to what it says. The
-tests also hold every tape to the header, its grid to the size its program draws, and its `Set Theme` to the theme's canvas, text and
-selection; to running nothing but `demo/out/capturetool`, so never `portal` or zmx; to naming
-a scenario or fixture that exists; and to quitting its program while hidden, so no frame shows a
-quit and nothing it types reaches the shell. `record.sh` lists stills only of tapes there are.
+fixture's still is held to its golden frame's text. A scenario's is held to that, or to its title,
+its footer, how many rows it lists and what they say. No still may show a keycap. The tests also
+hold every tape to the header, its grid to the size its program draws, and its `Set Theme` to the
+theme's canvas, text and selection; to running nothing but `demo/out/capturetool`, so never `portal`
+or zmx; to naming a scenario or fixture that exists; and to quitting its program while hidden, so no
+frame shows a quit and nothing it types reaches the shell. `record.sh` lists stills only of tapes
+there are.
 
-**The quarter-second rule.** No checkpoint sits within a quarter second of anything that changes
-the screen: a key, a cue, the restore, a script's beat, a restart, or a run of keycaps fading. A
-recording starts its clock when vhs sees the program's first screen, a little after the program's own, and its keys land a little
-late, so a screen checked closer than that could be recorded either side of the change. A tape whose
-art has to sit closer, by design, is listed in `tightCheckpoints` with its window and why: `loading`,
-whose 2 of 3 shows only from the 2nd session back, at 1.2s, to the 3rd, at 1.5s. A test holds its
-screen the same throughout the window, and an entry whose tape no longer sits close to a change
-fails, to be deleted.
+**The quarter-second rule.** No checkpoint sits within a quarter second of anything that changes the
+screen: a key, a cue, the restore, a script's beat, a restart, or a run of keycaps fading. A
+recording starts its clock when vhs sees the program's first screen, a little after the program's
+own, and its keys land a little late, so a screen checked closer than that could be recorded either
+side of the change. A tape whose art has to sit closer, by design, is listed in `tightCheckpoints`
+with its window and why: `loading`, whose 2 of 3 shows only from the 2nd session back, at 1.2s, to
+the 3rd, at 1.5s. A test holds its screen the same throughout the window, and an entry whose tape no
+longer sits close to a change fails, to be deleted.
 
 Change a cue's moment and the tape's sleeps follow it, or the tape test fails.
 

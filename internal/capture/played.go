@@ -22,11 +22,14 @@ type playedRestorer struct{}
 
 func (playedRestorer) BringBack(tui.Session) error { return nil }
 
+// madeID ends the name of every session a scenario starts, as Portal's own end.
+const madeID = "-x7Kd9a"
+
 // playedCreator starts a session in the folder asked for, a shell in it.
 type playedCreator struct{ sessions *fakeLister }
 
 func (c playedCreator) CreateFromDir(dir string, _ []string) (string, error) {
-	name := filepath.Base(dir) + "-x7Kd9a"
+	name := filepath.Base(dir) + madeID
 	c.sessions.add(tui.Session{Name: name, Project: dir, Dir: dir, Doing: being(agents.Shell, 0)})
 	return name, nil
 }
@@ -72,9 +75,9 @@ type openedSession struct {
 	script       *script
 }
 
-// opened is the session the picker has just picked: its scrollback, or a shell's prompt
-// for one that has none.
-// It is awake from now on, and on no terminal but this.
+// opened is the session the picker has just picked: its script, or its scrollback, or a
+// shell's prompt for one that has neither. It is awake from now on, and on no terminal but
+// this, and its script goes on to what waking brings if it was asleep.
 func (st *stage) opened(name string) *openedSession {
 	screen, ok := st.histories[name]
 	script := st.scripts[name]
