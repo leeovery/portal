@@ -94,43 +94,58 @@ var held = map[string]holding{
 	"portal-tour": {
 		plays: scenarioIn("portal-tour"),
 		checkpoints: []checkpoint{
-			{at: 1, shows: shows{says: []string{"ASKING  3", "WAITING  4", "▌ ? duplicate invoices", "16 running · 24 asleep"}}},
-			{at: 4, shows: shows{says: []string{"▼ HARBOUR  14", "▼ LUMEN  3", "⏾ cost alert overnight", "▌ ? duplicate invoices"}, not: []string{"ASKING"}}},
-			{at: 5.75, shows: shows{says: []string{"all groups", "▌ harbour", "⏎ show only this"}}},
-			{at: 8.5, shows: shows{says: []string{"Showing harbour only.", "▌ ? duplicate invoices"}, not: []string{"▼ LUMEN", "▼ ORCHARD"}}},
-			{at: 10.1, shows: shows{says: []string{firstSpun + " shape the importer", "▌ ? duplicate invoices"}, not: []string{"ASKING", "HARBOUR"}}},
-			{at: 11.5, shows: shows{says: []string{"ASKING  3", "▌ ? duplicate invoices"}}},
-			{at: 14, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}}},
-			{at: 16.5, shows: shows{says: []string{"─ ◉ preview move secrets out of the cluster", "41 passed"}}},
-			{at: 18, shows: shows{says: []string{"▌ ← move secrets out of the cluster"}, not: []string{"─ ◉ preview"}}},
-			{at: 19.75, shows: shows{says: []string{"Snoozed move secrets out of the cluster. Open it to bring it back.", "▌ ← why messages arrive twice", "15 running · 25 asleep"}}},
-			{at: 22.5, shows: shows{says: []string{"/ secrets", "2 of 40", "▌ ⏾ move secrets out of the cluster"}}},
-			{at: 23.5, shows: shows{says: []string{"41 passed", "$ agent --resume secrets"}, not: []string{"P O R T A L"}}},
-			{at: 26, shows: shows{says: []string{"▌ · move secrets out of the cluster", "16 running · 24 asleep"}}},
-			{at: 29, shows: shows{says: []string{"Start a new session", "/ web", "▌ web           harbour"}}},
-			{at: 30.4, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
+			{at: 1, shows: shows{says: []string{"ASKING  1", "WAITING  3", "ASLEEP  8", "▌ ? shop-q7KpVe", "11 running · 8 asleep"}}},
+			{at: 4, shows: shows{says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe"}, not: []string{"ASKING"}}},
+			{at: 5.75, shows: shows{says: []string{"all groups", "▌ orchard", "⏎ show only this"}}},
+			{at: 8.25, shows: shows{says: []string{"Showing orchard only.", "▌ ? shop-q7KpVe"}, not: []string{"▼ LUMEN", "▼ HARBOUR"}}},
+			{at: 10.75, shows: shows{says: []string{"▌ ? shop-q7KpVe", "import clean-up"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 12, shows: shows{says: []string{"▌ ? shop-q7KpVe", "tessera-Jd6RwQ"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 13.1, shows: shows{says: []string{"ASKING  1", "▌ ? shop-q7KpVe"}}},
+			{at: 14.6, shows: shows{says: []string{"─ ◉ preview shop-q7KpVe", "Shall I fix the basket too?"}}},
+			{at: 17.4, shows: shows{says: []string{"─ ◉ preview api-Rf4TmZ", "31 tests passed"}}},
+			{at: 18.6, shows: shows{says: []string{"─ ◉ preview docs-2nVbLw", "Refunds aren't in it yet."}}},
+			{at: 19.5, shows: shows{says: []string{"▌ ← docs-2nVbLw"}, not: []string{"─ ◉ preview"}}},
+			{at: 22, shows: shows{says: []string{"Snoozed docs-2nVbLw. Open it to bring it back.", "▌ ← refund emails", "10 running · 9 asleep"}}},
+			{at: 23.7, shows: shows{says: []string{"/ docs", "⏾ docs-2nVbLw", "⏾ docs-Yb5KcR"}}},
+			{at: 25.1, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
+			{at: 26.8, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
+			{at: 28.25, shows: shows{says: []string{"▌ · docs-2nVbLw", "11 running · 8 asleep"}}},
+			{at: 30.9, shows: shows{says: []string{"Start a new session", "/ web", "▌ web "}}},
+			{at: 32.25, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
 		},
-		ends: shows{says: []string{"▌ $ web-x7Kd9a", "17 running · 24 asleep"}, not: []string{"Start a new session"}},
+		ends: shows{says: []string{"▌ $ web-x7Kd9a", "12 running · 8 asleep"}, not: []string{"Start a new session"}},
 	},
 	"themes": {
 		plays: scenarioIn("themes"),
 		checkpoints: []checkpoint{
-			{at: 0.5, shows: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
+			{at: 0.5, shows: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
 			{at: 1.5, shows: shows{says: []string{"│ Themes", "▌ tokyo-night "}, theme: "tokyo-night"}},
 			{at: 2.4, shows: shows{says: []string{"▌ nord-wave"}, theme: "nord-wave"}},
 			{at: 4.8, shows: shows{says: []string{"▌ gitlab-dark-grey"}, theme: "gitlab-dark-grey"}},
 			{at: 9, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
 		},
-		ends: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
+		ends: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
-	"loading":           {plays: scenarioIn("loading"), ends: shows{frame: "loading-screen"}},
-	"sessions-by-group": {plays: fixtureIn("sessions-by-group")},
-	"preview":           {plays: fixtureIn("preview-beside-tablet")},
-	"help-modal":        {plays: fixtureIn("sessions-help")},
-	"edit-project":      {plays: fixtureIn("project-card")},
-	"filtering":         {plays: fixtureIn("sessions-finding")},
-	"new-session":       {plays: fixtureIn("new-session")},
-	"theme-panel":       {plays: fixtureIn("theme-panel-open")},
+	"loading":    {plays: scenarioIn("loading"), ends: shows{frame: "loading-screen"}},
+	"help-modal": {plays: fixtureIn("sessions-help")},
+	"sessions-by-group": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe", "refund emails"},
+	}},
+	"preview": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"▌ ? shop-q7KpVe", "─ ◉ preview shop-q7KpVe", "? asking", "Shall I fix the basket too?", "❯ 1. Yes, the same way"},
+	}},
+	"filtering": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"/ harbour", "11 of 19", "⏾ harbour photos", "⏾ api-2kVnPz", firstSpun + " api-Hq8sWd", "← docs-2nVbLw", "· infra-Lw5uNe", "› web-Ks2dVf"},
+	}},
+	"new-session": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"Start a new session", "▌ api", "you're here", "~/Code/lumen/search", "~/Code/relay"},
+	}},
+	"edit-project": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"Edit project relay", "│ rl │", "harbour", "orchard", "Set on this project."},
+	}},
+	"theme-panel": {plays: scenarioIn("themes"), ends: shows{
+		says: []string{"│ Themes", "▌ tokyo-night ", "gitlab-dark-grey", "? shop-q7KpVe"}, theme: "tokyo-night",
+	}},
 }
 
 // heldTape is the named tape and what it's held to.
@@ -273,7 +288,7 @@ func (want shows) check(t *testing.T, at time.Duration, p *player) {
 		}
 	}
 	if want.theme != "" {
-		if shown := canvasSlug(t, p.model.View()); shown != want.theme {
+		if shown := canvasSlug(t, p.drawn); shown != want.theme {
 			t.Errorf("%s in, it's drawn in %s, want %s", at, shown, want.theme)
 		}
 	}
@@ -480,8 +495,8 @@ func TestRecordShListsOnlyTapesThatExist(t *testing.T) {
 		switch l := readTape(t, name).launched(t); {
 		case l.kind == "fixture" && !still:
 			t.Errorf("demo/%s.tape runs a fixture, which plays nothing in time, but record.sh makes a clip of it", name)
-		case l.kind == "scenario" && still && held[name].ends.frame == "":
-			t.Errorf("demo/%s.tape is a still of a scenario, but its art is held to no golden frame", name)
+		case l.kind == "scenario" && still && held[name].ends.frame == "" && len(held[name].ends.says) == 0:
+			t.Errorf("demo/%s.tape is a still of a scenario, but its art is held to nothing it shows", name)
 		}
 	}
 }
@@ -674,7 +689,7 @@ func cuesPlayed(t *testing.T, tp tape) map[time.Duration]string {
 					beats[name], cues[at-into] = i, fmt.Sprintf("the beat %d of %s", i+1, name)
 				}
 			}
-			if is := m.restarted != nil && m.now().Before(m.restarted.opensAt); is != black {
+			if is := m.blackedOut(); is != black {
 				black = is
 				cues[at] = "the restart"
 			}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -118,7 +119,7 @@ func scripted(t *testing.T) Scenario {
 			histories: map[string]string{"alpha": "what was saved"},
 			beats: map[string][]beat{"alpha": {
 				{screen: saysSo("asleep")},
-				{on: opens, mark: agents.Shell, screen: saysSo("replays")},
+				{on: wakes, mark: agents.Shell, screen: saysSo("replays")},
 				{after: time.Second, mark: agents.Idle, screen: saysSo("resumes")},
 			}},
 		}},
@@ -152,21 +153,60 @@ func TestTheListAndThePreviewFollowAScript(t *testing.T) {
 	})
 }
 
-// An opened session's screen is drawn again as its time passes, with nothing pressed.
+// An opened session's screen is drawn as its time passes, with nothing pressed.
 func TestAnOpenedScriptIsDrawnAsItGoesOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scripted(t), harnessSize)
 		p.press(offset(1), keyEnter())
-		m := p.scenarioModel()
-		if m.opened == nil || m.opened.turns() == nil {
-			t.Fatal("opened, it has no turn coming")
+		for i, says := range []string{"asks 1s", "asks 2s"} {
+			p.until(offset(3) + time.Duration(i)*time.Second)
+			if screen := p.screen(); !strings.HasPrefix(screen, says) {
+				t.Errorf("left alone, the screen drawn is\n%s\nwant %q", screen, says)
+			}
 		}
-		turn := turnMsg{m.opened}
-		if _, cmd := m.inSession(turn); cmd == nil {
-			t.Error("a turn of the session on the screen brings no other")
-		}
-		if _, cmd := m.inSession(turnMsg{&openedSession{}}); cmd != nil {
+		turn := turnMsg{&openedSession{}}
+		if _, cmd := p.scenarioModel().inSession(turn); cmd != nil {
 			t.Error("a turn of a session opened before brings another")
+		}
+	})
+}
+
+// The picker's watch of its list ends as a session is opened over it, however long that
+// is left open.
+func TestThePickersWatchEndsAsASessionIsOpened(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := scripted(t)
+		s.beats["beta"] = []beat{{screen: saysSo("beta")}}
+		p := playScenario(t, s, harnessSize)
+		var looks atomic.Int32
+		beta := p.scenarioModel().stage.scripts["beta"]
+		beta.elapsed = func() time.Duration {
+			looks.Add(1)
+			return 0
+		}
+		p.until(offset(3))
+		if looks.Load() == 0 {
+			t.Fatal("the open list looks at no session")
+		}
+		p.press(offset(3), keyEnter())
+		opened := looks.Load()
+		if p.until(offset(6)); looks.Load() != opened {
+			t.Errorf("with a session opened, the list behind it looked %d times", looks.Load()-opened)
+		}
+	})
+}
+
+// The black gives way to the new terminal by itself, and takes no key before it does.
+func TestTheNewTerminalComesByItselfAndTakesNoKeyBefore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := playScenario(t, scripted(t), harnessSize)
+		p.press(offset(10.2), keyRune('x'), keyEnter())
+		if screen := p.screen(); strings.TrimSpace(screen) != "" {
+			t.Errorf("a key pressed in the black, the screen is\n%s\nwant nothing still", screen)
+		}
+		p.until(offset(10) + blackFor)
+		if screen := p.screen(); !strings.HasPrefix(screen, "Hello again") || strings.Contains(screen, "$ x") {
+			t.Errorf("with nothing pressed since, the screen drawn is\n%s\nwant the new terminal, nothing typed in it", screen)
 		}
 	})
 }
@@ -196,11 +236,11 @@ func TestARestartBeginsTheNextActInANewTerminal(t *testing.T) {
 				p := playScenario(t, scripted(t), harnessSize)
 				p.press(offset(9.5), before...)
 				p.until(offset(10))
-				if screen := p.screen(); strings.TrimSpace(screen) != "" || !sameColour(p.model.View().BackgroundColor, color.Black) {
-					t.Fatalf("as it restarts, the screen is\n%s\non %v, want nothing, on black", screen, p.model.View().BackgroundColor)
+				if screen := p.screen(); strings.TrimSpace(screen) != "" || !sameColour(p.drawn.BackgroundColor, color.Black) {
+					t.Fatalf("as it restarts, the screen is\n%s\non %v, want nothing, on black", screen, p.drawn.BackgroundColor)
 				}
 				p.press(offset(10)+blackFor, keyRune('x'))
-				if screen := p.screen(); !strings.HasPrefix(screen, "Hello again") || !strings.Contains(screen, "\n~ $ x") || canvasSlug(t, p.model.View()) != FramesThemeSlug {
+				if screen := p.screen(); !strings.HasPrefix(screen, "Hello again") || !strings.Contains(screen, "\n~ $ x") || canvasSlug(t, p.drawn) != FramesThemeSlug {
 					t.Fatalf("in the new terminal, the screen is\n%s\nwant its greeting, and x at its prompt", screen)
 				}
 				p.press(offset(12), keyEnter())

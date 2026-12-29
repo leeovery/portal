@@ -134,6 +134,9 @@ func (m ScenarioModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.size = msg
 	case tea.KeyPressMsg:
+		if m.blackedOut() {
+			return m, nil
+		}
 		if m.opened == nil || m.opened.script == nil || !m.opened.script.takesProse(msg) {
 			m.typed = m.typed.pressed(keyName(msg), m.now())
 			lapse = redrawIn(typedFor)
@@ -157,7 +160,7 @@ func (m ScenarioModel) shown(msg tea.Msg) (ScenarioModel, tea.Cmd) {
 	if name == "" {
 		return m, cmd
 	}
-	// The picker quits on a pick, and Portal attaches it.
+	// The picker quits on a pick, and Portal attaches it. Its watch would look on for ever.
 	m.picker.StopWatching()
 	m.opened = m.stage.opened(name)
 	return m, m.opened.turns()
@@ -209,6 +212,12 @@ func (m ScenarioModel) restarting() (ScenarioModel, tea.Cmd) {
 	return m, redrawIn(blackFor)
 }
 
+// blackedOut reports whether the Mac is still restarting, its new terminal not open yet,
+// so there is nothing to show and nothing to press a key in.
+func (m ScenarioModel) blackedOut() bool {
+	return m.restarted != nil && m.now().Before(m.restarted.opensAt)
+}
+
 // inNewTerminal takes in a message in the terminal opened since the restart: what is
 // typed goes at its prompt, and Enter runs Portal, which begins the act after.
 func (m ScenarioModel) inNewTerminal(msg tea.Msg) (ScenarioModel, tea.Cmd) {
@@ -246,7 +255,7 @@ func (m ScenarioModel) page() tea.View {
 	var v tea.View
 	canvas := m.scenario.theme.Canvas.Color()
 	switch {
-	case m.restarted != nil && m.now().Before(m.restarted.opensAt):
+	case m.blackedOut():
 		v, canvas = terminalView("", m.size), color.Black
 	case m.restarted != nil:
 		v = m.restarted.view(m.size)

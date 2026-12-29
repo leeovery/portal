@@ -1,5 +1,5 @@
 # The theme panel: each built-in previewed as the cursor reaches it.
-# capturetool plays the themes scenario (internal/capture/scenarios.go), whose
+# capturetool plays the themes scenario (internal/capture/portal_tour.go), whose
 # panel rows keep their own palettes, through the real picker, in real time.
 #
 # t at 1s opens the panel on tokyo-night, fifth of the six. ↑ every 0.8s from

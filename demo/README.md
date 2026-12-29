@@ -1,7 +1,7 @@
 # The README's demos
 
 Records the animated clips and stills in the project README, `art/*.webp`, by playing scripted
-scenarios through the real picker, or running the fixtures the golden frames draw:
+scenarios through the real picker, or running a fixture the golden frames draw:
 `cmd/capturetool --scenario` and `--fixture`, the visual capture harness's tool. It draws the real
 picker with every seam faked and never runs the `portal` binary, so nothing needs a container, and
 it's safe to record beside a live Portal: [testdata/vhs/README.md](../testdata/vhs/README.md) says
@@ -23,18 +23,18 @@ demo/record.sh portal-agents loading  # the tapes named
 | `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state and by group, one group shown alone, then by most recent and by name, the preview beside it, a session snoozed, found and opened again, and one started from the card |
 | `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
 | `loading` | `loading` | 120 × 40 | `art/loading.webp`, a still: the loading page, 2 of 3 eager sessions brought back |
-| `sessions-by-group` | fixture `sessions-by-group` | 108 × 44 | `art/sessions-by-group.webp`, a still: the sessions by group |
-| `preview` | fixture `preview-beside-tablet` | 108 × 44 | `art/preview.webp`, a still: the screen of a session asking something, beside the list |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
-| `edit-project` | fixture `project-card` | 108 × 44 | `art/edit-project.webp`, a still: a project's card, its name, aliases and group |
-| `filtering` | fixture `sessions-finding` | 108 × 44 | `art/filtering.webp`, a still: the sessions found as a term is typed, those asleep among them |
-| `new-session` | fixture `new-session` | 108 × 44 | `art/new-session.webp`, a still: the card that starts a session, listing the folder it was opened from and then the projects |
-| `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
+| `sessions-by-group` | `portal-tour` | 120 × 40 | `art/sessions-by-group.webp`, a still: the sessions by group |
+| `preview` | `portal-tour` | 120 × 40 | `art/preview.webp`, a still: the screen of a session asking something, beside the list |
+| `filtering` | `portal-tour` | 120 × 40 | `art/filtering.webp`, a still: the sessions a term finds, by label and by group, those asleep among them |
+| `new-session` | `portal-tour` | 120 × 40 | `art/new-session.webp`, a still: the card that starts a session, listing the folder it was opened from and then the projects |
+| `edit-project` | `portal-tour` | 120 × 40 | `art/edit-project.webp`, a still: a project's card, its name, aliases and group |
+| `theme-panel` | `themes` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
 
-A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills: every
-tape that runs a fixture, and `loading`, which stops its scenario at 1.35 seconds. A
-fixture's still types the fixture's keys while hidden, so its last frame is the one the golden frame
-draws.
+A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills. One plays a
+scenario as far as the screen it shows, most of them the tour's or the themes clip's, with the keys
+that reach it typed while hidden. `loading` stops its own scenario part way, and `help-modal` runs a
+fixture.
 
 ## The scenarios
 
@@ -45,16 +45,14 @@ part way:
 
 - **`portal-agents`**, in `internal/capture/portal_agents.go`: eighteen sessions, one or more in
   every state, named as Portal names them, with a label on a few. The one highlighted, `api-Hq8sWd`,
-  asks something at 2.5s. Once answered it makes its edit 0.8s on, begins its tests 0.9s after that,
-  and is done 3.3s after that. The Mac restarts at 15s, and a new terminal opens at 15.5. The same
-  sessions are all asleep when Portal is run in it, 1.3s after the bootstrap begins.
+  asks something. Once answered, it makes its edit, runs its tests and is done. Then the Mac
+  restarts. The same sessions are all asleep when the list comes up, a moment after Portal is run in
+  the new terminal.
 - **`loading`**, forty sessions as a restart leaves them, all asleep, and three servers whose
-  resume hooks are eager. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the
-  three come back at 0.9, 1.2 and 1.5, 2 of 3 from 1.2 as the loading frame draws it; the restore is
-  done at 1.6 and the latch written at 1.7; and the bootstrap completes at 1.8. The lister lists no
-  session before then and every one after.
-- **`portal-tour`**, forty sessions in the groups harbour, lumen, orchard and personal, opened by
-  state, so `s` steps through every order.
+  resume hooks are eager, which the bootstrap brings back one by one. The lister lists no session
+  before it completes and every one after.
+- **`portal-tour`**, in `internal/capture/portal_tour.go`: the lead's sessions and one more, in the
+  groups harbour, lumen, orchard and personal, opened by state, so `s` steps through every order.
 - **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
   so the panel previews each one as its cursor reaches it.
 
@@ -67,9 +65,11 @@ completes(loadingCompletes), // the bootstrap complete, at 1.8: the picker lands
 
 A session whose agent goes on by itself has a script (`internal/capture/script.go`), a list of
 beats. Each beat has what the agent is doing and the screen the session shows. It comes a time after
-the beat before it, or as a key is pressed in the session. The list, the preview and the opened
-session all read the one script, so they always agree. What follows a key is timed from that key, so
-one that lands a little late in a recording cuts nothing short.
+the beat before it, as a key is pressed in the session, or as the session is opened from its sleep.
+The list, the preview and the opened session all read the one script, so they always agree. What
+follows a key is timed from that key, so one that lands a little late in a recording still has it all
+follow. A restart is the exception: it comes at its own time, whatever the keys have done, so a late
+key leaves less time before it.
 
 ```go
 {after: offset(2.5), mark: agents.Asking, screen: asks},       // it asks something, 2.5s in
@@ -83,10 +83,9 @@ its cues counted from that key.
 
 A scenario's sessions change as the keys change them (`internal/capture/played.go`): one snoozed is
 asleep, one opened is awake, and one started is on the list. Opening one shows a screen of the
-scenario's own where Portal would attach: the session's scrollback, then what its resume command
-prints if it was asleep, or its script's screen. `Alt+D` there goes back to the picker, on that
-session, and `Ctrl+C` ends the play. The preview is open in the next picker if it was left open, as
-in Portal.
+scenario's own where Portal would attach: its script's screen, or the session's scrollback, or a
+shell's prompt for one that has neither. `Alt+D` there goes back to the picker, on that session, and
+`Ctrl+C` ends the play. The preview is open in the next picker if it was left open, as in Portal.
 
 A session brought back shows its saved scrollback, then whatever its resume command prints. Portal
 never prints the command itself, so a script's screens don't either.
@@ -117,11 +116,8 @@ sentence typed to an agent shows none, since its screen shows the sentence.
 Each tape runs the capture tool under `TZ=UTC`, so the art never depends on the recording machine's
 zone.
 
-The keys are the tape's, timed to the cues: each tape's comment says which, and each scenario's
-comment names the keys its cues are timed against. The themes walk, for one: `t` at 1s opens the
-panel on tokyo-night, fifth of the six; `↑` every 0.8s from 2s, four times, to gitlab-dark-grey;
-`↓` every 0.8s from 5.2s, five times, to tokyo-night-day; and `esc` at 9.6s, back to tokyo-night.
-It never presses `Enter`, which would commit the theme.
+The keys are the tape's, timed to the cues: each tape's comments say when it presses each. The
+themes tape never presses `Enter`, which would commit the theme.
 
 ## How a tape becomes art
 
@@ -161,15 +157,15 @@ with the `Escape` as one key, alt and the key: the tapes give it a 200 ms beat.
 checkpoints: text it says, text it no longer says, a golden frame whose text it is, or the built-in
 it's drawn in, at a moment into its play, and as its last `Show` ends, which is a still's art. Each
 tape plays under `testing/synctest` at its header's grid, its keys pressed at their times. A
-fixture's still is held to its golden frame's text. The tests also hold every tape to the header,
-its grid to the size its program draws, and its `Set Theme` to the theme's canvas, text and
+fixture's still is held to its golden frame's text, and a scenario's to that or to what it says. The
+tests also hold every tape to the header, its grid to the size its program draws, and its `Set Theme` to the theme's canvas, text and
 selection; to running nothing but `demo/out/capturetool`, so never `portal` or zmx; to naming
 a scenario or fixture that exists; and to quitting its program while hidden, so no frame shows a
 quit and nothing it types reaches the shell. `record.sh` lists stills only of tapes there are.
 
 **The quarter-second rule.** No checkpoint sits within a quarter second of anything that changes
-the screen: a key, a cue, the restore, a script's beat, a restart, or a run of keycaps fading. A recording starts its clock when
-vhs sees the program's first screen, a little after the program's own, and its keys land a little
+the screen: a key, a cue, the restore, a script's beat, a restart, or a run of keycaps fading. A
+recording starts its clock when vhs sees the program's first screen, a little after the program's own, and its keys land a little
 late, so a screen checked closer than that could be recorded either side of the change. A tape whose
 art has to sit closer, by design, is listed in `tightCheckpoints` with its window and why: `loading`,
 whose 2 of 3 shows only from the 2nd session back, at 1.2s, to the 3rd, at 1.5s. A test holds its

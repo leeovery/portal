@@ -1,7 +1,6 @@
-# A still: the theme panel over the sessions, its cursor on tokyo-night, the
-# theme it paints. capturetool runs the theme-panel-open fixture
-# (internal/capture/fixtures.go) live; its last frame is the art, as
-# testdata/vhs/frames draws the fixture.
+# A still: the theme panel over the sessions, its cursor on tokyo-night, the theme it
+# paints. capturetool plays the themes scenario (internal/capture/portal_tour.go) as far
+# as this; its last frame is the art.
 #
 # Record it, and make art/theme-panel.webp:
 #   demo/record.sh theme-panel
@@ -24,19 +23,17 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture theme-panel-open"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --scenario themes"
 Enter
 Wait+Screen /P O R T A L/
-# Reached by theme-panel-open's keys, typed while hidden.
+# The panel, opened while hidden.
 Type "t"
-Sleep 500ms
+# Long enough for the last key's cap to fade.
+Sleep 2s
 Show
 
 Sleep 1s
 
 Hide
 Sleep 500ms
-Escape
-# A beat, past the escape timeout, so the q reads as its own key.
-Sleep 200ms
-Type "q"
+Ctrl+C

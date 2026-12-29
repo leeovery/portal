@@ -4,8 +4,8 @@
 # seam faked; a session it opens, and the terminal opened after the restart, are screens
 # of the scenario's own. The keys below are timed to its cues.
 #
-# Eighteen sessions, eleven of them running, for 27 seconds. The comments name each
-# beat as it comes.
+# Eighteen sessions, eleven of them running, for about 26 seconds. The comments name
+# each beat as it comes.
 #
 # Record it, and make art/portal-agents.webp and art/portal-agents.mp4:
 #   demo/record.sh portal-agents

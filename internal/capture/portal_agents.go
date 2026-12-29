@@ -1,10 +1,8 @@
 package capture
 
 import (
-	"fmt"
 	"path"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
@@ -26,13 +24,12 @@ const (
 	agentsCompletes = 1.3
 )
 
-// agentsScenario opens on the list by state, the highlight on asker, which asks
-// something at 2.5. demo/portal-agents.tape presses ␣ at 4 to preview it, ⏎ at 6.5 to
-// open it, and 1 and ⏎ at 7.9 and 8.3 to answer. Its agent's edit lands 0.8 after the
-// answer, its tests begin 0.9 after that, and it is done 3.3 after that, at 13.3. The
-// tape presses Alt+D before then, at 11.6, so it is seen to finish from the list. The
-// Mac restarts at 15. In the new terminal the tape types x and ⏎ at 16.2 and 16.5,
-// goes down to asker from 19.8, opens it at 21.1, and types what is next from 22.9.
+// agentsScenario opens on the list by state, the highlight on asker, whose agent soon
+// asks something. demo/portal-agents.tape previews it, opens it and answers; its agent
+// edits, and runs the tests; and the tape goes back to the list before that is done, so
+// it is seen to finish there. The Mac restarts, whatever the keys have done by then. In
+// the new terminal the tape runs Portal, goes down to asker, opens it, and types what is
+// next. The tape's comments say when it presses each key.
 func agentsScenario() Scenario {
 	return Scenario{
 		Name: "portal-agents", Size: harnessSize,
@@ -59,7 +56,7 @@ func agentsScenario() Scenario {
 				restoredAt: offset(agentsCompletes),
 				beats: map[string][]beat{asker: {
 					{screen: cameBack},
-					{on: opens, mark: agents.Shell, screen: cameBack},
+					{on: wakes, mark: agents.Shell, screen: cameBack},
 					{after: offset(0.6), mark: agents.Idle, screen: isDone, prose: true},
 					{on: "enter", mark: agents.Working, screen: opensThePullRequest},
 				}},
@@ -121,12 +118,38 @@ func agentsWorld() *Fixture {
 	return &Fixture{
 		name:          "agents",
 		Lister:        &fakeLister{sessions: agentsSessions()},
-		projectStore:  designedProjects(),
+		projectStore:  agentsProjects(),
 		projectEditor: fakeProjectEditor{},
-		aliasEditor:   fakeAliasEditor{},
+		aliasEditor:   fakeAliasEditor{aliases: map[string]string{"rl": designedDir("relay"), "hw": designedDir("harbour/web")}},
+		cwd:           designedDir("harbour/api"),
 		initialMode:   prefs.ModeByState,
 		initialCursor: asker,
 	}
+}
+
+// agentsProjects are the sessions' projects, and a few that none is in now, in the
+// designed world's groups.
+func agentsProjects() *fakeProjectStore {
+	store := designedProjects()
+	store.projects = projectsOf([]cardProject{
+		{place: "lumen/search", ago: time.Minute},
+		{place: "harbour/web", ago: 9 * time.Minute},
+		{place: "harbour/api", ago: 12 * time.Minute},
+		{place: "orchard/shop", ago: 26 * time.Minute},
+		{place: "orchard/data", ago: 40 * time.Minute},
+		{place: "harbour/docs", ago: time.Hour},
+		{place: "harbour/infra", ago: 3 * time.Hour},
+		{place: "quill", ago: 7 * time.Hour},
+		{place: "atelier", ago: 2 * day},
+		{place: "relay", group: "orchard", ago: 4 * day},
+		{place: "lumen/web", ago: 6 * day},
+		{place: "tessera", ago: 9 * day},
+		{place: "kiln", ago: 11 * day},
+		{place: "orchard/lab", ago: 13 * day},
+		{place: "loom", ago: 16 * day},
+		{place: "harbour/workflows", ago: 20 * day},
+	})
+	return store
 }
 
 // agentsRestartedWorld is the same sessions as a restart leaves them a few minutes on,
@@ -144,44 +167,6 @@ func agentsRestartedWorld() *Fixture {
 	return fx
 }
 
-// What the agents' screens are drawn in: the terminal's own sixteen colours.
-
-func painted(sgr, text string) string { return "\x1b[" + sgr + "m" + text + "\x1b[0m" }
-
-func bold(text string) string  { return painted("1", text) }
-func faint(text string) string { return painted("2", text) }
-
-// Every row but a rule keeps a cell clear at its left.
-
-// said is what the user told an agent, which it shows after its prompt's mark.
-func said(text string) string { return " " + painted("36", "❯") + " " + bold(text) + "\n\n" }
-
-// step is something an agent did, and what came of it.
-func step(did, to, result string) string {
-	return " " + painted("32", "●") + " " + bold(did) + " " + to + "\n   " + faint("⎿ "+result) + "\n"
-}
-
-// tells is what an agent says, each row after its mark.
-func tells(rows ...string) string {
-	return " ● " + strings.Join(rows, "\n   ") + "\n\n"
-}
-
-// workingLine is the row an agent at work keeps turning, at into it.
-func workingLine(doing string, at time.Duration) string {
-	turning := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-	mark := turning[int(at/turnEvery)%len(turning)]
-	return " " + painted("33", mark+" "+doing+"…") + faint(fmt.Sprintf(" %ds", int(at.Seconds()))) + "\n\n"
-}
-
-// inputLine is where an agent takes what is typed, between two rules.
-func inputLine(text string) string {
-	rule := faint(strings.Repeat("─", harnessSize.Width))
-	return rule + "\n " + painted("36", "❯") + " " + text + "\n" + rule
-}
-
-// typing is what is typed in an input line so far, and its cursor.
-func typing(typed string) string { return inputLine(typed + blockCursor) }
-
 // The conversation in asker, as far as each of its beats has it.
 
 var (
@@ -193,10 +178,6 @@ var (
 		"Found it. When the mailer times out, the retry writes",
 		"the invoice again, though the first was saved already.",
 	)
-
-	question = "   " + bold("Which fix do you want?") + "\n\n" +
-		"   " + painted("36", "❯ 1. Give each invoice a key, and skip one already written") + "\n" +
-		"     2. Ask the mailer first whether it was sent\n\n"
 
 	answered = finds + said("Give each invoice a key, and skip one already written")
 
@@ -224,7 +205,9 @@ func looksIntoIt(at time.Duration, typed string) string {
 	return reads + workingLine("Following the retry", at) + typing(typed)
 }
 
-func asks(_ time.Duration, typed string) string { return finds + question + typing(typed) }
+func asks(_ time.Duration, typed string) string {
+	return finds + choice("Which fix do you want?", "Give each invoice a key, and skip one already written", "Ask the mailer first whether it was sent") + typing(typed)
+}
 
 func isAnswered(at time.Duration, typed string) string {
 	return answered + workingLine("Working", at) + typing(typed)
@@ -247,28 +230,6 @@ func cameBack(time.Duration, string) string { return fixedAsSaved + blockCursor 
 
 func opensThePullRequest(at time.Duration, typed string) string {
 	return fixed + said("Good. Open a pull request.") + workingLine("Pushing the branch", at) + typing(typed)
-}
-
-// diff is rows, each after its line's number and led by what the edit did to it, from
-// the line numbered first.
-func diff(first int, rows ...string) string {
-	var out strings.Builder
-	line := first
-	for _, row := range rows {
-		numbered := fmt.Sprintf("%2d %s", line, row)
-		switch row[0] {
-		case '-':
-			numbered = painted("31", numbered)
-		case '+':
-			numbered = painted("32", numbered)
-			line++
-		default:
-			numbered = faint(numbered)
-			line++
-		}
-		out.WriteString("     " + numbered + "\n")
-	}
-	return out.String()
 }
 
 // agentsHistories are what a preview shows of asker once it's asleep, and of the

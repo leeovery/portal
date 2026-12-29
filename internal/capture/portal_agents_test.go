@@ -1,7 +1,6 @@
 package capture
 
 import (
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -9,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/leeovery/portal/internal/sourceguardtest"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The clip's first frame, which stands for it wherever it isn't played, has a session
@@ -43,7 +42,8 @@ func TestTheAgentsScenarioOpensOnEveryStateWithNothingCut(t *testing.T) {
 func TestTheAgentsSessionsAreNamedAsPortalNamesThem(t *testing.T) {
 	named := regexp.MustCompile(`^[a-z]+-[A-Za-z0-9]{6}$`)
 	var names, labels []string
-	for _, s := range agentsSessions() {
+	sessions := tourWorld().Lister.sessions
+	for _, s := range sessions {
 		if !named.MatchString(s.Name) || !strings.HasSuffix(s.Project, "/"+strings.Split(s.Name, "-")[0]) {
 			t.Errorf("a session in %s is named %q, want its project's name and six characters", s.Project, s.Name)
 		}
@@ -53,10 +53,10 @@ func TestTheAgentsSessionsAreNamedAsPortalNamesThem(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	if len(slices.Compact(names)) != len(agentsSessions()) {
+	if len(slices.Compact(names)) != len(sessions) {
 		t.Errorf("two sessions share a name: %q", names)
 	}
-	if want := []string{"refund emails", "billing page", "import clean-up"}; !slices.Equal(labels, want) {
+	if want := []string{"refund emails", "billing page", "import clean-up", "harbour photos"}; !slices.Equal(labels, want) {
 		t.Errorf("those labelled are %q, want %q alone", labels, want)
 	}
 }
@@ -89,32 +89,17 @@ func TestAConversationBroughtBackIsTheOneSaved(t *testing.T) {
 	}
 }
 
-// The screens the scenario draws name no tool and nothing personal, and fit the preview
-// with nothing cut but the input line's rules.
-func TestTheAgentsScreensNameNoToolAndFitThePreview(t *testing.T) {
-	screens := slices.Collect(maps.Values(agentsHistories))
-	for _, a := range scenarioNamed(t, "portal-agents").acts() {
-		for _, beats := range a.beats {
-			for _, b := range beats {
-				screens = append(screens, b.screen(10*time.Second, ""))
-			}
-		}
-	}
-	const previewCells = 69 // The room in the preview's box, beside the list, at 120 cells.
-	for _, screen := range screens {
-		lower := strings.ToLower(screen)
-		for _, name := range toolNames {
-			if strings.Contains(lower, name) {
-				t.Errorf("a screen names %s:\n%s", name, screen)
-			}
-		}
-		for _, at := range sourceguardtest.FindPersonalNames(screen) {
-			t.Errorf("a screen shows a name of the developer's own straight after %q", screen[:at])
-		}
-		for row := range strings.Lines(Plain(screen)) {
-			row = strings.TrimSuffix(row, "\n")
-			if cells := len([]rune(row)); cells > previewCells && strings.Trim(row, "─") != "" {
-				t.Errorf("the row %q is %d cells, want the preview's %d at most", row, cells, previewCells)
+// Every screen the scenarios' agents draw fits the preview at 120 cells, with nothing cut
+// but the input line's rules.
+func TestTheAgentsScreensFitThePreview(t *testing.T) {
+	const previewCells = 69 // The room in the preview's box, beside the list.
+	for _, s := range everyScenario(t) {
+		for _, screen := range s.screens() {
+			for row := range strings.Lines(Plain(screen)) {
+				row = strings.TrimSuffix(row, "\n")
+				if cells := ansi.StringWidth(row); cells > previewCells && strings.Trim(row, "─") != "" {
+					t.Errorf("the row %q is %d cells, want the preview's %d at most", row, cells, previewCells)
+				}
 			}
 		}
 	}

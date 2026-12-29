@@ -18,7 +18,7 @@ import (
 // beat is a stretch of such a session, till the beat after it comes.
 type beat struct {
 	// on is the key pressed in the session that brings it, as Bubble Tea names it, or
-	// opens. With none it comes by itself, after the beat before it has had that long.
+	// wakes. With none it comes by itself, after the beat before it has had that long.
 	on    string
 	after time.Duration
 	// mark is what the agent is doing. In the first beat it is what the scenario's
@@ -32,8 +32,8 @@ type beat struct {
 	prose bool
 }
 
-// opens brings a beat as its session is opened. It is the name of no key.
-const opens = "opens"
+// wakes brings a beat as its session is opened from its sleep. It is the name of no key.
+const wakes = "wakes"
 
 // script is a session's beats as they are played. Where it has got to is worked out
 // from the scenario's clock and the last beat a key brought, so a key that lands late

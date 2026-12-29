@@ -73,16 +73,20 @@ func overProjects(name string, projects []cardProject, keys ...tea.KeyPressMsg) 
 	slices.SortFunc(fx.projectStore.groups, func(a, b project.Group) int {
 		return cmp.Compare(slices.Index(groups, a.Name), slices.Index(groups, b.Name))
 	})
-	fx.projectStore.projects = nil
-	for _, p := range projects {
-		dir := designedDir(p.place)
-		fx.projectStore.projects = append(fx.projectStore.projects, project.Project{
-			Path: dir, Name: project.DefaultName(dir), Group: p.group, LastUsed: fixtureNow.Add(-p.ago),
-		})
-	}
+	fx.projectStore.projects = projectsOf(projects)
 	fx.aliasEditor = fakeAliasEditor{aliases: map[string]string{"rl": designedDir("relay"), "hw": designedDir("harbour/web")}}
 	fx.captureKeys, fx.landsEveryRead = keys, true
 	return fx
+}
+
+// projectsOf are the projects as the store has them.
+func projectsOf(projects []cardProject) []project.Project {
+	stored := make([]project.Project, len(projects))
+	for i, p := range projects {
+		dir := designedDir(p.place)
+		stored[i] = project.Project{Path: dir, Name: project.DefaultName(dir), Group: p.group, LastUsed: fixtureNow.Add(-p.ago)}
+	}
+	return stored
 }
 
 func newSessionFixture() *Fixture { return overDesignedWorld("new-session", keyRune('n')) }

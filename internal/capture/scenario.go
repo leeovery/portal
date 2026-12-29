@@ -47,9 +47,8 @@ type act struct {
 	// restoredAt is when the restore lands: the world's sessions are listed
 	// from then on, and none before.
 	restoredAt time.Duration
-	// histories are the sessions' scrollback, by name, as the preview reads it, and
-	// resumes what an asleep one's resume command prints under it as it's opened.
-	histories, resumes map[string]string
+	// histories are the sessions' scrollback, by name, or what was saved of it.
+	histories map[string]string
 	// beats are those of the sessions whose agents go on by themselves, by name.
 	beats map[string][]beat
 }

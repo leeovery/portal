@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -248,40 +249,40 @@ func TestTheLoadingScenarioBringsBackOnlyTheEagerSessions(t *testing.T) {
 // A session a scenario opens is on the screen until Alt+D goes back to the picker,
 // on that session, which the opening woke, as a snooze puts it to sleep.
 func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
-	const snoozed = "move secrets out of the cluster"
 	altD := tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}
+	found := append(finding("docs"), keyEnter())
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
-		p.press(offset(1), keyDown, keyDown, keyDown, keyDown, keyDown, keyRune('z')) // Past a heading.
-		p.press(offset(2), append(finding("secrets"), keyEnter())...)
-		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ ⏾ ") {
+		p.press(offset(1), append(slices.Clone(found), keyRune('z'))...)
+		p.press(offset(2), append([]tea.KeyPressMsg{keyEsc}, found...)...)
+		if row := rowNaming(p.screen(), snoozed+" "); !strings.Contains(row, "▌ ⏾ ") {
 			t.Fatalf("snoozed and found, its row reads %q, want it asleep", row)
 		}
-		p.press(offset(3), keyEnter())
-		if screen := p.screen(); !strings.HasPrefix(screen, "> Move the secrets") || !strings.Contains(screen, "--resume secrets") {
-			t.Fatalf("opened, the screen is\n%s\nwant its scrollback, then its resume command", screen)
+		p.press(offset(6), keyEnter())
+		if screen := p.screen(); !strings.HasPrefix(screen, " ❯ Write up how we take a payment") {
+			t.Fatalf("opened, the screen is\n%s\nwant what was saved of it", screen)
 		}
-		p.press(offset(4), keyRune('q'), altD)
+		p.press(offset(8), keyRune('q'), altD)
 		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ · ") {
 			t.Errorf("back in the picker, its row reads %q, want the cursor on it, awake", row)
 		}
 		if p.quit {
 			t.Error("a key typed in the session quit the play")
 		}
-		p.press(offset(5), keyRune('q'))
+		p.press(offset(9), keyRune('q'))
 		if !p.quit {
 			t.Error("q in the picker it went back to doesn't quit")
 		}
 	})
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
-		p.press(offset(1), append(finding("secrets"), keyEnter())...)
+		p.press(offset(1), found...)
 		before := rowNaming(p.screen(), snoozed)
 		if !strings.Contains(before, "▌ ← ") {
 			t.Fatalf("found, its row reads %q, want it waiting", before)
 		}
 		p.press(offset(2), keyEnter())
-		p.press(offset(3), altD, keyEsc)
+		p.press(offset(2.1), altD, keyEsc)
 		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ ← ") {
 			t.Errorf("opened and left, its row reads %q, want it waiting still", row)
 		}
@@ -289,8 +290,8 @@ func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
 		p.press(offset(1), keyEnter())
-		if screen := p.screen(); !strings.Contains(screen, "Which do you want?") || strings.Contains(screen, "--resume") {
-			t.Errorf("one running opened, the screen is\n%s\nwant it as it is, no resume command run", screen)
+		if screen := p.screen(); !strings.Contains(screen, "Shall I fix the basket too?") {
+			t.Errorf("one running opened, the screen is\n%s\nwant it as it is", screen)
 		}
 		p.press(offset(2), tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 		if !p.quit {
@@ -316,7 +317,7 @@ func TestTheThemesScenarioPreviewsEachBuiltIn(t *testing.T) {
 		s := scenarioNamed(t, "themes")
 		var shown []string
 		walked(t, s, 250*time.Millisecond, func(_ time.Duration, p *player) {
-			slug := canvasSlug(t, p.model.View())
+			slug := canvasSlug(t, p.drawn)
 			if len(shown) == 0 || shown[len(shown)-1] != slug {
 				shown = append(shown, slug)
 			}
@@ -408,35 +409,26 @@ func redirected() []string {
 	return append([]string{"HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"}, xdg.Variables()...)
 }
 
-// No scenario reaches a terminal, a session, a spawn or a file: each seam that
-// would is left as a fixture leaves it, nil, and a scenario walked through, and
-// through every key that writes elsewhere, writes nothing where home and the
-// config resolve.
+// No scenario reaches a terminal, a session, a spawn or a file, in any of its acts: each
+// seam that would is left as a fixture leaves it, nil, and a scenario walked through, and
+// every key that writes elsewhere pressed on each act's list, writes nothing where home
+// and the config resolve.
 func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 	for _, s := range everyScenario(t) {
 		t.Run(s.Name, func(t *testing.T) {
-			deps := s.deps(s.world(), unplayed(s.act))
-			seams := map[string]any{
-				"Detector": deps.Detector, "Resolve": deps.Resolve, "SpawnExe": deps.SpawnExe, "AckChannel": deps.AckChannel,
-				"SpawnEnv": deps.SpawnEnv, "Presence": deps.Presence, "DirRunner": deps.DirRunner,
-				"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister,
-				"CreateFatal": deps.CreateFatal,
-			}
-			for name, seam := range seams {
-				if v := reflect.ValueOf(seam); v.IsValid() && !v.IsZero() {
-					t.Errorf("%s's %s is wired, want it nil", s.Name, name)
-				}
-			}
-
 			root := t.TempDir()
 			for _, name := range redirected() {
 				t.Setenv(name, filepath.Join(root, name))
 			}
-			synctest.Test(t, func(t *testing.T) {
-				p := walked(t, s, time.Second, func(time.Duration, *player) {})
-				p.press(readTape(t, s.Name).lastShownEnd(t), keyEsc, keyRune('k'), keyRune('y'), keyRune('r'), keyRune('z'), keyEnter(),
-					keyRune('s'), keyRune('t'), keyEnter(), keyRune('m'), keyRune('n'))
-			})
+			synctest.Test(t, func(t *testing.T) { walked(t, s, time.Second, func(time.Duration, *player) {}) })
+			for i, a := range s.acts() {
+				t.Run(fmt.Sprintf("act %d", i+1), func(t *testing.T) {
+					checkNoSeamReachesTheSystem(t, s.deps(a.world(), unplayed(a)))
+					alone := s
+					alone.act, alone.restart = a, nil
+					synctest.Test(t, func(t *testing.T) { pressEveryWritingKey(t, alone) })
+				})
+			}
 			if entries, err := os.ReadDir(root); err != nil || len(entries) > 0 {
 				t.Errorf("played, %s wrote %v (%v) where home and the config resolve, want nothing", s.Name, entries, err)
 			}
@@ -444,14 +436,60 @@ func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 	}
 }
 
+// checkNoSeamReachesTheSystem fails the test where a seam that would reach a terminal, a
+// session, a spawn or a file is wired.
+func checkNoSeamReachesTheSystem(t *testing.T, deps tui.Deps) {
+	t.Helper()
+	seams := map[string]any{
+		"Detector": deps.Detector, "Resolve": deps.Resolve, "SpawnExe": deps.SpawnExe, "AckChannel": deps.AckChannel,
+		"SpawnEnv": deps.SpawnEnv, "Presence": deps.Presence, "DirRunner": deps.DirRunner,
+		"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister,
+		"CreateFatal": deps.CreateFatal,
+	}
+	for name, seam := range seams {
+		if v := reflect.ValueOf(seam); v.IsValid() && !v.IsZero() {
+			t.Errorf("%s is wired, want it nil", name)
+		}
+	}
+}
+
+// pressEveryWritingKey presses, on the scenario's list, each key that in Portal writes
+// something, or starts it.
+func pressEveryWritingKey(t *testing.T, s Scenario) {
+	t.Helper()
+	p := playScenario(t, s, harnessSize)
+	p.until(s.restoredAt + 2*time.Second)
+	if screen := p.screen(); !strings.Contains(screen, "P O R T A L") {
+		t.Fatalf("the screen is\n%s\nwant the list, to press the keys on", screen)
+	}
+	p.press(s.restoredAt+3*time.Second, keySpace, keySpace, keyRune('k'), keyRune('y'), keyRune('r'), keyRune('z'), keyEnter(),
+		keyRune('z'), keyRune('s'), keyRune('t'), keyEnter(), keyEsc, keyRune('m'), keyEsc, keyRune('n'), keyEnter())
+	if p.scenarioModel().opened == nil {
+		t.Errorf("the last keys start no session: the screen is\n%s", p.screen())
+	}
+}
+
 // toolNames are the tools no demo may name: Portal's resume is generic.
 var toolNames = []string{"claude", "fable", "brewed", "codex", "cursor", "aider"}
+
+// screens are every screen the scenario has its sessions show, in each of its acts.
+func (s Scenario) screens() []string {
+	var screens []string
+	for _, a := range s.acts() {
+		screens = slices.AppendSeq(screens, maps.Values(a.histories))
+		for _, beats := range a.beats {
+			for _, b := range beats {
+				screens = append(screens, b.screen(10*time.Second, ""))
+			}
+		}
+	}
+	return screens
+}
 
 func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 	for _, s := range everyScenario(t) {
 		fx := s.world()
-		said := slices.Concat(slices.Collect(maps.Values(s.histories)), slices.Collect(maps.Values(s.resumes)))
-		said = append(said, s.Name)
+		said := append(s.screens(), s.Name)
 		for _, session := range fx.Lister.sessions {
 			said = append(said, session.Name, session.Label)
 			if !strings.HasPrefix(session.Dir, fixtureHome+"/") {

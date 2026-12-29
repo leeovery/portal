@@ -25,6 +25,9 @@ type player struct {
 	start time.Time
 	size  Size
 	model tea.Model
+	// drawn is what the last message delivered left on the screen: a program draws
+	// after a message, and at no other time.
+	drawn tea.View
 	// runs numbers the commands run, and quit is whether the model has quit,
 	// after which nothing more is delivered.
 	runs int
@@ -93,7 +96,7 @@ func (p *player) press(at time.Duration, keys ...tea.KeyPressMsg) {
 // screen is the model's screen as text, a line per row of the terminal, as a
 // golden frame's text keeps it.
 func (p *player) screen() string {
-	rows := strings.Split(p.model.View().Content, "\n")
+	rows := p.rows()
 	rows = rows[:min(len(rows), p.size.Height)]
 	for len(rows) < p.size.Height {
 		rows = append(rows, "")
@@ -103,7 +106,7 @@ func (p *player) screen() string {
 
 // rows are the model's screen's rows as drawn, escape codes and all.
 func (p *player) rows() []string {
-	return strings.Split(p.model.View().Content, "\n")
+	return strings.Split(p.drawn.Content, "\n")
 }
 
 // scenarioModel is the scenario's model as the play has left it.
@@ -153,7 +156,7 @@ func (p *player) deliver(msg tea.Msg) {
 		return
 	}
 	next, cmd := p.model.Update(msg)
-	p.model = next
+	p.model, p.drawn = next, next.View()
 	p.run(cmd)
 }
 

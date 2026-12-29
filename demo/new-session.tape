@@ -1,6 +1,5 @@
-# A still: the card that starts a session. capturetool runs the new-session
-# fixture (internal/capture/card_fixtures.go) live; its last frame is the art, as
-# testdata/vhs/frames draws the fixture.
+# A still: the card that starts a session. capturetool plays the portal-tour scenario
+# (internal/capture/portal_tour.go) as far as this; its last frame is the art.
 #
 # Record it, and make art/new-session.webp:
 #   demo/record.sh new-session
@@ -12,9 +11,9 @@ Set FontFamily "JetBrains Mono"
 Set FontSize 17
 Set LetterSpacing 0
 Set LineHeight 1
-# 108 × 44 cells of 10 × 22 px, and the margins about them.
-Set Width 1140
-Set Height 1012
+# 120 × 40 cells of 10 × 22 px, and the margins about them.
+Set Width 1260
+Set Height 924
 Set Padding 16
 Set CursorBlink false
 Set Framerate 30
@@ -23,19 +22,17 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture new-session"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --scenario portal-tour"
 Enter
 Wait+Screen /P O R T A L/
-# Reached by new-session's keys, typed while hidden.
+# The card, opened while hidden.
 Type "n"
-Sleep 500ms
+# Long enough for the last key's cap to fade.
+Sleep 2s
 Show
 
 Sleep 1s
 
 Hide
 Sleep 500ms
-Escape
-# A beat, past the escape timeout, so the q reads as its own key.
-Sleep 200ms
-Type "q"
+Ctrl+C

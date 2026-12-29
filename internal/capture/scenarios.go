@@ -14,8 +14,8 @@ func scenarios() []Scenario {
 	return []Scenario{
 		{Name: "loading", Size: harnessSize, act: act{world: loadingWorld, boot: loadingBoot(), restoredAt: offset(loadingCompletes)}},
 		agentsScenario(),
-		{Name: "portal-tour", Size: harnessSize, act: act{world: tourWorld, histories: demoHistories, resumes: demoResumes}},
-		{Name: "themes", Size: harnessSize, act: act{world: tourWorld, histories: demoHistories}, themes: previewingThemes},
+		tourScenario(),
+		themesScenario(),
 	}
 }
 
@@ -55,79 +55,4 @@ func eagerSessions() []tui.Session {
 		sessions = append(sessions, designedSession(s.place, s.label, being(agents.Shell, time.Duration(i)*time.Second), false))
 	}
 	return sessions
-}
-
-// tourWorld is the designed world with every project of the cards', opened by
-// state, no group hidden. demo/portal-tour.tape presses s at 2, by group; g at 4.5 for
-// the groups card, ⏎ at 6.5 to show harbour alone, and esc at 9 to show every group;
-// s at 9.5 and 10.5, most recent and by state again; ␣ at 12 to preview duplicate
-// invoices, and ↓ five times from 14.5 to move secrets out of the cluster's, ␣ at 17.5 back; z
-// at 18.5 to snooze that one; / at 21 to find it, ⏎ at 22.5 to open it, and Alt+D at
-// 25.5 back; n at 27 for a new session's card, a project typed in it, ⏎ at 29.5 to
-// start it, and Alt+D at 31 back; and hides at 33. Over the same world,
-// demo/themes.tape presses t to open the theme panel, arrows through the six
-// built-ins, each previewed as the cursor reaches it, and closes it with esc: Enter
-// would commit, through no persister.
-func tourWorld() *Fixture {
-	fx := overDesignedWorld("tour")
-	fx.projectStore.groups = designedProjects().groups
-	return fx
-}
-
-// demoHistories are the scenarios' sessions' scrollback, by name: a coding agent's
-// or a shell's, naming no tool.
-var demoHistories = map[string]string{
-	"duplicate invoices": `> Some customers are charged twice for one order. Find out why.
-
-● Read jobs/invoice.go
-● Read jobs/retry.go
-
-Found it. When the mailer times out, the retry writes the
-invoice again, though the first was saved already.
-
-Two ways to fix it:
-
-  1. Give each invoice a key, and skip one already written
-  2. Ask the mailer first whether it was sent
-
-Which do you want?
-`,
-	"new look for settings": `> Try the settings page as one column.
-
-● Edit src/settings/Page.tsx
-● Edit src/settings/page.css
-
-It's one column from 600 pixels down. The save button can
-stay at the foot, or follow you as you scroll.
-
-Which do you want?
-`,
-	"checkout on small screens": `> The pay button is off the screen on a small phone.
-
-● Read src/checkout/Total.tsx
-● Edit src/checkout/total.css
-
-It fits from 320 pixels up now.
-
-Shall I check the basket page too?
-`,
-	"move secrets out of the cluster": `> Move the secrets out of the cluster and into the store.
-
-● Edit deploy/api.yaml
-● Edit deploy/worker.yaml
-● Run make check
-  41 passed
-
-Done. Both services read all nine secrets from the store.
-Nothing is deployed yet.
-`,
-}
-
-// demoResumes are what a session's resume command prints as it comes back.
-var demoResumes = map[string]string{
-	"move secrets out of the cluster": `
-$ agent --resume secrets
-Back where we were: ready to deploy when you are.
-
-> `,
 }

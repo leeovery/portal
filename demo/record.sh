@@ -11,7 +11,7 @@
 # word, so a run that leaves none newer than its start fails here.
 #
 # Usage:  demo/record.sh                        every tape
-#         demo/record.sh portal-agents loading    the tapes named
+#         demo/record.sh portal-agents loading  the tapes named
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

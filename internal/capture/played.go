@@ -72,25 +72,24 @@ type openedSession struct {
 	script       *script
 }
 
-// opened is the session the picker has just picked: its scrollback, and what its
-// resume command prints if it was asleep, or a shell's prompt for one that has none.
+// opened is the session the picker has just picked: its scrollback, or a shell's prompt
+// for one that has none.
 // It is awake from now on, and on no terminal but this.
 func (st *stage) opened(name string) *openedSession {
 	screen, ok := st.histories[name]
+	script := st.scripts[name]
 	st.sessions.change(name, func(session *tui.Session) {
 		if !ok {
-			screen = "~" + strings.TrimPrefix(session.Dir, fixtureHome) + " $ "
+			screen = "~" + strings.TrimPrefix(session.Dir, fixtureHome) + " $ " + blockCursor
 		}
 		if session.Asleep {
-			screen += st.resumes[name]
 			session.Asleep, session.Doing = false, being(agents.Idle, 0)
+			if script != nil {
+				script.hears(wakes, "")
+			}
 		}
 		session.Attached = false
 	})
-	script := st.scripts[name]
-	if script != nil {
-		script.hears(opens, "")
-	}
 	return &openedSession{name: name, screen: screen, script: script}
 }
 
