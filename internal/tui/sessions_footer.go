@@ -97,10 +97,15 @@ func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
 	return slices.Insert(dropKeymapKey(entries, openKeyGlyph), 0, keymapEntry{Key: openKeyGlyph, Action: does})
 }
 
-// worksHere reports whether e does anything of use on the line under the cursor.
+// worksHere reports whether e does anything of use on the line under the cursor. An
+// open preview closes from any but a heading, on no line at all too.
 func (m Model) worksHere(e keymapEntry) bool {
-	if e.Key == hideKey {
+	switch {
+	case e.Key == hideKey:
 		return m.hides(m.highlighted()) != ""
+	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
+		_, onHeading := m.highlighted().(HeadingItem)
+		return !onHeading
 	}
 	if !e.OfSession {
 		return true

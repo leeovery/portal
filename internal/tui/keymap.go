@@ -48,7 +48,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move selection"},
 		{Key: "^↑/↓", Action: "page", HelpAction: "Next / prev page, or the preview's"},
 		{Key: openKeyGlyph, Action: "attach", HelpAction: "Open / attach session, fold a heading", OfSession: true},
-		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Preview scrollback", OfSession: true},
+		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Preview scrollback, fold a heading", OfSession: true},
 		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview, Home/End to its ends"},
 		{Key: "PgUp/PgDn", Action: "page preview", HelpAction: "Page the preview: b/f too, u/d by half"},
 		{Key: "s", Action: "switch view", HelpAction: "Switch view — all / state / group / recent"},

@@ -343,7 +343,8 @@ func (m Model) handleListEnter() (tea.Model, tea.Cmd) {
 }
 
 // handleListSpace folds or opens a heading, in a pick too, and otherwise opens the
-// preview or closes it.
+// preview or closes it. That closing rests as well, since the key may have been meant
+// for a heading that has just gone.
 func (m Model) handleListSpace() (tea.Model, tea.Cmd) {
 	if m.keysRest() {
 		return m, nil

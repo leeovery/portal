@@ -316,7 +316,7 @@ A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it,
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.
 - One that has ended renders `(session gone)`.
-- A heading, once you move to one, renders `(no session here)`.
+- A heading renders `(no session here)`.
 
 Each stays only until there is something to show. The preview keeps reading, so a session that comes back to life shows in it. A read that fails once the preview shows the session leaves what it shows as it was, with two exceptions:
 

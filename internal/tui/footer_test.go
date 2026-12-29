@@ -206,6 +206,12 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 		{"a state's", 108, stateAsleep.line(), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
 		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide"},
 		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "↑↓ navigate · ⏎ open · esc cancel"},
+		{"every group hidden, the preview open", 108, lineID{}, func(m *Model) {
+			m.preview.open(true)
+			m.sessions = without(m.sessions, "spare")
+			m.catalog = m.catalog.GroupHidden("acme", true)
+			m.rebuildSessionList()
+		}, "/ filter · ␣ close preview · s switch view · n new · t theme · g groups"},
 		{"in a pick, the preview open", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true; m.preview.open(true) }, "↑↓ navigate · ⏎ open · esc close preview"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

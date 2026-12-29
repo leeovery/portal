@@ -158,7 +158,7 @@ func TestHelpModalContent(t *testing.T) {
 			"Move selection",
 			"Next / prev page, or the preview's",
 			"Open / attach session, fold a heading",
-			"Preview scrollback",
+			"Preview scrollback, fold a heading",
 			"Scroll the preview",
 			"Scroll the preview, Home/End to its ends", "Page the preview: b/f too, u/d by half",
 			"Switch view — all / state / group / recent",
@@ -185,7 +185,7 @@ func TestHelpModalContent(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
 		view := m.viewSessionList()
-		if !strings.Contains(view, "Preview scrollback") {
+		if !strings.Contains(view, "Preview scrollback, fold a heading") {
 			t.Errorf("Sessions help must include the footer-core space/preview key; missing in:\n%s", view)
 		}
 		if !strings.Contains(view, "␣") {
