@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-29
+
+Snooze or kill several sessions at once from the picker.
+
+✨ Added
+- Snooze or kill every picked session with `z` or `k` — several are confirmed in a single prompt that lists them.
+- `portal open --resuming <word>` and `portal start --resuming <word>` open the session whose resume command contains that exact word, such as a conversation ID.
+
+🔧 Changed
+- Picking is easier to follow — every session gets a checkbox, picked names and page rules are highlighted, and the footer shows how many sessions open, snooze and kill would act on.
+- `m` now lets you pick sessions on any terminal, and where Portal can't open new windows only opening two or more at once is refused.
+- The highlighted row is shown by its background tint alone, keeping its left bar only without colour or where the tint would be too faint to see.
+
+🐛 Fixed
+- Confirming a kill in the picker for a sleeping session that has since woken now asks again instead of killing the running session.
+- `portal start` now refuses an empty value for `-s`, `-p`, `-a` or `-z`, so `-p ""` no longer creates a session in the current folder.
+- A picker left open no longer keeps using more memory as projects are read or saved.
+- When the list empties while you're picking sessions, the footer now shows `Esc` to get out.
+
 ## [2.3.1] - 2026-12-29
 
 🔧 Changed
