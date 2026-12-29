@@ -1,4 +1,4 @@
-// Portal is a Go CLI that provides an interactive session picker for zmx.
+// Portal is the agent-aware session manager for your terminal, a Go CLI over zmx.
 package main
 
 import (

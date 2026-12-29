@@ -134,7 +134,7 @@ func (d BootstrapDeps) owed(ctx context.Context) bootstrap.Runner {
 
 var rootCmd = &cobra.Command{
 	Use:   "portal",
-	Short: "An interactive session picker for zmx",
+	Short: "The agent-aware session manager for your terminal",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		// Cobra's own check of these comes only after this hook, which may
 		// bootstrap.
