@@ -45,6 +45,8 @@ type Fixture struct {
 	// stop is the sessions' last stop, which the list tells of until it's
 	// answered.
 	stop tui.Stop
+	// asOf is when it's drawn, fixtureNow unless it says another time.
+	asOf time.Time
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
@@ -128,7 +130,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ProjectStore:  store,
 		GroupEditor:   store,
 		StopKeeper:    &fakeStopKeeper{stop: f.stop},
-		AgesAsOf:      fixtureClock,
+		AgesAsOf:      func() time.Time { return cmp.Or(f.asOf, fixtureNow) },
 		Folds:         f.folds,
 		ProjectEditor: f.projectEditor,
 		AliasEditor:   f.aliasEditor,
@@ -844,10 +846,9 @@ func themePanelConstantPreviewingFixture() *Fixture {
 	return fx
 }
 
-// The README's still of the panel: the six built-ins alone, the constant
-// tokyo-night marked and under the cursor, so the theme the panel previews is
-// the frames' own and the still is the truth. Capture with `--theme
-// tokyo-night`.
+// The panel as it opens: the six built-ins alone, the constant tokyo-night marked
+// and under the cursor, so the theme the panel previews is the frames' own. Capture
+// with `--theme tokyo-night`.
 func themePanelOpenFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "theme-panel-open"

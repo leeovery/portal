@@ -190,7 +190,7 @@ func TestKeycapsFollowTheCanvasThePanelPreviews(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "themes"), harnessSize)
 		p.press(offset(1), keyRune('t'))
 		p.press(offset(2), keyUp, keyUp, keyUp)
-		if slug := canvasSlug(t, p.model.View()); slug != "horizon" {
+		if slug := canvasSlug(t, p.drawn); slug != "horizon" {
 			t.Fatalf("three rows up the panel, the screen is drawn in %s, want horizon previewed", slug)
 		}
 		caps := p.rows()[0]

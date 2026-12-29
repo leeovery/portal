@@ -26,6 +26,41 @@ import (
 type shows struct {
 	says, not    []string
 	frame, theme string
+	// under are sessions each on the row right under the one before.
+	under []string
+	page  page
+}
+
+// page is the whole of a still's screen, which has no golden frame: its title and its
+// footer, each a row as it reads between its borders, and how many sessions or projects it
+// lists. The zero page holds it to nothing.
+type page struct {
+	title, footer string
+	lists         int
+}
+
+var (
+	// listedRow is a row of a session's on the list, or a project's on the card.
+	listedRow = regexp.MustCompile(`(?m)^  [▌ ] [?←⠋·›$⏾] |│ [▌ ] .*~/`)
+	// bandRow is a notice's: what is highlighted without a session's mark.
+	bandRow = regexp.MustCompile(`(?m)^  ▌ [^?←⠋·›$⏾]`)
+)
+
+func (want page) check(t *testing.T, screen string) {
+	t.Helper()
+	if want == (page{}) {
+		return
+	}
+	var rows []string
+	for row := range strings.Lines(screen) {
+		rows = append(rows, strings.Trim(strings.Join(strings.Fields(row), " "), "│ "))
+	}
+	if !slices.Contains(rows, want.title) || !slices.Contains(rows, want.footer) {
+		t.Errorf("it shows\n%s\nwant a row that reads %q, and one that reads %q", screen, want.title, want.footer)
+	}
+	if lists := len(listedRow.FindAllString(screen, -1)); lists != want.lists || bandRow.MatchString(screen) {
+		t.Errorf("it shows\n%s\nwant %d listed, not %d, and no band", screen, want.lists, lists)
+	}
 }
 
 // checkpoint is what a tape's screen shows, a moment into its play.
@@ -69,56 +104,93 @@ func fixtureIn(name string) launch {
 // moment. A tape's keys are read from the tape itself; these are the screens
 // they lead to.
 var held = map[string]holding{
-	"portal-cold": {
-		plays: scenarioIn("portal-cold"),
+	"portal-agents": {
+		plays: scenarioIn("portal-agents"),
 		checkpoints: []checkpoint{
-			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "3 running"}}},
-			{at: 3.5, shows: shows{says: []string{"3 running · 40 asleep", "This Mac restarted at 08:12", "ASLEEP  40", "▌ ⏾ duplicate invoices"}, not: []string{"Restoring sessions"}}},
-			{at: 5.5, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}, not: []string{"agent --resume"}}},
+			{at: 1.5, shows: shows{says: []string{"ASKING  1", "WORKING  4", "▌ " + firstSpun + " api-Hq8sWd", "11 running · 7 asleep"}}},
+			{at: 3.25, shows: shows{says: []string{"ASKING  2", "WORKING  3", "▌ ? api-Hq8sWd"}, not: []string{"◉ preview"}}},
+			{at: 5.25, shows: shows{says: []string{"─ ◉ preview api-Hq8sWd", "Which fix do you want?", "❯ 1. Give each invoice a key"}}},
+			{at: 7.25, shows: shows{says: []string{"Which fix do you want?", "2. Ask the mailer first"}, not: []string{"P O R T A L"}}},
+			{at: 8.7, shows: shows{says: []string{"Working…"}, not: []string{"Which fix do you want?", "Edit"}}},
+			{at: 9.55, shows: shows{says: []string{"42 - return w.store.Insert", "42 + inv.Key", "Working…"}, not: []string{"go test"}}},
+			{at: 11.2, shows: shows{says: []string{"Running the tests… 1s"}, not: []string{"tests passed"}}},
+			{at: 12.5, shows: shows{says: []string{"WORKING  4", "▌ " + firstSpun + " api-Hq8sWd", "◉ preview api-Hq8sWd", "Running the tests… 2s"}}},
+			{at: 14.2, shows: shows{says: []string{"WAITING  4", "▌ ← api-Hq8sWd", "23 tests passed", "The tests pass."}}},
+			{at: 15.25, shows: shows{not: []string{"P O R T A L", "$", "❯"}}},
+			{at: 15.85, shows: shows{says: []string{"Last login:", "\n~ $\n"}, not: []string{"P O R T A L"}}},
+			{at: 17.18, shows: shows{says: []string{"✓   Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions"}}},
+			{at: 18.9, shows: shows{says: []string{"This Mac restarted at 12:03. Everything is asleep until you open it.", "18 asleep", "ASLEEP  18", "▌ ⏾ api-2kVnPz"}, not: []string{"running", "WORKING"}}},
+			{at: 20.65, shows: shows{says: []string{"▌ ⏾ api-Hq8sWd", "◉ preview api-Hq8sWd", "The tests pass."}}},
+			{at: 21.4, shows: shows{says: []string{"Some customers are charged twice", "The tests pass."}, not: []string{"P O R T A L", "resume"}}},
+			{at: 22.2, shows: shows{says: []string{"Some customers are charged twice", "The tests pass."}, not: []string{"P O R T A L", "resume"}}},
 		},
-		ends: shows{says: []string{"Which do you want?", "$ agent --resume invoices"}, not: []string{"P O R T A L"}},
+		ends: shows{says: []string{"❯ Good. Open a pull request.", "Pushing the branch… 2s"}, not: []string{"P O R T A L"}},
 	},
 	"portal-tour": {
 		plays: scenarioIn("portal-tour"),
 		checkpoints: []checkpoint{
-			{at: 1, shows: shows{says: []string{"ASKING  3", "WAITING  4", "▌ ? duplicate invoices", "16 running · 24 asleep"}}},
-			{at: 4, shows: shows{says: []string{"▼ HARBOUR  14", "▼ LUMEN  3", "⏾ cost alert overnight", "▌ ? duplicate invoices"}, not: []string{"ASKING"}}},
-			{at: 5.75, shows: shows{says: []string{"all groups", "▌ harbour", "⏎ show only this"}}},
-			{at: 8.5, shows: shows{says: []string{"Showing harbour only.", "▌ ? duplicate invoices"}, not: []string{"▼ LUMEN", "▼ ORCHARD"}}},
-			{at: 10.1, shows: shows{says: []string{firstSpun + " shape the importer", "▌ ? duplicate invoices"}, not: []string{"ASKING", "HARBOUR"}}},
-			{at: 11.5, shows: shows{says: []string{"ASKING  3", "▌ ? duplicate invoices"}}},
-			{at: 14, shows: shows{says: []string{"─ ◉ preview duplicate invoices", "Which do you want?"}}},
-			{at: 16.5, shows: shows{says: []string{"─ ◉ preview move secrets out of the cluster", "41 passed"}}},
-			{at: 18, shows: shows{says: []string{"▌ ← move secrets out of the cluster"}, not: []string{"─ ◉ preview"}}},
-			{at: 19.75, shows: shows{says: []string{"Snoozed move secrets out of the cluster. Open it to bring it back.", "▌ ← why messages arrive twice", "15 running · 25 asleep"}}},
-			{at: 22.5, shows: shows{says: []string{"/ secrets", "2 of 40", "▌ ⏾ move secrets out of the cluster"}}},
-			{at: 23.5, shows: shows{says: []string{"41 passed", "$ agent --resume secrets"}, not: []string{"P O R T A L"}}},
-			{at: 26, shows: shows{says: []string{"▌ · move secrets out of the cluster", "16 running · 24 asleep"}}},
-			{at: 29, shows: shows{says: []string{"Start a new session", "/ web", "▌ web           harbour"}}},
-			{at: 30.4, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
+			{at: 1, shows: shows{says: []string{"ASKING  1", "WAITING  3", "ASLEEP  8", "▌ ? shop-q7KpVe", "11 running · 8 asleep"}}},
+			{at: 4, shows: shows{says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe"}, not: []string{"ASKING"}}},
+			{at: 5.75, shows: shows{says: []string{"all groups", "▌ orchard", "⏎ show only this"}}},
+			{at: 8.25, shows: shows{says: []string{"Showing orchard only.", "▌ ? shop-q7KpVe"}, not: []string{"▼ LUMEN", "▼ HARBOUR"}}},
+			{at: 10.75, shows: shows{under: []string{"search-9cRjXa", "shop-q7KpVe", "api-Hq8sWd"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 12, shows: shows{under: []string{"search-9cRjXa", "shop-q7KpVe", "tessera-Jd6RwQ"}, not: []string{"ASKING", "HARBOUR"}}},
+			{at: 13.1, shows: shows{says: []string{"ASKING  1", "▌ ? shop-q7KpVe"}}},
+			{at: 14.6, shows: shows{says: []string{"─ ◉ preview shop-q7KpVe", "Shall I fix the basket too?"}}},
+			{at: 17.4, shows: shows{says: []string{"─ ◉ preview api-Rf4TmZ", "31 tests passed"}}},
+			{at: 18.6, shows: shows{says: []string{"─ ◉ preview docs-2nVbLw", "Refunds aren't in it yet."}}},
+			{at: 19.5, shows: shows{says: []string{"▌ ← docs-2nVbLw"}, not: []string{"─ ◉ preview"}}},
+			{at: 22, shows: shows{says: []string{"Snoozed docs-2nVbLw. Open it to bring it back.", "▌ ← refund emails", "10 running · 9 asleep"}}},
+			{at: 23.7, shows: shows{says: []string{"/ docs-2", "1 of 19", "⏾ docs-2nVbLw"}}},
+			{at: 25.1, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
+			{at: 26.8, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
+			{at: 28.25, shows: shows{says: []string{"▌ · docs-2nVbLw", "11 running · 8 asleep"}}},
+			{at: 30.9, shows: shows{says: []string{"Start a new session", "/ web", "▌ web "}}},
+			{at: 32.25, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
 		},
-		ends: shows{says: []string{"▌ $ web-x7Kd9a", "17 running · 24 asleep"}, not: []string{"Start a new session"}},
+		ends: shows{says: []string{"▌ $ web-x7Kd9a", "12 running · 8 asleep"}, not: []string{"Start a new session"}},
 	},
 	"themes": {
 		plays: scenarioIn("themes"),
 		checkpoints: []checkpoint{
-			{at: 0.5, shows: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
+			{at: 0.5, shows: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
 			{at: 1.5, shows: shows{says: []string{"│ Themes", "▌ tokyo-night "}, theme: "tokyo-night"}},
 			{at: 2.4, shows: shows{says: []string{"▌ nord-wave"}, theme: "nord-wave"}},
 			{at: 4.8, shows: shows{says: []string{"▌ gitlab-dark-grey"}, theme: "gitlab-dark-grey"}},
 			{at: 9, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
 		},
-		ends: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
+		ends: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
-	"loading":           {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
-	"sessions-by-group": {plays: fixtureIn("sessions-by-group")},
-	"preview":           {plays: fixtureIn("preview-beside-tablet")},
-	"help-modal":        {plays: fixtureIn("sessions-help")},
-	"edit-project":      {plays: fixtureIn("project-card")},
-	"filtering":         {plays: fixtureIn("sessions-finding")},
-	"new-session":       {plays: fixtureIn("new-session")},
-	"theme-panel":       {plays: fixtureIn("theme-panel-open")},
+	"loading":    {plays: scenarioIn("loading"), ends: shows{frame: "loading-screen"}},
+	"help-modal": {plays: fixtureIn("sessions-help")},
+	"sessions-by-group": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe"},
+		page: page{title: header + " 11 running · 8 asleep", footer: "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · g groups · … ? help", lists: 19},
+	}},
+	"preview": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"▌ ? shop-q7KpVe", "─ ◉ preview shop-q7KpVe", "? asking", "Shall I fix the basket too?", "❯ 1. Yes, the same way"},
+		page: page{title: header + " 11 running · 8 asleep", footer: "⏎ attach · / filter · ␣ close preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help", lists: 19},
+	}},
+	"filtering": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"/ harbour", "11 of 19", "⏾ harbour photos", "⏾ api-2kVnPz", firstSpun + " api-Hq8sWd", "← docs-2nVbLw", "· infra-Lw5uNe", "› web-Ks2dVf"},
+		page: page{title: "P O R T A L ▌ / harbour█ 11 of 19", footer: "type to filter · ↵ / ↓ browse results · esc clear", lists: 11},
+	}},
+	"new-session": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"▌ api", "you're here", "~/Code/lumen/search", "~/Code/relay", "▼ 2 more"},
+		page: page{title: "Start a new session", footer: "⏎ start ↑↓ move ⇥ edit project esc back", lists: 14},
+	}},
+	"edit-project": {plays: scenarioIn("portal-tour"), ends: shows{
+		says: []string{"│ rl │", "harbour", "orchard", "Set on this project."},
+		page: page{title: "Edit project relay", footer: "←→ choose f use its folder ⇥ next field esc close"},
+	}},
+	"theme-panel": {plays: scenarioIn("themes"), ends: shows{
+		says: []string{"│ Themes", "▌ tokyo-night ", "gitlab-dark-grey", "? shop-q7KpVe"}, theme: "tokyo-night",
+		page: page{title: header, footer: "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups│ esc close", lists: 19},
+	}},
 }
+
+// header is the list's first row, but for what it counts.
+const header = "P O R T A L ▌ all by state by group most recent"
 
 // heldTape is the named tape and what it's held to.
 func heldTape(t *testing.T, name string) (tape, holding) {
@@ -254,13 +326,19 @@ func (want shows) check(t *testing.T, at time.Duration, p *player) {
 			t.Errorf("%s in, it shows\n%s\nwant no %q", at, screen, not)
 		}
 	}
+	for i, name := range want.under[min(1, len(want.under)):] {
+		if _, below, _ := strings.Cut(screen, rowNaming(screen, want.under[i])+"\n"); !strings.HasPrefix(below, rowNaming(screen, name)) {
+			t.Errorf("%s in, it shows\n%s\nwant %s right under %s", at, screen, name, want.under[i])
+		}
+	}
+	want.page.check(t, screen)
 	if want.frame != "" {
 		if frame := frameText(t, want.frame); screen != frame {
 			t.Errorf("%s in, it shows\n%s\nwant %s's frame\n%s", at, screen, want.frame, frame)
 		}
 	}
 	if want.theme != "" {
-		if shown := canvasSlug(t, p.model.View()); shown != want.theme {
+		if shown := canvasSlug(t, p.drawn); shown != want.theme {
 			t.Errorf("%s in, it's drawn in %s, want %s", at, shown, want.theme)
 		}
 	}
@@ -467,8 +545,8 @@ func TestRecordShListsOnlyTapesThatExist(t *testing.T) {
 		switch l := readTape(t, name).launched(t); {
 		case l.kind == "fixture" && !still:
 			t.Errorf("demo/%s.tape runs a fixture, which plays nothing in time, but record.sh makes a clip of it", name)
-		case l.kind == "scenario" && still && held[name].ends.frame == "":
-			t.Errorf("demo/%s.tape is a still of a scenario, but its art is held to no golden frame", name)
+		case l.kind == "scenario" && still && held[name].ends.frame == "" && held[name].ends.page == (page{}):
+			t.Errorf("demo/%s.tape is a still of a scenario, but its art is held to neither a golden frame nor a page", name)
 		}
 	}
 }
@@ -588,6 +666,23 @@ func TestEachFixtureStillShowsItsFixturesFrame(t *testing.T) {
 	}
 }
 
+// A still shows no keycap of the keys that reached its screen.
+func TestNoStillShowsAKeycap(t *testing.T) {
+	for _, name := range stillsListed(t) {
+		tp := readTape(t, name)
+		if tp.launched(t).kind != "scenario" {
+			continue
+		}
+		synctest.Test(t, func(t *testing.T) {
+			playedTape(t, tp, []time.Duration{tp.lastShownEnd(t)}, func(at time.Duration, p *player) {
+				if m := p.scenarioModel(); len(m.typed.shown(m.now())) > 0 {
+					t.Errorf("demo/%s.tape still shows %q as its art is taken, %s in", name, m.typed.keys, at)
+				}
+			}, nil)
+		})
+	}
+}
+
 // quarterSecond is how far a checkpoint sits from any key or cue: a recording
 // starts its clock when vhs sees the program's first screen, a little after the
 // program's own, and its keys land a little late, so a screen checked so close
@@ -609,8 +704,8 @@ var tightCheckpoints = map[string]tightWindow{
 
 // changesOf are the moments the tape's screen changes but for what its
 // program does of itself, by what changes it: each key it presses; and where
-// it plays a scenario, each of its cues, its restore, and each run of keys'
-// keycaps fading.
+// it plays a scenario, each of its cues, its restore, each beat of its scripts, its
+// restart, and each run of keys' keycaps fading.
 func changesOf(t *testing.T, tp tape) map[time.Duration]string {
 	t.Helper()
 	changes := map[time.Duration]string{}
@@ -621,17 +716,53 @@ func changesOf(t *testing.T, tp tape) map[time.Duration]string {
 	if l.kind != "scenario" {
 		return changes
 	}
-	s := scenarioNamed(t, l.name)
-	for _, c := range s.boot {
-		changes[c.at] = fmt.Sprintf("the cue %T", c.msg)
-	}
-	changes[s.restoredAt] = "the restore"
+	maps.Copy(changes, cuesPlayed(t, tp))
 	for i, k := range tp.keys {
 		if fades := k.at + typedFor; i == len(tp.keys)-1 || tp.keys[i+1].at >= fades {
 			changes[fades] = "the keycaps fading after " + keyName(k.key)
 		}
 	}
 	return changes
+}
+
+// cuesPlayed are the moments the tape's scenario changes the screen of itself, by what
+// changes it, found by playing it, since those after a key, or a restart, hang on when
+// that comes.
+func cuesPlayed(t *testing.T, tp tape) map[time.Duration]string {
+	t.Helper()
+	const step = 50 * time.Millisecond
+	cues := map[time.Duration]string{}
+	var steps []time.Duration
+	for at := time.Duration(0); at <= tp.lastShownEnd(t); at += step {
+		steps = append(steps, at)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		var on *stage
+		beats := map[string]int{}
+		black := false
+		playedTape(t, tp, steps, func(at time.Duration, p *player) {
+			m := p.scenarioModel()
+			if m.stage != on {
+				on = m.stage
+				begun := at - on.elapsed()
+				for _, c := range on.boot {
+					cues[begun+c.at] = fmt.Sprintf("the cue %T", c.msg)
+				}
+				cues[begun+on.restoredAt] = "the restore"
+				clear(beats)
+			}
+			for name, script := range on.scripts {
+				if i, into := script.current(); i != beats[name] {
+					beats[name], cues[at-into] = i, fmt.Sprintf("the beat %d of %s", i+1, name)
+				}
+			}
+			if is := m.blackedOut(); is != black {
+				black = is
+				cues[at] = "the restart"
+			}
+		}, nil)
+	})
+	return cues
 }
 
 func TestNoCheckpointSitsWithinAQuarterSecondOfAKeyOrCue(t *testing.T) {

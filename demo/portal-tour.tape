@@ -1,11 +1,11 @@
 # The README's tour: the list in each order, one group shown alone, the preview
 # beside the list, a session snoozed, found and opened again, and one started from
-# the card. capturetool plays the portal-tour scenario (internal/capture/scenarios.go)
+# the card. capturetool plays the portal-tour scenario (internal/capture/portal_tour.go)
 # through the real picker, in real time, with every seam faked; a session it opens is
 # a screen of the scenario's own.
 #
-# Forty sessions in the groups harbour, lumen, orchard and personal, opened by
-# state, for 33 seconds. The comments below name each beat as it comes.
+# The sessions are the lead clip's, and one more. The comments below name each beat as it
+# comes.
 #
 # Record it, and make art/portal-tour.webp and art/portal-tour.mp4:
 #   demo/record.sh portal-tour
@@ -40,30 +40,32 @@ Sleep 2450ms
 Type "g"
 Sleep 1950ms
 Enter
-Sleep 2450ms
+Sleep 2150ms
 Escape
-Sleep 450ms
-# Most recent, then past every session by name to by state again.
-Type "s"
 Sleep 950ms
+# Most recent, then all by name, and by state again.
 Type "s"
-Sleep 400ms
+Sleep 1450ms
+Type "s"
+Sleep 1250ms
 Type "s"
 Sleep 1050ms
-# The preview, of one that asks something and one that waits for a reply.
+# The preview, of one that asks something, then of two that wait for a reply.
 Space
 Sleep 2450ms
-Down@320ms 5
-Sleep 1400ms
+Down@200ms 2
+Sleep 1300ms
+Down
+Sleep 1150ms
 Space
 Sleep 950ms
-# Snoozed, found again, and opened.
+# The last snoozed, found again, and opened, its conversation back.
 Type "z"
 Sleep 2450ms
 Type "/"
 Sleep 200ms
-Type "secrets"
-Sleep 500ms
+Type@100ms "docs-2"
+Sleep 700ms
 Enter
 Sleep 700ms
 Enter

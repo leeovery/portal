@@ -10,4 +10,5 @@ The user's guide, a page for each subject:
 - [Configuration](configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy
 - [Themes](theming.md): choosing one, writing your own, and the light and dark pair
 - [Custom terminals](custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
+- [Coming from an older version](upgrading.md): what changed since 1.1.5, and the tmux version
 - [Troubleshooting](troubleshooting.md): sessions that don't come back, marks that are wrong, `xctl doctor`, the messages Portal gives as it starts, and the logs

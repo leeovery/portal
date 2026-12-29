@@ -12,17 +12,32 @@ import (
 )
 
 // Scenario is a stretch of the picker's life, scripted to play in real time, as
-// capturetool's --scenario plays it for the README's demos: a fixture's world;
-// the bootstrap a cold start streams to the loading page, each step at its
-// offset from the start; and the moment its restore lands, from which the
-// world's sessions are listed; on a terminal of a size, in a theme. It plays the
-// same way every time: what it shows is set by its cues and the keys pressed,
+// capturetool's --scenario plays it for the README's demos: an act, and where the Mac
+// restarts under it, the act after that; on a terminal of a size, in a theme. It plays
+// the same way every time: what it shows is set by its cues and the keys pressed,
 // and by nothing else.
 type Scenario struct {
 	// Name is what capturetool's --scenario calls it.
 	Name string
 	// Size is the terminal it's made for.
 	Size Size
+	act
+	// restart, where set, is what cuts the act short, and the one after it.
+	restart *restart
+	// themes, where set, is the theme panel's source and the keys it opens on,
+	// for the palette the scenario is drawn in; the world's otherwise.
+	themes func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys)
+	// theme is what it's drawn in: the frames' theme unless InTheme says
+	// otherwise.
+	theme theme.Theme
+	// colourless draws it without colour, as NO_COLOR asks.
+	colourless bool
+}
+
+// act is what one run of Portal plays over: a fixture's world; the bootstrap a cold
+// start streams to the loading page, each step at its offset from the act's start; and
+// the moment its restore lands, from which the world's sessions are listed.
+type act struct {
 	// world is the fixture it plays over: its sessions, the projects and the
 	// mode the picker opens in.
 	world func() *Fixture
@@ -32,17 +47,19 @@ type Scenario struct {
 	// restoredAt is when the restore lands: the world's sessions are listed
 	// from then on, and none before.
 	restoredAt time.Duration
-	// histories are the sessions' scrollback, by name, as the preview reads it, and
-	// resumes what an asleep one's resume command prints under it as it's opened.
-	histories, resumes map[string]string
-	// themes, where set, is the theme panel's source and the keys it opens on,
-	// for the palette the scenario is drawn in; the world's otherwise.
-	themes func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys)
-	// theme is what it's drawn in: the frames' theme unless InTheme says
-	// otherwise.
-	theme theme.Theme
-	// colourless draws it without colour, as NO_COLOR asks.
-	colourless bool
+	// histories are the sessions' scrollback, by name, or what was saved of it.
+	histories map[string]string
+	// beats are those of the sessions whose agents go on by themselves, by name.
+	beats map[string][]beat
+}
+
+// restart is the Mac restarting at its offset from the scenario's start, whatever is
+// on the screen: then a new terminal, whose shell says greeting, and the act that
+// begins as Portal is run in it.
+type restart struct {
+	at       time.Duration
+	greeting string
+	then     act
 }
 
 // InTheme is the scenario drawn in t.
@@ -85,23 +102,25 @@ func ScenarioNamed(name string) (Scenario, error) {
 	return all[i].InTheme(th), nil
 }
 
-// deps are the seams the picker plays the scenario over, the world's fixture's
-// but for what the scenario times, elapsed saying how long it has played: its
-// listings either side of the restore, its bootstrap, its scrollback and any
-// theme source of its own; and for what lets a session be snoozed, opened and
-// started in sessions, the world's as the scenario leaves them. The world's other
-// seams stay as a fixture leaves them, so nothing a scenario does reaches a
-// terminal, a session or a file.
-func (s Scenario) deps(fx *Fixture, sessions *fakeLister, elapsed func() time.Duration) tui.Deps {
+// deps are the seams the picker plays the act on st over, the world's fixture's
+// but for what the act times: its listings either side of the restore, its bootstrap,
+// its scrollback, what its scripted sessions do and any theme source of the scenario's
+// own; and for what lets a session be snoozed, opened and started among st's, the
+// world's as the act leaves them. The world's other seams stay as a fixture leaves
+// them, so nothing a scenario does reaches a terminal, a session or a file.
+func (s Scenario) deps(fx *Fixture, st *stage) tui.Deps {
 	deps := fx.Deps(s.theme)
-	deps.Lister = timedLister{elapsed: elapsed, restoredAt: s.restoredAt, from: sessions}
-	deps.Snoozer = fakeSnoozer{lister: sessions, ends: fx.snoozeEnds}
+	deps.Lister = timedLister{elapsed: st.elapsed, restoredAt: st.restoredAt, from: st}
+	deps.Snoozer = fakeSnoozer{lister: st.sessions, ends: fx.snoozeEnds}
 	deps.Restorer = playedRestorer{}
-	deps.Creator = playedCreator{sessions}
-	deps.History = playedHistory{sessions: sessions, histories: s.histories}
-	deps.Transcripts = fakeTranscripts{transcripts: s.histories}
-	if len(s.boot) > 0 {
-		deps.ProgressReceiver = (&bootReceiver{elapsed: elapsed, cues: slices.Clone(s.boot)}).receive
+	deps.Creator = playedCreator{st.sessions}
+	deps.History = playedHistory{st}
+	deps.Transcripts = fakeTranscripts{transcripts: st.histories}
+	if len(st.scripts) > 0 {
+		deps.Watcher, deps.WatchEvery, deps.PreviewRefresh = st.scripts, lookEvery, lookEvery
+	}
+	if len(st.boot) > 0 {
+		deps.ProgressReceiver = (&bootReceiver{elapsed: st.elapsed, cues: slices.Clone(st.boot)}).receive
 	}
 	if s.themes != nil {
 		deps.ThemeSource, deps.ThemeKeys = s.themes(s.theme)
@@ -111,13 +130,13 @@ func (s Scenario) deps(fx *Fixture, sessions *fakeLister, elapsed func() time.Du
 }
 
 // bootCue is an event of the bootstrap reaching the loading page at an offset
-// from the scenario's start.
+// from the act's start.
 type bootCue struct {
 	at  time.Duration
 	msg tea.Msg
 }
 
-// offset is a cue's offset, given in seconds from the scenario's start.
+// offset is a cue's offset, given in seconds from the start.
 func offset(seconds float64) time.Duration {
 	return time.Duration(seconds * float64(time.Second))
 }

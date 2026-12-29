@@ -385,7 +385,11 @@ internal/capture/           # fakes, fixtures and scenarios (test-only: the port
   theme_fake.go             #   the faked theme enumeration a panel fixture declares its rows through
   harness.go                #   builds a fixture's model and replays its captureKeys
   swatch.go                 #   the contrast-validation swatch (a standalone tea.Model; NOT tui.Build) + StandaloneNames
-  scenario.go, scenarios.go #   the README's demo scenarios: portal-cold, portal-tour and themes
+  scenario.go, scenarios.go #   the README's demo scenarios, and loading
+  portal_agents.go          #   the scenario of the README's lead, portal-agents, and its world
+  portal_tour.go            #   those of its tour, portal-tour, and of its themes clip, over that world
+  agent_screens.go          #   what a coding agent's screen is drawn with
+  script.go                 #   a session whose agent goes on by itself as a scenario plays
   played.go                 #   what a scenario's keys do to its sessions, and the screen of one opened
   live.go                   #   a scenario played in real time, its keys drawn as keycaps
   widths.go                 #   RunNarrow, which refuses to run tests where ambiguous-width glyphs draw wide

@@ -1,5 +1,5 @@
 # A still: the loading page bringing back the sessions whose resume commands are
-# eager, 2 of 3. capturetool plays the portal-cold scenario
+# eager, 2 of 3. capturetool plays the loading scenario
 # (internal/capture/scenarios.go); its frame at 1.35s, between the 2nd session
 # at 1.2s and the 3rd at 1.5s, is the art, as testdata/vhs/frames/loading-screen-120x40.txt draws it.
 #
@@ -24,7 +24,7 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --scenario portal-cold"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --scenario loading"
 Enter
 Wait+Screen /Checking zmx/
 Show

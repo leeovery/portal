@@ -101,12 +101,12 @@ func (f *fakeLister) add(s tui.Session) {
 }
 
 // timedLister lists a scenario's sessions as a cold start's listings read them
-// either side of its restore: none before restoredAt into the scenario, every
+// either side of its restore: none before restoredAt into the act, every
 // one from then on.
 type timedLister struct {
 	elapsed    func() time.Duration
 	restoredAt time.Duration
-	from       *fakeLister
+	from       tui.SessionLister
 }
 
 func (l timedLister) ListSessions() ([]tui.Session, error) {
@@ -170,11 +170,23 @@ func (f fakeSnoozer) Snooze(s tui.Session, _ bool) error {
 
 // fakeStopKeeper keeps the sessions' last stop, and that it was answered, no
 // longer than the picker it is given to.
-type fakeStopKeeper struct{ stop tui.Stop }
+type fakeStopKeeper struct {
+	// mu guards the stop, which a watched list reads as the user answers it.
+	mu   sync.Mutex
+	stop tui.Stop
+}
 
-func (f *fakeStopKeeper) LastStop() tui.Stop { return f.stop }
+func (f *fakeStopKeeper) LastStop() tui.Stop {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stop
+}
 
-func (f *fakeStopKeeper) TellStop() { f.stop.Untold = false }
+func (f *fakeStopKeeper) TellStop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stop.Untold = false
+}
 
 // fakeKiller has the list without each session it kills from then on.
 type fakeKiller struct{ lister *fakeLister }
