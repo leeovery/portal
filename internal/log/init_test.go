@@ -256,6 +256,13 @@ func TestArgs(t *testing.T) {
 		{[]string{"state", "await-terminal", "--", "zsh", "-c", "a -- b"}, "state await-terminal -- (3 arguments)"},
 		{[]string{"open", "--"}, "open -- (0 arguments)"},
 		{[]string{"list", "--long"}, "list --long"},
+		{[]string{"open", "--resuming", "secret", "-s", "api"}, "open --resuming (1 argument) -s api"},
+		{[]string{"open", "--resuming=secret"}, "open --resuming (1 argument)"},
+		{[]string{"open", "--resuming"}, "open --resuming (1 argument)"},
+		{[]string{"start", "--resuming", "secret", "--resuming", "TOKEN=secret", "--", "npm", "test"}, "start --resuming (1 argument) --resuming (1 argument) -- (2 arguments)"},
+		{[]string{"open", "--resuming", "--", "secret"}, "open --resuming (1 argument) (1 argument)"},
+		{[]string{"open", "--", "echo", "--resuming"}, "open -- (2 arguments)"},
+		{nil, ""},
 	} {
 		if got := Args(tc.args); got != tc.want {
 			t.Errorf("Args(%q) = %s, want %s", tc.args, got, tc.want)

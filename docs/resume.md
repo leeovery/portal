@@ -73,6 +73,8 @@ grep -h 'op=set-skipped' \
 - **An agent that ends along with its session keeps its command,** as in a reboot. So do three or more that end within seconds of each other, when they are at least half of those running: Portal takes that for a crash.
 - **It comes back where it last worked.** Portal reads the folder from the agent itself, so one that has moved, into a worktree say, comes back there.
 
+**To open a conversation by its id,** from a script or another program, run [`portal open --resuming <id>`](commands.md#x-open): it opens the session whose command has that id in it, running or asleep, and fails if there is none.
+
 **A command you set by hand** belongs to no program. It stays until you remove or replace it, or its session goes. An agent's start hook replaces it, unless the agent runs under a wrapper such as `npx`. Portal can't tell then whose command it is, and keeps yours. To let such an agent replace it, remove it first with `xctl hook rm --on-resume`.
 
 ## When hooks fire

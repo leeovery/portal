@@ -1803,7 +1803,7 @@ func TestOpenCommand_Filter_WithPositionalTarget_UsageError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected usage error, got nil")
 	}
-	want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a)"
+	want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a/--resuming)"
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err.Error(), want)
 	}
@@ -1866,7 +1866,7 @@ func TestOpenCommand_Filter_WithPin_UsageError(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected usage error, got nil")
 			}
-			want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a)"
+			want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a/--resuming)"
 			if err.Error() != want {
 				t.Errorf("error = %q, want %q", err.Error(), want)
 			}
@@ -1910,7 +1910,7 @@ func TestOpenCommand_Filter_WithMultiplePins_UsageError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected usage error, got nil")
 	}
-	want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a)"
+	want := "cannot use -f/--filter with a target or a domain pin (-s/-p/-z/-a/--resuming)"
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err.Error(), want)
 	}

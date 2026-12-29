@@ -20,6 +20,7 @@ func openProbeCmdWithFlags() *cobra.Command {
 	c.Flags().StringP("path", "p", "", "")
 	c.Flags().StringP("alias", "a", "", "")
 	c.Flags().StringP("zoxide", "z", "", "")
+	c.Flags().String(resumingFlag, "", "")
 	return c
 }
 
@@ -41,6 +42,7 @@ func TestIsTUIPath(t *testing.T) {
 		{"path", "/tmp/x"},
 		{"zoxide", "proj"},
 		{"alias", "work"},
+		{resumingFlag, "3f9c-11"},
 	}
 	for _, dp := range domainPins {
 		t.Run("open --"+dp.flag+" (domain pin) is NOT the TUI path", func(t *testing.T) {
@@ -189,7 +191,7 @@ func TestShouldRunConcurrentBootstrap(t *testing.T) {
 	// A domain-pin open dispatches one resolved target directly, so it must
 	// take the synchronous bootstrap: restore has to run before
 	// ResolveSessionPin.
-	for _, flag := range []string{"session", "path", "zoxide", "alias"} {
+	for _, flag := range []string{"session", "path", "zoxide", "alias", resumingFlag} {
 		t.Run("it routes non-concurrent for open --"+flag+" (domain pin)", func(t *testing.T) {
 			c := openProbeCmdWithFlags()
 			if err := c.Flags().Set(flag, "val"); err != nil {
