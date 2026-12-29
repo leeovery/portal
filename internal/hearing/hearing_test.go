@@ -1230,7 +1230,7 @@ func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
 	hearingTest(t, "by another part of a program that reports no more than its parts", func(t *testing.T, w *world) {
 		w.hear()
 		agent := w.runs(work, 4242)
-		w.reports(work, "state=working:id=b")
+		w.reports(work, "state=idle:id=b")
 		w.reports(work, "state=done:id=a")
 		finished := w.assertMark(work, agents.Waiting, agent)
 		w.reports(work, "state=done:id=b")

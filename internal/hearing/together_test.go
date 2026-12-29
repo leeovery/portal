@@ -274,7 +274,24 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.assertShows(agents.Asking, agents.NotAtWork)
 	})
 
-	hearingTest(t, "what the other finished stands beside its parts, before it speaks and after, until somebody looks", func(t *testing.T, w *world) {
+	hearingTest(t, "what the other finished stands beside its parts at rest, before it speaks and after, until somebody looks", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, first)
+		w.reports(work, "state=idle:id=a")
+		w.runs(work, second)
+		w.reports(work, "state=done")
+		w.exits(work, second)
+		w.foreground(work, agent)
+		finished := w.assertShows(agents.Waiting, agents.NotAtWork)
+		w.reports(work, "state=idle:id=a")
+		if got := w.assertShows(agents.Waiting, agents.NotAtWork); got != finished {
+			t.Errorf("once it speaks it is %+v, want %+v as before", got, finished)
+		}
+		w.look(work)
+		w.assertShows(agents.Idle, agents.NotAtWork)
+	})
+
+	hearingTest(t, "but not beside one at work, which shows until it rests", func(t *testing.T, w *world) {
 		w.hear()
 		agent := w.runs(work, first)
 		w.reports(work, "state=working:id=a")
@@ -282,13 +299,10 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.reports(work, "state=done")
 		w.exits(work, second)
 		w.foreground(work, agent)
-		finished := w.assertShows(agents.Waiting, agents.AtWork)
-		w.reports(work, "state=working:id=a")
-		if got := w.assertShows(agents.Waiting, agents.AtWork); got != finished {
-			t.Errorf("once it speaks it is %+v, want %+v as before", got, finished)
-		}
-		w.look(work)
 		w.assertShows(agents.Working, agents.AtWork)
+		w.reports(work, "state=idle:id=a")
+
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 	})
 
 	hearingTest(t, "and what one before them both finished is no part of it", func(t *testing.T, w *world) {
@@ -297,13 +311,13 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.reports(work, "state=done")
 		w.exits(work, 4141)
 		w.runs(work, first)
-		w.reports(work, "state=working:id=a")
-		w.assertShows(agents.Waiting, agents.AtWork)
+		w.reports(work, "state=idle:id=a")
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		w.runs(work, second)
 		w.reports(work, "state=idle")
 		w.exits(work, second)
 
-		w.assertShows(agents.Working, agents.AtWork)
+		w.assertShows(agents.Idle, agents.NotAtWork)
 	})
 
 	hearingTest(t, "it goes with its session, though the other said nothing that is kept", func(t *testing.T, w *world) {

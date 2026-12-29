@@ -218,8 +218,8 @@ func TestDoingOfSeveralRecords(t *testing.T) {
 		{"nor a part that goes on", []programstatus.Report{at(done, "a"), at(working, "a")}, agents.Working, minute(1)},
 		{"nor one that is cleared", []programstatus.Report{at(done, "a"), at(cleared, "a")}, agents.Shell, time.Time{}},
 		{"with no root, a failure presses most", []programstatus.Report{at(done, "a"), at(failed, "b"), at(working, "c")}, agents.Asking, minute(1)},
-		{"then one done", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "c")}, agents.Waiting, minute(1)},
-		{"then one at work", []programstatus.Report{at(idle, "a"), at(working, "b"), at(idle, "c")}, agents.Working, minute(1)},
+		{"then one at work, since it began", []programstatus.Report{at(idle, "a"), at(working, "b"), at(done, "c")}, agents.Working, minute(1)},
+		{"then one done", []programstatus.Report{at(idle, "a"), at(done, "b"), at(idle, "c")}, agents.Waiting, minute(1)},
 		{"then one idle", []programstatus.Report{at(idle, "a")}, agents.Idle, minute(0)},
 		{"it asks from the first that asks", []programstatus.Report{at(working, ""), at(blocked, "a"), at(blocked, "b"), at(blocked, "a")}, agents.Asking, minute(1)},
 		{"it works from the first at work", []programstatus.Report{at(working, "a"), at(working, "b"), at(working, "a")}, agents.Working, minute(0)},
@@ -282,10 +282,12 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 	t.Run("a part's shows once the root that spoke for it has gone", func(t *testing.T) {
 		assertDoing(t, doing(t, record(at(done, "a"), at(working, "")), time.Time{}, gone), agents.Waiting, minute(0))
 	})
-	t.Run("a part's shows over what the others are at, looked at or not", func(t *testing.T) {
-		held := record(at(working, "a"), at(done, "b"))
-		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Waiting, minute(1))
-		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Waiting, minute(1))
+	t.Run("a part's shows once none of the others is at work, looked at or not", func(t *testing.T) {
+		atWork, atRest := record(at(working, "a"), at(done, "b")), record(at(working, "a"), at(done, "b"), at(idle, "a"))
+		for _, lookedAt := range []time.Time{{}, minute(3)} {
+			assertDoing(t, doing(t, atWork, lookedAt, programRuns()), agents.Working, minute(0))
+			assertDoing(t, doing(t, atRest, lookedAt, programRuns()), agents.Waiting, minute(1))
+		}
 	})
 	t.Run("a look at one part's hides none done since, once their program has gone", func(t *testing.T) {
 		held := record(at(done, "a"), at(done, "b"))
@@ -298,9 +300,14 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 		held.Said.GiveWay(minute(1))
 		return held
 	}
-	t.Run("an earlier program's stands over the parts of a later one until it is looked at, and is then nothing to it", func(t *testing.T) {
-		held := left(at(working, "a"))
+	t.Run("an earlier program's stands over the parts of a later one at rest until it is looked at, and is then nothing to it", func(t *testing.T) {
+		held := left(at(idle, "a"))
 		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Waiting, minute(0))
+		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Idle, minute(1))
+	})
+	t.Run("but not over one at work, looked at or not", func(t *testing.T) {
+		held := left(at(working, "a"))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Working, minute(1))
 		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Working, minute(1))
 	})
 	t.Run("and is no agent's once looked at, with nothing held of the later one's", func(t *testing.T) {

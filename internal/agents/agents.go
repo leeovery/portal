@@ -15,7 +15,8 @@ import (
 )
 
 // Mark is what a session shows as: what its agent is doing, or with none heard
-// what has its terminal, in rising order of how much it presses for the user.
+// what has its terminal. Of an agent known by its parts alone, the highest mark
+// among them is what it shows: an agent with anything still running is at work.
 type Mark uint8
 
 const (
@@ -27,11 +28,11 @@ const (
 	// Idle is an agent at rest: it has done nothing since it started, or was
 	// interrupted.
 	Idle
-	// Working is an agent at work.
-	Working
 	// Waiting is an agent that has ended its turn: it waits for the user's reply,
 	// read or not.
 	Waiting
+	// Working is an agent at work.
+	Working
 	// Asking is an agent that can't go on without the user: blocked, whatever
 	// for, or stopped by an error.
 	Asking
@@ -62,7 +63,7 @@ type Doing struct {
 	Program string
 }
 
-// or is what d and other come to: what presses the most, begun with the first of
+// or is what d and other come to: the higher mark, begun with the first of
 // it while it goes on, and with the last once it is over.
 func (d Doing) or(other Doing) Doing {
 	over := d.Mark == Waiting || d.Mark == Idle

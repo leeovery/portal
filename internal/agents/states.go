@@ -225,7 +225,7 @@ type Sessions struct {
 // program gone too, until somebody looks at the session. Of what counts, one
 // blocked anywhere asks, since it can't go on without the user whatever goes on
 // around it; then the root record, the program's own, speaks for its parts; and
-// with none, what presses the most.
+// with none, the highest mark of its parts.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok {

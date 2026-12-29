@@ -66,7 +66,7 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 ### What shows
 
 - **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
-- **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
+- **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, an error in any part shows, then work: it is working while any part is, though another is done.
 - **An agent that says it is done shows as waiting**, since its turn has ended and the next move is yours. It shows so from then until it says something else, as it does once you reply. Portal can't tell whether you've read what it said, so opening its session, or leaving it, changes nothing.
 - **An agent that has gone is doing nothing**, unless how it ended is news to you. One that was done stays waiting, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count.
 
