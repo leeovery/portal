@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-29
+
+Sessions now show as waiting for your reply until the agent moves on, even after you've looked at them.
+
+💥 Breaking
+- The `finished` state is now `waiting`, marked with a green ←, and opening or leaving the session no longer turns it idle while the agent is still running — update any scripts that match `finished`.
+
+🔧 Changed
+- Working sessions now show an animated spinner in the list and preview title.
+- Sleeping sessions are now marked ⏾ instead of `z`, which is still the key to snooze.
+
+🐛 Fixed
+- Agents with any part still running now show as working, rather than finished or idle.
+
 ## [2.2.0] - 2026-12-27
 
 Find your sessions more easily, in a list ordered by name that shows what each one is running and has fuzzy search.
