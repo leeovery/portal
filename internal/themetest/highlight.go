@@ -22,8 +22,9 @@ type tintedCell struct {
 
 // HighlightText is frame's text, each row highlighted in colour begun with the bar it has
 // without, so both read alike. A row is highlighted where all it says, between a line's
-// ends or the sides of a box, is on the bg.selection of one of themes, from a blank first
-// cell to the last: one tinted in part has no bar.
+// ends or the sides of a box, is on one unbroken run of the bg.selection of one of themes,
+// begun by a blank: one tinted in part has no bar. How far the run goes past the last it
+// says isn't judged, since what is off it there may be the page's margin.
 func HighlightText(frame string, themes ...theme.Theme) string {
 	var tints []string
 	for _, th := range themes {
@@ -83,8 +84,14 @@ func tintAfter(tinted bool, sgr string, tints []string) bool {
 // highlightFrom is where part's bar goes, -1 where it isn't a highlighted row's.
 func highlightFrom(part []tintedCell) int {
 	from := slices.IndexFunc(part, func(c tintedCell) bool { return c.tinted })
-	if from < 0 || part[from].glyph != " " ||
-		slices.ContainsFunc(part, func(c tintedCell) bool { return !c.tinted && c.glyph != " " }) {
+	if from < 0 || part[from].glyph != " " {
+		return -1
+	}
+	to := from
+	for to < len(part) && part[to].tinted {
+		to++
+	}
+	if slices.ContainsFunc(slices.Concat(part[:from], part[to:]), func(c tintedCell) bool { return c.tinted || c.glyph != " " }) {
 		return -1
 	}
 	return from

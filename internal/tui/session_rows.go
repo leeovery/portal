@@ -53,6 +53,8 @@ type sessionRows struct {
 	theme theme.Theme
 	// colourless is the NO_COLOR carve-out: bold and glyphs alone tell anything.
 	colourless bool
+	// faintTint is the theme state's.
+	faintTint bool
 	// now is when ages are told as of.
 	now time.Time
 	// picking is whether sessions are being picked, which gives each a box. picked are
@@ -119,7 +121,7 @@ type rowCells struct {
 
 func (r sessionRows) row(width int, chosen bool) *rowCells {
 	row := &rowCells{sessionRows: r, chosen: chosen, width: width}
-	if hasBar(chosen, r.colourless) {
+	if hasBar(chosen, r.colourless, r.faintTint) {
 		row.put(bold(accentPrimary), selectorBar)
 	}
 	return row

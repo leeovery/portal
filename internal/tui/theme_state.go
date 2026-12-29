@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -55,6 +56,11 @@ type themeState struct {
 	// New seeds this with the dark built-in before the options apply — an empty
 	// Theme renders silently colourless rather than failing.
 	active theme.Theme
+
+	// profile is the colours the terminal draws in, unknown until it is told of, and
+	// faintTint whether active's tint is then too faint to tell the highlighted row by.
+	profile   colorprofile.Profile
+	faintTint bool
 
 	// Frozen when the gate resolves and never moved with active: the canvas-echo
 	// guard must compare against the canvas in force during the startup window,
@@ -142,5 +148,6 @@ func (m *Model) ApplyTheme(th theme.Theme) {
 // frame; anything caching a colour needs a line here or it silently keeps the
 // previous theme's. Deliberately excluded: startupCanvasHex (see ApplyTheme).
 func (m *Model) applyCanvasMode() {
+	m.themeState.faintTint = !m.themeState.active.TintTells(m.themeState.profile)
 	m.applyThemePanelCanvasMode()
 }

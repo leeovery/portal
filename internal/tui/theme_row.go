@@ -34,6 +34,7 @@ func (i themeRowItem) FilterValue() string { return i.Row.Label() }
 type themeRowDelegate struct {
 	Theme      theme.Theme
 	Colourless bool
+	FaintTint  bool
 	Width      int
 }
 
@@ -134,8 +135,8 @@ func themeRowReason(it themeRowItem, free int) (string, int) {
 }
 
 func (d themeRowDelegate) cursorColumn(bg lipgloss.Style, selected bool) string {
-	if hasBar(selected, d.Colourless) {
-		return padTo(selectorBar, leftBarColumnWidth)
+	if hasBar(selected, d.Colourless, d.FaintTint) {
+		return d.rowToken(d.Theme.AccentPrimary, selected).Render(selectorBar) + bg.Render(spaces(leftBarColumnWidth-lipgloss.Width(selectorBar)))
 	}
 	return bg.Render(spaces(leftBarColumnWidth))
 }

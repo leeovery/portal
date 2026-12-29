@@ -15,6 +15,7 @@ func TestHighlightText(t *testing.T) {
 		"tinted":                       {off("  ") + on("  api") + on("   ") + off("  "), "  ▌ api     "},
 		"not tinted":                   {off("    api"), "    api"},
 		"tinted in part":               {off("  ") + on("  api") + off(" 4m"), "    api 4m"},
+		"with a gap in its tint":       {on("  api") + off(" ") + on(" 4m"), "  api  4m"},
 		"begun off it":                 {off(" ?") + on(" api"), " ? api"},
 		"its first cell taken":         {on("□ api"), "□ api"},
 		"in a box beside what isn't":   {off("  web │ ") + on("  api") + off(" │"), "  web │ ▌ api │"},

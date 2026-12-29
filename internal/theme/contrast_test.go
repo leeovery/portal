@@ -123,8 +123,8 @@ func TestBgSelectionPairRule(t *testing.T) {
 		th := themes[slug]
 		t.Run(slug+"/bg.selection", func(t *testing.T) {
 			assertAtLeast(t, slug+" text.on-selection on bg.selection", th.TextOnSelection.Value, th.BgSelection.Value, floorNormal)
-			assertAtLeast(t, slug+" accent.primary bar vs canvas", th.AccentPrimary.Value, th.Canvas.Value, floorLargeUI)
-			assertAtLeast(t, slug+" bg.selection fill vs canvas", th.BgSelection.Value, th.Canvas.Value, floorFillPerceptible)
+			assertAtLeast(t, slug+" accent.primary, a picked session's box and bold name, vs canvas", th.AccentPrimary.Value, th.Canvas.Value, floorLargeUI)
+			assertAtLeast(t, slug+" bg.selection fill vs canvas", th.BgSelection.Value, th.Canvas.Value, theme.LeastTint)
 		})
 	}
 }

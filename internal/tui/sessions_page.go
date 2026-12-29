@@ -29,7 +29,7 @@ type SessionsMsg struct {
 // sessionRows draws the list's rows as the model has it now.
 func (m Model) sessionRows() sessionRows {
 	return sessionRows{
-		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
+		theme: m.themeState.active, colourless: m.colourless, faintTint: m.themeState.faintTint, now: m.asOf,
 		picking: m.multiSelectMode, picked: m.selectedSessions, gone: m.goneFlagged, spun: m.spinner.frame,
 	}
 }

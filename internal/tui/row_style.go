@@ -37,9 +37,11 @@ func rowTokenStyle(base lipgloss.Style, fg theme.Token, th theme.Theme, selected
 	return styled.Background(th.Canvas.Color())
 }
 
-// hasBar reports whether a list's row has selectorBar: the highlighted one, only with no
-// colour, which leaves it no tint to be told by.
-func hasBar(selected, colourless bool) bool { return selected && colourless }
+// hasBar reports whether a list's row has selectorBar: the highlighted one, only where it
+// has no tint to be told by, or one too faint for that as the terminal draws it.
+func hasBar(selected, colourless, faintTint bool) bool {
+	return selected && (colourless || faintTint)
+}
 
 func padTo(s string, n int) string { return s + spaces(n-lipgloss.Width(s)) }
 

@@ -34,9 +34,9 @@
 # cannot be reconstructed from the numbers, which is why it is written down.
 #
 # One value carries the third kind of note: accent.primary is marked out of scope
-# for the re-derivation check, because it renders bars and glyphs rather than
-# body text, clears its 3.00 large/UI floor unremedied and was never darkened —
-# so there is no correction there to re-derive.
+# for the re-derivation check, because it renders bars, glyphs and bold text, a
+# picked session's name among it, clears its 3.00 large/UI floor unremedied and
+# was never darkened — so there is no correction there to re-derive.
 
 # Text ramp, bright to faint.
 text.primary = #2E3C64
@@ -65,9 +65,9 @@ text.on-selection = #1A1B2E
 
 # Accents and states.
 # This value is out of scope for the re-derivation check. accent.primary renders
-# bars and glyphs rather than body text, so it carries the 3.00 large/UI floor
-# and clears it at 4.37 against #e1e2e7 unremedied — it was never darkened, so
-# there is no correction here and no chroma for one to have cost.
+# bars, glyphs and bold text, a picked session's name among it, so it carries the
+# 3.00 large/UI floor and clears it at 4.37 against #e1e2e7 unremedied — it was
+# never darkened, so there is no correction here and no chroma for one to have cost.
 accent.primary = #8A3FD1
 # Correction: the original measured 4.43 against #e1e2e7, just under the 4.50
 # floor. #2E5FD0 → #2D5CCA (4.64).

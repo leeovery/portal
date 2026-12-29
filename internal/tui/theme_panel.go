@@ -396,6 +396,7 @@ func (m Model) themeRowDelegate() themeRowDelegate {
 	return themeRowDelegate{
 		Theme:      m.themeState.active,
 		Colourless: m.colourless,
+		FaintTint:  m.themeState.faintTint,
 		Width:      themePanelInnerWidth(m.themePanel.width),
 	}
 }
