@@ -95,9 +95,9 @@ import (
 //     does a signpost, or the watch in its place, as something else becomes of its
 //     session, nor the snooze prompt, of one session or of several, which not every snooze
 //     asks. Nor does a kill prompt drawn again: y on one that called a session asleep
-//     kills nothing where that runs since, and has it ask again, of things as they are.
-//     Only time ends that. It is no rest: it neither begins nor ends one, and a tap is no
-//     key.
+//     kills nothing where that runs since, and has it ask again, of things as they are,
+//     saying which woke. Only time ends that. It is no rest: it neither begins nor ends
+//     one, and a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
@@ -355,9 +355,10 @@ func (h *hand) pass(d time.Duration) {
 
 func (h *hand) rest() { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
 
-// pickOver is the one picked having gone unasked: the next key may be for that still.
+// pickOver is the one picked having gone unasked: the next key may be for that still,
+// whatever is highlighted, if anything.
 func (h *hand) pickOver() {
-	h.older = append(h.older, replacedFrame{at: h.now})
+	h.older = append(h.older, replacedFrame{at: h.now, aim: lineID{key: "the one picked"}})
 	h.rest()
 }
 

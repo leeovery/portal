@@ -25,8 +25,8 @@ func (h heldActs) do(what string) error {
 	return <-act.end
 }
 
-func (h heldActs) KillSession(name string) error { return h.do("kill " + name) }
-func (h heldActs) SetLabel(name, _ string) error { return h.do("rename " + name) }
+func (h heldActs) KillSession(name string, _ bool) error { return h.do("kill " + name) }
+func (h heldActs) SetLabel(name, _ string) error         { return h.do("rename " + name) }
 
 type heldSnoozer struct {
 	*snoozerStub
@@ -252,6 +252,9 @@ func (w *walk) asksAgain(names []string) {
 	}
 	if len(w.acts) != before || w.modal != prompt || len(asks) != len(names) {
 		w.failf("%d more things are under way, under modal %v, asking of %v; want it to ask again of %v", len(w.acts)-before, w.modal, asks, names)
+	}
+	if !strings.Contains(said(w.Model), "woken up.") {
+		w.failf("it asks again saying nothing of what woke:\n%s", drawn(w.Model))
 	}
 	for i, s := range asks {
 		if s.Name != names[i] || s.Asleep == w.runs(s.Name) {

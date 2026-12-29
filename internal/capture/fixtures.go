@@ -100,6 +100,9 @@ type Fixture struct {
 	// Tapes are scaffolding and do not live in the repository, so the post-load
 	// key script is declared here.
 	captureKeys []tea.KeyPressMsg
+	// wakesBeforeLastKey are sessions listed asleep that the list finds running just
+	// before the last capture key.
+	wakesBeforeLastKey []string
 	// landsLastKeyRead runs the last capture key's command and delivers what it
 	// returns, as a running program would: the preview's body arrives that way.
 	// It delivers only that command's own message, not any it leads to.
@@ -266,6 +269,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSnoozeSeveralFixture,
 		sessionsKillSeveralFixture,
 		sessionsKillSeveralLongFixture,
+		sessionsKillSeveralWokenFixture,
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,

@@ -387,7 +387,7 @@ func (m Model) viewSessionList() string {
 	width, height, th := m.contentWidth(), m.contentHeight(), m.themeState.active
 	switch m.modal {
 	case modalKillConfirm:
-		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, width, height, th, m.colourless)
+		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, m.killWoken, width, height, th, m.colourless)
 	case modalSignpost:
 		return renderSignpostOnClearedCanvas(m.signpost, m.asOf, m.signpostNote(), width, height, th, m.colourless)
 	case modalSnooze:

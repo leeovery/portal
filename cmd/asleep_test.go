@@ -218,7 +218,7 @@ func TestPickerKeysOnAnAsleepSession(t *testing.T) {
 		stageKept(t, dir, "notes")
 		store, _ := stageHooks(t, "notes")
 
-		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession("notes"); err != nil {
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession("notes", true); err != nil {
 			t.Fatalf("KillSession: %v", err)
 		}
 

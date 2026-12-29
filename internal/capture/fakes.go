@@ -199,7 +199,7 @@ func (f *fakeStopKeeper) TellStop() {
 // fakeKiller has the list without each session it kills from then on.
 type fakeKiller struct{ lister *fakeLister }
 
-func (f fakeKiller) KillSession(name string) error {
+func (f fakeKiller) KillSession(name string, _ bool) error {
 	f.lister.remove(name)
 	return nil
 }

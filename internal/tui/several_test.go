@@ -85,10 +85,12 @@ func TestActingOnSeveralPicked(t *testing.T) {
 		}
 		for want, of := range map[string][]severalOf{
 			"Ends the sessions. Can't be undone.":                           {{Session: Session{}}, {Session: Session{}}},
-			"Deletes the sessions. Can't be undone.":                        {{Session: Session{Asleep: true}}},
+			"Deletes the sessions. Can't be undone.":                        {{Session: Session{Asleep: true}}, {Session: Session{Asleep: true}}},
+			"Ends the session. Can't be undone.":                            {{Session: Session{}}},
+			"Deletes the session. Can't be undone.":                         {{Session: Session{Asleep: true}}},
 			"Ends the sessions, and deletes those asleep. Can't be undone.": {{Session: Session{}}, {Session: Session{Asleep: true}}},
 		} {
-			if got := (several{key: killKey, sessions: of}).costs(); got != want {
+			if got := (several{key: killKey, sessions: of}).costs(120); got != want {
 				t.Errorf("a kill of %+v says %q, want %q", of, got, want)
 			}
 		}
@@ -284,8 +286,8 @@ func (c *contendedActs) do(name string) error {
 	return c.fails[name]
 }
 
-func (c *contendedActs) KillSession(name string) error  { return c.do(name) }
-func (c *contendedActs) Snooze(s Session, _ bool) error { return c.do(s.Name) }
+func (c *contendedActs) KillSession(name string, _ bool) error { return c.do(name) }
+func (c *contendedActs) Snooze(s Session, _ bool) error        { return c.do(s.Name) }
 func (c *contendedActs) Work(sessions ...Session) []agents.Work {
 	return make([]agents.Work, len(sessions))
 }
@@ -562,10 +564,10 @@ func TestAKillOfOneWokenSinceItWasAskedOfAsksAgain(t *testing.T) {
 		first, again string
 		kills        int
 	}{
-		"one":                      {nil, modalKillConfirm, "Deletes the session.", "Ends the session.", 1},
-		"the one picked":           {[]string{"charlie"}, modalKillConfirm, "Deletes the session.", "Ends the session.", 1},
-		"one of several":           {[]string{"alpha", "charlie"}, modalKillSeveral, "deletes those asleep.", "Ends the sessions. Can't", 2},
-		"one of several, one gone": {[]string{"charlie", "zulu"}, modalKillSeveral, "deletes those asleep.", "Ends the sessions. Can't", 1},
+		"one":                      {nil, modalKillConfirm, "Deletes the session.", "It has woken up. Ends the session.", 1},
+		"the one picked":           {[]string{"charlie"}, modalKillConfirm, "Deletes the session.", "It has woken up. Ends the session.", 1},
+		"one of several":           {[]string{"alpha", "charlie"}, modalKillSeveral, "deletes those asleep.", "charlie has woken up. Ends the sessions. Can't", 2},
+		"one of several, one gone": {[]string{"charlie", "zulu"}, modalKillSeveral, "deletes those asleep.", "It has woken up. Ends the session. Can't", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := listModel(t, prefs.ModeMostRecent, 120, 40, append(slices.Clone(pickedRows), Session{Name: "zulu"}), project.Catalog{})
@@ -575,13 +577,13 @@ func TestAKillOfOneWokenSinceItWasAskedOfAsksAgain(t *testing.T) {
 			}
 			m.moveSessionCursor("charlie")
 			m, _ = pressKeys(m, keyK)
-			if view := drawn(m); m.modal != tt.prompt || !strings.Contains(view, tt.first) {
+			if view := said(m); m.modal != tt.prompt || !strings.Contains(view, tt.first) || strings.Contains(view, "woken") {
 				t.Fatalf("it asks under modal %v:\n%s", m.modal, view)
 			}
 
 			m = deliver(t, m, SessionsMsg{Sessions: woken})
 			m, _ = pressKeys(m, keyY)
-			if view := drawn(m); len(m.acts) != 0 || m.modal != tt.prompt || !strings.Contains(view, tt.again) || strings.Contains(view, "asleep") {
+			if view := said(m); len(m.acts) != 0 || m.modal != tt.prompt || !strings.Contains(view, tt.again) || strings.Contains(view, "asleep") {
 				t.Errorf("y began %d kills, leaving modal %v:\n%s\nwant it to ask again", len(m.acts), m.modal, view)
 			}
 			if m, _ = pressKeys(m, keyY); len(m.acts) != 0 {
@@ -590,8 +592,164 @@ func TestAKillOfOneWokenSinceItWasAskedOfAsksAgain(t *testing.T) {
 			if m, _ = pressKeys(stood(m), keyY); len(m.acts) != tt.kills || m.modal != modalNone {
 				t.Errorf("a yes to what it now asks began %d kills, want %d", len(m.acts), tt.kills)
 			}
+			if m, _ = pressKeys(m, keyK); m.modal != modalKillConfirm || strings.Contains(said(m), "woken") {
+				t.Errorf("the next prompt, under modal %v, reads\n%s\nwant nothing of what woke", m.modal, drawn(m))
+			}
 		})
 	}
+}
+
+// said is what m says, a space for each break between its rows and its frame's sides.
+func said(m Model) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(drawn(m), "│", " ")), " ")
+}
+
+// What woke is all that tells the prompt from the one just answered, so it shows whatever
+// the size, however far the names are scrolled, for as long as the prompt is up.
+func TestAKillPromptThatAsksAgainSaysWhatWokeWhereItAlwaysShows(t *testing.T) {
+	var rows []Session
+	for i := range 26 {
+		rows = append(rows, Session{Name: fmt.Sprintf("s%02d", i), Asleep: i > 20})
+	}
+	awake := func(rows []Session, names ...string) []Session {
+		rows = slices.Clone(rows)
+		for i, s := range rows {
+			rows[i].Asleep = s.Asleep && !slices.Contains(names, s.Name)
+		}
+		return rows
+	}
+	for _, size := range []struct{ w, h int }{{120, 40}, {73, 36}, {45, 20}, {40, 20}, {138, 15}, {73, 12}, {40, 12}, {120, 10}} {
+		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
+			m := listModel(t, prefs.ModeByState, size.w, size.h, rows, project.Catalog{})
+			m.sessionKiller = keymapParityKiller{}
+			var names []string
+			for _, s := range rows {
+				names = append(names, s.Name)
+			}
+			WithInitialMultiSelect(names)(&m)
+			m, _ = pressKeys(m, keyK, keyDown, keyDown)
+			at := asked(t, m)[m.several.top]
+
+			m = deliver(t, m, SessionsMsg{Sessions: awake(rows, "s24")})
+			m, _ = pressKeys(m, keyY)
+			if view := drawn(m); !strings.Contains(said(m), "s24 has woken up.") || len(m.acts) != 0 {
+				t.Fatalf("it doesn't say what woke, %d kills begun:\n%s", len(m.acts), view)
+			}
+			if got := asked(t, m)[m.several.top]; got != at {
+				t.Errorf("the names are scrolled to %q, want %q as they were", got, at)
+			}
+			for range 30 {
+				if m, _ = pressKeys(stood(m), keyDown); !strings.Contains(said(m), "s24 has woken up.") {
+					t.Fatalf("scrolled to %d it doesn't say what woke:\n%s", m.several.top, drawn(m))
+				}
+			}
+
+			m = deliver(t, m, SessionsMsg{Sessions: awake(rows, "s24", "s22")[:25]})
+			if m, _ = pressKeys(m, keyY); !strings.Contains(said(m), "2 of them have woken up.") || len(m.acts) != 0 {
+				t.Errorf("with a second awake, %d kills begun, it reads\n%s", len(m.acts), drawn(m))
+			}
+			if furthest := m.severalLayout().maxOffset(modalRoom(m.contentHeight())); m.several.top != furthest {
+				t.Errorf("one of them gone, the names are scrolled to %d, want their foot, %d", m.several.top, furthest)
+			}
+		})
+	}
+
+	t.Run("in amber, over what the kill does", func(t *testing.T) {
+		th := testDarkTheme(t)
+		for name, layout := range map[string]panelLayout{
+			"one": destructiveConfirmLayout(killModalSpec(Session{Name: "alpha"}, false, true), 73, 36, th, false),
+			"several": destructiveConfirmLayout(several{key: killKey, sessions: []severalOf{
+				{Session: Session{Name: "alpha"}, woken: true}, {Session: Session{Name: "bravo"}},
+			}}.spec(73, th, false), 73, 36, th, false),
+		} {
+			body := layout.compartments[1]
+			ink := headerStyle(th.AccentAttention, th, false)
+			if row := body[len(body)-2]; row != ink.Render("It has woken up.") && row != ink.Render("alpha has woken up.") {
+				t.Errorf("%s: over its last row is %q", name, row)
+			}
+		}
+	})
+
+	t.Run("one alone, though its name fills the screen", func(t *testing.T) {
+		long := Session{Name: "alpha", Label: strings.Repeat("a long label ", 40), Asleep: true}
+		m := listModel(t, prefs.ModeMostRecent, 45, 14, []Session{long}, project.Catalog{})
+		m.sessionKiller = keymapParityKiller{}
+		m, _ = pressKeys(m, keyK)
+		long.Asleep = false
+		m = deliver(t, m, SessionsMsg{Sessions: []Session{long}})
+		if m, _ = pressKeys(m, keyY); !strings.Contains(said(m), "It has woken up.") {
+			t.Errorf("it reads\n%s", drawn(m))
+		}
+	})
+
+	t.Run("by no name that would take it two rows", func(t *testing.T) {
+		a := several{key: killKey, sessions: []severalOf{{Session: Session{Name: strings.Repeat("x", 30)}, woken: true}, {}}}
+		for width, want := range map[int]string{73: strings.Repeat("x", 30) + " has woken up.", 45: "One of them has woken up."} {
+			if got := a.woke(width); got != want {
+				t.Errorf("%d cells wide it says %q, want %q", width, got, want)
+			}
+		}
+	})
+}
+
+// A snooze of several that is of use on one alone says what the prompt of one does.
+func TestASnoozeOfSeveralLeftWithOneSaysWhatItCosts(t *testing.T) {
+	for want, work := range map[string]agents.Work{
+		"Open it to bring it back.":                agents.NotAtWork,
+		"Its agent is working. Snoozing stops it.": agents.AtWork,
+		"make is running. Snoozing ends it.":       {Program: "make"},
+	} {
+		if got := (several{key: snoozeKey, sessions: []severalOf{{work: work}}}).costs(120); got != want {
+			t.Errorf("of %+v it says %q, want %q", work, got, want)
+		}
+	}
+}
+
+// The kill is told of each whether the prompt called it asleep, as it called it last.
+func TestAKillIsToldWhatThePromptCalledAsleep(t *testing.T) {
+	for name, tt := range map[string]struct {
+		picked []string
+		wakes  bool
+		want   []string
+	}{
+		"one":                     {nil, false, []string{"charlie asleep"}},
+		"one woken":               {nil, true, []string{"charlie"}},
+		"several":                 {[]string{"alpha", "charlie"}, false, []string{"alpha", "charlie asleep"}},
+		"several, of which woken": {[]string{"alpha", "charlie"}, true, []string{"alpha", "charlie"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			told := &toldKiller{}
+			m := pickPicker(t, nil, told, "charlie", tt.picked...)
+			m, _ = pressKeys(m, keyK)
+			if tt.wakes {
+				woken := slices.Clone(pickedRows)
+				woken[2].Asleep = false
+				m = deliver(t, m, SessionsMsg{Sessions: woken})
+				m, _ = pressKeys(m, keyY)
+			}
+			m, _ = pressKeys(stood(m), keyY)
+			done(m)
+			if got := slices.Sorted(slices.Values(told.of)); !slices.Equal(got, tt.want) {
+				t.Errorf("it was told of %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// toldKiller notes each kill, and whether it was told the session is asleep.
+type toldKiller struct {
+	mu sync.Mutex
+	of []string
+}
+
+func (k *toldKiller) KillSession(name string, asleep bool) error {
+	if asleep {
+		name += " asleep"
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.of = append(k.of, name)
+	return nil
 }
 
 // The one picked being snoozed unasked, a second z was for that too: it does nothing to
@@ -658,6 +816,7 @@ func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
 		{Session: Session{Name: "worker shutdown breaks jobs"}, work: agents.AtWork},
 		{Session: Session{Name: "dev server"}, work: runs("terraform-provider-docs", true)},
 	}
+	narrow := append(slices.Clone(of), severalOf{Session: Session{Name: "sort the inbox"}, work: agents.WorkUntold})
 	for name, tt := range map[string]struct {
 		width int
 		of    []severalOf
@@ -669,10 +828,12 @@ func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
 			"worker shutdown breaks jobs  its agent is working",
 			"dev server                   terraform-provider-docs is suspended",
 		}},
-		"too narrow for one column": {width: 56, of: of, wide: 56, rows: []string{
+		"too narrow for them all in one column": {width: 56, of: narrow, wide: 55, rows: []string{
 			"move secrets out of the cluster",
 			"worker shutdown breaks jobs  its agent is working",
-			"dev server    terraform-provider-docs is suspended",
+			"dev server",
+			"  terraform-provider-docs is suspended",
+			"sort the inbox               can't tell",
 		}},
 		"too narrow for one row": {width: 38, of: of, wide: 37, rows: []string{
 			"move secrets out of the cluster",
@@ -682,7 +843,7 @@ func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
 			"  terraform-provider-docs is",
 			"  suspended",
 		}},
-		"short ones, no wider than a prompt of one": {width: 116, of: of[:1], wide: 40, rows: []string{"move secrets out of the cluster"}},
+		"short ones, no wider than a prompt of one": {width: 116, of: of[:1], wide: 37, rows: []string{"move secrets out of the cluster"}},
 		"never past its own width": {
 			width: 200, wide: 76, rows: []string{strings.Repeat("x", 70), strings.Repeat("y", 68), "  yyy"},
 			of: []severalOf{
@@ -693,7 +854,7 @@ func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			th := testDarkTheme(t)
-			layout := destructiveConfirmLayout(several{key: snoozeKey, sessions: tt.of}.spec(th, true), tt.width, 40, th, true)
+			layout := destructiveConfirmLayout(several{key: snoozeKey, sessions: tt.of}.spec(tt.width, th, true), tt.width, 40, th, true)
 			var rows []string
 			for _, row := range layout.compartments[1][:len(layout.compartments[1])-layout.held] {
 				rows = append(rows, strings.TrimRight(ansi.Strip(row), " "))

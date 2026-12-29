@@ -16,7 +16,7 @@ func joinedPanel(compartments [][]string, border theme.Token, th theme.Theme, co
 }
 
 func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(killModalSpec(Session{Name: name}, fromInside), th, colourless)
+	return renderDestructiveConfirm(killModalSpec(Session{Name: name}, fromInside, false), th, colourless)
 }
 
 func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {

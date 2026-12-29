@@ -514,7 +514,7 @@ type mockSessionKiller struct {
 	err        error
 }
 
-func (m *mockSessionKiller) KillSession(name string) error {
+func (m *mockSessionKiller) KillSession(name string, _ bool) error {
 	m.killedName = name
 	return m.err
 }

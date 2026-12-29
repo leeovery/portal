@@ -38,6 +38,9 @@ type destructiveConfirmSpec struct {
 	// under is a row under the name, cut at its start where it is too long, empty for
 	// none.
 	under string
+	// changed is what is no longer as the user was asked, in the row over the
+	// consequence. It never scrolls away: it is all that tells one asking from the next.
+	changed string
 	// consequence follows the rows above after a blank one; empty, neither is
 	// drawn.
 	consequence string
@@ -67,7 +70,7 @@ func placeConfirmation(spec destructiveConfirmSpec, width, height int, th theme.
 }
 
 // listedFloor is the fewest names listed that show over what holds still under them:
-// with room for no more, that scrolls with them.
+// with room for no more, that scrolls with them, but for what has changed, under it all.
 const listedFloor = 3
 
 // destructiveConfirmLayout is the framed confirmation in a region width by height: its
@@ -75,12 +78,15 @@ const listedFloor = 3
 func destructiveConfirmLayout(spec destructiveConfirmSpec, width, height int, th theme.Theme, colourless bool) panelLayout {
 	room := promptRoom(max(listedNeeds(spec.listed, listedBodyWidth), destructiveBodyWidth), width)
 	layout := panelLayout{compartments: destructiveConfirmCompartments(spec, room, th, colourless), head: 1, foot: 1}
-	if len(spec.listed) == 0 {
+	if len(spec.listed) == 0 && spec.changed == "" {
 		return layout
 	}
 	layout.held = len(destructiveSaidRows(spec, room, th, colourless))
 	if layout.maxOffset(modalRoom(height)) > 0 && layout.room(modalRoom(height)) < listedFloor {
-		layout.held = 0
+		changed := destructiveChangedRows(spec, room, th, colourless)
+		spec.changed = ""
+		layout.compartments[1] = append(destructiveBodyRows(spec, room, th, colourless), changed...)
+		layout.held = len(changed)
 	}
 	return layout
 }
@@ -142,23 +148,38 @@ const (
 	listedIndent = 2
 )
 
-// listedColumn is the cell what is said beside the names listed starts at, those of them
-// that room cells have both for on one row, and most how many cells the most said takes.
+// listedColumn is the one cell whatever is said beside a name listed starts at, in rows of
+// room cells: the first of those that leave the fewest names with it under them instead.
+// most is how many cells the most said there takes.
 func listedColumn(listed []listedName, room int) (at, most int) {
-	for _, l := range listed {
-		if l.beside != "" && l.fitsIn(room) {
-			at, most = max(at, ansi.StringWidth(l.name)+besideGap), max(most, ansi.StringWidth(l.beside))
+	names, besides := make([]int, len(listed)), make([]int, len(listed))
+	for i, l := range listed {
+		names[i], besides[i] = ansi.StringWidth(l.name), ansi.StringWidth(l.beside)
+	}
+	fitted := 0
+	for _, column := range slices.Compact(slices.Sorted(slices.Values(names))) {
+		column += besideGap
+		fit, widest := 0, 0
+		for i, beside := range besides {
+			if beside > 0 && fitsBeside(names[i], beside, column, room) {
+				fit, widest = fit+1, max(widest, beside)
+			}
+		}
+		if fit > fitted {
+			at, most, fitted = column, widest, fit
 		}
 	}
 	return at, most
 }
 
-func (l listedName) fitsIn(room int) bool {
-	return ansi.StringWidth(l.name)+besideGap+ansi.StringWidth(l.beside) <= room
+// fitsBeside reports whether a name of so many cells leaves what is said beside it its
+// place at column, in a row of room cells.
+func fitsBeside(name, beside, column, room int) bool {
+	return name+besideGap <= column && column+beside <= room
 }
 
 // listedNeeds is the cells of a row that has each of listed on one, and what is said
-// beside them in one column, or as much of that as most.
+// beside them in their column, or as much of that as most.
 func listedNeeds(listed []listedName, most int) int {
 	at, beside := listedColumn(listed, most)
 	needs := at + beside
@@ -168,17 +189,15 @@ func listedNeeds(listed []listedName, most int) int {
 	return min(needs, most)
 }
 
-// listedRows is each name whole with what is said beside it on its one row, that in a
-// column where there is room, or on rows of its own under the name where the two don't
-// fit on one.
+// listedRows is each name whole with what is said beside it on its one row, in the one
+// column, or on rows of its own under the name where it doesn't fit there.
 func listedRows(listed []listedName, room int, style lipgloss.Style, th theme.Theme, colourless bool) []string {
 	column, _ := listedColumn(listed, room)
 	quiet := headerStyle(th.TextMuted, th, colourless)
 	var rows []string
 	for _, l := range listed {
-		if l.beside != "" && l.fitsIn(room) {
-			at := min(column, room-ansi.StringWidth(l.beside))
-			gap := headerCanvasBg(th, colourless).Render(spaces(at - ansi.StringWidth(l.name)))
+		if name := ansi.StringWidth(l.name); l.beside != "" && fitsBeside(name, ansi.StringWidth(l.beside), column, room) {
+			gap := headerCanvasBg(th, colourless).Render(spaces(column - name))
 			rows = append(rows, style.Render(l.name)+gap+quiet.Render(l.beside))
 			continue
 		}
@@ -211,13 +230,14 @@ func listedIndentIn(room int) int {
 	return listedIndent
 }
 
-// destructiveSaidRows are the rows of the body under those: what the act costs, and the
-// note.
+// destructiveSaidRows are the rows of the body under those: what has changed, what the
+// act costs, and the note.
 func destructiveSaidRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
 	var rows []string
 	if spec.consequence != "" {
 		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
-		rows = append(rows, destructiveConsequenceRows(spec.consequence, wrapWidth, th, colourless)...)
+		rows = append(rows, destructiveChangedRows(spec, wrapWidth, th, colourless)...)
+		rows = append(rows, wrappedInkRows(spec.consequence, wrapWidth, headerStyle(th.TextMuted, th, colourless))...)
 	}
 	if lines := spec.note.lines(wrapWidth); len(lines) > 0 {
 		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
@@ -243,10 +263,16 @@ func nameRows(name string, width int) []string {
 	return rows
 }
 
-func destructiveConsequenceRows(text string, wrapWidth int, th theme.Theme, colourless bool) []string {
-	wrapped := ansi.Wordwrap(text, wrapWidth, "")
-	style := headerStyle(th.TextMuted, th, colourless)
-	lines := strings.Split(wrapped, "\n")
+func destructiveChangedRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
+	if spec.changed == "" {
+		return nil
+	}
+	return wrappedInkRows(spec.changed, wrapWidth, headerStyle(th.AccentAttention, th, colourless))
+}
+
+// wrappedInkRows is text wrapped between its words to wrapWidth, each row in style.
+func wrappedInkRows(text string, wrapWidth int, style lipgloss.Style) []string {
+	lines := strings.Split(ansi.Wordwrap(text, wrapWidth, ""), "\n")
 	rows := make([]string, 0, len(lines))
 	for _, line := range lines {
 		rows = append(rows, style.Render(line))

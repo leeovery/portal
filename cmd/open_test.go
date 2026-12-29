@@ -1212,7 +1212,7 @@ func (s *stubProjectStore) Remove(_, _ string) error { return nil }
 
 type stubSessionKiller struct{}
 
-func (s *stubSessionKiller) KillSession(_ string) error { return nil }
+func (s *stubSessionKiller) KillSession(string, bool) error { return nil }
 
 type stubSessionLabeller struct{}
 

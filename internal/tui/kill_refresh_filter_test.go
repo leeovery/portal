@@ -12,7 +12,7 @@ type killerStub struct {
 	err        error
 }
 
-func (k *killerStub) KillSession(name string) error {
+func (k *killerStub) KillSession(name string, _ bool) error {
 	k.killedName = name
 	return k.err
 }

@@ -388,7 +388,7 @@ func TestPickerKiller(t *testing.T) {
 		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"}, backend.Session{Name: "web-Qm3pLz"})
 		dir := stageKill(t, fake, "api-x7Kd9a", "web-Qm3pLz")
 
-		if err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a"); err != nil {
+		if err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a", false); err != nil {
 			t.Fatalf("KillSession: %v", err)
 		}
 
@@ -408,7 +408,7 @@ func TestPickerKiller(t *testing.T) {
 		fake.StopAnswering("wedged-Lp4s")
 		dir := stageKill(t, fake, "wedged-Lp4s")
 
-		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("wedged-Lp4s")
+		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("wedged-Lp4s", false)
 
 		want := "session wedged-Lp4s · work is not answering; the kill may still land"
 		if err == nil || err.Error() != want {
@@ -425,10 +425,85 @@ func TestPickerKiller(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a")
+		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a", false)
 
 		if err == nil || !strings.HasPrefix(err.Error(), "killed api-x7Kd9a · work, but could not remove it") {
 			t.Errorf("error = %v, want it to name api-x7Kd9a · work", err)
 		}
+	})
+}
+
+// A yes to deleting what was saved of a session asleep is none to ending what it runs, so
+// the picker's kill of one asked about as asleep judges it under bootstrap.lock, where
+// none is being brought back, before it kills anything.
+func TestPickerKiller_LeavesASessionWokenSinceItWasAskedOf(t *testing.T) {
+	const name = "api-x7Kd9a"
+	for when, tt := range map[string]struct {
+		before func(fake *backendtest.Fake) // the kill
+		during func(fake *backendtest.Fake) // its wait for the lock
+		want   string
+	}{
+		"before the kill": {
+			before: func(fake *backendtest.Fake) { fake.Add(backend.Session{Name: name}) },
+			want:   "didn't kill api-x7Kd9a · work: it has woken up",
+		},
+		"while the kill waited": {
+			during: func(fake *backendtest.Fake) { fake.Add(backend.Session{Name: name}) },
+			want:   "didn't kill api-x7Kd9a · work: it has woken up",
+		},
+		"and not answering": {
+			before: func(fake *backendtest.Fake) { fake.Add(backend.Session{Name: name}); fake.StopAnswering(name) },
+			want:   "session api-x7Kd9a · work is not answering; it was left as it is",
+		},
+		"for all that can be told": {
+			before: func(fake *backendtest.Fake) { fake.Fail(backendtest.OpSession, errors.New("no reply")) },
+			want:   "didn't kill api-x7Kd9a · work: no reply",
+		},
+	} {
+		t.Run(when, func(t *testing.T) {
+			fake := backendtest.New()
+			dir := stageKill(t, fake, name)
+			if tt.before != nil {
+				tt.before(fake)
+			}
+			hold := stageBootstrapHold(t, name, func() {
+				if tt.during != nil {
+					tt.during(fake)
+				}
+			})
+
+			err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(name, true)
+
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("error = %v, want %q", err, tt.want)
+			}
+			if calls := fake.CallsTo(backendtest.OpKill); len(calls) != 0 || hold.taken != 1 {
+				t.Errorf("Kill calls = %+v, bootstrap.lock taken %d times; want none, judged under the lock", calls, hold.taken)
+			}
+			assertIndexed(t, dir, name, true)
+		})
+	}
+
+	t.Run("one still asleep is discarded under the lock", func(t *testing.T) {
+		fake := backendtest.New()
+		dir := stageKill(t, fake, name)
+		hold := stageBootstrapHold(t, name, nil)
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(name, true); err != nil || hold.taken != 1 || hold.keptAtRelease {
+			t.Errorf("KillSession = %v, hold = %+v; want it discarded under the lock", err, hold)
+		}
+		assertIndexed(t, dir, name, false)
+	})
+
+	t.Run("one asked about as running is killed, brought back or not", func(t *testing.T) {
+		fake := backendtest.New()
+		dir := stageKill(t, fake, name)
+		stageBootstrapHold(t, name, func() { fake.Add(backend.Session{Name: name}) })
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(name, false); err != nil {
+			t.Errorf("KillSession: %v", err)
+		}
+		if _, held := fake.Held(name); held {
+			t.Error("the backend still holds it")
+		}
+		assertIndexed(t, dir, name, false)
 	})
 }

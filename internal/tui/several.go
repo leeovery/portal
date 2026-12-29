@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -22,10 +23,11 @@ type several struct {
 }
 
 // severalOf is a session the prompt lists, and what a snooze of it would cut short, as
-// told of when it was asked.
+// told of when it was asked. woken is that the prompt called it asleep before.
 type severalOf struct {
 	Session
-	work agents.Work
+	work  agents.Work
+	woken bool
 }
 
 const (
@@ -37,6 +39,7 @@ const (
 	severalAsleep       = "asleep"
 	snoozeSeveralEnds   = "Snoozing ends what's running in them."
 	snoozeSeveralAtRest = "Open any of them to bring it back."
+	snoozeOneAtRest     = "Open it to bring it back."
 	killSeveral         = "Ends the sessions. Can't be undone."
 	killSeveralAsleep   = "Deletes the sessions. Can't be undone."
 	killSeveralMixed    = "Ends the sessions, and deletes those asleep. Can't be undone."
@@ -115,15 +118,26 @@ func (m Model) askSeveral(key string, picked []Session) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// listedNow are the sessions the prompt lists, those still listed, as they are now.
-func (m Model) listedNow() []Session {
+// askSeveralAgain asks the kill prompt's question of its sessions as they are now, saying
+// which have woken since it was first asked, with its names scrolled as they were.
+func (m Model) askSeveralAgain() (Model, tea.Cmd) {
+	was := m.several
 	var now []Session
-	for _, of := range m.several.sessions {
+	woken := map[string]bool{}
+	for _, of := range was.sessions {
 		if s, listed := m.sessionNamed(of.Name); listed {
 			now = append(now, s)
+			woken[s.Name] = !s.Asleep && (of.Asleep || of.woken)
 		}
 	}
-	return now
+	m, cmd := m.askSeveral(was.key, now)
+	for i, of := range m.several.sessions {
+		m.several.sessions[i].woken = woken[of.Name]
+	}
+	m.several.top = was.top
+	m.scrollSeveral(0)
+	m.deafen()
+	return m, cmd
 }
 
 func (m Model) sayNoneLeft(key string) (Model, tea.Cmd) {
@@ -143,9 +157,7 @@ func (m Model) updateSeveral(msg tea.Msg) (tea.Model, tea.Cmd) {
 	woken := func(of severalOf) bool { return m.wokenSince(of.Session) }
 	switch {
 	case isRuneKey(pressed, severalKeyConfirm) && m.several.key == killKey && slices.ContainsFunc(m.several.sessions, woken):
-		m, cmd := m.askSeveral(killKey, m.listedNow())
-		m.deafen()
-		return m, cmd
+		return m.askSeveralAgain()
 	case isRuneKey(pressed, severalKeyConfirm):
 		asked := m.several
 		return m.closeSeveral().actOnSeveral(asked)
@@ -198,7 +210,7 @@ func (m *Model) scrollSeveral(by int) {
 // and where that takes no row the prompt hasn't.
 func (m Model) severalLayout() panelLayout {
 	width, height, th := m.contentWidth(), m.contentHeight(), m.themeState.active
-	spec := m.several.spec(th, m.colourless)
+	spec := m.several.spec(width, th, m.colourless)
 	layout := destructiveConfirmLayout(spec, width, height, th, m.colourless)
 	if layout.maxOffset(modalRoom(height)) == 0 {
 		return layout
@@ -214,10 +226,10 @@ func (m Model) viewSeveral() string {
 	return placeModal(m.severalLayout(), m.several.top, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 }
 
-// spec is the prompt, drawn as the one of one session.
-func (a several) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
+// spec is the prompt in a region width cells wide, drawn as the one of one session.
+func (a several) spec(width int, th theme.Theme, colourless bool) destructiveConfirmSpec {
 	count := sessionsCounted(len(a.sessions))
-	spec := destructiveConfirmSpec{confirmKey: severalKeyConfirm, consequence: a.costs()}
+	spec := destructiveConfirmSpec{confirmKey: severalKeyConfirm, consequence: a.costs(width), changed: a.woke(width)}
 	if a.key == snoozeKey {
 		spec.header = modalTitleIn(th.AccentAttention, snoozeTitleGlyph, "Snooze "+count+"?", th, colourless)
 		spec.harmless, spec.confirmLabel = true, snoozeLabel
@@ -247,8 +259,36 @@ func (a several) beside(of severalOf) string {
 	}
 }
 
-// costs is the one sentence on what the act costs them all.
-func (a several) costs() string {
+// woke says which of them have woken since the prompt called them asleep, empty for none,
+// by name only where that leaves it on one row.
+func (a several) woke(width int) string {
+	var name string
+	n := 0
+	for _, of := range a.sessions {
+		if of.woken {
+			name, n = of.DisplayName(), n+1
+		}
+	}
+	named := name + " has woken up."
+	switch {
+	case n == 0:
+		return ""
+	case len(a.sessions) == 1:
+		return killOneWoken
+	case n > 1:
+		return fmt.Sprintf("%d of them have woken up.", n)
+	case ansi.StringWidth(named) > promptRoom(destructiveBodyWidth, width):
+		return "One of them has woken up."
+	}
+	return named
+}
+
+// costs is the one sentence on what the act costs them all, in a region width cells wide:
+// of one alone, its own prompt's.
+func (a several) costs(width int) string {
+	if len(a.sessions) == 1 {
+		return a.costsOne(a.sessions[0], width)
+	}
 	asleep, cuts := 0, false
 	for _, of := range a.sessions {
 		if of.Asleep {
@@ -267,4 +307,14 @@ func (a several) costs() string {
 		return killSeveralAsleep
 	}
 	return killSeveralMixed
+}
+
+func (a several) costsOne(of severalOf, width int) string {
+	switch {
+	case a.key == killKey:
+		return killCosts(of.Session)
+	case of.work == agents.NotAtWork:
+		return snoozeOneAtRest
+	}
+	return snoozeCosts(of.work, promptRoom(destructiveBodyWidth, width))
 }

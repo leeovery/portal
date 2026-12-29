@@ -336,6 +336,15 @@ func sessionsKillSeveralLongFixture() *Fixture {
 	return fx
 }
 
+// The same, answered with one of the sessions awake since it was asked: it asks again,
+// saying so, though that one is out of view.
+func sessionsKillSeveralWokenFixture() *Fixture {
+	fx := sessionsKillSeveralLongFixture()
+	fx.name, fx.wakesBeforeLastKey = "sessions-kill-several-woken", []string{"weather widget"}
+	fx.captureKeys = append(fx.captureKeys, keyRune('y'))
+	return fx
+}
+
 // pickedAsking is the fixture name, key pressed over a pick of the sessions named.
 func pickedAsking(name string, key rune, picked ...string) *Fixture {
 	fx := sessionsByStateFixture()
