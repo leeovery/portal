@@ -143,13 +143,15 @@ func destructiveNameRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 const (
 	// besideGap parts a name listed from what is said beside it.
 	besideGap = 2
-	// listedIndent sets the rows under a listed name's first in from it, so that none
-	// passes for the next name.
+	// listedBullet is before each name listed, whose other rows line up with the name.
+	listedBullet = "• "
+	// listedIndent sets what is said under a listed name in from it, so that it doesn't
+	// pass for more of the name.
 	listedIndent = 2
 )
 
 // listedColumn is the one cell whatever is said beside a name listed starts at, in rows of
-// room cells: the first of those that leave the fewest names with it under them instead.
+// room cells after their bullets: the first of those that leave the fewest names with it under them instead.
 // most is how many cells the most said there takes.
 func listedColumn(listed []listedName, room int) (at, most int) {
 	names, besides := make([]int, len(listed)), make([]int, len(listed))
@@ -181,53 +183,57 @@ func fitsBeside(name, beside, column, room int) bool {
 // listedNeeds is the cells of a row that has each of listed on one, and what is said
 // beside them in their column, or as much of that as most.
 func listedNeeds(listed []listedName, most int) int {
-	at, beside := listedColumn(listed, most)
+	bullet := ansi.StringWidth(listedBulletIn(listed, most))
+	at, beside := listedColumn(listed, most-bullet)
 	needs := at + beside
 	for _, l := range listed {
 		needs = max(needs, ansi.StringWidth(l.name))
 	}
-	return min(needs, most)
+	return min(bullet+needs, most)
 }
 
-// listedRows is each name whole with what is said beside it on its one row, in the one
-// column, or on rows of its own under the name where it doesn't fit there.
+// listedRows is each name whole after its bullet, with what is said beside it on its one
+// row, in the one column, or on rows of its own under the name where it doesn't fit there.
 func listedRows(listed []listedName, room int, style lipgloss.Style, th theme.Theme, colourless bool) []string {
-	column, _ := listedColumn(listed, room)
-	quiet := headerStyle(th.TextMuted, th, colourless)
+	quiet, blank := headerStyle(th.TextMuted, th, colourless), headerCanvasBg(th, colourless)
+	bullet := listedBulletIn(listed, room)
+	in := ansi.StringWidth(bullet)
+	column, _ := listedColumn(listed, room-in)
 	var rows []string
 	for _, l := range listed {
-		if name := ansi.StringWidth(l.name); l.beside != "" && fitsBeside(name, ansi.StringWidth(l.beside), column, room) {
-			gap := headerCanvasBg(th, colourless).Render(spaces(column - name))
-			rows = append(rows, style.Render(l.name)+gap+quiet.Render(l.beside))
-			continue
-		}
-		under := listedIndentIn(room)
-		for i, row := range listedNameRows(l.name, room, under) {
-			if i > 0 {
-				row = spaces(under) + row
-			}
-			rows = append(rows, style.Render(row))
-		}
-		for _, row := range nameRows(l.beside, room-under) {
-			rows = append(rows, quiet.Render(spaces(under)+row))
+		lead := quiet.Render(bullet)
+		for _, row := range l.rows(column, room-in, style, quiet, blank) {
+			rows = append(rows, lead+row)
+			lead = blank.Render(spaces(in))
 		}
 	}
 	return rows
 }
 
-func listedNameRows(name string, room, under int) []string {
-	if ansi.StringWidth(name) <= room {
-		return []string{name}
+// listedBulletIn is what is before each of listed in rows of room cells: nothing where one
+// alone is left, which is no list, or where so narrow a row can't spare the cells.
+func listedBulletIn(listed []listedName, room int) string {
+	if len(listed) == 1 || room <= 2*ansi.StringWidth(listedBullet) {
+		return ""
 	}
-	return nameRows(name, room-under)
+	return listedBullet
 }
 
-// listedIndentIn is listedIndent where rows of room cells can spare it.
-func listedIndentIn(room int) int {
-	if room <= 2*listedIndent {
-		return 0
+// rows is l in rows of room cells, what is said beside its name at column where it fits.
+func (l listedName) rows(column, room int, style, quiet, blank lipgloss.Style) []string {
+	name := ansi.StringWidth(l.name)
+	if l.beside != "" && fitsBeside(name, ansi.StringWidth(l.beside), column, room) {
+		return []string{style.Render(l.name) + blank.Render(spaces(column-name)) + quiet.Render(l.beside)}
 	}
-	return listedIndent
+	var rows []string
+	for _, row := range nameRows(l.name, room) {
+		rows = append(rows, style.Render(row))
+	}
+	under := min(listedIndent, room/2)
+	for _, row := range nameRows(l.beside, room-under) {
+		rows = append(rows, blank.Render(spaces(under))+quiet.Render(row))
+	}
+	return rows
 }
 
 // destructiveSaidRows are the rows of the body under those: what has changed, what the

@@ -353,7 +353,7 @@ The command line's [several targets](sessions.md#several-sessions-at-once) treat
 
 ### Snoozing or killing several
 
-With several picked, `z` and `k` ask once, before anything ends. The question lists the sessions by name, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
+With several picked, `z` and `k` ask once, before anything ends. The question lists the sessions by name, one to a bullet, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
 
 - **`z`** always asks, even when nothing would be cut short. Beside each session it says what the snooze [would end](sessions.md#snoozing-a-session): `its agent is working`, `make is running`, or `can't tell`. It leaves out those asleep already.
 - **`k`** marks those that are asleep, whose saved copy is deleted.

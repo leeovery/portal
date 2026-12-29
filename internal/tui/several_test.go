@@ -18,6 +18,7 @@ import (
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/spawntest"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 // pickedRows is a list by name: one at work, one at rest under a label, one asleep, and
@@ -37,14 +38,14 @@ func pickPicker(t *testing.T, snoozer *snoozerStub, killer SessionKiller, on str
 	return m
 }
 
-// asked are the sessions the prompt up asks of, as it names them, each with what is said
-// beside it.
+// asked are the sessions the prompt up asks of, as it names them after their bullets, each
+// with what is said beside it.
 func asked(t *testing.T, m Model) []string {
 	t.Helper()
 	var rows []string
 	layout := m.severalLayout()
 	for _, row := range layout.compartments[1][:len(layout.compartments[1])-layout.held] {
-		rows = append(rows, strings.Join(strings.Fields(ansi.Strip(row)), " "))
+		rows = append(rows, strings.TrimPrefix(strings.Join(strings.Fields(ansi.Strip(row)), " "), listedBullet))
 	}
 	return rows
 }
@@ -823,31 +824,40 @@ func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
 		rows  []string
 		wide  int
 	}{
-		"with room": {width: 116, of: of, wide: 71, rows: []string{
-			"move secrets out of the cluster",
-			"worker shutdown breaks jobs  its agent is working",
-			"dev server                   terraform-provider-docs is suspended",
+		"with room": {width: 116, of: of, wide: 73, rows: []string{
+			"• move secrets out of the cluster",
+			"• worker shutdown breaks jobs  its agent is working",
+			"• dev server                   terraform-provider-docs is suspended",
 		}},
-		"too narrow for them all in one column": {width: 56, of: narrow, wide: 55, rows: []string{
-			"move secrets out of the cluster",
-			"worker shutdown breaks jobs  its agent is working",
-			"dev server",
-			"  terraform-provider-docs is suspended",
-			"sort the inbox               can't tell",
+		"too narrow for them all in one column": {width: 57, of: narrow, wide: 57, rows: []string{
+			"• move secrets out of the cluster",
+			"• worker shutdown breaks jobs  its agent is working",
+			"• dev server",
+			"    terraform-provider-docs is suspended",
+			"• sort the inbox               can't tell",
 		}},
 		"too narrow for one row": {width: 38, of: of, wide: 37, rows: []string{
-			"move secrets out of the cluster",
-			"worker shutdown breaks jobs",
-			"  its agent is working",
+			"• move secrets out of the",
+			"  cluster",
+			"• worker shutdown breaks jobs",
+			"    its agent is working",
+			"• dev server",
+			"    terraform-provider-docs is",
+			"    suspended",
+		}},
+		"too narrow for a bullet": {width: 10, of: []severalOf{
+			{Session: Session{Name: "ab"}, work: agents.NotAtWork}, {Session: Session{Name: "cd"}, work: agents.NotAtWork},
+		}, wide: 16, rows: []string{"ab", "cd"}},
+		"one alone, no list": {width: 40, of: of[2:], wide: 34, rows: []string{
 			"dev server",
 			"  terraform-provider-docs is",
 			"  suspended",
 		}},
 		"short ones, no wider than a prompt of one": {width: 116, of: of[:1], wide: 37, rows: []string{"move secrets out of the cluster"}},
 		"never past its own width": {
-			width: 200, wide: 76, rows: []string{strings.Repeat("x", 70), strings.Repeat("y", 68), "  yyy"},
+			width: 200, wide: 76, rows: []string{"• " + strings.Repeat("x", 68), "• " + strings.Repeat("y", 68), "  yyy"},
 			of: []severalOf{
-				{Session: Session{Name: strings.Repeat("x", 70)}, work: agents.NotAtWork},
+				{Session: Session{Name: strings.Repeat("x", 68)}, work: agents.NotAtWork},
 				{Session: Session{Name: strings.Repeat("y", 71)}, work: agents.NotAtWork},
 			},
 		},
@@ -866,5 +876,22 @@ func TestTheRowsOfAPromptOfSeveral(t *testing.T) {
 				t.Errorf("it is %d cells wide, want %d", inner+2, tt.wide)
 			}
 		})
+	}
+}
+
+// The bullet is quieter than the name it is before.
+func TestTheInkOfAListedSession(t *testing.T) {
+	th := testDarkTheme(t)
+	for name, tt := range map[string]struct {
+		key string
+		ink theme.Token
+	}{"a snooze": {snoozeKey, th.AccentPrimary}, "a kill": {killKey, th.StateDestructive}} {
+		spec := several{key: tt.key, sessions: []severalOf{
+			{Session: Session{Name: "alpha"}, work: agents.NotAtWork}, {Session: Session{Name: "bravo"}},
+		}}.spec(73, th, false)
+		want := headerStyle(th.TextMuted, th, false).Render("• ") + headerStyle(tt.ink, th, false).Bold(true).Render("alpha")
+		if got := destructiveNameRows(spec, 60, th, false)[0]; got != want {
+			t.Errorf("%s: the row is %q, want %q", name, got, want)
+		}
 	}
 }

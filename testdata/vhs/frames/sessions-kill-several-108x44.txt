@@ -17,9 +17,9 @@
                           ╭──────────────────────────────────────────────────────╮
                           │  ▲ Kill 3 sessions?                                  │
                           ├──────────────────────────────────────────────────────┤
-                          │  new look for settings                               │
-                          │  reading list                                        │
-                          │  cost alert overnight  asleep                        │
+                          │  • new look for settings                             │
+                          │  • reading list                                      │
+                          │  • cost alert overnight  asleep                      │
                           │                                                      │
                           │  Ends the sessions, and deletes those asleep. Can't  │
                           │  be undone.                                          │

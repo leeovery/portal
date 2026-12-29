@@ -3,29 +3,29 @@
         ╭──────────────────────────────────────────────────────╮
         │  ▲ Kill 40 sessions?                                 │
         ├──────────────────────────────────────────────────────┤
-        │  compare the two models                              │
-        │  cut the start-up time                               │
-        │  move secrets out of the cluster                     │
-        │  why messages arrive twice                           │
-        │  shape the importer                                  │
-        │  sign-in redirects twice                             │
-        │  tidy the shell setup                                │
-        │  worker shutdown breaks jobs                         │
-        │  booking calendar                                    │
-        │  pick the icons                                      │
-        │  reading list                                        │
-        │  upgrade the engine                                  │
-        │  dev server                                          │
-        │  clean the import       asleep                       │
-        │  cost alert overnight   asleep                       │
-        │  dark mode              asleep                       │
-        │  email templates        asleep                       │
-        │  fix the feed           asleep                       │
-        │  keyboard shortcuts     asleep                       │
-        │  new billing page       asleep                       │
-        │  new laptop             asleep                       │
-        │  nightly export         asleep                       │
-        │  old exports            asleep                       │
+        │  • compare the two models                            │
+        │  • cut the start-up time                             │
+        │  • move secrets out of the cluster                   │
+        │  • why messages arrive twice                         │
+        │  • shape the importer                                │
+        │  • sign-in redirects twice                           │
+        │  • tidy the shell setup                              │
+        │  • worker shutdown breaks jobs                       │
+        │  • booking calendar                                  │
+        │  • pick the icons                                    │
+        │  • reading list                                      │
+        │  • upgrade the engine                                │
+        │  • dev server                                        │
+        │  • clean the import       asleep                     │
+        │  • cost alert overnight   asleep                     │
+        │  • dark mode              asleep                     │
+        │  • email templates        asleep                     │
+        │  • fix the feed           asleep                     │
+        │  • keyboard shortcuts     asleep                     │
+        │  • new billing page       asleep                     │
+        │  • new laptop             asleep                     │
+        │  • nightly export         asleep                     │
+        │  • old exports            asleep                     │
         │                                                      │
         │  Ends the sessions, and deletes those asleep. Can't  │
         │  be undone.                                          │
