@@ -224,8 +224,9 @@ type Sessions struct {
 // killed says nothing more. How work ended, done or in an error, counts with that
 // program gone too, until somebody looks at the session. Of what counts, one
 // blocked anywhere asks, since it can't go on without the user whatever goes on
-// around it; then the root record, the program's own, speaks for its parts; and
-// with none, the highest mark of its parts.
+// around it. Then the root record, the program's own, speaks for its parts, but
+// one at rest gives way to a part at work, since an agent with anything still
+// running is at work; and with no root, the highest mark of its parts.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok {
@@ -325,7 +326,7 @@ func atTerminal(p proctable.Process) bool { return p.Terminal && p.Group == p.Fo
 func (s Sessions) judged(name string, held Record, stands func(programstatus.Record) bool) Doing {
 	// A look that can't be read is none.
 	looked, _ := state.LookedAt(s.dir, name)
-	var blocked, root, parts Doing
+	var blocked, root, atWork, parts Doing
 	for _, said := range held.Said {
 		doing := Doing{Mark: marks[said.State], Since: said.Since}
 		seen := !looked.Before(said.Since)
@@ -337,7 +338,13 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 			root = doing
 		default:
 			parts = parts.or(doing)
+			if doing.Mark == Working {
+				atWork = atWork.or(doing)
+			}
 		}
+	}
+	if root.atRest() {
+		root = cmp.Or(atWork, root)
 	}
 	return cmp.Or(blocked, root, parts)
 }

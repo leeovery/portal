@@ -131,6 +131,8 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 	a.ask(t, "report state=working:id=lint-run")
 	w.awaitDoing(t, a.session, agents.Working)
 	a.ask(t, "report state=done")
+	w.staysDoing(t, a.session, agents.Working)
+	a.ask(t, "report state=clear:id=lint-run")
 	w.awaitDoing(t, a.session, agents.Waiting)
 
 	// Opened, done again with the terminal there, and left, it waits all along.

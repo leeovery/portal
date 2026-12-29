@@ -159,6 +159,11 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 					t.Errorf("%s and not looked at it is %s, want %s", state, got, mark)
 				}
 			}
+			looked, since := agents.Shell, time.Time{}
+			if tt.stands != agents.Shell {
+				looked, since = agents.Waiting, minute(0)
+			}
+			assertDoing(t, judged(t, together(at(done, "")), minute(1), tt.procs, tt.unread...).Doing(session, created, sessionPID), looked, since)
 		})
 	}
 }
@@ -345,6 +350,7 @@ func TestOneOfACrowdReports(t *testing.T) {
 				t.Errorf("Work = %+v, want %+v", got, tt.work)
 			}
 			assertDoing(t, judged(t, crowd(done), time.Time{}, tt.procs).Doing(session, created, sessionPID), agents.Waiting, minute(0))
+			assertDoing(t, judged(t, crowd(done), minute(1), tt.procs).Doing(session, created, sessionPID), agents.Shell, time.Time{})
 		})
 	}
 	t.Run("and with the processes unread", func(t *testing.T) {

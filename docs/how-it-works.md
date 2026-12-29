@@ -66,7 +66,8 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 ### What shows
 
 - **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
-- **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, an error in any part shows, then work: it is working while any part is, though another is done.
+- **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on.
+- **An agent with a part still at work shows as working**, though it says it is done or idle itself. With no word from the agent itself, an error in any part shows first, then work.
 - **An agent that says it is done shows as waiting**, since its turn has ended and the next move is yours. It shows so from then until it says something else, as it does once you reply. Portal can't tell whether you've read what it said, so opening its session, or leaving it, changes nothing.
 - **An agent that has gone is doing nothing**, unless how it ended is news to you. One that was done stays waiting, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count.
 
@@ -138,7 +139,7 @@ An agent that ends while another program has its terminal, or on another machine
 
 ### More than one program in a session
 
-**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. Snoozing the session asks first, whatever the agent said. With more than 16 programs at once, only that the agent is waiting, or met an error, shows.
+**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. Snoozing the session asks first, whatever the agent said. With more than 16 programs at once, only that the agent is waiting, or met an error, shows, and only until you open the session or leave it.
 
 **Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. If the second had ended its turn or met an error, that can still show over it until you open the session or leave it.
 
@@ -146,9 +147,9 @@ An agent that ends while another program has its terminal, or on another machine
 
 ### Over ssh or in a container
 
-Portal sees the `ssh`, or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking or working. Opening its session doesn't clear that; leaving ssh or the container does.
+Portal sees the `ssh`, or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking, waiting or working. Opening its session doesn't clear that; leaving ssh or the container does.
 
 Start another agent there, and what it reports of itself replaces what the first said of itself. Two things a part of the first said last until you leave, unless a report clears them:
 
 - a question it was asking still shows;
-- work it was doing still makes a snooze ask first.
+- work it was doing still shows as working once the new agent is waiting or idle, and still makes a snooze ask first.

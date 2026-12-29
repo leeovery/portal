@@ -66,12 +66,13 @@ type Doing struct {
 // or is what d and other come to: the higher mark, begun with the first of
 // it while it goes on, and with the last once it is over.
 func (d Doing) or(other Doing) Doing {
-	over := d.Mark == Waiting || d.Mark == Idle
-	if other.Mark > d.Mark || other.Mark == d.Mark && other.Since.After(d.Since) == over {
+	if other.Mark > d.Mark || other.Mark == d.Mark && other.Since.After(d.Since) == d.atRest() {
 		return other
 	}
 	return d
 }
+
+func (d Doing) atRest() bool { return d.Mark == Waiting || d.Mark == Idle }
 
 // Work is what ending a session would cut short, as far as can be told: the one
 // rule of whether a snooze asks first, for every caller. It is asked apart from

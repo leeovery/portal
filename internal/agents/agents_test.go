@@ -143,7 +143,7 @@ func TestDoingOfEachReport(t *testing.T) {
 		})
 	}
 	t.Run("done again after a look is waiting from then", func(t *testing.T) {
-		held := record(at(done, ""), at(working, "a"), at(done, ""))
+		held := record(at(done, ""), at(working, ""), at(done, ""))
 		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Waiting, minute(2))
 	})
 }
@@ -211,7 +211,15 @@ func TestDoingOfSeveralRecords(t *testing.T) {
 	}{
 		{"one blocked anywhere asks, whatever the root says", []programstatus.Report{at(working, ""), at(blocked, "a/b"), at(done, "c")}, agents.Asking, minute(1)},
 		{"and with the root done", []programstatus.Report{at(blocked, "a"), at(done, "")}, agents.Asking, minute(0)},
-		{"the root speaks for what is beneath it", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "")}, agents.Idle, minute(2)},
+		{"a root at work speaks for a part at work", []programstatus.Report{at(working, "a"), at(working, "")}, agents.Working, minute(1)},
+		{"and one in an error", []programstatus.Report{at(working, "a"), at(failed, "")}, agents.Asking, minute(1)},
+		{"one done gives way to a part at work, since the first began", []programstatus.Report{at(working, "a"), at(working, "b"), at(done, "")}, agents.Working, minute(0)},
+		{"and one idle", []programstatus.Report{at(working, "a"), at(working, "b"), at(idle, "")}, agents.Working, minute(0)},
+		{"though another part is in an error", []programstatus.Report{at(done, ""), at(failed, "a"), at(working, "b")}, agents.Working, minute(2)},
+		{"or done", []programstatus.Report{at(idle, ""), at(done, "a"), at(working, "b")}, agents.Working, minute(2)},
+		{"but one blocked asks over them all", []programstatus.Report{at(done, ""), at(working, "a"), at(blocked, "b")}, agents.Asking, minute(2)},
+		{"one done speaks for a failure beneath it", []programstatus.Report{at(done, ""), at(failed, "a")}, agents.Waiting, minute(0)},
+		{"one idle for a failure and for what is done", []programstatus.Report{at(failed, "a"), at(done, "b"), at(idle, "")}, agents.Idle, minute(2)},
 		{"one at work for a failure beneath it", []programstatus.Report{at(failed, "a"), at(working, "")}, agents.Working, minute(1)},
 		{"one done for what goes on beneath it", []programstatus.Report{at(done, ""), at(working, "a"), at(idle, "b"), at(cleared, "a")}, agents.Waiting, minute(0)},
 		{"one that goes on is no longer done", []programstatus.Report{at(done, ""), at(working, "")}, agents.Working, minute(1)},
@@ -278,6 +286,11 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 		held := record(at(done, ""), at(blocked, "a"))
 		assertDoing(t, doing(t, held, time.Time{}, gone), agents.Waiting, minute(0))
 		assertDoing(t, doing(t, held, minute(2), gone), agents.Shell, time.Time{})
+	})
+	t.Run("and once a part that works has gone with it", func(t *testing.T) {
+		held := record(at(working, "a"), at(done, ""))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Working, minute(0))
+		assertDoing(t, doing(t, held, time.Time{}, gone), agents.Waiting, minute(1))
 	})
 	t.Run("a part's shows once the root that spoke for it has gone", func(t *testing.T) {
 		assertDoing(t, doing(t, record(at(done, "a"), at(working, "")), time.Time{}, gone), agents.Waiting, minute(0))
