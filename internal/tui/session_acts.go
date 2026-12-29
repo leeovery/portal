@@ -15,16 +15,19 @@ type sessionAct struct {
 	underWay
 	session Session
 	fate    fate
-	// said is what is said of it once it is done, if anything.
+	do      func() error
+	// said is what is said of it once it is done, if anything, and with what was asked
+	// of others by the same key, whose own word is one for them all.
 	said notice
+	with *actedTogether
 	// keeps is that the highlight stays on its session, which the user was in as they
 	// asked, for Enter to go back in.
 	keeps bool
 }
 
-// actOf is an act on s, told of as doing and done.
-func actOf(s Session, doing, done string, fate fate) *sessionAct {
-	return &sessionAct{underWay: underWay{act: act{what: s.DisplayName(), doing: doing, done: done, of: s.Name}}, session: s, fate: fate}
+// actOf is do, an act on s, told of as doing and done.
+func actOf(s Session, doing, done string, fate fate, do func() error) *sessionAct {
+	return &sessionAct{underWay: underWay{act: act{what: s.DisplayName(), doing: doing, done: done, of: s.Name}}, session: s, fate: fate, do: do}
 }
 
 // fate is what an act makes of its session.
@@ -42,21 +45,95 @@ type sessionActedMsg struct {
 	listing SessionsMsg
 }
 
-// actOn has do make a happen, off the update loop, and reads the rows again once it
-// is over, whatever its outcome: a kill that failed may still have ended the session,
-// or found it gone. A highlight on a session that is to end moves on to the next at
-// once, unless a keeps it. One that left it already, as it went from behind a prompt,
-// stays where it is. An open of the session under way is dropped, or it would wake one just snoozed.
-func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
-	a.begin(lastOn(m.acts, a.session.Name), do)
+// actOn has a happen, off the update loop, and reads the rows again once it is over,
+// whatever its outcome: a kill that failed may still have ended the session, or found it
+// gone. A highlight on a session that is to end moves on to the next at once, unless a
+// keeps it. One that left it already, as it went from behind a prompt, stays where it is.
+// An open of the session under way is dropped, or it would wake one just snoozed. What is
+// asked in a pick is of those picked, so the pick is over.
+func (m Model) actOn(a *sessionAct) (Model, tea.Cmd) {
+	m = m.begins(a)
+	if a.fate != stays && !a.keeps && m.highlightsOneOf([]string{a.session.Name}) {
+		m.step(onward)
+	}
+	return m, m.awaitAct(a)
+}
+
+// actsAtOnce is how many of the acts one key asks for are under way at a time. Each
+// takes locks the others need, commit.lock among them, and waits only so long for one,
+// so that all at once some would fail for want of it.
+const actsAtOnce = 4
+
+// actedTogether is what one key asks of several sessions, and said what is said once it
+// is over, of as many as it was done to, nil for nothing.
+type actedTogether struct {
+	acts []*sessionAct
+	said func(done int) notice
+}
+
+// actOnAll is actOn for each of all, which begin in turn, a few at a time. A highlight on
+// one of them moves on past every other. all are of one fate, a session's end.
+func (m Model) actOnAll(all actedTogether) (Model, tea.Cmd) {
+	names, landings := make([]string, len(all.acts)), make([]tea.Cmd, len(all.acts))
+	turns := make(chan *sessionAct, len(all.acts)) // All there will be, so nothing waits to send.
+	for i, a := range all.acts {
+		a.with, a.turn = &all, make(chan struct{})
+		m = m.begins(a)
+		names[i], landings[i] = a.session.Name, m.awaitAct(a)
+		turns <- a
+	}
+	close(turns)
+	for range min(actsAtOnce, len(all.acts)) {
+		go func() {
+			for a := range turns {
+				close(a.turn)
+				<-a.ended
+			}
+		}()
+	}
+	if m.highlightsOneOf(names) {
+		m.stepPast(names)
+	}
+	return m, tea.Batch(landings...)
+}
+
+// begins is m with a under way.
+func (m Model) begins(a *sessionAct) Model {
+	a.begin(lastOn(m.acts, a.session.Name), a.do)
 	m.acts = append(slices.Clone(m.acts), a)
 	if m.opening.name == a.session.Name {
 		m.dropOpen()
 	}
-	if a.fate != stays && !a.keeps && idOf(m.highlighted()) == (lineID{lineSession, a.session.Name}) {
-		m.step(onward)
+	return m.exitMultiSelect()
+}
+
+func (m Model) highlightsOneOf(sessions []string) bool {
+	on := idOf(m.highlighted())
+	return on.kind == lineSession && slices.Contains(sessions, on.key)
+}
+
+// saysOver is what is said as a ends, under being what still is under way: its own word,
+// or as the last of several ends, theirs.
+func (a *sessionAct) saysOver(under []*sessionAct) notice {
+	if a.with == nil {
+		if a.err != nil {
+			return notice{}
+		}
+		return a.said
 	}
-	return m, m.awaitAct(a)
+	done := 0
+	for _, b := range a.with.acts {
+		if slices.Contains(under, b) {
+			return notice{}
+		}
+		if b.err == nil {
+			done++
+		}
+	}
+	if done == 0 || a.with.said == nil {
+		return notice{}
+	}
+	return a.with.said(done)
 }
 
 // lastOn is the last of acts asked of the session name, nil for none.
@@ -85,8 +162,8 @@ func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 		m.failures.add(msg.act.err)
 	}
 	m, cmd := m.applySessionsMsg(msg.listing)
-	if msg.act.said != (notice{}) && msg.act.err == nil && msg.listing.Err == nil {
-		cmd = tea.Batch(cmd, m.setDoneFlash(msg.act.said))
+	if said := msg.act.saysOver(m.acts); said != (notice{}) && msg.listing.Err == nil {
+		cmd = tea.Batch(cmd, m.setDoneFlash(said))
 	}
 	return m, cmd
 }

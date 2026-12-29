@@ -273,19 +273,13 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.quit()
 		case isRuneKey(msg, "q"):
 			return m.quit()
-		// Multi-select suppresses the row actions k/z/r/n/e — none compose with a
-		// marked set, and n would quit the picker, silently discarding it. The arms
-		// stay present so default-mode dispatch is unchanged.
 		case isRuneKey(msg, killKey):
-			if m.multiSelectMode {
-				return m, nil
-			}
 			return m.handleKillKey()
 		case isRuneKey(msg, snoozeKey):
-			if m.multiSelectMode {
-				return m, nil
-			}
 			return m.handleSnoozeKey()
+		// A pick suppresses r, n and e: none is for more than one session, and n would
+		// quit the picker, silently discarding what is marked. The arms stay present so
+		// default-mode dispatch is unchanged.
 		case isRuneKey(msg, renameKey):
 			if m.multiSelectMode {
 				return m, nil
@@ -398,6 +392,8 @@ func (m Model) viewSessionList() string {
 		return renderSignpostOnClearedCanvas(m.signpost, m.asOf, m.signpostNote(), width, height, th, m.colourless)
 	case modalSnooze:
 		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
+	case modalKillSeveral, modalSnoozeSeveral:
+		return m.viewSeveral()
 	case modalRename:
 		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), width, height, th, m.colourless)
 	case modalHelp:

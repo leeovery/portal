@@ -6,8 +6,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -284,6 +286,61 @@ func sessionsPickNotShownFixture() *Fixture {
 	fx := sessionsOneGroupFixture()
 	fx.name = "sessions-pick-not-shown"
 	fx.captureKeys = slices.Concat(keysTyping("m"), []tea.KeyPressMsg{arrowDown()}, keysTyping("m"), []tea.KeyPressMsg{{Code: tea.KeyUp}}, fx.captureKeys)
+	return fx
+}
+
+// Two marked over a remote connection, where no window opens: the footer names no open.
+func sessionsPickingRemoteFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame, fx.initialDetection = "sessions-picking-remote", phoneSize, &spawn.Identity{}
+	fx.captureKeys = slices.Concat(keysTyping("m"), []tea.KeyPressMsg{arrowDown()}, keysTyping("m"))
+	return fx
+}
+
+// Enter there: why nothing opened, over both still marked.
+func sessionsPickingRemoteRefusedFixture() *Fixture {
+	fx := sessionsPickingRemoteFixture()
+	fx.name, fx.landsLastKeyRead = "sessions-picking-remote-refused", true
+	fx.captureKeys = append(fx.captureKeys, tea.KeyPressMsg{Code: tea.KeyEnter})
+	return fx
+}
+
+// The question z asks of several: an agent at work, a program running, one suspended
+// under a long name, one nothing can tell of, and two agents at rest.
+func sessionsSnoozeSeveralFixture() *Fixture {
+	fx := pickedAsking("sessions-snooze-several", 'z', "worker shutdown breaks jobs", "move secrets out of the cluster", "upgrade the engine", "dev server", "tidy the shell setup", "pick the icons")
+	fx.frame = Size{}
+	fx.snoozeEnds = map[string]agents.Work{
+		"worker shutdown breaks jobs": agents.AtWork,
+		"dev server":                  agents.Runs(foreground.Job{Name: "npm"}),
+		"tidy the shell setup":        agents.Runs(foreground.Job{Name: "terraform-provider-docs", Suspended: true}),
+		"upgrade the engine":          agents.RunsUntold,
+	}
+	return fx
+}
+
+func sessionsKillSeveralFixture() *Fixture {
+	return pickedAsking("sessions-kill-several", 'k', "new look for settings", "reading list", "cost alert overnight")
+}
+
+// Every session picked, more than a phone has the rows for: the names scrolled part of
+// the way, over what it costs and the keys.
+func sessionsKillSeveralLongFixture() *Fixture {
+	var names []string
+	for _, s := range designedSessions() {
+		names = append(names, s.Name)
+	}
+	fx := pickedAsking("sessions-kill-several-long", 'k', names...)
+	fx.frame = phoneSize
+	fx.captureKeys = append(fx.captureKeys, arrowDown(), arrowDown(), arrowDown())
+	return fx
+}
+
+// pickedAsking is the fixture name, key pressed over a pick of the sessions named.
+func pickedAsking(name string, key rune, picked ...string) *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialMultiSelect = name, picked
+	fx.captureKeys = []tea.KeyPressMsg{keyRune(key)}
 	return fx
 }
 

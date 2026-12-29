@@ -516,9 +516,9 @@ func TestFailuresAreToldApartByWhatFailed(t *testing.T) {
 		m := NewModelWithSessions(alike)
 		var held []*underWay
 		for _, s := range []Session{alike[0], alike[1], alike[0]} {
-			failed := actOf(s, "killing", "killed", dies)
+			failed := actOf(s, "killing", "killed", dies, nil)
 			failed.begin(nil, func() error { return refused })
-			stuck := actOf(s, "renaming", "renamed", stays)
+			stuck := actOf(s, "renaming", "renamed", stays, nil)
 			stuck.begin(nil, func() error { time.Sleep(time.Hour); return nil })
 			held = append(held, &failed.underWay, &stuck.underWay)
 			m.acts = append(m.acts, failed, stuck)

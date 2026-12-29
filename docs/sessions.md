@@ -105,7 +105,7 @@ Snooze a session to end it now and come back to it later:
 
 | Where you are | How |
 |---|---|
-| In the picker | `z`, on the highlighted session |
+| In the picker | `z`, on the highlighted session, or on [several you've picked](picker.md#snoozing-or-killing-several) |
 | In the session | `Alt+Z`, which lands you in the picker, or `Alt+Shift+Z`, which lands you in the shell |
 | Anywhere else | [`xctl snooze`](commands.md#xctl-snooze) and its name |
 
@@ -113,7 +113,7 @@ It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions)
 
 What runs in the session ends as it does when you close a terminal window. Only the scrollback and the resume hook bring anything of it back.
 
-**When it asks.** The picker asks before it ends anything at work, going by what the session runs as you press the key:
+**When it asks.** Asked to snooze several, the picker always asks, once for them all. For one, it asks before it ends anything at work, going by what the session runs as you press the key:
 
 - a program has the terminal, such as a build, an editor or an agent Portal can't hear, and it is named;
 - a program is suspended at the prompt, as `Ctrl+Z` leaves an editor;

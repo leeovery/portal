@@ -20,7 +20,7 @@ func renderKillModalContent(name string, fromInside bool, th theme.Theme, colour
 }
 
 func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
-	return joinedPanel(destructiveConfirmLayout(spec, 120, th, colourless).compartments, th.Border, th, colourless)
+	return joinedPanel(destructiveConfirmLayout(spec, 120, 40, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool) string {

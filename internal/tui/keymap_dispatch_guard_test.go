@@ -163,6 +163,46 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 	assertDescriptorDispatchParity(t, "sessions", sessionsKeymap(), probes)
 }
 
+func TestPickingDescriptorDispatchParity(t *testing.T) {
+	several := func(t *testing.T) Model {
+		m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha", "alpha", "echo")
+		m.history = newPreviewHistory(keymapParityHistory{})
+		return m
+	}
+	probes := map[string]dispatchProbe{
+		"↑↓": {press: keyDown, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), keyDown)
+			return selectedSessionName(t, m) == "bravo"
+		}},
+		"m": {press: pressM, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), pressM)
+			return !m.IsSessionSelected("alpha")
+		}},
+		"␣": {press: keySpace, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), keySpace)
+			return previewing(m)
+		}},
+		"⏎": {press: keyEnter, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), keyEnter)
+			return m.pendingBurstEnter || m.burstPending
+		}},
+		"esc": {press: keyEsc, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), keyEsc)
+			return !m.MultiSelectActive()
+		}},
+		"z": {press: keyZ, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), keyZ)
+			return m.modal == modalSnoozeSeveral
+		}},
+		"k": {press: keyK, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(several(t), keyK)
+			return m.modal == modalKillSeveral
+		}},
+	}
+
+	assertDescriptorDispatchParity(t, "a pick", pickingKeys, probes)
+}
+
 func TestHelpModalDescriptorDispatchParity(t *testing.T) {
 	probes := map[string]dispatchProbe{
 		helpScrollKey: {press: tea.KeyPressMsg{Code: tea.KeyDown}, honour: func(t *testing.T) bool {

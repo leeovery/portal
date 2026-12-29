@@ -154,7 +154,7 @@ func TestJobs(t *testing.T) {
 			b := newBackend(t, "/tmp/zx-jobs")
 			zmx.FakeProcesses(b, tt.procs, nil)
 			zmx.FakeNow(b, began.Add(2*time.Second))
-			if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid, Created: began}); err != nil || !reflect.DeepEqual(got, tt.want) {
+			if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid, Created: began}); err != nil || !reflect.DeepEqual(got, []foreground.Jobs{tt.want}) {
 				t.Errorf("Jobs = %+v, %v; want %+v", got, err, tt.want)
 			}
 			agree(t, b, tt.procs)
@@ -170,15 +170,33 @@ func TestJobs(t *testing.T) {
 		}
 		zmx.FakeProcesses(b, procs, nil)
 		began := time.Now()
-		if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid}); err != nil || !got.Untold || time.Since(began) > time.Second {
+		if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid}); err != nil || !got[0].Untold || time.Since(began) > time.Second {
 			t.Errorf("Jobs = %+v, %v after %s; want it untold within about 50 ms", got, err, time.Since(began))
+		}
+	})
+
+	t.Run("of several sessions the processes are listed once, each session's its own", func(t *testing.T) {
+		const other = 200
+		b := newBackend(t, "/tmp/zx-jobs")
+		vim := stopped(run(child(agent, pid, agent, "vim", ""), 1, "vim"))
+		listed := 0
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			listed++
+			return []zmx.Process{prompt, vim, run(leading(other, other, "zsh", ""), 0, "-zsh")}, nil
+		})
+		got, err := b.Jobs(t.Context(), backend.Session{Name: "other", PID: other}, backend.Session{Name: "gone", PID: 9999}, backend.Session{Name: "work", PID: pid})
+		if err != nil || len(got) != 3 || len(got[0].There) != 0 || got[0].Untold || !got[1].Untold || len(got[2].There) != 1 || got[2].There[0].Name != "vim" {
+			t.Errorf("Jobs = %+v, %v; want nothing, untold, and vim", got, err)
+		}
+		if listed != 1 {
+			t.Errorf("it listed the processes %d times, want once for all", listed)
 		}
 	})
 
 	t.Run("it fails with the processes' listing", func(t *testing.T) {
 		b, listing := newBackend(t, "/tmp/zx-jobs"), errors.New("sysctl failed")
 		zmx.FakeProcesses(b, nil, listing)
-		if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid}); !errors.Is(err, listing) || !reflect.DeepEqual(got, foreground.Jobs{}) {
+		if got, err := b.Jobs(t.Context(), backend.Session{Name: "work", PID: pid}); !errors.Is(err, listing) || got != nil {
 			t.Errorf("Jobs = %+v, %v; want the listing's failure", got, err)
 		}
 	})
@@ -218,10 +236,11 @@ func agree(t *testing.T, b *zmx.Backend, procs []zmx.Process) {
 	t.Helper()
 	s := backend.Session{Name: "work", PID: 100}
 	found, err := b.FindWork(t.Context(), []backend.Work{{Session: s}})
-	jobs, jobsErr := b.Jobs(t.Context(), s)
+	ends, jobsErr := b.Jobs(t.Context(), s)
 	if err != nil || jobsErr != nil {
 		t.Fatal(err, jobsErr)
 	}
+	jobs := ends[0]
 	row, front := found.Foregrounds["work"], slices.DeleteFunc(slices.Clone(jobs.There), func(j foreground.Job) bool { return j.Suspended })
 	waits := slices.ContainsFunc(procs, func(p zmx.Process) bool { return foreground.Own(p.Args.Argv) || p.PID == os.Getpid() })
 	judge := agents.In(t.TempDir())

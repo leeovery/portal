@@ -12,8 +12,8 @@ func assertUnsupportedPreflightAbort(t *testing.T, m Model, adapter *spawntest.F
 	if want := (spawn.PreflightResult{Gone: []string{"bravo"}}).Message(); m.abortBannerText != want {
 		t.Errorf("abortBannerText = %q, want %q (pre-flight abort banner, not the unsupported no-op)", m.abortBannerText, want)
 	}
-	if m.flashText != "" {
-		t.Errorf("the unsupported no-op flash must NOT fire when a session is gone; flashText = %q", m.flashText)
+	if len(m.failures.untold) != 0 {
+		t.Errorf("it says %q too, where the session that has gone is why", m.failures.untold)
 	}
 	if _, ok := m.goneFlagged["bravo"]; !ok {
 		t.Errorf("the gone session must be flagged; goneFlagged = %v", m.goneFlagged)

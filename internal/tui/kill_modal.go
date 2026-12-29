@@ -38,16 +38,28 @@ func killModalSpec(s Session, fromInside bool) destructiveConfirmSpec {
 }
 
 func (m Model) handleKillKey() (tea.Model, tea.Cmd) {
+	if m.multiSelectMode {
+		return m.actOnPicked(killKey)
+	}
 	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
-	if a := m.ending(si.Session.Name, killKey); a != nil {
+	return m.askKill(si.Session)
+}
+
+// askKill asks before it kills s. One being killed already is left to that, which is
+// said.
+func (m Model) askKill(s Session) (Model, tea.Cmd) {
+	if a := m.ending(s.Name, killKey); a != nil {
 		return m.sayEnding(a)
 	}
-	m.modal = modalKillConfirm
-	m.pendingKill = si.Session
+	m.modal, m.pendingKill = modalKillConfirm, s
 	return m, nil
+}
+
+func killOf(killer SessionKiller, s Session) *sessionAct {
+	return actOf(s, "killing", "killed", dies, func() error { return killer.KillSession(s.Name) })
 }
 
 func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -63,7 +75,7 @@ func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if fromInside {
 			killer = m.askedKiller
 		}
-		return m.closeKillConfirm().actOn(actOf(s, "killing", "killed", dies), func() error { return killer.KillSession(s.Name) })
+		return m.closeKillConfirm().actOn(killOf(killer, s))
 	case fromInside && keyIsCode(keyMsg, tea.KeyEscape):
 		// Cancel puts the user back where they were: in the session.
 		return m.closeKillConfirm().openSession(s.Name)

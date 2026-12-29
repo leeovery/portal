@@ -67,6 +67,20 @@ func TestPartialFailureMessage(t *testing.T) {
 	})
 }
 
+// The picker's word is on one line of a phone's 73 columns, whatever it names.
+func TestUnsupportedNoopNotice(t *testing.T) {
+	const phone = 65 // The cells a band's text has there.
+	for want, id := range map[string]Identity{
+		"can't open new windows over a remote connection — nothing opened": {},
+		"can't tell which terminal Portal is running in — nothing opened":  {Unsure: true},
+		"can't open new windows in Apple Terminal — nothing opened":        {Name: "Apple Terminal", BundleID: "com.apple.Terminal"},
+	} {
+		if got := UnsupportedNoopNotice(id); got != want || len([]rune(got)) > phone {
+			t.Errorf("UnsupportedNoopNotice(%+v) = %q, want %q", id, got, want)
+		}
+	}
+}
+
 func TestUnsupportedNoopMessage(t *testing.T) {
 	t.Run("it renders the plain remote-connection body for a NULL identity", func(t *testing.T) {
 		const want = "can't open new windows over a remote connection — nothing opened"

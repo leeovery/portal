@@ -54,10 +54,11 @@ func TestJobs_OfRealShells(t *testing.T) {
 				var got foreground.Jobs
 				var helpers int
 				if !harnesstest.PollUntil(t, 15*time.Second, 50*time.Millisecond, func() bool {
-					var err error
-					if got, err = b.Jobs(t.Context(), s); err != nil {
+					ends, err := b.Jobs(t.Context(), s)
+					if err != nil {
 						t.Fatal(err)
 					}
+					got = ends[0]
 					for i := range got.There {
 						got.There[i].PID, got.There[i].Started = 0, time.Time{}
 					}

@@ -1441,6 +1441,9 @@ func (w *walk) closes() {
 	case w.modal == modalRename && yes:
 		w.confirmRename(is)
 		return
+	case (w.modal == modalKillSeveral || w.modal == modalSnoozeSeveral) && yes:
+		w.confirmSeveral(is)
+		return
 	case w.modal == modalKillConfirm && yes:
 		w.confirmKill(is)
 		return
@@ -1506,8 +1509,10 @@ func (w *walk) act() {
 		w.steps()
 	case w.filtered() && n < 72:
 		w.chooses("esc, the filter cleared", keyEsc)
-	case w.multiSelectMode && n < 90:
+	case w.multiSelectMode && n < 82:
 		w.mark()
+	case w.multiSelectMode && n < 90:
+		w.pickActs()
 	case w.multiSelectMode && n < 96:
 		w.toggles()
 	case w.multiSelectMode:
@@ -1524,7 +1529,7 @@ func (w *walk) act() {
 		w.hides()
 	case n < 80:
 		w.snooze()
-	case n < 97:
+	case n < 95:
 		w.opens()
 	default:
 		want := w.aimed(w.frame())
@@ -1568,6 +1573,7 @@ var mustCover = []string{
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
 	"marks turned",
+	"one picked acted on", "several asked of", "several to kill", "several to snooze",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
 

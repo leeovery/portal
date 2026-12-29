@@ -388,8 +388,7 @@ func (m Model) renderSessionBandSlot() string {
 }
 
 // bandUnderPassing is the band that names a terminal Portal opens no windows in, while
-// something passes over it: m, which does nothing there, leaves the naming to it. It is
-// none where another band would stand.
+// something passes over it. It is none where another band would stand.
 func (m Model) bandUnderPassing() string {
 	_, opening := m.openingClaim()
 	_, _, passing := m.passingClaim()

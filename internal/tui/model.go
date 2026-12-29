@@ -207,7 +207,9 @@ type Model struct {
 	// the session again; none where z asked.
 	pendingSnooze Session
 	pendingWork   agents.Work
-	pendingAsk    SnoozeAsk
+	// several is what the prompt over a pick of more than one asks of them.
+	several    several
+	pendingAsk SnoozeAsk
 	// signpostAsk is the session that left this terminal, whose signpost opens as the
 	// list is first drawn; empty once it has. signpost is that screen, and
 	// signpostWatch what follows its session while it is up.

@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+                               ╭────────────────────────────────────────────────────────╮
+                               │  ? Snooze 6 sessions?                                  │
+                               ├────────────────────────────────────────────────────────┤
+                               │  move secrets out of                                   │
+                               │    the cluster                                         │
+                               │  tidy the shell setup      terraform-pr… is suspended  │
+                               │  worker shutdown breaks    its agent is working        │
+                               │    jobs                                                │
+                               │  pick the icons                                        │
+                               │  upgrade the engine        can't tell                  │
+                               │  dev server                npm is running              │
+                               │                                                        │
+                               │  Snoozing ends what's running in them.                 │
+                               ├────────────────────────────────────────────────────────┤
+                               │  y snooze   esc cancel                                 │
+                               ╰────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+

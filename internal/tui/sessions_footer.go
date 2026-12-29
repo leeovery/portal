@@ -29,11 +29,10 @@ var (
 		{Key: foundKeyGlyph, Action: "attach", OfSession: true}, {Key: "↑↓", Action: "navigate"}, {Key: "esc", Action: "clear filter", Attention: true},
 		{Key: snoozeKey, Action: "snooze", OfSession: true},
 	}
-	pickingNoneKeys = []keymapEntry{{Key: openKeyGlyph, Action: "open"}, {Key: "esc", Action: "cancel"}}
-	pickingKeys     = []keymapEntry{
+	pickingNoneKeys = []keymapEntry{{Key: openKeyGlyph, Action: "open"}, {Key: "esc", Action: "cancel"}, {Key: snoozeKey, Action: "snooze"}, {Key: killKey, Action: "kill"}}
+	pickingKeys     = slices.Concat([]keymapEntry{
 		{Key: "↑↓", Action: "navigate"}, {Key: "m", Action: "toggle", OfSession: true}, {Key: previewKeyGlyph, Action: "preview", OfSession: true},
-		{Key: openKeyGlyph, Action: "open"}, {Key: "esc", Action: "cancel"},
-	}
+	}, pickingNoneKeys)
 )
 
 // foundKeyGlyph is openKeyGlyph as the lines of a filter have it.
@@ -98,7 +97,8 @@ func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
 }
 
 // worksHere reports whether e does anything of use on the line under the cursor. An
-// open preview closes from any but a heading, on no line at all too.
+// open preview closes from any but a heading, on no line at all too. In a pick the keys
+// for those marked go by them, whatever the line.
 func (m Model) worksHere(e keymapEntry) bool {
 	switch {
 	case e.Key == hideKey:
@@ -106,6 +106,10 @@ func (m Model) worksHere(e keymapEntry) bool {
 	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
 		_, onHeading := m.highlighted().(HeadingItem)
 		return !onHeading
+	case m.multiSelectMode && e.Key == openKeyGlyph:
+		return m.opensPicked()
+	case m.multiSelectMode && (e.Key == snoozeKey || e.Key == killKey):
+		return slices.ContainsFunc(m.pickedSessions(), func(s Session) bool { return m.worksOn(e.Key, s) })
 	}
 	if !e.OfSession {
 		return true
@@ -115,14 +119,14 @@ func (m Model) worksHere(e keymapEntry) bool {
 		key = openKeyGlyph
 	}
 	s, onSession := m.previewed()
-	return onSession && m.ending(s.Name, key) == nil && (e.Key != snoozeKey || !s.Asleep)
+	return onSession && m.worksOn(key, s)
 }
 
 // keysForNoRow are those of the ones keysForNow would name that do anything where the
 // one group shown has no session.
 func (m Model) keysForNoRow() []keymapEntry {
 	if m.multiSelectMode {
-		return pickingNoneKeys
+		return m.working(pickingNoneKeys)
 	}
 	return keysNamed(m.sessionsHelpKeymap(), emptyGroupKeys)
 }

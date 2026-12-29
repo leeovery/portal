@@ -62,6 +62,8 @@ func framedPanelRows(compartments [][]string, borderToken theme.Token, th theme.
 type panelLayout struct {
 	compartments [][]string
 	head, foot   int
+	// held is how many rows at the end of those hold still too.
+	held int
 }
 
 // rows is how many rows the framed panel has.
@@ -85,7 +87,7 @@ func (l panelLayout) scrolling() (from, n int) {
 	for _, comp := range middle {
 		n += len(comp)
 	}
-	return from, n
+	return from, n - l.held
 }
 
 // room is how many of the scrolling rows show when the panel is fitted to
@@ -97,6 +99,13 @@ func (l panelLayout) room(height int) int {
 		return n
 	}
 	return min(n, max(height-(l.rows()-n), 1))
+}
+
+// overflows reports whether the rows that hold still leave no scrolling row its place in
+// height rows.
+func (l panelLayout) overflows(height int) bool {
+	_, n := l.scrolling()
+	return n > 0 && l.rows()-n >= height
 }
 
 // maxOffset is the furthest the scrolling rows scroll fitted to height rows.

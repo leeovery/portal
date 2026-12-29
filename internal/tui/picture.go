@@ -156,6 +156,26 @@ func (p picture) after(from lineID, by move) lineID {
 	return from
 }
 
+// past is what a step off from, a session going with each of going, goes to: the next
+// session below that isn't, or with none the last above, or from where every one is.
+func (p picture) past(from lineID, going []string) lineID {
+	if !p.holds(from) {
+		return lineID{}
+	}
+	stops := p.stops()
+	at := slices.Index(stops, from)
+	stays := func(id lineID) bool { return id.kind == lineSession && !slices.Contains(going, id.key) }
+	if i := slices.IndexFunc(stops[at:], stays); i >= 0 {
+		return stops[at+i]
+	}
+	for _, id := range slices.Backward(stops[:at]) {
+		if stays(id) {
+			return id
+		}
+	}
+	return from
+}
+
 // nextSession is the session next to the stop at at in the direction of delta,
 // past either end, that stop itself where there is no other.
 func nextSession(stops []lineID, at, delta int) lineID {

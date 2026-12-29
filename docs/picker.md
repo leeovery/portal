@@ -33,7 +33,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Shift+Tab` | Go back an order (not while finding) |
 | `h` | [By group](#by-group), hide the group |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
-| `m` | [Pick several](#multi-select-and-new-windows) to open, starting with the highlighted session, or with none from a heading |
+| `m` | [Pick several](#multi-select-and-new-windows) to open, snooze or kill, starting with the highlighted session, or with none from a heading |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session |
@@ -162,7 +162,7 @@ In [multi-select](#multi-select-and-new-windows) you can pick among the matches 
 
 ## Snoozing a session
 
-`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It stays in the list, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
+`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It stays in the list, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. To snooze several at once, [pick them](#snoozing-or-killing-several) first.
 
 It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, waiting or asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
@@ -325,7 +325,7 @@ Each stays only until there is something to show. The preview keeps reading, so 
 
 ## Multi-select and new windows
 
-Press **`m`** on the list to pick several sessions, starting with the highlighted one. On a heading it starts with none. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`.
+Press **`m`** on the list to pick several sessions, to open, snooze or kill together. It starts with the highlighted one, or on a heading with none. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`. It works in every terminal, over SSH too; only opening several needs [one Portal can open windows in](#which-terminals).
 
 Press **`Enter`** to open all you've picked at once, each in its own window. The picker's own window takes one of them, so no empty picker is left behind. `Esc` unpicks them all and leaves the mode.
 
@@ -336,10 +336,12 @@ Press **`Enter`** to open all you've picked at once, each in its own window. The
 | `Space` | Open or close the preview, or [fold or open](#headings) a heading |
 | `/` | [Find](#finding-a-session) |
 | `Enter` | Open every session picked. One alone opens in this window, and with none you leave the mode |
+| `z` | [Snooze every session picked](#snoozing-or-killing-several) |
+| `k` | [Kill every session picked](#snoozing-or-killing-several) |
 | `Esc` | Close the preview, or with it closed, unpick them all and leave the mode |
-| `z`, `r`, `k`, `n`, `e` | Nothing, until you leave the mode |
+| `r`, `n`, `e` | Nothing, until you leave the mode |
 
-What you've picked stays picked as you find, scroll, reorder, hide a group, [show one alone](#one-group-alone) or open the preview. `Enter` opens every one, shown or not, and the top left says how many aren't, as `2 selected, 1 not shown`. One killed elsewhere meanwhile is unpicked.
+What you've picked stays picked as you find, scroll, reorder, hide a group, [show one alone](#one-group-alone) or open the preview. `Enter`, `z` and `k` are for every one, shown or not and wherever the highlight is, and the top left says how many aren't shown, as `2 selected, 1 not shown`. One killed elsewhere meanwhile is unpicked.
 
 While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
 
@@ -349,18 +351,31 @@ Each window has 8 seconds to start attaching before Portal counts it as failed. 
 
 The command line's [several targets](sessions.md#several-sessions-at-once) treat a failure differently.
 
+### Snoozing or killing several
+
+With several picked, `z` and `k` ask once, before anything ends. The question lists the sessions by name, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
+
+- **`z`** always asks, even when nothing would be cut short. Beside each session it says what the snooze [would end](sessions.md#snoozing-a-session): `its agent is working`, `make is running`, or `can't tell`. It leaves out those asleep already.
+- **`k`** marks those that are asleep, whose saved copy is deleted.
+
+Either leaves out a session already on its way out, and says so when that leaves none. One that was at rest as you were asked, and has begun something by the time it is to be snoozed, is left running, and Portal says so.
+
+A few are done at a time. Each that can't be done is named with why, and the rest go ahead. Quit meanwhile, and Portal [sees them through](#killing-a-session) for as long as it does one, and names any it hadn't begun, which it then leaves alone.
+
+With one session picked, each does what it does on the highlighted session outside the mode, asking only what it would there.
+
 ### Which terminals
 
 Opening windows needs a supported terminal. **Ghostty** works out of the box; other terminals are configured through [`terminals.json`](custom-terminals.md).
 
 macOS must allow windows to be opened in Ghostty, under System Settings → Privacy & Security → Automation. Without that, Portal stops at the first window and says `Ghostty needs permission to open new windows`, and where to grant it.
 
-- On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`. It stays up as `m` says it isn't available.
+- On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`.
 - No banner shows for a remote or mosh client, which has no local window to name. Nor does one for a session when Portal can't tell which terminal it is shown in, as with several raw `zmx attach` windows on it.
 
-On any of these, **`m`** opens nothing, and drops out of the `?` help. Portal says briefly that it isn't available, rather than let you pick sessions it could never open. It says which: `over a remote connection`, `can't tell which terminal Portal is running in`, or `on this terminal`.
+On any of these, **`m`** still picks, and `z` and `k` snooze and kill what you've picked. `Enter` with two or more picked opens nothing, and the bottom line doesn't name it. Press it all the same, and Portal says nothing opened and why: `over a remote connection`, `can't tell which terminal Portal is running in`, or the terminal's name. Every session stays picked.
 
-Opening a single session with `Enter` still works, since that takes the window you're in. Run `xctl doctor` to see what Portal detects.
+Opening a single session with `Enter`, picked or not, still works, since that takes the window you're in. Run `xctl doctor` to see what Portal detects.
 
 ## Themes
 

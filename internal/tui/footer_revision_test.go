@@ -128,34 +128,6 @@ func widened(m Model) Model {
 	return m
 }
 
-func TestFooterRevision_BlockedMultiKeyFilteredInLockstep(t *testing.T) {
-	th := testDarkTheme(t)
-
-	supported := unsupportedResolvedModel(t, ghosttyIdentity())
-	if !keymapHasKey(supported.sessionsHelpKeymap(), "m") {
-		t.Fatal("precondition: a supported terminal must keep the m entry")
-	}
-	supportedRow := footerRowVisible(t, sessionsFooterOf(widened(supported)))
-	if !strings.Contains(supportedRow, "m multi") {
-		t.Errorf("a supported terminal's footer must carry `m multi`:\n%s", supportedRow)
-	}
-
-	blocked := unsupportedResolvedModel(t, appleTerminalIdentity())
-	if !blocked.DetectUnsupported() || blocked.multiSelectMode {
-		t.Fatal("precondition: the fixture must resolve unsupported and not be in multi-select")
-	}
-	if keymapHasKey(blocked.sessionsHelpKeymap(), "m") {
-		t.Error("the call-site keymap must DROP m on a resolved-unsupported terminal")
-	}
-	blockedRow := footerRowVisible(t, sessionsFooterOf(widened(blocked)))
-	if strings.Contains(blockedRow, "m multi") {
-		t.Errorf("the blocked footer still advertises `m multi` (footer and help filter in lockstep):\n%s", blockedRow)
-	}
-	if body := footerVisible(helpModalBody(blocked.sessionsHelpKeymap(), th, false)); strings.Contains(body, "Multi-select mode") {
-		t.Errorf("the blocked help body still lists the multi-select row:\n%s", body)
-	}
-}
-
 func TestFooterRevision_StaticDescriptorUnfiltered(t *testing.T) {
 	want := sessionsKeymap()
 
@@ -175,9 +147,4 @@ func TestFooterRevision_StaticDescriptorUnfiltered(t *testing.T) {
 		t.Fatal("precondition: NO_COLOR must strip t from the call-site keymap")
 	}
 	assertStatic(t, "theme blocked")
-
-	if blocked := unsupportedResolvedModel(t, appleTerminalIdentity()); keymapHasKey(blocked.sessionsHelpKeymap(), "m") {
-		t.Fatal("precondition: an unsupported terminal must strip m from the call-site keymap")
-	}
-	assertStatic(t, "multi blocked")
 }

@@ -13,16 +13,20 @@ import (
 	"github.com/leeovery/portal/internal/proctable"
 )
 
-// Jobs lists the processes once. The arguments it reads are bounded together by
-// the probe ceiling.
-func (b *Backend) Jobs(ctx context.Context, s backend.Session) (foreground.Jobs, error) {
+// Jobs lists the processes once for all of sessions. The arguments it reads are
+// bounded together by the probe ceiling.
+func (b *Backend) Jobs(ctx context.Context, sessions ...backend.Session) ([]foreground.Jobs, error) {
 	ctx, cancel := b.bound(ctx, b.limits.probe, "")
 	defer cancel()
 	jobs, err := b.processes.jobs()
 	if err != nil {
-		return foreground.Jobs{}, fmt.Errorf("read what session %q runs: %w", s.Name, err)
+		return nil, fmt.Errorf("read what would end with the sessions: %w", err)
 	}
-	return jobs.look(ctx, s.PID).endsWith(), nil
+	ends := make([]foreground.Jobs, len(sessions))
+	for i, s := range sessions {
+		ends[i] = jobs.look(ctx, s.PID).endsWith()
+	}
+	return ends, nil
 }
 
 // look is what a session runs, found one process at a time from its own down

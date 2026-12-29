@@ -33,9 +33,12 @@ import (
 //  4. The keys that act on the highlight act on its line. They rest for 300 ms once
 //     anything but the user has moved it: a change, or one behind a cover, from when that
 //     closes. Enter in a pick opens those marked, whatever is highlighted, and rested or
-//     not. Space is one that rests, to close the preview beside the list too. They rest
-//     too as the first list is drawn of a picker that opens on the session just left,
-//     whose highlight the picker put there, unless it opens on a prompt that names it.
+//     not, and z and k on the list act on those too, but for any the key is no use on.
+//     Of one marked they ask, or don't, as of one highlighted outside a pick, and of
+//     more they always ask. Esc there goes back to the pick as it was, and y ends it.
+//     Space is one that rests, to close the preview beside the list too. They rest too as
+//     the first list is drawn of a picker that opens on the session just left, whose
+//     highlight the picker put there, unless it opens on a prompt that names it.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts the
 //     highlight on a line: a tap, or a key that hands the keys to what a filter found. A
 //     key that leaves the highlight where a change put it, the band's Esc among them,
@@ -58,8 +61,10 @@ import (
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
 //     there is none. A snooze or a kill steps so too, down to the next session, and never
 //     round, but only from the session it is of: with the highlight moved off it already,
-//     it stays, as it does on a session snoozed from inside it. It then goes with that
-//     session, and once that is folded away, with the line it folded into.
+//     it stays, as it does on a session snoozed from inside it. Where several go at once it
+//     steps past any going too, and with none left below, up to the last that isn't, or
+//     nowhere. It then goes with that session, and once that is folded away, with the line
+//     it folded into.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -86,8 +91,8 @@ import (
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
-//     session, nor the snooze prompt, which not every snooze asks. Only time ends that.
-//     It is no rest: it neither begins nor ends one, and a tap is no key.
+//     session, nor the snooze prompt, of one session or of several, which not every snooze
+//     asks. Only time ends that. It is no rest: it neither begins nor ends one, and a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
@@ -242,7 +247,7 @@ func (f frame) first() lineID {
 
 // after is where by goes from the line from: false where the frame has no such
 // line.
-func (f frame) after(from lineID, by move) (lineID, bool) {
+func (f frame) after(from lineID, by move, going ...string) (lineID, bool) {
 	stops := f.stops()
 	at := slices.Index(stops, from)
 	if at < 0 {
@@ -256,7 +261,12 @@ func (f frame) after(from lineID, by move) (lineID, bool) {
 		return stops[(at+1)%n], true
 	case onward:
 		for _, id := range stops[at+1:] {
-			if id.kind == lineSession {
+			if id.kind == lineSession && !slices.Contains(going, id.key) {
+				return id, true
+			}
+		}
+		for i := at - 1; i >= 0 && len(going) > 0; i-- {
+			if id := stops[i]; id.kind == lineSession && !slices.Contains(going, id.key) {
 				return id, true
 			}
 		}
@@ -500,8 +510,8 @@ func (h *hand) aimAt(id lineID) {
 	}
 }
 
-// step is where by takes the highlight from the line from.
-func (h *hand) step(is frame, from lineID, by move) lineID {
+// step is where by takes the highlight from the line from, onward past each of going too.
+func (h *hand) step(is frame, from lineID, by move, going ...string) lineID {
 	if h.resting() {
 		h.rested = h.now.Add(min(moveSettle, 2*moveSettle-h.now.Sub(h.began)))
 	}
@@ -509,7 +519,7 @@ func (h *hand) step(is frame, from lineID, by move) lineID {
 	if !is.has(from) {
 		from = is.cursor
 	}
-	to := h.stepTo(is, from, by)
+	to := h.stepTo(is, from, by, going...)
 	if (by == sessionAbove || by == sessionBelow) && to.kind != lineSession {
 		to = is.high
 	}
@@ -529,8 +539,8 @@ func (h *hand) follow() {
 	h.read, h.arrowed = read, h.now
 }
 
-func (h *hand) stepTo(is frame, from lineID, by move) lineID {
-	to, ok := is.after(from, by)
+func (h *hand) stepTo(is frame, from lineID, by move, going ...string) lineID {
+	to, ok := is.after(from, by, going...)
 	if !ok {
 		to = is.high
 	}
@@ -540,14 +550,14 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 	}
 	for _, frames := range [][]replacedFrame{h.older, h.frames} {
 		for i, f := range frames {
-			frames[i].aim, _ = f.after(f.aim, by)
+			frames[i].aim, _ = f.after(f.aim, by, going...)
 			frames[i].aimedAt = h.now
 		}
 	}
 	if len(h.frames) == 0 {
 		return to
 	}
-	meant, told := h.frames[0].after(from, by)
+	meant, told := h.frames[0].after(from, by, going...)
 	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == onward; {
 	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):

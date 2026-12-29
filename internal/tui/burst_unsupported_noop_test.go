@@ -82,85 +82,52 @@ func assertAtomicNoOp(t *testing.T, m Model, adapter *spawntest.FakeAdapter) {
 	}
 }
 
-func TestUnsupportedFlashText(t *testing.T) {
-	tests := []struct {
-		name string
+// Enter on several where Portal can't open windows opens nothing and keeps every mark. It
+// says why on a line of a phone's, in amber, until it has been read: the first Esc is for
+// that alone, and the next leaves the pick.
+func TestEnterOnSeveralWhereNoWindowOpens(t *testing.T) {
+	for name, tt := range map[string]struct {
 		id   spawn.Identity
 		want string
 	}{
-		{
-			name: "named undriven identity",
-			id:   appleTerminalIdentity(),
-			want: "can't open new windows in Apple Terminal · com.apple.Terminal — nothing opened",
-		},
-		{
-			name: "NULL identity (remote/mosh)",
-			id:   spawn.Identity{},
-			want: "can't open new windows over a remote connection — nothing opened",
-		},
-		{
-			name: "unsure NULL identity (detection couldn't tell)",
-			id:   spawn.Identity{Unsure: true},
-			want: "can't tell which terminal Portal is running in — nothing opened",
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := unsupportedFlashText(tc.id); got != tc.want {
-				t.Errorf("unsupportedFlashText() = %q, want %q", got, tc.want)
+		"a named terminal":         {appleTerminalIdentity(), "can't open new windows in Apple Terminal — nothing opened"},
+		"a remote connection":      {spawn.Identity{}, "can't open new windows over a remote connection — nothing opened"},
+		"a terminal it can't tell": {spawn.Identity{Unsure: true}, "can't tell which terminal Portal is running in — nothing opened"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ack := &spawntest.FakeAckChannel{}
+			adapter := &spawntest.FakeAdapter{Ack: ack}
+			m := resizedTo(t, NewModelWithSessions([]Session{{Name: "alpha"}, {Name: "bravo"}}), 73, 36)
+			wireUnsupportedBurstSeams(&m, adapter, ack)
+			m = resolveDetection(t, markTwo(t, m), tt.id)
+			if !m.DetectUnsupported() {
+				t.Fatal("precondition: the terminal must resolve unsupported")
 			}
-			if strings.Contains(unsupportedFlashText(tc.id), flashWarningGlyph) {
-				t.Errorf("the flash text must NOT embed the ⚠ glyph (the warning band prepends it): %q", unsupportedFlashText(tc.id))
+
+			m = refusedEnter(t, m)
+
+			assertAtomicNoOp(t, m, adapter)
+			assertRefusedToOpen(t, m, tt.want)
+			role, _, _ := m.passingClaim()
+			if rows := bandLines(t, tt.want, m.contentWidth()); role != bandWarning || len(rows) != 1 {
+				t.Errorf("it is said as %v on %d rows, want a warning on one", role, len(rows))
+			}
+			if m, _ = pressKeys(m, keyEsc); !m.MultiSelectActive() || m.SelectedSessionCount() != 2 {
+				t.Error("the Esc that answers it left the pick too")
+			}
+			if m, _ = pressKeys(m, keyEsc); m.MultiSelectActive() {
+				t.Error("the next Esc left the pick up")
 			}
 		})
 	}
 }
 
-func TestBurstUnsupported_NonNullAtomicNoOp(t *testing.T) {
-	sessions := []Session{
-		{Name: "alpha"},
-		{Name: "bravo"},
-	}
-	ack := &spawntest.FakeAckChannel{}
-	adapter := &spawntest.FakeAdapter{Ack: ack}
-	m := NewModelWithSessions(sessions)
-	wireUnsupportedBurstSeams(&m, adapter, ack)
-	m = markTwo(t, m)
-	m = resolveDetection(t, m, appleTerminalIdentity())
-	if !m.DetectUnsupported() {
-		t.Fatal("precondition: com.apple.Terminal must resolve unsupported")
-	}
-
-	m = refusedEnter(t, m)
-
-	assertAtomicNoOp(t, m, adapter)
-	const want = "can't open new windows in Apple Terminal · com.apple.Terminal — nothing opened"
-	if m.flashText != want {
-		t.Errorf("flashText = %q, want %q (named identity, ⚠ added by the warning band)", m.flashText, want)
-	}
-}
-
-func TestBurstUnsupported_NullFlash(t *testing.T) {
-	sessions := []Session{
-		{Name: "alpha"},
-		{Name: "bravo"},
-	}
-	ack := &spawntest.FakeAckChannel{}
-	adapter := &spawntest.FakeAdapter{Ack: ack}
-	m := NewModelWithSessions(sessions)
-	wireUnsupportedBurstSeams(&m, adapter, ack)
-	m = markTwo(t, m)
-	m = resolveDetection(t, m, spawn.Identity{})
-	if !m.DetectUnsupported() {
-		t.Fatal("precondition: a NULL identity must resolve unsupported")
-	}
-
-	m = refusedEnter(t, m)
-
-	assertAtomicNoOp(t, m, adapter)
-	const want = "can't open new windows over a remote connection — nothing opened"
-	if m.flashText != want {
-		t.Errorf("flashText = %q, want %q (NULL identity plain remote-connection line)", m.flashText, want)
+// assertRefusedToOpen holds m to say why it opened nothing, and only in what lasts until
+// it is read.
+func assertRefusedToOpen(t *testing.T, m Model, want string) {
+	t.Helper()
+	if len(m.failures.untold) != 1 || m.failures.untold[0].Error() != want || m.flashText != "" {
+		t.Errorf("it says %q, and %q in passing; want %q alone, until it is read", m.failures.untold, m.flashText, want)
 	}
 }
 
@@ -181,8 +148,8 @@ func TestBurstUnsupported_DeferredThenUnsupported(t *testing.T) {
 	if m.BurstPending() {
 		t.Fatal("N≥2 Enter while detection is in flight must DEFER, not act")
 	}
-	if m.flashText != "" {
-		t.Errorf("no flash may render while the deferred Enter awaits detection; flashText = %q", m.flashText)
+	if len(m.failures.untold) != 0 {
+		t.Errorf("it says %q while the Enter waits for detection, want nothing", m.failures.untold)
 	}
 	if len(adapter.Calls) != 0 {
 		t.Fatalf("no adapter call while detection is in flight, got %d", len(adapter.Calls))
@@ -195,10 +162,7 @@ func TestBurstUnsupported_DeferredThenUnsupported(t *testing.T) {
 	m = landPreflight(t, updated.(Model), cmd2)
 
 	assertAtomicNoOp(t, m, adapter)
-	const want = "can't open new windows in Apple Terminal · com.apple.Terminal — nothing opened"
-	if m.flashText != want {
-		t.Errorf("flashText = %q, want %q (deferred → unsupported re-asserts the named flash)", m.flashText, want)
-	}
+	assertRefusedToOpen(t, m, "can't open new windows in Apple Terminal — nothing opened")
 }
 
 func TestBurstUnsupported_SupportedStillDispatches(t *testing.T) {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -30,6 +31,9 @@ type destructiveConfirmSpec struct {
 	// another. harmless has it in the accent, nothing of it being lost.
 	targetName string
 	harmless   bool
+	// listed are the names of several, in place of targetName. They scroll, and what
+	// follows them holds still.
+	listed []listedName
 	// under is a row under the name, cut at its start where it is too long, empty for
 	// none.
 	under string
@@ -44,6 +48,8 @@ type destructiveConfirmSpec struct {
 	// keep is a choice beside the cancel that also keeps the target, its hint
 	// between the confirmation's and the cancel's. Its zero value offers none.
 	keep footerHintGroup
+	// scrolls is that the names listed have more than the room there is.
+	scrolls bool
 	// cancelLabel is what Esc's hint says it does, cancel when empty.
 	cancelLabel string
 	// hints, when set, are the footer's key hints whole, in place of the
@@ -51,15 +57,31 @@ type destructiveConfirmSpec struct {
 	hints []footerHintGroup
 }
 
+// listedName is a name among several, and what is said beside it, if anything.
+type listedName struct{ name, beside string }
+
 // placeConfirmation is the confirmation as a modal in a region width by height.
 func placeConfirmation(spec destructiveConfirmSpec, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(spec, width, th, colourless), 0, width, height, th, colourless)
+	return placeModal(destructiveConfirmLayout(spec, width, height, th, colourless), 0, width, height, th, colourless)
 }
 
-// destructiveConfirmLayout is the framed confirmation in a region width cells wide:
-// its title and key hints hold still, and its body scrolls.
-func destructiveConfirmLayout(spec destructiveConfirmSpec, width int, th theme.Theme, colourless bool) panelLayout {
-	return panelLayout{compartments: destructiveConfirmCompartments(spec, promptRoom(destructiveBodyWidth, width), th, colourless), head: 1, foot: 1}
+// listedFloor is the fewest names listed that show over what holds still under them:
+// with room for no more, that scrolls with them.
+const listedFloor = 3
+
+// destructiveConfirmLayout is the framed confirmation in a region width by height: its
+// title and key hints hold still, and its body scrolls.
+func destructiveConfirmLayout(spec destructiveConfirmSpec, width, height int, th theme.Theme, colourless bool) panelLayout {
+	room := promptRoom(destructiveBodyWidth, width)
+	layout := panelLayout{compartments: destructiveConfirmCompartments(spec, room, th, colourless), head: 1, foot: 1}
+	if len(spec.listed) == 0 {
+		return layout
+	}
+	layout.held = len(destructiveSaidRows(spec, room, th, colourless))
+	if layout.maxOffset(modalRoom(height)) > 0 && layout.room(modalRoom(height)) < listedFloor {
+		layout.held = 0
+	}
+	return layout
 }
 
 // promptRoom is the cells of a prompt's row in a region width cells wide, wanted
@@ -88,17 +110,80 @@ func destructiveHeaderRow(title string, th theme.Theme, colourless bool) string 
 }
 
 func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
+	return slices.Concat(destructiveNameRows(spec, wrapWidth, th, colourless), destructiveSaidRows(spec, wrapWidth, th, colourless))
+}
+
+// destructiveNameRows are the rows of the body that say what the confirmation is of.
+func destructiveNameRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
 	ink := th.StateDestructive
 	if spec.harmless {
 		ink = th.AccentPrimary
 	}
+	style := headerStyle(ink, th, colourless).Bold(true)
+	if len(spec.listed) > 0 {
+		return listedRows(spec.listed, wrapWidth, style, th, colourless)
+	}
 	var rows []string
 	for _, row := range nameRows(spec.targetName, wrapWidth) {
-		rows = append(rows, headerStyle(ink, th, colourless).Bold(true).Render(row))
+		rows = append(rows, style.Render(row))
 	}
 	if spec.under != "" {
 		rows = append(rows, headerStyle(th.TextMuted, th, colourless).Render(endOf(spec.under, wrapWidth)))
 	}
+	return rows
+}
+
+// besideGap parts a name listed from what is said beside it.
+const besideGap = 2
+
+// besideRoom is the most cells what is said beside a name has of a row of room.
+func besideRoom(room int) int { return room / 2 }
+
+// listedIndent sets the rows a listed name goes on to in from its first, so that none
+// passes for the next name.
+const listedIndent = 2
+
+// listedRows is each name whole, on the rows it needs of those left of what is said
+// beside any, and that beside the first.
+func listedRows(listed []listedName, room int, style lipgloss.Style, th theme.Theme, colourless bool) []string {
+	beside, widest := 0, 0
+	for _, l := range listed {
+		beside, widest = max(beside, ansi.StringWidth(l.beside)), max(widest, ansi.StringWidth(l.name))
+	}
+	at := widest + besideGap
+	if beside > 0 {
+		beside = min(beside, besideRoom(room))
+		at = min(at, max(room-beside, besideGap+1))
+	}
+	var rows []string
+	for _, l := range listed {
+		for i, row := range listedNameRows(l.name, min(at-besideGap, room)) {
+			drawn := style.Render(row)
+			if i == 0 && l.beside != "" {
+				drawn += headerCanvasBg(th, colourless).Render(spaces(at-ansi.StringWidth(row))) +
+					headerStyle(th.TextMuted, th, colourless).Render(cutCells(l.beside, beside, "…"))
+			}
+			rows = append(rows, drawn)
+		}
+	}
+	return rows
+}
+
+func listedNameRows(name string, room int) []string {
+	if ansi.StringWidth(name) <= room || room <= 2*listedIndent {
+		return nameRows(name, room)
+	}
+	rows := nameRows(name, room-listedIndent)
+	for i := range rows[1:] {
+		rows[i+1] = spaces(listedIndent) + rows[i+1]
+	}
+	return rows
+}
+
+// destructiveSaidRows are the rows of the body under those: what the act costs, and the
+// note.
+func destructiveSaidRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
+	var rows []string
 	if spec.consequence != "" {
 		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
 		rows = append(rows, destructiveConsequenceRows(spec.consequence, wrapWidth, th, colourless)...)
@@ -146,5 +231,9 @@ func destructiveHints(spec destructiveConfirmSpec) []footerHintGroup {
 	if spec.keep.key != "" {
 		groups = append(groups, spec.keep)
 	}
-	return append(groups, footerHintGroup{destructiveKeyCancel, cmp.Or(spec.cancelLabel, destructiveLabelCancel)})
+	groups = append(groups, footerHintGroup{destructiveKeyCancel, cmp.Or(spec.cancelLabel, destructiveLabelCancel)})
+	if spec.scrolls {
+		groups = append(groups, footerHintGroup{severalScrollKey, severalLabelScroll})
+	}
+	return groups
 }

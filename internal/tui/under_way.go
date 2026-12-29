@@ -21,6 +21,8 @@ type underWay struct {
 	// taken is set by whichever comes first, it beginning or Portal giving up on it,
 	// and the other then doesn't happen.
 	taken atomic.Bool
+	// turn, where there is one, is closed once it may begin.
+	turn chan struct{}
 	// ended closes once it is over, and err is why it failed.
 	ended chan struct{}
 	err   error
@@ -50,13 +52,17 @@ func savingOf(p project.Project, what string) act {
 	return act{what: p.Name + "'s " + what, doing: "saving", done: "saved", of: p.Path}
 }
 
-// begin has do run at once, or once before has ended, where that isn't nil.
+// begin has do run at once, or once before has ended, where that isn't nil, and its turn
+// has come, where it has one.
 func (u *underWay) begin(before *underWay, do func() error) {
 	u.ended = make(chan struct{})
 	go func() {
 		defer close(u.ended)
 		if before != nil {
 			<-before.ended
+		}
+		if u.turn != nil {
+			<-u.turn
 		}
 		if u.taken.CompareAndSwap(false, true) {
 			u.err = FailureOf(u.of, do())

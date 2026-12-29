@@ -12,8 +12,10 @@ type modalState int
 const (
 	modalNone modalState = iota
 	modalKillConfirm
+	modalKillSeveral
 	modalSignpost
 	modalSnooze
+	modalSnoozeSeveral
 	modalRename
 	modalNewSession
 	modalEditProject
@@ -84,6 +86,8 @@ func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateSignpost(msg)
 	case modalSnooze:
 		return m.updateSnoozeModal(msg)
+	case modalKillSeveral, modalSnoozeSeveral:
+		return m.updateSeveral(msg)
 	case modalRename:
 		return m.updateRenameModal(msg)
 	case modalHelp:

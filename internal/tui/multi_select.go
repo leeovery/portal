@@ -4,7 +4,6 @@ import (
 	"maps"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/spawn"
 )
 
 // pruneSelectionToLiveSessions unmarks each session no longer listed.
@@ -23,36 +22,10 @@ func (m *Model) pruneSelectionToLiveSessions() {
 	}
 }
 
-// No ⚠ glyph (the band prepends it) and no "nothing opened" suffix — a pre-emptive
-// block attempts nothing. It names neither the identity nor "see docs": on a named
-// terminal it co-renders with the banner, which supplies both.
-const (
-	multiSelectBlockedUnsureFlash = "multi-select isn't available: " + spawn.UnsureTerminal
-	multiSelectBlockedRemoteFlash = "multi-select isn't available over a remote connection"
-	multiSelectBlockedNamedFlash  = "multi-select isn't available on this terminal"
-)
-
-func multiSelectBlockedFlashText(id spawn.Identity) string {
-	switch {
-	case id.Unsure:
-		return multiSelectBlockedUnsureFlash
-	case id.IsNull():
-		return multiSelectBlockedRemoteFlash
-	}
-	return multiSelectBlockedNamedFlash
-}
-
 // Entry or a toggle on a header row (or an empty list) marks nothing rather than
 // being special-cased.
 func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 	if !m.multiSelectMode {
-		// Proactive block: on a resolved-unsupported terminal `m` must not open a
-		// walkable dead-end mode whose Enter can never fire a burst. Detection
-		// unwired reports false here, so `m` still enters the mode.
-		if m.DetectUnsupported() {
-			cmd := m.setFlash(multiSelectBlockedFlashText(m.detectIdentity))
-			return m, cmd
-		}
 		m.multiSelectMode = true
 		m.selectedSessions = map[string]struct{}{}
 		if si, ok := m.chosenSession(); ok {
@@ -79,6 +52,10 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 	m.selectedSessions = marked
 	return m, nil
 }
+
+// opensPicked reports whether Enter in a pick does what it is for: with two or more
+// marked it needs windows, which Portal can't open in every terminal.
+func (m Model) opensPicked() bool { return len(m.selectedSessions) < 2 || !m.DetectUnsupported() }
 
 func (m Model) exitMultiSelect() Model {
 	m.multiSelectMode = false
