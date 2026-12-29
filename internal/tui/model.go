@@ -34,9 +34,10 @@ type ProjectStore interface {
 	Remove(path, via string) error
 }
 
-// SessionKiller kills the session named name. Its error is the user's to read.
+// SessionKiller kills the session named name. asleep is that the user was asked about one
+// asleep: one running since is left so, and that is why. Its error is the user's to read.
 type SessionKiller interface {
-	KillSession(name string) error
+	KillSession(name string, asleep bool) error
 }
 
 type SessionCreator interface {
@@ -187,6 +188,8 @@ type Model struct {
 	// helpScroll is how far the help modal's keys are scrolled, from the top.
 	helpScroll  int
 	pendingKill Session
+	// killWoken is that the prompt called it asleep until it was found to have woken.
+	killWoken bool
 	// killFromInside is set while the kill prompt is the one the kill key
 	// asked for from inside the session, whose Esc attaches it again.
 	killFromInside bool
@@ -207,7 +210,9 @@ type Model struct {
 	// the session again; none where z asked.
 	pendingSnooze Session
 	pendingWork   agents.Work
-	pendingAsk    SnoozeAsk
+	// several is what the prompt over a pick of more than one asks of them.
+	several    several
+	pendingAsk SnoozeAsk
 	// signpostAsk is the session that left this terminal, whose signpost opens as the
 	// list is first drawn; empty once it has. signpost is that screen, and
 	// signpostWatch what follows its session while it is up.

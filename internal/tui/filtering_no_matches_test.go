@@ -168,7 +168,7 @@ func TestNoMatches_QueryWhittledToEmptyExitsState(t *testing.T) {
 var takesTheMatch = map[string]func(p *runningPicker){
 	"a kill": func(p *runningPicker) { p.press(killKeys...) },
 	"a snooze": func(p *runningPicker) {
-		p.sessionSnoozer = &snoozerStub{ended: func(name string) { _ = p.KillSession(name) }}
+		p.sessionSnoozer = &snoozerStub{ended: func(name string) { _ = p.KillSession(name, false) }}
 		p.press(keyRune('z'))
 	},
 	"a rename":           func(p *runningPicker) { p.press(keyRune('r'), keyBackspace, keyEnter) },

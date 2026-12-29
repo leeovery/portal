@@ -167,10 +167,10 @@ func leftAtWork(ctx context.Context, b backend.Backend, live backend.Session, sa
 		return errors.New("it doesn't say when it was made")
 	}
 	work, err := workIn(ctx, b, live)
-	if work == agents.NotAtWork {
+	if work[0] == agents.NotAtWork {
 		return nil
 	}
-	why, cost := whyLeftRunning(work)
+	why, cost := whyLeftRunning(work[0])
 	if err != nil {
 		why = fmt.Sprintf("%s (%v)", why, err)
 	}

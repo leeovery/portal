@@ -138,8 +138,5 @@ func TestBurstDispatch_NilCachedAdapter_RoutesToUnsupportedNoOp(t *testing.T) {
 	if m.SelectedSessionCount() != 2 {
 		t.Errorf("the selection must be INTACT after the no-op; count = %d, want 2", m.SelectedSessionCount())
 	}
-	want := unsupportedFlashText(m.DetectedIdentity())
-	if m.flashText != want {
-		t.Errorf("flashText = %q, want %q (the nil-adapter guard mirrors decideBurst's unsupported no-op flash)", m.flashText, want)
-	}
+	assertRefusedToOpen(t, m, spawn.UnsupportedNoopNotice(m.DetectedIdentity()))
 }

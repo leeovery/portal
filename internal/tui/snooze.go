@@ -11,10 +11,11 @@ import (
 // SessionSnoozer puts a running session to sleep: it ends, and opening it
 // makes it again.
 type SessionSnoozer interface {
-	// Work is what a snooze of s would cut short now, so that the picker asks first:
-	// of anything but agents.NotAtWork. It is asked on the update loop, whose keys
-	// wait their turn meanwhile, so it answers within a second, whatever it reads.
-	Work(s Session) agents.Work
+	// Work is what a snooze of each of sessions would cut short now, in turn, so that
+	// the picker asks first: of anything but agents.NotAtWork. It is asked on the
+	// update loop, whose keys wait their turn meanwhile, so it answers within a second
+	// for them all, whatever it reads.
+	Work(sessions ...Session) []agents.Work
 	// Snooze returns once s sleeps, or with why it doesn't, which is the user's to
 	// read. asked is that the user was asked about what it cuts short: unasked, one
 	// that has begun something since is left running, and that is why.
@@ -59,6 +60,9 @@ func WithSnoozeAsk(ask SnoozeAsk) Option {
 }
 
 func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
+	if m.multiSelectMode {
+		return m.actOnPicked(snoozeKey)
+	}
 	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
@@ -80,7 +84,7 @@ func (m Model) askSnooze(s Session, by SnoozeAsk) (Model, tea.Cmd) {
 	if s.Asleep {
 		return m, nil
 	}
-	work := m.sessionSnoozer.Work(s)
+	work := m.sessionSnoozer.Work(s)[0]
 	if work == agents.NotAtWork {
 		return m.snooze(s, by, false)
 	}
@@ -90,25 +94,24 @@ func (m Model) askSnooze(s Session, by SnoozeAsk) (Model, tea.Cmd) {
 }
 
 func (m Model) snooze(s Session, by SnoozeAsk, asked bool) (Model, tea.Cmd) {
-	snoozer, a := m.sessionSnoozer, snoozeOf(s)
-	a.keeps = by.Session != ""
-	return m.actOn(a, func() error { return snoozer.Snooze(s, asked) })
+	a := snoozeOf(m.sessionSnoozer, s, asked)
+	a.keeps, a.said = by.Session != "", snoozedNotice(s)
+	return m.actOn(a)
 }
 
-func snoozeOf(s Session) *sessionAct {
-	a := actOf(s, "snoozing", "snoozed", sleeps)
-	a.said = snoozedNotice(s)
-	return a
+func snoozeOf(z SessionSnoozer, s Session, asked bool) *sessionAct {
+	return actOf(s, "snoozing", "snoozed", sleeps, func() error { return z.Snooze(s, asked) })
 }
 
 // Snooze is u with s being snoozed through z too, with no picker, and whether it is:
 // one a picker would ask about first is left for that to.
 func (u Unfinished) Snooze(z SessionSnoozer, s Session) (Unfinished, bool) {
-	if z.Work(s) != agents.NotAtWork {
+	if z.Work(s)[0] != agents.NotAtWork {
 		return u, false
 	}
-	a := snoozeOf(s)
-	a.begin(lastOn(u.acts, s.Name), func() error { return z.Snooze(s, false) })
+	a := snoozeOf(z, s, false)
+	a.said = snoozedNotice(s)
+	a.begin(lastOn(u.acts, s.Name), a.do)
 	return Unfinished{acts: append(slices.Clone(u.acts), a), left: SeeThroughWait}, true
 }
 
@@ -146,11 +149,15 @@ func snoozeCosts(work agents.Work, width int) string {
 	case work.Program == "":
 		return snoozeRunsUntold
 	}
-	program, does := cutCells(work.Program, min(longestProgram, width), "…"), "running"
+	return cutCells(work.Program, min(longestProgram, width), "…") + programDoes(work) + ". Snoozing ends it."
+}
+
+// programDoes is what is said after the name of work's program.
+func programDoes(work agents.Work) string {
 	if work.Suspended {
-		does = "suspended"
+		return " is suspended"
 	}
-	return program + " is " + does + ". Snoozing ends it."
+	return " is running"
 }
 
 // after goes where the ask by goes once nothing is left to ask of it: nowhere, cmd

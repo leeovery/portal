@@ -147,7 +147,15 @@ type fakeSnoozer struct {
 	ends map[string]agents.Work
 }
 
-func (f fakeSnoozer) Work(s tui.Session) agents.Work {
+func (f fakeSnoozer) Work(sessions ...tui.Session) []agents.Work {
+	work := make([]agents.Work, len(sessions))
+	for i, s := range sessions {
+		work[i] = f.workOf(s)
+	}
+	return work
+}
+
+func (f fakeSnoozer) workOf(s tui.Session) agents.Work {
 	ends, set := f.ends[s.Name]
 	switch {
 	case set:
@@ -191,7 +199,7 @@ func (f *fakeStopKeeper) TellStop() {
 // fakeKiller has the list without each session it kills from then on.
 type fakeKiller struct{ lister *fakeLister }
 
-func (f fakeKiller) KillSession(name string) error {
+func (f fakeKiller) KillSession(name string, _ bool) error {
 	f.lister.remove(name)
 	return nil
 }

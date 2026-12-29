@@ -13,7 +13,7 @@ Opening one session never needs this.
 Every terminal other than Ghostty is unsupported until you add a recipe. Then:
 
 - the picker shows a banner: `⚠ unsupported terminal — <name> · <bundleID>`;
-- `x` with several targets opens nothing.
+- `x` with several targets opens nothing, nor does `Enter` on several picked with `m`.
 
 Over ssh or mosh there is no window on this machine to open, so no recipe helps there.
 

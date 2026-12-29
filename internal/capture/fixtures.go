@@ -100,6 +100,9 @@ type Fixture struct {
 	// Tapes are scaffolding and do not live in the repository, so the post-load
 	// key script is declared here.
 	captureKeys []tea.KeyPressMsg
+	// wakesBeforeLastKey are sessions listed asleep that the list finds running just
+	// before the last capture key.
+	wakesBeforeLastKey []string
 	// landsLastKeyRead runs the last capture key's command and delivers what it
 	// returns, as a running program would: the preview's body arrives that way.
 	// It delivers only that command's own message, not any it leads to.
@@ -261,7 +264,12 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsInBackgroundFixture,
 		sessionsMultiSelectActiveFixture,
 		sessionsUnsupportedTerminalFixture,
-		sessionsPickRefusedFixture,
+		sessionsPickingRemoteFixture,
+		sessionsPickingRemoteRefusedFixture,
+		sessionsSnoozeSeveralFixture,
+		sessionsKillSeveralFixture,
+		sessionsKillSeveralLongFixture,
+		sessionsKillSeveralWokenFixture,
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
@@ -627,13 +635,6 @@ func sessionsUnsupportedTerminalFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-unsupported-terminal"
 	fx.initialDetection = &spawn.Identity{Name: "Apple Terminal", BundleID: "com.apple.Terminal"}
-	return fx
-}
-
-// m there says there is no picking several, over the band that names the terminal.
-func sessionsPickRefusedFixture() *Fixture {
-	fx := sessionsUnsupportedTerminalFixture()
-	fx.name, fx.captureKeys = "sessions-pick-refused", keysTyping("m")
 	return fx
 }
 

@@ -40,7 +40,7 @@ const (
 	killKey   = "k"
 )
 
-// Stays a pure static function: the `t`/`m` blocked-key filters are applied at
+// Stays a pure static function: the blocked-key filter of `t` is applied at
 // the call site, so the descriptor stays a complete statement of the bindings.
 // The footer names some of these, in an order of its own (sessions_footer.go).
 func sessionsKeymap() []keymapEntry {
@@ -117,19 +117,10 @@ func (m Model) previewKeymap() []keymapEntry {
 // shortage the panel degrades for, not a capability absence.
 func (m Model) sessionsHelpKeymap() []keymapEntry {
 	entries := sessionsKeymap()
-	if m.multiKeyBlocked() {
-		entries = dropKeymapKey(entries, "m")
-	}
 	if m.themeKeyBlocked() {
 		entries = dropKeymapKey(entries, "t")
 	}
 	return entries
-}
-
-// Detection resolving unsupported while the mode is open still leaves `m` a live
-// row-toggle, hence the second leg.
-func (m Model) multiKeyBlocked() bool {
-	return m.DetectUnsupported() && !m.multiSelectMode
 }
 
 // Under NO_COLOR the panel previews nothing and a commit would persist a choice

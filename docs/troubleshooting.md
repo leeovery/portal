@@ -27,7 +27,7 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 - **Portal stops, naming two directories:** a state directory belongs to one zmx directory. See [The zmx directory](how-it-works.md#the-zmx-directory).
 - **`Alt+D` types `∂` on macOS:** the terminal must send Option as Alt; see [macOS](sessions.md#macos).
 - **A key you bound does nothing:** a refused or unparseable binding keeps its default, and doctor's `key config` line says why. See [Rebinding the attach keys](configuration.md#rebinding-the-attach-keys).
-- **`m` in the picker says it isn't available, or a banner names an unsupported terminal:** see [Which terminals](picker.md#which-terminals) and [Custom terminals](custom-terminals.md).
+- **The picker `can't open new windows`, or a banner names an unsupported terminal:** see [Which terminals](picker.md#which-terminals) and [Custom terminals](custom-terminals.md).
 
 ## Nothing resumed after a restart
 

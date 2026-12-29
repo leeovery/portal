@@ -47,21 +47,6 @@ func twoFlatSessions() []Session {
 }
 
 func TestMultiSelectSuppressesRowActions(t *testing.T) {
-	t.Run("k opens no kill modal in mode", func(t *testing.T) {
-		m := NewModelWithSessions(twoFlatSessions())
-		m.sessionKiller = keymapParityKiller{}
-		m = enterMultiSelect(t, m)
-
-		m = pressSession(t, m, keyK)
-
-		if m.modal != modalNone {
-			t.Errorf("k must be a no-op in multi-select mode; modal = %v, want modalNone", m.modal)
-		}
-		if !m.MultiSelectActive() {
-			t.Errorf("k must not exit multi-select mode")
-		}
-	})
-
 	t.Run("r opens no rename modal in mode", func(t *testing.T) {
 		m := NewModelWithSessions(twoFlatSessions())
 		m.sessionLabeller = keymapParityLabeller{}

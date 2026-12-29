@@ -321,7 +321,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 		fake.Add(backend.Session{Name: "api-x7Kd9a"})
 		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
 
-		if err := asked(fake).KillSession("api-x7Kd9a"); err != nil {
+		if err := asked(fake).KillSession("api-x7Kd9a", false); err != nil {
 			t.Fatalf("KillSession: %v", err)
 		}
 		if alive, _ := fake.Exists(context.Background(), "api-x7Kd9a"); alive {
@@ -336,7 +336,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 		isolateStateDir(t)
 		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
 
-		err := asked(fake).KillSession("api-x7Kd9a")
+		err := asked(fake).KillSession("api-x7Kd9a", false)
 		if want := "session api-x7Kd9a is not answering; the kill may still land"; err == nil || err.Error() != want {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}
@@ -345,7 +345,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 	t.Run("a session already gone counts as killed: its entry goes, and nothing flashes", func(t *testing.T) {
 		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
 
-		if err := asked(backendtest.New()).KillSession("api-x7Kd9a"); err != nil {
+		if err := asked(backendtest.New()).KillSession("api-x7Kd9a", false); err != nil {
 			t.Errorf("KillSession = %v, want nil: the key's intent is met", err)
 		}
 		assertIndexLacks(t, stateDir, "api-x7Kd9a")
@@ -354,7 +354,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 	t.Run("a gone session whose entry can't be removed says so", func(t *testing.T) {
 		blockStateDir(t)
 
-		err := asked(backendtest.New()).KillSession("api-x7Kd9a")
+		err := asked(backendtest.New()).KillSession("api-x7Kd9a", false)
 		if want := "killed api-x7Kd9a, but could not remove it from the session index"; err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}
@@ -365,7 +365,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 		isolateStateDir(t)
 		fake.Fail(backendtest.OpKill, &backend.HeldAsError{Held: "API-x7Kd9a"})
 
-		err := asked(fake).KillSession("api-x7Kd9a")
+		err := asked(fake).KillSession("api-x7Kd9a", false)
 		if want := "No session found: api-x7Kd9a; did you mean API-x7Kd9a?"; err == nil || err.Error() != want {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}

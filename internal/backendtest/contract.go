@@ -1078,18 +1078,22 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		s.HoldRunningTogether(t, "together")
 		for name, want := range map[string]int{"work": 1, "together": 2} {
 			session := agedTo(t, s, name, 0)
-			got, err := s.Backend().Jobs(t.Context(), session)
-			if err != nil || got.Untold || len(got.There) != want {
-				t.Fatalf("Jobs(%s) = %+v, %v; want %d", name, got, err, want)
+			ends, err := s.Backend().Jobs(t.Context(), session)
+			if err != nil || len(ends) != 1 || ends[0].Untold || len(ends[0].There) != want {
+				t.Fatalf("Jobs(%s) = %+v, %v; want %d", name, ends, err, want)
 			}
-			for _, job := range got.There {
+			for _, job := range ends[0].There {
 				if job.Name != "sleep" || job.PID <= 0 || job.Started.IsZero() || job.Suspended {
-					t.Errorf("Jobs(%s) = %+v, want each its sleep, and its process", name, got)
+					t.Errorf("Jobs(%s) = %+v, want each its sleep, and its process", name, ends)
 				}
 			}
 		}
-		if got, err := s.Backend().Jobs(t.Context(), backend.Session{Name: "silent"}); err != nil || !got.Untold {
+		if got, err := s.Backend().Jobs(t.Context(), backend.Session{Name: "silent"}); err != nil || len(got) != 1 || !got[0].Untold {
 			t.Errorf("Jobs of a session of no process = %+v, %v; want it untold", got, err)
+		}
+		all, err := s.Backend().Jobs(t.Context(), agedTo(t, s, "together", 0), backend.Session{Name: "silent"}, agedTo(t, s, "work", 0))
+		if err != nil || len(all) != 3 || len(all[0].There) != 2 || !all[1].Untold || len(all[2].There) != 1 {
+			t.Errorf("Jobs of together, silent and work = %+v, %v; want each its own, in turn", all, err)
 		}
 	})
 
@@ -1111,7 +1115,11 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 				t.Errorf("%s: FindWork found %+v, %v with the terminal; want %q, or a prompt for none", name, row, err, tt.program)
 			}
 			var got foreground.Job
-			jobs, err := s.Backend().Jobs(t.Context(), session)
+			var jobs foreground.Jobs
+			ends, err := s.Backend().Jobs(t.Context(), session)
+			if len(ends) == 1 {
+				jobs = ends[0]
+			}
 			if len(jobs.There) == 1 {
 				got = jobs.There[0]
 			}

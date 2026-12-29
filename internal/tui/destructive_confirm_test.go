@@ -104,7 +104,7 @@ func TestDestructiveConsequenceRows_WordWrapAt52(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rows := destructiveConsequenceRows(tc.text, destructiveBodyWidth, testDarkTheme(t), false)
+			rows := wrappedInkRows(tc.text, destructiveBodyWidth, headerStyle(testDarkTheme(t).TextMuted, testDarkTheme(t), false))
 			if len(rows) != len(tc.want) {
 				t.Fatalf("want %d wrapped lines, got %d: %v", len(tc.want), len(rows), rows)
 			}
@@ -169,8 +169,8 @@ func TestEveryPromptDrawsItsNameWholeAtEveryWidth(t *testing.T) {
 	s := Session{Name: "s1", Label: long}
 	gone := removal{title: removeTitle, name: long, of: "/code/" + long, consequence: removeConsequence, label: removeLabelConfirm}
 	prompts := map[string]func(w int) string{
-		"kill":        func(w int) string { return renderKillModalOnClearedCanvas(s, false, w, 40, th, true) },
-		"kill, asked": func(w int) string { return renderKillModalOnClearedCanvas(s, true, w, 40, th, true) },
+		"kill":        func(w int) string { return renderKillModalOnClearedCanvas(s, false, false, w, 40, th, true) },
+		"kill, asked": func(w int) string { return renderKillModalOnClearedCanvas(s, true, false, w, 40, th, true) },
 		"snooze":      func(w int) string { return renderSnoozeModalOnClearedCanvas(s, agents.AtWork, w, 40, th, true) },
 		"taken": func(w int) string {
 			return renderSignpostOnClearedCanvas(signpost{Signpost: Signpost{By: "Ghostty on this Mac"}, session: Session{Name: long}}, testNow, cardNote{}, w, 40, th, true)
@@ -208,7 +208,7 @@ func TestEveryPromptDrawsItsNameWholeAtEveryWidth(t *testing.T) {
 	t.Run("broken at a space of two cells", func(t *testing.T) {
 		const name = "observatory\u3000harbour\u3000lights\u2003\u2003north"
 		for width := 24; width <= 60; width++ {
-			view := ansi.Strip(renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, width, 40, th, true))
+			view := ansi.Strip(renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, false, width, 40, th, true))
 			if !utf8.ValidString(view) {
 				t.Fatalf("at %d cells it draws broken characters:\n%s", width, view)
 			}
@@ -224,7 +224,7 @@ func TestEveryPromptDrawsItsNameWholeAtEveryWidth(t *testing.T) {
 				}
 				wider := words[:i] + " " + words[i:]
 				draw := func(name string) string {
-					return renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, width, 40, th, true)
+					return renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, false, width, 40, th, true)
 				}
 				if draw(words) == draw(wider) {
 					t.Fatalf("at %d cells %q and %q are drawn alike:\n%s", width, words, wider, draw(words))

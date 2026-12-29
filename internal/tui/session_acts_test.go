@@ -57,8 +57,8 @@ func (a *slowActs) do(what string) error {
 	return a.err
 }
 
-func (a *slowActs) KillSession(name string) error     { return a.do("kill " + name) }
-func (a *slowActs) SetLabel(name, label string) error { return a.do("label " + name + " " + label) }
+func (a *slowActs) KillSession(name string, _ bool) error { return a.do("kill " + name) }
+func (a *slowActs) SetLabel(name, label string) error     { return a.do("label " + name + " " + label) }
 
 // slowSnoozer is slowActs' snoozes, of sessions never at work.
 type slowSnoozer struct {
@@ -516,9 +516,9 @@ func TestFailuresAreToldApartByWhatFailed(t *testing.T) {
 		m := NewModelWithSessions(alike)
 		var held []*underWay
 		for _, s := range []Session{alike[0], alike[1], alike[0]} {
-			failed := actOf(s, "killing", "killed", dies)
+			failed := actOf(s, "killing", "killed", dies, nil)
 			failed.begin(nil, func() error { return refused })
-			stuck := actOf(s, "renaming", "renamed", stays)
+			stuck := actOf(s, "renaming", "renamed", stays, nil)
 			stuck.begin(nil, func() error { time.Sleep(time.Hour); return nil })
 			held = append(held, &failed.underWay, &stuck.underWay)
 			m.acts = append(m.acts, failed, stuck)

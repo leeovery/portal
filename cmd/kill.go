@@ -59,20 +59,30 @@ func killSession(ctx context.Context, b backend.Backend, name, via string) error
 	return killCalled(ctx, b, tui.Session{Name: name}, via)
 }
 
-// killCalled is killSession of s, called in every message by the text its row shows.
+// killCalled is killSession of s, called in every message by the text its row shows. One
+// it is told is asleep is left if it has woken: the yes was to deleting what was saved of
+// it, and under that lock none is being brought back.
 func killCalled(ctx context.Context, b backend.Backend, s tui.Session, via string) error {
 	name, called := s.Name, s.DisplayName()
 	if backend.IsPortalOwned(name) {
 		gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
 		return gone
 	}
-	killed := b.Kill(ctx, name)
-	if notRunning(killed) {
+	var killed error
+	if !s.Asleep {
+		killed = b.Kill(ctx, name)
+	}
+	if s.Asleep || notRunning(killed) {
 		release, err := holdStateBootstrapLock(ctx)
 		if err != nil {
 			return err
 		}
 		defer release()
+		if s.Asleep {
+			if err := stillAsleep(ctx, b, s); err != nil {
+				return err
+			}
+		}
 		killed = b.Kill(ctx, name)
 	}
 	if killed != nil && !notRunning(killed) {
@@ -92,8 +102,24 @@ func killCalled(ctx context.Context, b backend.Backend, s tui.Session, via strin
 	return discardedError{gone: killError(called, killed)}
 }
 
-// notRunning reports whether err, a kill's, is the backend's refusal of a
-// name no session holds, under it or another spelling.
+// stillAsleep fails with why s, asked about as one asleep, is to be left: it runs now, or
+// nothing can tell.
+func stillAsleep(ctx context.Context, b backend.Backend, s tui.Session) error {
+	_, err := b.Session(ctx, s.Name)
+	if notRunning(err) {
+		return nil
+	}
+	if err == nil {
+		return fmt.Errorf("didn't kill %s: it has woken up", s.DisplayName())
+	}
+	if fault, ok := sessionFault(s.DisplayName(), err, "it was left as it is"); ok {
+		return fault
+	}
+	return fmt.Errorf("didn't kill %s: %w", s.DisplayName(), err)
+}
+
+// notRunning reports whether err is the backend's refusal of a name no session
+// holds, under it or another spelling.
 func notRunning(err error) bool {
 	return errors.Is(err, backend.ErrNoSuchSession) && !heldUnderAnotherSpelling(err)
 }
@@ -189,9 +215,10 @@ type pickerKiller struct {
 	b   backend.Backend
 }
 
-func (k pickerKiller) KillSession(name string) error {
-	// The kill takes the entry, and its label with it.
-	err := killCalled(k.ctx, k.b, recordedSession(name), "tui")
+func (k pickerKiller) KillSession(name string, asleep bool) error {
+	s := recordedSession(name) // The kill takes the entry, and its label with it.
+	s.Asleep = asleep
+	err := killCalled(k.ctx, k.b, s, "tui")
 	if _, ok := errors.AsType[discardedError](err); ok {
 		return nil
 	}

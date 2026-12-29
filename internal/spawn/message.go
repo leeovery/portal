@@ -46,3 +46,12 @@ func UnsupportedNoopMessage(id Identity) string {
 	}
 	return fmt.Sprintf("can't open new windows in %s · %s — nothing opened", id.Name, id.BundleID)
 }
+
+// UnsupportedNoopNotice is UnsupportedNoopMessage on one line of a phone, for the
+// picker: its band names the terminal's bundle id.
+func UnsupportedNoopNotice(id Identity) string {
+	if id.IsNull() {
+		return UnsupportedNoopMessage(id)
+	}
+	return fmt.Sprintf("can't open new windows in %s — nothing opened", id.Name)
+}

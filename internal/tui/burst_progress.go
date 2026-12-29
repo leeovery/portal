@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 
@@ -287,16 +288,11 @@ func (m Model) preflightUnsupported(ordered []string) (Model, tea.Cmd) {
 
 func (m Model) handleUnsupportedBurst() (Model, tea.Cmd) {
 	m.emitUnsupportedNoop(m.detectIdentity)
-	var cmd tea.Cmd
 	if !m.burstCancelled {
-		cmd = m.setFlash(unsupportedFlashText(m.detectIdentity))
+		m.failures.add(errors.New(spawn.UnsupportedNoopNotice(m.detectIdentity)))
 	}
 	(&m).resetBurstState()
-	return m, cmd
-}
-
-func unsupportedFlashText(id spawn.Identity) string {
-	return spawn.UnsupportedNoopMessage(id)
+	return m, nil
 }
 
 // Reads adapter/resolution from the detection-time cache, never a fresh

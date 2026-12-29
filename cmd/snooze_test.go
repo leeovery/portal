@@ -123,7 +123,7 @@ func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 			fake := backendtest.New(backend.Session{Name: tc.of.Name, Created: tc.of.Created, PID: tc.of.PID})
 			fake.SetJobs(tc.of.Name, tc.runs)
 
-			if got := (pickerSnoozer{t.Context(), fake}).Work(tc.of); got != tc.want {
+			if got := (pickerSnoozer{t.Context(), fake}).Work(tc.of); !slices.Equal(got, []agents.Work{tc.want}) {
 				t.Errorf("Work = %+v, want %+v", got, tc.want)
 			}
 			if asked := fake.CallsTo(backendtest.OpSession); len(asked) != 0 {
@@ -136,7 +136,7 @@ func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 		if err := os.WriteFile(agents.Path(isolateStateDir(t)), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := (pickerSnoozer{t.Context(), backendtest.New()}).Work(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}); got != agents.WorkUntold {
+		if got := (pickerSnoozer{t.Context(), backendtest.New()}).Work(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}); !slices.Equal(got, []agents.Work{agents.WorkUntold}) {
 			t.Errorf("Work = %+v, want it untold", got)
 		}
 	})
@@ -147,18 +147,54 @@ func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 		row := tui.Session{Name: held.Name, Created: held.Created, PID: held.PID}
 		failing := backendtest.New(held)
 		failing.Fail(backendtest.OpJobs, errors.New("sysctl failed"))
-		if got := (pickerSnoozer{t.Context(), failing}).Work(row); got != agents.RunsUntold {
+		if got := (pickerSnoozer{t.Context(), failing}).Work(row); !slices.Equal(got, []agents.Work{agents.RunsUntold}) {
 			t.Errorf("Work = %+v, want it untold", got)
 		}
 
 		answer := make(chan struct{})
 		defer close(answer)
 		began := time.Now()
-		if got := (pickerSnoozer{t.Context(), stuckJobs{backendtest.New(held), answer}}).Work(row); got != agents.RunsUntold {
-			t.Errorf("Work = %+v, want it untold", got)
+		if got := (pickerSnoozer{t.Context(), stuckJobs{backendtest.New(held), answer}}).Work(row, row, row); !slices.Equal(got, []agents.Work{agents.RunsUntold, agents.RunsUntold, agents.RunsUntold}) {
+			t.Errorf("Work = %+v, want each untold", got)
 		}
-		if took := time.Since(began); took < snooze.RefuseWait || took > 5*snooze.RefuseWait {
-			t.Errorf("it gave up after %s, want about %s", took, snooze.RefuseWait)
+		if took := time.Since(began); took < snooze.RefuseWait || took > 2*snooze.RefuseWait {
+			t.Errorf("it gave up after %s, want about %s for all three", took, snooze.RefuseWait)
+		}
+	})
+
+	t.Run("of several, each its own, in one look", func(t *testing.T) {
+		at := func(name string, pid int) tui.Session {
+			return tui.Session{Name: name, Created: joinCreated, PID: pid}
+		}
+		stageAgents(t, isolateStateDir(t), agents.Records{
+			"api-x7Kd9a": heardRecord(programstatus.Working, joinCreated, program),
+			"docs-2nVb":  heardOf(joinCreated, 4244, programstatus.Idle, joinCreated, program),
+		})
+		rows := []tui.Session{at("web-x2Lq", 4243), at("api-x7Kd9a", 4242), at("docs-2nVb", 4244), {Name: "slow-8sWe", NotAnswering: true}}
+		fake := backendtest.New()
+		for _, s := range rows {
+			fake.Add(backend.Session{Name: s.Name, Created: s.Created, PID: s.PID})
+		}
+		fake.SetJobs("web-x2Lq", npm)
+
+		got := (pickerSnoozer{t.Context(), fake}).Work(rows...)
+
+		if want := []agents.Work{agents.Runs(npm.There[0]), agents.AtWork, agents.NotAtWork, agents.WorkUntold}; !slices.Equal(got, want) {
+			t.Errorf("Work = %+v, want %+v", got, want)
+		}
+		if looks := len(fake.CallsTo(backendtest.OpJobs)); looks != 1 {
+			t.Errorf("it looked at the processes %d times, want once", looks)
+		}
+	})
+
+	t.Run("a picker whose context has ended is told nothing of any", func(t *testing.T) {
+		isolateStateDir(t)
+		ended, cancel := context.WithCancel(t.Context())
+		cancel()
+		answer := make(chan struct{})
+		defer close(answer)
+		if got := (pickerSnoozer{ended, stuckJobs{backendtest.New(), answer}}).Work(tui.Session{Name: "a"}, tui.Session{Name: "b"}); !slices.Equal(got, []agents.Work{agents.WorkUntold, agents.WorkUntold}) {
+			t.Errorf("Work = %+v, want both untold", got)
 		}
 	})
 }
@@ -169,9 +205,9 @@ type stuckJobs struct {
 	answer chan struct{}
 }
 
-func (b stuckJobs) Jobs(ctx context.Context, s backend.Session) (foreground.Jobs, error) {
+func (b stuckJobs) Jobs(ctx context.Context, sessions ...backend.Session) ([]foreground.Jobs, error) {
 	<-b.answer
-	return b.Fake.Jobs(ctx, s)
+	return b.Fake.Jobs(ctx, sessions...)
 }
 
 // alsoSaying is r with a part of its program saying state.

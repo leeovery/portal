@@ -22,10 +22,6 @@ func TestEveryFlashClearsAfterThreeSeconds(t *testing.T) {
 		m, _ := pressKeys(opened(t), press('m'), tea.KeyPressMsg{Code: tea.KeyDown}, press('m'))
 		return m
 	}
-	unsupported := func(t *testing.T, m Model) Model {
-		m.resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) { return nil, spawn.ResolutionUnsupported }
-		return resolveDetection(t, m, appleTerminalIdentity())
-	}
 	failed := []spawn.WindowResult{{Session: "alpha", Ack: spawn.AckFailed, Result: spawn.SpawnFailed("boom")}}
 
 	for name, raise := range map[string]func(t *testing.T) (tea.Model, tea.Cmd){
@@ -34,12 +30,6 @@ func TestEveryFlashClearsAfterThreeSeconds(t *testing.T) {
 		},
 		"a window that failed to open": func(t *testing.T) (tea.Model, tea.Cmd) {
 			return marked(t).Update(spawnCompleteMsg{Results: failed})
-		},
-		"a burst on a terminal Portal can't open windows in": func(t *testing.T) (tea.Model, tea.Cmd) {
-			return unsupported(t, marked(t)).Update(spawnUnsupportedMsg{})
-		},
-		"m on such a terminal": func(t *testing.T) (tea.Model, tea.Cmd) {
-			return unsupported(t, opened(t)).Update(press('m'))
 		},
 		"a listing that failed": func(t *testing.T) (tea.Model, tea.Cmd) {
 			return opened(t).Update(SessionsMsg{Err: errors.New("boom")})

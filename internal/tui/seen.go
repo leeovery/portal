@@ -79,7 +79,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 		m.replace(was, now)
 	}
 	if now.asksOfSnooze(was) || !own && now.cameUp(was) {
-		m.unheard = m.clock().Add(moveSettle)
+		m.deafen()
 	}
 	switch {
 	case now.signpostUp(was) && m.lastDrawn != nil:
@@ -90,15 +90,19 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	m.uncover()
 }
 
+// deafen has no key do anything for a moment, since one on its way may have been meant
+// for something else than what is up.
+func (m *Model) deafen() { m.unheard = m.clock().Add(moveSettle) }
+
 // signpostUp is whether a signpost has come up since was.
 func (l look) signpostUp(was look) bool {
 	return l.prompt == modalSignpost && was.prompt != modalSignpost
 }
 
-// asksOfSnooze is whether the snooze prompt has come up since was, which only some
+// asksOfSnooze is whether a snooze prompt has come up since was, which only some
 // snoozes ask, and later than their key by as long as Work takes.
 func (l look) asksOfSnooze(was look) bool {
-	return l.prompt == modalSnooze && was.prompt != modalSnooze
+	return l.prompt != was.prompt && (l.prompt == modalSnooze || l.prompt == modalSnoozeSeveral)
 }
 
 // cameUp is whether a screen whose keys mean other things came up in place of
@@ -334,6 +338,23 @@ func (m Model) tapped(x, y int) (place, picture) {
 // unless both agree the keys rest, being on their way to something else. It ends no
 // rest, since it steps from a line the user may never have chosen.
 func (m *Model) step(by move) {
+	m.stepBy(by, func(p picture, from lineID) lineID { return p.after(from, by) })
+}
+
+// stepOff is step, onward, off the session highlighted, past every other on its way out,
+// whatever asked for that, and back up, where back is, with none left below.
+func (m *Model) stepOff(back bool) {
+	var going []string
+	for _, a := range m.acts {
+		if a.fate != stays {
+			going = append(going, a.session.Name)
+		}
+	}
+	m.stepBy(onward, func(p picture, from lineID) lineID { return p.past(from, going, back) })
+}
+
+// stepBy is step to where next has it on a list.
+func (m *Model) stepBy(by move, next func(p picture, from lineID) lineID) {
 	m.uncover()
 	m.restOn()
 	seen, now := m.seen(), m.look()
@@ -342,7 +363,7 @@ func (m *Model) step(by move) {
 		// A signpost's session whose group is hidden is watched from no line.
 		from = now.cursor
 	}
-	to, meant := now.after(from, by), seen.after(from, by)
+	to, meant := next(now.picture, from), next(seen, from)
 	nowhere := meant == from && by != onward
 	switch {
 	case meant == to:

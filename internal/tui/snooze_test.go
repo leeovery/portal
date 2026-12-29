@@ -29,6 +29,9 @@ type snoozerStub struct {
 	// ended runs as a snooze ends.
 	ended func(name string)
 
+	// looks is how many times it was asked what a snooze would cut short.
+	looks int
+
 	mu    sync.Mutex
 	asked []string
 }
@@ -42,7 +45,16 @@ func (z *snoozerStub) snoozed(m Model) []string {
 	return slices.Sorted(slices.Values(z.asked))
 }
 
-func (z *snoozerStub) Work(s Session) agents.Work {
+func (z *snoozerStub) Work(sessions ...Session) []agents.Work {
+	z.looks++
+	work := make([]agents.Work, len(sessions))
+	for i, s := range sessions {
+		work[i] = z.workOf(s)
+	}
+	return work
+}
+
+func (z *snoozerStub) workOf(s Session) agents.Work {
 	switch {
 	case slices.Contains(z.untold, s.Name):
 		return agents.WorkUntold
@@ -58,7 +70,7 @@ func (z *snoozerStub) Snooze(s Session, asked bool) error {
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	name := s.Name
-	if asked != (z.Work(s) != agents.NotAtWork) {
+	if asked != (z.workOf(s) != agents.NotAtWork) {
 		name += fmt.Sprintf(" with asked %v", asked)
 	}
 	z.asked = append(z.asked, name)
@@ -186,14 +198,6 @@ func TestSnooze_Z(t *testing.T) {
 		_, cmd := pressKeys(m, keyEnter)
 		if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "bravo-d4e5f6" {
 			t.Errorf("Enter led to %+v, want the session brought back", msg)
-		}
-	})
-
-	t.Run("picking several, z does nothing", func(t *testing.T) {
-		snoozer := &snoozerStub{}
-		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
-		if m, _ = pressKeys(m, tea.KeyPressMsg{Code: 'm', Text: "m"}, keyZ); !m.MultiSelectActive() || len(snoozer.snoozed(m)) != 0 {
-			t.Errorf("picking %v, asked for %q; want none, still picking", m.MultiSelectActive(), snoozer.snoozed(m))
 		}
 	})
 
@@ -487,7 +491,7 @@ func TestSnoozeAsk_ToShell(t *testing.T) {
 func TestUnfinishedSnooze(t *testing.T) {
 	runInBubble(t, "one with nothing at work is snoozed, after what was asked of it before, and seen through", func(t *testing.T) {
 		snoozer := &snoozerStub{err: errors.New("Couldn't snooze build checklist: it isn't answering.")} //nolint:staticcheck // user-facing message
-		renamed := actOf(snoozeRows[1], "renaming", "renamed", stays)
+		renamed := actOf(snoozeRows[1], "renaming", "renamed", stays, nil)
 		over := false
 		renamed.begin(nil, func() error {
 			time.Sleep(100 * time.Millisecond)

@@ -609,18 +609,24 @@ func (f *Fake) Foreground(sessions []backend.Session) (map[string][]backend.Proc
 	return programs, nil
 }
 
-// Jobs returns what SetJobs gave the session, or that nothing says for one the
+// Jobs returns what SetJobs gave each session, or that nothing says for one the
 // Fake doesn't hold.
-func (f *Fake) Jobs(_ context.Context, s backend.Session) (foreground.Jobs, error) {
+func (f *Fake) Jobs(_ context.Context, sessions ...backend.Session) ([]foreground.Jobs, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.record(Call{Op: OpJobs, Name: s.Name}); err != nil {
-		return foreground.Jobs{}, err
+	if err := f.record(Call{Op: OpJobs}); err != nil {
+		return nil, err
 	}
-	if held, ok := f.sessions[s.Name]; !ok || held.PID != s.PID {
-		return foreground.Jobs{Untold: true}, nil
+	ends := make([]foreground.Jobs, len(sessions))
+	for i, s := range sessions {
+		held, ok := f.sessions[s.Name]
+		if !ok || held.PID != s.PID {
+			ends[i] = foreground.Jobs{Untold: true}
+			continue
+		}
+		ends[i] = f.jobs[s.Name]
 	}
-	return f.jobs[s.Name], nil
+	return ends, nil
 }
 
 // WorkDir returns the Dir of a session just made that has one, as the driver

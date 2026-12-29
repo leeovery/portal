@@ -398,7 +398,7 @@ func TestAnOlderReadingUndoesNothing(t *testing.T) {
 	sessions := workingSessions(3)
 	left := without(sessions, "s01")
 	killed := func(p *watchedPicker) tea.Msg {
-		_, over := p.actOn(&sessionAct{session: sessions[1], fate: dies}, func() error { return nil })
+		_, over := p.actOn(&sessionAct{session: sessions[1], fate: dies, do: func() error { return nil }})
 		return over()
 	}
 

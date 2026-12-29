@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
@@ -129,43 +130,55 @@ type pickerSnoozer struct {
 	b   backend.Backend
 }
 
-// Work is what a snooze of s would cut short now, told of the row the picker
-// shows. One that isn't answering gives no creation, so nothing can tell of it.
-func (p pickerSnoozer) Work(s tui.Session) agents.Work {
-	work, _ := workIn(p.ctx, p.b, backend.Session{Name: s.Name, Created: s.Created, PID: s.PID})
+// Work is what a snooze of each of sessions would cut short now, told of the rows the
+// picker shows. One that isn't answering gives no creation, so nothing can tell of it.
+func (p pickerSnoozer) Work(sessions ...tui.Session) []agents.Work {
+	read := make([]backend.Session, len(sessions))
+	for i, s := range sessions {
+		read[i] = backend.Session{Name: s.Name, Created: s.Created, PID: s.PID}
+	}
+	work, _ := workIn(p.ctx, p.b, read...)
 	return work
 }
 
 // errSlowLook is a look at what a session runs that was given up on.
 var errSlowLook = errors.New("looking took too long")
 
-// workIn is what ending s, a session of b as last read, would cut short, by what
-// it runs now and what its agents last said, looked at within snooze.RefuseWait. An
-// error is why nothing can tell.
-func workIn(ctx context.Context, b backend.Backend, s backend.Session) (agents.Work, error) {
+// workIn is what ending each of sessions, those of b as last read, would cut short, by
+// what it runs now and what its agents last said, all of it one look and over within
+// snooze.RefuseWait. An error is why nothing can tell, of one no more than another.
+func workIn(ctx context.Context, b backend.Backend, sessions ...backend.Session) ([]agents.Work, error) {
 	ctx, cancel := context.WithTimeout(ctx, snooze.RefuseWait)
 	defer cancel()
-	work, err := fileutil.Within(ctx, func() (agents.Work, error) { return lookForWork(ctx, b, s) })
-	if errors.Is(err, context.DeadlineExceeded) {
-		return agents.RunsUntold, errSlowLook
+	work, err := fileutil.Within(ctx, func() ([]agents.Work, error) { return lookForWork(ctx, b, sessions) })
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return slices.Repeat([]agents.Work{agents.RunsUntold}, len(sessions)), errSlowLook
+	case work == nil: // The caller's own context ended first.
+		return slices.Repeat([]agents.Work{agents.WorkUntold}, len(sessions)), err
 	}
 	return work, err
 }
 
-func lookForWork(ctx context.Context, b backend.Backend, s backend.Session) (agents.Work, error) {
+func lookForWork(ctx context.Context, b backend.Backend, sessions []backend.Session) ([]agents.Work, error) {
+	untold := slices.Repeat([]agents.Work{agents.WorkUntold}, len(sessions))
 	dir, err := state.Dir()
 	if err != nil {
-		return agents.WorkUntold, err
+		return untold, err
 	}
 	heard, err := agents.In(dir).Read()
 	if err != nil {
-		return agents.WorkUntold, err
+		return untold, err
 	}
-	runs, err := b.Jobs(ctx, s)
+	runs, err := b.Jobs(ctx, sessions...)
 	if err != nil {
-		runs = foreground.Jobs{Untold: true}
+		runs = slices.Repeat([]foreground.Jobs{{Untold: true}}, len(sessions))
 	}
-	return heard.Work(s.Name, s.Created, s.PID, runs), err
+	work := make([]agents.Work, len(sessions))
+	for i, s := range sessions {
+		work[i] = heard.Work(s.Name, s.Created, s.PID, runs[i])
+	}
+	return work, err
 }
 
 func (p pickerSnoozer) Snooze(s tui.Session, asked bool) error {
