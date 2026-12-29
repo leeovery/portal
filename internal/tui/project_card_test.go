@@ -190,7 +190,8 @@ func settledBut(t *testing.T, m Model, held <-chan struct{}, cmds ...tea.Cmd) Mo
 	return m
 }
 
-// ticks reports whether cmd is a tick, as a flash's clear is.
+// ticks reports whether cmd is a tick, as a flash's clear is, or the turn of a mark
+// that spins.
 func ticks(cmd tea.Cmd) bool {
 	return reflect.ValueOf(cmd).Pointer() == reflect.ValueOf(tea.Tick(0, nil)).Pointer()
 }

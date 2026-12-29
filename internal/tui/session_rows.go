@@ -56,6 +56,8 @@ type sessionRows struct {
 	// picked are the sessions marked to open together, and gone those a
 	// pre-flight found gone, by name.
 	picked, gone map[string]struct{}
+	// spun is the frame the marks that spin are on.
+	spun spinnerFrame
 	// sought is what the rows were found by, which each marks.
 	sought sought
 }
@@ -83,7 +85,7 @@ func (r sessionRows) draw(l sessionList) []string {
 			row.hiddenGroups(l.hidden)
 		case lineSession:
 			item := items[line.item].(SessionItem)
-			row.session(item, l.places(), rowLookOf(item.Session, l.byState()))
+			row.session(item, l.places(), r.lookOf(item.Session, l.byState()))
 		}
 		if i == v.note {
 			row.below(v.below)
@@ -275,11 +277,11 @@ type rowLook struct {
 	name, detail ink
 }
 
-// rowLookOf is how s's row is drawn. byState is under a heading that says its
+// lookOf is how s's row is drawn. byState is under a heading that says its
 // state, so it says only what that doesn't: the name of the program it runs.
-func rowLookOf(s Session, byState bool) rowLook {
+func (r sessionRows) lookOf(s Session, byState bool) rowLook {
 	look := s.state().look()
-	row := rowLook{mark: inkedText{look.ink, look.glyph}, name: look.nameInk, detail: plain(textMuted)}
+	row := rowLook{mark: inkedText{look.ink, r.spun.glyphOf(s.state())}, name: look.nameInk, detail: plain(textMuted)}
 	if !byState || s.state() == stateRunning {
 		row.word = inkedText{look.ink, s.word()}
 	}

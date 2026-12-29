@@ -62,7 +62,8 @@ func (p *runningPicker) press(keys ...tea.KeyPressMsg) {
 	}
 }
 
-// settle runs all that is owed, then lets the list stand a moment.
+// settle runs all that is owed, but for the next turn of a mark that spins, which is
+// never the last, then lets the list stand a moment.
 func (p *runningPicker) settle() {
 	for len(p.owed) > 0 {
 		cmd := p.owed[0]
@@ -71,7 +72,7 @@ func (p *runningPicker) settle() {
 			continue
 		}
 		switch msg := cmd().(type) {
-		case nil:
+		case nil, spinMsg:
 		case tea.BatchMsg:
 			p.owed = append(slices.Clone([]tea.Cmd(msg)), p.owed...)
 		default:

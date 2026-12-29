@@ -14,10 +14,10 @@
     ✓ why messages arrive twice        orchard/relay        3h   │   The last one is the only change to how an             │  ● Pick how to stop the duplicates       4m  │
                                                                  │   invoice gets made.                                    │    [ Unique index · recommended ]            │
     ▼ WORKING  4                                                 │                                                         │    [ Lock on the webhook's id ]              │
-    … shape the importer               personal/tessera     1m   │ ✻ Worked for 24s · done 15:14                           │    [ comment ] [ ignore ] [ snooze ]         │
-    … sign-in redirects twice          harbour/web         11m   │                                                         │                                              │
-    … tidy the shell setup             personal/kiln       26m   │ ❯ one order is getting two invoices. can you find       │  STATUS ──────────────────── updated 4m ago  │
-    … worker shutdown breaks jobs      harbour/api          3m ● │   out why?                                              │  ● Found it: one webhook, sent twice         │
+    ⠋ shape the importer               personal/tessera     1m   │ ✻ Worked for 24s · done 15:14                           │    [ comment ] [ ignore ] [ snooze ]         │
+    ⠋ sign-in redirects twice          harbour/web         11m   │                                                         │                                              │
+    ⠋ tidy the shell setup             personal/kiln       26m   │ ❯ one order is getting two invoices. can you find       │  STATUS ──────────────────── updated 4m ago  │
+    ⠋ worker shutdown breaks jobs      harbour/api          3m ● │   out why?                                              │  ● Found it: one webhook, sent twice         │
                                                                  │                                                         │  ● next: the fix, and a test for it          │
     ▼ IDLE  4                                                    │ ● I'll look at how an invoice gets written.             │                                              │
     · booking calendar                 lumen/web            5h   │                                                         │  PARKED ───────────────── 2 to come back to  │

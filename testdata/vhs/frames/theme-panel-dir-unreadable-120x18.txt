@@ -12,7 +12,7 @@
     ✓ relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │
     ▼ WORKING  3                                                                        │              ••
-    … atelier-web-m4TzpD                          atelier                               │ ⏎   set theme
+    ⠋ atelier-web-m4TzpD                          atelier                               │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups│ esc close

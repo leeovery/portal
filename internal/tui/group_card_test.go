@@ -131,7 +131,7 @@ func TestAGroupIsRenamed(t *testing.T) {
 	if want := []string{"call harbour Harbour", "call Harbour Harbourside"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
 	}
-	if got := onRow(t, does(t, m, keyEsc)); got != "Harbourside ~/code/harbour 2 projects ? 1 … 2" {
+	if got := onRow(t, does(t, m, keyEsc)); got != "Harbourside ~/code/harbour 2 projects ? 1 ⠋ 2" {
 		t.Errorf("its row is %q, want its folders, projects and sessions with it", got)
 	}
 }

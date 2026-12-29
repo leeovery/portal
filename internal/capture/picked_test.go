@@ -98,6 +98,14 @@ func ofTheNewBoxes(diff difference) bool {
 	return diff.drawn.glyph == light.Replace(diff.frame.glyph) && diff.drawn.bg == diff.frame.bg
 }
 
+// ofTheSpinner is whether diff is only of the mark of a session working, which has since
+// come to spin, on its first frame.
+func ofTheSpinner(diff difference) bool {
+	was := diff.frame
+	was.glyph = firstSpun
+	return diff.frame.glyph == "…" && diff.drawn == was
+}
+
 // byName are those whose sessions, by the newest change under each heading as they were
 // picked, have since stood by name there.
 var byName = []string{
@@ -180,6 +188,7 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(off, diff.row) })
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return slices.Contains(redrawn[name], diff.row) })
 			diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofANewColour(diff, result.Theme) })
+			diffs = slices.DeleteFunc(diffs, ofTheSpinner)
 			if ends, ok := ages[name]; ok {
 				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheAge(diff, ends) })
 			}

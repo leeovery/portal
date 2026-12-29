@@ -58,6 +58,7 @@ func (f *Fixture) draw(th theme.Theme, colourless bool, size Size) (tea.View, Si
 
 // modelAt takes the size as rendered: any declared size already substituted.
 func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
+	deps.Capture.Still = true
 	var model tea.Model = tui.Build(deps)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: w, Height: h})
 

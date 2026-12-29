@@ -14,10 +14,10 @@
     ✓ why messages arrive twice        orchard/relay               3h
 
     ▼ WORKING  4
-    … shape the importer               personal/tessera            1m
-    … sign-in redirects twice          harbour/web                11m
-    … tidy the shell setup             personal/kiln              26m
-    … worker shutdown breaks jobs      harbour/api                 3m ●
+    ⠋ shape the importer               personal/tessera            1m
+    ⠋ sign-in redirects twice          harbour/web                11m
+    ⠋ tidy the shell setup             personal/kiln              26m
+    ⠋ worker shutdown breaks jobs      harbour/api                 3m ●
 
     ▼ IDLE  4
     · booking calendar                 lumen/web                   5h

@@ -9,6 +9,10 @@ import (
 
 const (
 	previewTitle = " ◉ preview "
+	titleStart   = panelFrameTopLeft + panelRuleGlyph + previewTitle
+	titleEnd     = panelRuleGlyph + panelFrameTopRight
+	// titleGap is before a mark in the title, and before its word.
+	titleGap = " "
 	// leastTitleCells is what a session's name keeps of the box's title before
 	// what it is doing gives way.
 	leastTitleCells = 12
@@ -63,7 +67,7 @@ func (m Model) previewLine(line string, w int) string {
 func (m Model) previewTop(w int) string {
 	s := m.rowOf(m.preview.session)
 	r := m.sessionRows().row(w, false)
-	if s.Name == "" || w < ansi.StringWidth(previewTitle)+4 {
+	if !titles(s, w) {
 		r.put(plain(accentMode), panelFrameTopLeft+panelRuleGlyph)
 		if at := r.at + ansi.StringWidth(previewTitle); at < w-1 {
 			r.put(plain(accentMode), previewTitle)
@@ -71,34 +75,50 @@ func (m Model) previewTop(w int) string {
 		r.put(plain(accentMode), strings.Repeat(panelRuleGlyph, max(w-1-r.at, 0))+panelFrameTopRight)
 		return r.String()
 	}
-	const end = panelRuleGlyph + panelFrameTopRight
 	r.put(plain(accentMode), panelFrameTopLeft+panelRuleGlyph)
 	r.put(plain(accentMode), previewTitle)
-	name := s.DisplayName()
-	// The name is parted from the rule by a space, and the rule is never less
-	// than a cell.
-	var state []inkedText
-	room := w - r.at - ansi.StringWidth(end) - 2
-	for _, said := range m.stateInTitle(s) {
-		if room-cellsOf(said) >= min(ansi.StringWidth(name), leastTitleCells) {
-			state = said
-			break
-		}
-	}
-	r.putWithin(r.at+room-cellsOf(state), plain(textPrimary), name)
+	state := m.titledState(s, w)
+	r.putWithin(r.at+titleRoom(w)-cellsOf(state), plain(textPrimary), s.DisplayName())
 	r.put(plain(textMuted), " ")
-	r.put(plain(accentMode), strings.Repeat(panelRuleGlyph, max(w-ansi.StringWidth(end)-cellsOf(state)-r.at, 0)))
+	r.put(plain(accentMode), strings.Repeat(panelRuleGlyph, max(w-ansi.StringWidth(titleEnd)-cellsOf(state)-r.at, 0)))
 	for _, p := range state {
 		r.put(p.ink, p.text)
 	}
-	r.put(plain(accentMode), end)
+	r.put(plain(accentMode), titleEnd)
 	return r.String()
+}
+
+// titles reports whether the title of a box w wide names s.
+func titles(s Session, w int) bool {
+	return s.Name != "" && w >= ansi.StringWidth(previewTitle)+4
+}
+
+// titleRoom is the cells the title of a box w wide has for a session and what that is
+// doing. The name is parted from the rule by a space, and the rule is never less than a
+// cell.
+func titleRoom(w int) int {
+	return w - ansi.StringWidth(titleStart) - ansi.StringWidth(titleEnd) - 2
+}
+
+// titledState is what the title of a box w wide says s is doing, none where that would
+// leave too little of its name.
+func (m Model) titledState(s Session, w int) []inkedText {
+	if !titles(s, w) {
+		return nil
+	}
+	for _, said := range m.stateInTitle(s) {
+		if titleRoom(w)-cellsOf(said) >= min(ansi.StringWidth(s.DisplayName()), leastTitleCells) {
+			return said
+		}
+	}
+	return nil
 }
 
 // stateInTitle is what s is doing as the box's title says it, the fullest first.
 func (m Model) stateInTitle(s Session) [][]inkedText {
 	look := s.state().look()
-	mark, word := inkedText{look.ink, " " + look.glyph}, inkedText{look.ink, " " + look.glyph + " " + cutCells(s.word(), titleProgramCells, "…")}
+	mark := inkedText{look.ink, titleGap + m.spinner.frame.glyphOf(s.state())}
+	word := inkedText{look.ink, mark.text + titleGap + cutCells(s.word(), titleProgramCells, "…")}
 	gap := inkedText{plain(textMuted), " "}
 	said := [][]inkedText{{word, gap}, {mark, gap}}
 	if age := ageLabel(s, m.asOf); age != "" {

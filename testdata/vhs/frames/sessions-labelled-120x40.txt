@@ -10,8 +10,8 @@
     ✓ spike                                       kiln                                                            1h
 
     ▼ WORKING  2
-    … kiln-aws-migration                          kiln                                                            2h
-    … release checklist                           orchard-pipeline                                                3m
+    ⠋ kiln-aws-migration                          kiln                                                            2h
+    ⠋ release checklist                           orchard-pipeline                                                3m
 
     ▼ IDLE  2
     · api · user search                           orchard-pipeline                                               31m

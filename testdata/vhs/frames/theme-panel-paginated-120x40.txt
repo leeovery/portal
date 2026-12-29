@@ -12,9 +12,9 @@
     ✓ relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night
                                                                                         │   tokyo-night-day    ● light
     ▼ WORKING  3                                                                        │   vivid-01
-    … atelier-web-m4TzpD                          atelier                               │   vivid-02
-    … loom-p84cXa                                 loom                                  │   vivid-03
-    … orchard-pipeline-code-based                 orchard-pipeline                      │   vivid-04
+    ⠋ atelier-web-m4TzpD                          atelier                               │   vivid-02
+    ⠋ loom-p84cXa                                 loom                                  │   vivid-03
+    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │   vivid-04
                                                                                         │   vivid-05
     ▼ IDLE  2                                                                           │   vivid-06
     · kiln-aws-migration                          kiln                                  │   vivid-07

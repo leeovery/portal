@@ -14,10 +14,10 @@
     ✓ why messages arrive twice           3h   │                                                         │
                                                │ ● Read app/Billing/InvoiceWriter.php                    │
     ▼ WORKING  4                               │ ● Read tests/Billing/InvoiceWriterTest.php              │
-    … shape the importer                  1m   │ ● Ran the billing tests                                 │
-    … sign-in redirects twice            11m   │   └ 41 passed                                           │
-    … tidy the shell setup               26m   │                                                         │
-    … worker shutdown breaks jobs         3m ● │ ● Both invoices come from the same webhook, sent        │
+    ⠋ shape the importer                  1m   │ ● Ran the billing tests                                 │
+    ⠋ sign-in redirects twice            11m   │   └ 41 passed                                           │
+    ⠋ tidy the shell setup               26m   │                                                         │
+    ⠋ worker shutdown breaks jobs         3m ● │ ● Both invoices come from the same webhook, sent        │
                                                │   twice. The second arrives before the first is         │
     ▼ IDLE  4                                  │   saved, so the check for one finds nothing.            │
     · booking calendar                    5h   │                                                         │

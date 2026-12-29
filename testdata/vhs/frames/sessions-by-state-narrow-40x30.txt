@@ -14,10 +14,10 @@
     ✓ why messages arrive twice   3h
 
     ▼ WORKING  4
-    … shape the importer          1m
-    … sign-in redirects twice    11m
-    … tidy the shell setup       26m
-    … worker shutdown breaks j…   3m ●
+    ⠋ shape the importer          1m
+    ⠋ sign-in redirects twice    11m
+    ⠋ tidy the shell setup       26m
+    ⠋ worker shutdown breaks j…   3m ●
 
     ▼ IDLE  4               ▼ 25 more
     · booking calendar            5h

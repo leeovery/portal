@@ -11,7 +11,7 @@
     ✓ tessera-proxy-Vb3kQw                        tessera                                                         1h
 
     ▼ WORKING  1
-    … kiln-relayx-explore                         kiln                                                            3m
+    ⠋ kiln-relayx-explore                         kiln                                                            3m
 
     ▼ IDLE  1
     · relayx-3RJDWA                               relayx                                                         31m

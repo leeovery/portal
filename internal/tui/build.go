@@ -174,6 +174,9 @@ type CaptureSeeds struct {
 	BurstOpening [2]int
 	// Opening is the session whose open is taking long.
 	Opening string
+	// Still holds the marks that spin on their first frame, so what is drawn is the
+	// same however long it took.
+	Still bool
 	// StartupWarnings are those a bootstrap behind the loading page left.
 	StartupWarnings []BootstrapWarning
 }
@@ -283,6 +286,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialOpening(deps.Capture.Opening))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
+	opts = append(opts, WithStillMarks(deps.Capture.Still))
 
 	m := New(deps.Lister, opts...)
 	switch {

@@ -247,7 +247,7 @@ func TestASessionsActionThatFailsUnderACardIsSaidThere(t *testing.T) {
 			p.sessionKiller, p.sessionSnoozer, p.sessionLabeller = &killerStub{err: refused}, &snoozerStub{err: refused}, &recordingLabeller{err: refused}
 			m, ask := pressKeys(p.Model, asked...)
 			p.Model, _ = pressKeys(m, press('n'))
-			p.Model = asModel(t, dropCmd(p.Update(ask())))
+			p.Model = asModel(t, dropCmd(p.Update(opened(ask))))
 			if view := drawn(p.Model); p.modal != modalNewSession || !strings.Contains(view, refused.Error()) {
 				t.Errorf("the card open, the screen is:\n%s\nwant it saying %q", view, refused)
 			}

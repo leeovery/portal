@@ -13,9 +13,9 @@
     z resize the node pool                   harbour/k8s                    asleep                    2d
     z restore drill                          harbour/infra                  asleep                    6d
     z retry failed webhooks                  harbour/api                    asleep                    3d
-    … sign-in redirects twice                harbour/web                    working                  11m
+    ⠋ sign-in redirects twice                harbour/web                    working                  11m
     · upgrade the engine                     harbour/workflows              idle                      2h
-    … worker shutdown breaks jobs            harbour/api                    working                   3m ●
+    ⠋ worker shutdown breaks jobs            harbour/api                    working                   3m ●
     z search ranking                         orchard/lab                    asleep                    5d
 
 

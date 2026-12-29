@@ -14,9 +14,9 @@
     z resize the node pool                        k8s                                asleep                       2d
     z restore drill                               infra                              asleep                       6d
     z retry failed webhooks                       api                                asleep                       3d
-    … sign-in redirects twice                     web                                working                     11m
+    ⠋ sign-in redirects twice                     web                                working                     11m
     · upgrade the engine                          workflows                          idle                         2h
-    … worker shutdown breaks jobs                 api                                working                      3m ●
+    ⠋ worker shutdown breaks jobs                 api                                working                      3m ●
 
     ▼ ORCHARD  7
     ? checkout on small screens                   shop                               asking                       1h

@@ -223,22 +223,39 @@ func (m Model) helpModalEntries() ([]keymapEntry, []helpLegendEntry) {
 // viewHelpModal is help over a cleared page, but over the whole-screen preview, which
 // it leaves in view around it.
 func (m Model) viewHelpModal() string {
-	entries, legend := m.helpModalEntries()
 	if m.fillsScreen() {
-		return overlayCentred(m.viewWholePreview(), renderHelpPanel(entries, legend, m.helpScroll, m.contentHeight(), m.themeState.active, m.colourless))
+		return overlayCentred(m.viewWholePreview(), m.helpOverPreview())
 	}
+	entries, legend := m.helpModalEntries()
 	return renderHelpModalOnClearedCanvas(entries, legend, m.helpScroll, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
+}
+
+// helpOverPreview is the help panel as it is drawn over the whole-screen preview.
+func (m Model) helpOverPreview() string {
+	entries, legend := m.helpModalEntries()
+	return renderHelpPanel(entries, legend, m.helpScroll, m.contentHeight(), m.themeState.active, m.colourless)
 }
 
 // overlayCentred is page with panel over the middle of it, cut to the page's width.
 func overlayCentred(page, panel string) string {
-	w := lipgloss.Width(page)
+	over := centredOn(lipgloss.Width(page), lipgloss.Height(page), panel)
+	return lipgloss.NewCompositor(lipgloss.NewLayer(page), lipgloss.NewLayer(over.panel).X(over.x).Y(over.y).Z(1)).Render()
+}
+
+// placedPanel is a panel and the cells of its page it covers.
+type placedPanel struct {
+	panel      string
+	x, y, w, h int
+}
+
+// centredOn is panel over the middle of a page w by h, cut to its width.
+func centredOn(w, h int, panel string) placedPanel {
 	rows := strings.Split(panel, "\n")
 	for i, row := range rows {
 		rows[i] = cutCells(row, w, "")
 	}
-	panel = strings.Join(rows, "\n")
-	x := (w - lipgloss.Width(panel)) / 2
-	y := max((lipgloss.Height(page)-lipgloss.Height(panel))/2, 0)
-	return lipgloss.NewCompositor(lipgloss.NewLayer(page), lipgloss.NewLayer(panel).X(x).Y(y).Z(1)).Render()
+	over := placedPanel{panel: strings.Join(rows, "\n"), h: len(rows)}
+	over.w = lipgloss.Width(over.panel)
+	over.x, over.y = (w-over.w)/2, max((h-over.h)/2, 0)
+	return over
 }

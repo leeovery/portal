@@ -60,7 +60,7 @@ func (s sessionState) look() stateLook {
 	return [stateCount]stateLook{
 		stateAsking:       {"?", "asking", "ASKING", bold(accentAttention), bold(accentAttention), bold(textPrimary)},
 		stateFinished:     {"✓", "finished", "FINISHED", bold(statePositive), bold(statePositive), bold(textPrimary)},
-		stateWorking:      {"…", "working", "WORKING", bold(accentMode), bold(accentMode), plain(textPrimary)},
+		stateWorking:      {spinnerFrames[0], "working", "WORKING", bold(accentMode), bold(accentMode), plain(textPrimary)},
 		stateIdle:         {"·", "idle", "IDLE", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateRunning:      {"›", "running", "RUNNING", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateShell:        {"$", "shell", "SHELL", plain(textMuted), plain(textTertiary), plain(textTertiary)},

@@ -11,8 +11,8 @@
     ✓ move secrets out of the cluster        infra                                                   22m
 
     ▼ WORKING  2
-    … sign-in redirects twice                web                                                     11m
-    … worker shutdown breaks jobs            api                                                      3m ●
+    ⠋ sign-in redirects twice                web                                                     11m
+    ⠋ worker shutdown breaks jobs            api                                                      3m ●
 
     ▼ IDLE  1
     · upgrade the engine                     workflows                                                2h

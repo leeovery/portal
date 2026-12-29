@@ -39,6 +39,26 @@ func TestAnIdlePickerWakesNothing(t *testing.T) {
 	})
 }
 
+// A session at work wakes the picker for as long as its mark is on screen, and no longer.
+func TestAMarkOutOfSightWakesNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		picker := Build(Deps{Lister: stubLister{sessions: workingSessions(2)}, Theme: testBuiltinPair(t)})
+		p, quit := started(t, picker, func() string { return lightReply })
+		time.Sleep(time.Second)
+
+		if woke := wakesIn(t, 10*time.Second); woke <= idleWakes {
+			t.Errorf("ten seconds with two marks spinning counted %d wakes, want more than the %d an idle picker is allowed", woke, idleWakes)
+		}
+		p.Send(keyRune('?'))
+		time.Sleep(time.Minute)
+		if woke := wakesIn(t, time.Minute); woke > idleWakes {
+			t.Errorf("a minute under help counted %d wakes, want no more than %d: the marks spin out of sight", woke, idleWakes)
+		}
+		quit()
+		time.Sleep(spinEvery) // Should one spin still, its last tick ends in the bubble.
+	})
+}
+
 // The count is the runtime's own sample, so without this a runtime that counted
 // nothing would pass the picker above whatever it did.
 func TestTheWakeCountSeesATimerOfOneASecond(t *testing.T) {
@@ -248,12 +268,19 @@ func readTyped(t *testing.T, tty *os.File, n int) string {
 // returned quit ends the picker and gives its final model.
 func startPicker(t *testing.T, reply func() string) (quit func() Model) {
 	t.Helper()
+	_, quit = started(t, detectModel(t, testBuiltinPair(t)), reply)
+	return quit
+}
+
+// started runs picker as startPicker does, giving its program too.
+func started(t *testing.T, picker Model, reply func() string) (p *tea.Program, quit func() Model) {
+	t.Helper()
 	keyboard, typed := io.Pipe()
 	screen := &askedScreen{asked: func() {
 		// The write fails only once the picker has quit.
 		go func() { _, _ = io.WriteString(typed, reply()) }()
 	}}
-	p := NewProgram(detectModel(t, testBuiltinPair(t)),
+	p = NewProgram(picker,
 		tea.WithInput(keyboard), tea.WithOutput(screen),
 		tea.WithWindowSize(90, 24), tea.WithoutSignalHandler())
 
@@ -265,7 +292,7 @@ func startPicker(t *testing.T, reply func() string) (quit func() Model) {
 		}
 		ended <- m
 	}()
-	return func() Model {
+	return p, func() Model {
 		p.Quit()
 		// Bubble Tea can't cancel a read of a pipe, only of a terminal.
 		_ = typed.Close()
@@ -286,8 +313,13 @@ func (s *askedScreen) Write(p []byte) (int, error) {
 // wakesInAnHour is the wakes counted over an hour of the bubble's clock.
 func wakesInAnHour(t *testing.T) uint64 {
 	t.Helper()
+	return wakesIn(t, time.Hour)
+}
+
+func wakesIn(t *testing.T, d time.Duration) uint64 {
+	t.Helper()
 	before := goroutineWakes(t)
-	time.Sleep(time.Hour)
+	time.Sleep(d)
 	return goroutineWakes(t) - before
 }
 

@@ -14,10 +14,10 @@
     [1m✓[m [1mwhy messages arrive twice[m              orchard/relay                                            3h    
                                                                                                             
     [1m▼ [m[1mWORKING[m  4                                                                                            
-    [1m…[m shape the importer                     personal/tessera                                         1m    
-    [1m…[m sign-in redirects twice                harbour/web                                             11m    
-    [1m…[m tidy the shell setup                   personal/kiln                                           26m    
-    [1m…[m worker shutdown breaks jobs            harbour/api                                              3m A  
+    [1m⠋[m shape the importer                     personal/tessera                                         1m    
+    [1m⠋[m sign-in redirects twice                harbour/web                                             11m    
+    [1m⠋[m tidy the shell setup                   personal/kiln                                           26m    
+    [1m⠋[m worker shutdown breaks jobs            harbour/api                                              3m A  
                                                                                                             
     ▼ IDLE  4                                                                                               
     · booking calendar                       lumen/web                                                5h    

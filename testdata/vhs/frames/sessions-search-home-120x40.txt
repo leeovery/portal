@@ -3,8 +3,8 @@
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ ? api-work                                    ~/code/portal-gateway              asking                      10m
-    … lumen-sync-engine                           ~/code/lumen                       working                      2h
-    … portal-a1b2                                 ~/code/portal                      working                      3m
+    ⠋ lumen-sync-engine                           ~/code/lumen                       working                      2h
+    ⠋ portal-a1b2                                 ~/code/portal                      working                      3m
     ✓ portal-design-exports-review                …n-exports/frames/archive/2026-q3  finished                     1h
 
 
