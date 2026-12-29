@@ -9,9 +9,9 @@
   ● ? orchard-pipeline-codify                     orchard-pipeline                                               10m
     ? quill-Ue9fLr                                quill                                                          14h
 
-    ▼ FINISHED  2
-    ✓ lumen webhooks and watchers                 lumen                                                           1h
-    ✓ relay-v1-api-Hq7wNe                         relay                                                           7h
+    ▼ WAITING  2
+    ← lumen webhooks and watchers                 lumen                                                           1h
+    ← relay-v1-api-Hq7wNe                         relay                                                           7h
 
     ▼ WORKING  3
   ● ⠋ atelier-web-m4TzpD                          atelier                                                         2h

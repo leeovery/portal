@@ -58,6 +58,8 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		asleep bool
 		want   agents.Doing
 		looked time.Time
+		// attached is that a terminal has the session open.
+		attached bool
 	}{
 		"running, its agent gone and nobody there since": {
 			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Working), looked: before, want: agents.Doing{Since: changed},
@@ -68,6 +70,14 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		"running, its agent finished, gone, and looked at": {
 			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Done), looked: after, want: agents.Doing{Since: after},
 		},
+		"running, its agent's turn ended, and opened and left since": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: func(t *testing.T) agents.Records { return heard(t, programstatus.Done) },
+			looked: after, want: agents.Doing{Mark: agents.Waiting, Since: changed},
+		},
+		"running, its agent's turn ended with a terminal on it since before": {
+			live: live, attached: true, entry: entry(sessionindex.Asleep{}), heard: func(t *testing.T) agents.Records { return heard(t, programstatus.Done) },
+			looked: before, want: agents.Doing{Mark: agents.Waiting, Since: changed},
+		},
 		"running, no record of an agent, and the session left since": {
 			live: live, entry: entry(sessionindex.Asleep{}), looked: after, want: agents.Doing{Since: after},
 		},
@@ -76,18 +86,18 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		},
 		"running, its agent at work": {
 			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, programstatus.Working) }, false,
-			agents.Doing{Mark: agents.Working, Since: changed}, time.Time{},
+			agents.Doing{Mark: agents.Working, Since: changed}, time.Time{}, false,
 		},
 		"running with no agent, a shell since it was made": {
-			live, entry(sessionindex.Asleep{}), nil, false, agents.Doing{Since: made}, time.Time{},
+			live, entry(sessionindex.Asleep{}), nil, false, agents.Doing{Since: made}, time.Time{}, false,
 		},
 		"snoozed, asleep since": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepBySnooze}),
-			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: stopped}, time.Time{},
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: stopped}, time.Time{}, false,
 		},
 		"asleep since a stop, which changed nothing of its age": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}),
-			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: changed}, time.Time{},
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: changed}, time.Time{}, false,
 		},
 		"asleep since a stop with no agent, counted from when somebody was last there": {
 			entry: entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), asleep: true, looked: after, want: agents.Doing{Since: after},
@@ -105,11 +115,14 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			heard: left(programstatus.Working), looked: after, asleep: true, want: agents.Doing{Since: changed},
 		},
 		"asleep since a stop with no agent, counted from when it was made": {
-			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{},
+			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{}, false,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := backendtest.New(tt.live...)
+			if tt.attached {
+				fake.SetAttached("dock", 1)
+			}
 			withBackendDeps(t, BackendDeps{Backend: fake})
 			dir := seedIndex(t, tt.entry)
 			if tt.heard != nil {
@@ -122,8 +135,8 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("ListSessions = %+v, %v; want one row", rows, err)
 			}
-			if got := rows[0]; got.Asleep != tt.asleep || got.Doing.Mark != tt.want.Mark || !got.Doing.Since.Equal(tt.want.Since) {
-				t.Errorf("asleep %v, doing %+v; want asleep %v, doing %+v", got.Asleep, got.Doing, tt.asleep, tt.want)
+			if got := rows[0]; got.Asleep != tt.asleep || got.Attached != tt.attached || got.Doing.Mark != tt.want.Mark || !got.Doing.Since.Equal(tt.want.Since) {
+				t.Errorf("asleep %v, attached %v, doing %+v; want asleep %v, attached %v, doing %+v", got.Asleep, got.Attached, got.Doing, tt.asleep, tt.attached, tt.want)
 			}
 		})
 	}

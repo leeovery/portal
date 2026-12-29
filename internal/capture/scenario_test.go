@@ -244,7 +244,7 @@ func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
 		p.press(offset(1), keyDown, keyDown, keyDown, keyDown, keyDown, keyRune('z')) // Past a heading.
 		p.press(offset(2), append(finding("secrets"), keyEnter())...)
-		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ z ") {
+		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ ⏾ ") {
 			t.Fatalf("snoozed and found, its row reads %q, want it asleep", row)
 		}
 		p.press(offset(3), keyEnter())
@@ -261,6 +261,19 @@ func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
 		p.press(offset(5), keyRune('q'))
 		if !p.quit {
 			t.Error("q in the picker it went back to doesn't quit")
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
+		p.press(offset(1), append(finding("secrets"), keyEnter())...)
+		before := rowNaming(p.screen(), snoozed)
+		if !strings.Contains(before, "▌ ← ") {
+			t.Fatalf("found, its row reads %q, want it waiting", before)
+		}
+		p.press(offset(2), keyEnter())
+		p.press(offset(3), altD, keyEsc)
+		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ ← ") {
+			t.Errorf("opened and left, its row reads %q, want it waiting still", row)
 		}
 	})
 	synctest.Test(t, func(t *testing.T) {

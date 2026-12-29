@@ -12,30 +12,30 @@
     $ dev server                          2m ● │                                                         │
                                                │                                                         │
     ▼ ASLEEP  24                               │                                                         │
-    z clean the import                    9d   │                                                         │
-    z cost alert overnight                1d   │                                                         │
-    z dark mode                          12d   │                                                         │
-    z email templates                     7d   │                                                         │
-    z fix the feed                        1d   │                                                         │
-    z keyboard shortcuts                  6d   │                                                         │
-    z new billing page                    3d   │                                                         │
-    z new laptop                         11d   │                                                         │
-    z nightly export                      8d   │                                                         │
-    z old exports                         9d   │                                                         │
-    z on-call runbook                     4d   │                                                         │
-    z opening hours                       4d   │                                                         │
-    z photo uploads                       2d   │                                                         │
-    z print styles                        5d   │                                                         │
-    z rate limits per key                 5d   │                                                         │
-    z release notes                       2d   │                                                         │
-    z resize the node pool                2d   │                                                         │
-    z restore drill                       6d   │                                                         │
-    z retry failed webhooks               3d   │                                                         │
-    z search                             14d   │                                                         │
-    z search ranking                      5d   │                                                         │
-    z sync conflicts                      2d   │                                                         │
-    z usage page                          3d   │                                                         │
-    z weather widget                      4d   │                                                         │
+    ⏾ clean the import                    9d   │                                                         │
+    ⏾ cost alert overnight                1d   │                                                         │
+    ⏾ dark mode                          12d   │                                                         │
+    ⏾ email templates                     7d   │                                                         │
+    ⏾ fix the feed                        1d   │                                                         │
+    ⏾ keyboard shortcuts                  6d   │                                                         │
+    ⏾ new billing page                    3d   │                                                         │
+    ⏾ new laptop                         11d   │                                                         │
+    ⏾ nightly export                      8d   │                                                         │
+    ⏾ old exports                         9d   │                                                         │
+    ⏾ on-call runbook                     4d   │                                                         │
+    ⏾ opening hours                       4d   │                                                         │
+    ⏾ photo uploads                       2d   │                                                         │
+    ⏾ print styles                        5d   │                                                         │
+    ⏾ rate limits per key                 5d   │                                                         │
+    ⏾ release notes                       2d   │                                                         │
+    ⏾ resize the node pool                2d   │                                                         │
+    ⏾ restore drill                       6d   │                                                         │
+    ⏾ retry failed webhooks               3d   │                                                         │
+    ⏾ search                             14d   │                                                         │
+    ⏾ search ranking                      5d   │                                                         │
+    ⏾ sync conflicts                      2d   │                                                         │
+    ⏾ usage page                          3d   │                                                         │
+    ⏾ weather widget                      4d   │                                                         │
                                                │                                                         │
     ▼ NOT ANSWERING  1                         │                                                         │
   ▌ ! duplicate invoices                       ╰─────────────────────────────────────────────────────────╯

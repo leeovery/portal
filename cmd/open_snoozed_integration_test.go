@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	snoozedTitle = "z Snoozed"
+	snoozedTitle = "⏾ Snoozed"
 	snoozedAgo   = "Snoozed just now."
 )
 

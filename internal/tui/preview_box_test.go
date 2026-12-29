@@ -110,7 +110,7 @@ func TestPreviewBox_TitleSaysWhoseItIsAndWhatThatIsDoing(t *testing.T) {
 		want    string
 	}{
 		{doing("banner", agents.Asking, 4*time.Minute), 50, "╭─ ◉ preview banner ─────────────────── ? asking 4m ─╮"},
-		{asleep, 50, "╭─ ◉ preview nightly export ─────────── z asleep 1d ─╮"},
+		{asleep, 50, "╭─ ◉ preview nightly export ─────────── ⏾ asleep 1d ─╮"},
 		{Session{Name: "wedge", NotAnswering: true}, 50, "╭─ ◉ preview wedge ──────────────────── ! not answering ─╮"},
 		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 50, "╭─ ◉ preview a name too long for… ─ ? asking 4m ─╮"},
 		{doing("a name too long for the box it is over", agents.Asking, 4*time.Minute), 40, "╭─ ◉ preview a name too l… ─ ? asking ─╮"},

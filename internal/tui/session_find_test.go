@@ -98,7 +98,7 @@ func TestFinding_StandsByName(t *testing.T) {
 	sessions := []Session{
 		at("port", doing("zebra", agents.Asking, time.Minute)), at("port", doing("Apple", agents.Working, 0)),
 		at("web", doing("the-port", agents.Idle, time.Hour)), at("web", Session{Name: "a-port", Asleep: true}),
-		at("web", Session{Name: "x1", Label: "Portal two"}), at("web", doing("portal one", agents.Finished, 0)),
+		at("web", Session{Name: "x1", Label: "Portal two"}), at("web", doing("portal one", agents.Waiting, 0)),
 		at("port", Session{Name: "port-hidden", Label: "mast"}), at("web", doing("pale-oar-rust", agents.Asking, 0)),
 	}
 	const whole = "portal one|x1|a-port|the-port|Apple|port-hidden|zebra"
@@ -134,7 +134,7 @@ func TestFinding_LooksThroughHiddenGroupsAndFolds(t *testing.T) {
 				t.Errorf("%s: a hidden group's match reads %q, want it to say Lumen/app", o.name, row)
 			}
 		}
-		if row := rowWith(t, m, "mast"); !strings.Contains(row, "z mast") || !strings.Contains(row, "asleep") {
+		if row := rowWith(t, m, "mast"); !strings.Contains(row, "⏾ mast") || !strings.Contains(row, "asleep") {
 			t.Errorf("%s: a match asleep reads %q, want it to say so", o.name, row)
 		}
 	}

@@ -62,7 +62,7 @@ func unorderedDesignedSessions() []tui.Session {
 	}
 	return []tui.Session{
 		awake("harbour/api", "duplicate invoices", agents.Asking, 4*time.Minute),
-		awake("harbour/infra", "move secrets out of the cluster", agents.Finished, 22*time.Minute),
+		awake("harbour/infra", "move secrets out of the cluster", agents.Waiting, 22*time.Minute),
 		awake("harbour/api", "worker shutdown breaks jobs", agents.Working, 3*time.Minute),
 		awake("harbour/web", "sign-in redirects twice", agents.Working, 11*time.Minute),
 		awake("harbour/workflows", "upgrade the engine", agents.Idle, 2*time.Hour),
@@ -76,7 +76,7 @@ func unorderedDesignedSessions() []tui.Session {
 		asleep("harbour/workflows", "nightly export", 8),
 		asleep("harbour/web", "dark mode", 12),
 		awake("orchard/shop", "checkout on small screens", agents.Asking, time.Hour),
-		awake("orchard/data", "compare the two models", agents.Finished, 2*time.Hour),
+		awake("orchard/data", "compare the two models", agents.Waiting, 2*time.Hour),
 		asleep("orchard/shop", "photo uploads", 2),
 		asleep("orchard/lab", "search ranking", 5),
 		asleep("orchard/data", "clean the import", 9),
@@ -84,8 +84,8 @@ func unorderedDesignedSessions() []tui.Session {
 		asleep("lumen/web", "opening hours", 4),
 		asleep("lumen/api", "email templates", 7),
 		awake("atelier", "new look for settings", agents.Asking, 12*time.Minute),
-		awake("quill", "cut the start-up time", agents.Finished, 35*time.Minute),
-		awake("relay", "why messages arrive twice", agents.Finished, 3*time.Hour),
+		awake("quill", "cut the start-up time", agents.Waiting, 35*time.Minute),
+		awake("relay", "why messages arrive twice", agents.Waiting, 3*time.Hour),
 		awake("tessera", "shape the importer", agents.Working, time.Minute),
 		awake("kiln", "tidy the shell setup", agents.Working, 26*time.Minute),
 		awake("loom", "pick the icons", agents.Idle, 4*time.Hour),
@@ -201,7 +201,7 @@ func sessionsAllPhoneFixture() *Fixture {
 // Two states folded, the cursor on one of them.
 func sessionsByStateFoldedFixture() *Fixture {
 	fx := sessionsByStateFixture()
-	fx.name, fx.folds = "sessions-by-state-folded", prefs.Folds{States: []string{"finished", "asleep"}}
+	fx.name, fx.folds = "sessions-by-state-folded", prefs.Folds{States: []string{"waiting", "asleep"}}
 	fx.initialCursor = "move secrets out of the cluster"
 	return fx
 }
@@ -412,7 +412,7 @@ func finding(text string) []tea.KeyPressMsg { return append(keysTyping("/"), key
 // atWork is sessions doing what a few sessions are doing at any moment, each
 // for longer than the last: all but those that say otherwise themselves.
 func atWork(sessions []tui.Session) []tui.Session {
-	marks := []agents.Mark{agents.Working, agents.Asking, agents.Idle, agents.Finished, agents.Shell}
+	marks := []agents.Mark{agents.Working, agents.Asking, agents.Idle, agents.Waiting, agents.Shell}
 	out := slices.Clone(sessions)
 	for i := range out {
 		if s := &out[i]; !s.NotAnswering && s.Doing.Since.IsZero() {

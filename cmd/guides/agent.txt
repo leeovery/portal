@@ -17,8 +17,9 @@ are four spaces apart:
     2  label        what the user calls it, or its name if it has none
     3  terminal     attached if somebody has it open, or detached
     4  folder
-    5  state        working, asking (it waits on the user), finished, idle,
-                    running, shell, asleep, or not answering
+    5  state        working, asking (it can't go on without the user), waiting (it
+                    has ended its turn), idle, running, shell, asleep, or not
+                    answering
     6  started      when it was made, or last brought back, in UTC
     7  last used    when somebody last had it open, in UTC
     8  program      the program in it, by name, some seconds after it starts
@@ -96,11 +97,10 @@ snooze it only when the user asks you to.
 
 A session is left running while it runs a program, one suspended at its prompt included,
 and so is one Portal can't tell of, as with top or anything under sudo. The line says
-which. A shell at its prompt is snoozed, and so is an agent that says asking, finished or
-idle, where nothing else runs there. One that says asking, finished or idle can still have
-a part at work, and is then left. A job in the background isn't looked for. Ask the user
-before you add --force. The session you are in sleeps only if you name it, and you end
-with it.
+which. A shell at its prompt is snoozed, and so is an agent that says asking, waiting or
+idle, where nothing else runs there. One that says asking can still have a part at work,
+and is then left. A job in the background isn't looked for. Ask the user before you add
+--force. The session you are in sleeps only if you name it, and you end with it.
 
 
 Put a mistake right

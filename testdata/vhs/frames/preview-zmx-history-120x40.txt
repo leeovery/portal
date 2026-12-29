@@ -5,8 +5,8 @@
     ▼ ASKING  1                                ╭─ ◉ preview tessera-proxy-Vb3kQw ───────────────────── ⠋ working 3m ─╮
     ? orchard-pipeline-code-based        10m   │scrollback 7                                                         │
                                                │scrollback 8                                                         │
-    ▼ FINISHED  1                              │scrollback 9                                                         │
-    ✓ lumen-sync-engine                   1h   │scrollback 10                                                        │
+    ▼ WAITING  1                               │scrollback 9                                                         │
+    ← lumen-sync-engine                   1h   │scrollback 10                                                        │
                                                │scrollback 11                                                        │
     ▼ WORKING  1                               │scrollback 12                                                        │
   ▌ ⠋ tessera-proxy-Vb3kQw                3m   │scrollback 13                                                        │

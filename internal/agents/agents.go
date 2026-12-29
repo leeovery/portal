@@ -15,7 +15,8 @@ import (
 )
 
 // Mark is what a session shows as: what its agent is doing, or with none heard
-// what has its terminal, in rising order of how much it presses for the user.
+// what has its terminal. Of an agent known by its parts alone, the highest mark
+// among them is what it shows: an agent with anything still running is at work.
 type Mark uint8
 
 const (
@@ -24,19 +25,21 @@ const (
 	// Unheard is a program that reports nothing, or that nothing has been heard
 	// from.
 	Unheard
-	// Idle is an agent at rest: with nothing to do, or done and looked at since.
+	// Idle is an agent at rest: it has done nothing since it started, or was
+	// interrupted.
 	Idle
+	// Waiting is an agent that has ended its turn: it waits for the user's reply,
+	// read or not.
+	Waiting
 	// Working is an agent at work.
 	Working
-	// Finished is an agent done, its session not looked at since.
-	Finished
 	// Asking is an agent that can't go on without the user: blocked, whatever
 	// for, or stopped by an error.
 	Asking
 )
 
 // names is each mark as a reader is told it.
-var names = [...]string{Shell: "shell", Unheard: "running", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
+var names = [...]string{Shell: "shell", Unheard: "running", Idle: "idle", Working: "working", Waiting: "waiting", Asking: "asking"}
 
 func (m Mark) String() string {
 	if int(m) < len(names) {
@@ -45,9 +48,9 @@ func (m Mark) String() string {
 	return fmt.Sprintf("Mark(%d)", uint8(m))
 }
 
-// marks is the mark each reported state gives, a done one until it is looked at.
+// marks is the mark each reported state gives.
 var marks = [...]Mark{
-	programstatus.Idle: Idle, programstatus.Working: Working, programstatus.Done: Finished,
+	programstatus.Idle: Idle, programstatus.Working: Working, programstatus.Done: Waiting,
 	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
 }
 
@@ -60,15 +63,16 @@ type Doing struct {
 	Program string
 }
 
-// or is what d and other come to: what presses the most, begun with the first of
+// or is what d and other come to: the higher mark, begun with the first of
 // it while it goes on, and with the last once it is over.
 func (d Doing) or(other Doing) Doing {
-	over := d.Mark == Finished || d.Mark == Idle
-	if other.Mark > d.Mark || other.Mark == d.Mark && other.Since.After(d.Since) == over {
+	if other.Mark > d.Mark || other.Mark == d.Mark && other.Since.After(d.Since) == d.atRest() {
 		return other
 	}
 	return d
 }
+
+func (d Doing) atRest() bool { return d.Mark == Waiting || d.Mark == Idle }
 
 // Work is what ending a session would cut short, as far as can be told: the one
 // rule of whether a snooze asks first, for every caller. It is asked apart from

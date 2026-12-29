@@ -460,7 +460,7 @@ func (r *rowCells) heading(h HeadingItem) {
 	r.put(name.ink, h.arrow()+" ")
 	count, end := inkedText{detail, headingCount(h.sessions)}, r.width-edgeCells
 	keep := r.at + min(ansi.StringWidth(name.text), leastHeadingCells) + ansi.StringWidth(count.text)
-	said := append([]inkedText{count}, countsWithin(end-keep, h.waiting(detail))...)
+	said := append([]inkedText{count}, countsWithin(end-keep, h.foldedStates(detail))...)
 	r.putWithin(end-cellsOf(said), name.ink, name.text)
 	for _, part := range said {
 		r.put(part.ink, part.text)
@@ -489,13 +489,13 @@ func (h HeadingItem) name() inkedText {
 
 func headingCount(n int) string { return fmt.Sprintf("  %d", n) }
 
-// waiting is how many of the sessions folded into h are asking and how many have
-// finished, each by its mark, in ink but for that, and a cell clear of h's count.
-func (h HeadingItem) waiting(ink ink) []inkedText {
+// foldedStates is how many of the sessions folded into h are asking and how many
+// are waiting, each by its mark, in ink but for that, and a cell clear of h's count.
+func (h HeadingItem) foldedStates(ink ink) []inkedText {
 	if !h.folded {
 		return nil
 	}
-	parts := stateCounts([stateCount]int{stateAsking: h.asking, stateFinished: h.finished}, ink)
+	parts := stateCounts([stateCount]int{stateAsking: h.asking, stateWaiting: h.waiting}, ink)
 	if len(parts) > 0 {
 		parts[0].text = " " + parts[0].text
 	}
@@ -504,7 +504,7 @@ func (h HeadingItem) waiting(ink ink) []inkedText {
 
 // cells is the room h takes past the mark's column.
 func (h HeadingItem) cells() int {
-	return nameColumn - markColumn + ansi.StringWidth(h.name().text+headingCount(h.sessions)) + cellsOf(h.waiting(ink{}))
+	return nameColumn - markColumn + ansi.StringWidth(h.name().text+headingCount(h.sessions)) + cellsOf(h.foldedStates(ink{}))
 }
 
 // stateCounts are the states counts holds any of, each by its mark, the rest in ink.

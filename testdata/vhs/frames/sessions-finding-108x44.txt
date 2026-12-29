@@ -2,21 +2,21 @@
   P O R T A L ▌   / harb█                                                                         15 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    z cost alert overnight                   harbour/infra                  asleep                    1d
-    z dark mode                              harbour/web                    asleep                   12d
+    ⏾ cost alert overnight                   harbour/infra                  asleep                    1d
+    ⏾ dark mode                              harbour/web                    asleep                   12d
     ? duplicate invoices                     harbour/api                    asking                    4m
-    ✓ move secrets out of the cluster        harbour/infra                  finished                 22m
-    z new billing page                       harbour/web                    asleep                    3d
-    z nightly export                         harbour/workflows              asleep                    8d
-    z on-call runbook                        harbour/docs                   asleep                    4d
-    z rate limits per key                    harbour/api                    asleep                    5d
-    z resize the node pool                   harbour/k8s                    asleep                    2d
-    z restore drill                          harbour/infra                  asleep                    6d
-    z retry failed webhooks                  harbour/api                    asleep                    3d
+    ← move secrets out of the cluster        harbour/infra                  waiting                  22m
+    ⏾ new billing page                       harbour/web                    asleep                    3d
+    ⏾ nightly export                         harbour/workflows              asleep                    8d
+    ⏾ on-call runbook                        harbour/docs                   asleep                    4d
+    ⏾ rate limits per key                    harbour/api                    asleep                    5d
+    ⏾ resize the node pool                   harbour/k8s                    asleep                    2d
+    ⏾ restore drill                          harbour/infra                  asleep                    6d
+    ⏾ retry failed webhooks                  harbour/api                    asleep                    3d
     ⠋ sign-in redirects twice                harbour/web                    working                  11m
     · upgrade the engine                     harbour/workflows              idle                      2h
     ⠋ worker shutdown breaks jobs            harbour/api                    working                   3m ●
-    z search ranking                         orchard/lab                    asleep                    5d
+    ⏾ search ranking                         orchard/lab                    asleep                    5d
 
 
 

@@ -7,9 +7,9 @@
     ? orchard-pipeline-codify                     orchard-pipeline                      │   gitlab-dark-grey
     ? quill-Ue9fLr                                quill                                 │   horizon
                                                                                         │   nord
-    ▼ FINISHED  2                                                                       │   nord-wave
-    ✓ lumen webhooks and watchers                 lumen                                 │ ▌ tokyo-night              ●
-    ✓ relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night-day
+    ▼ WAITING  2                                                                        │   nord-wave
+    ← lumen webhooks and watchers                 lumen                                 │ ▌ tokyo-night              ●
+    ← relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night-day
                                                                                         │
     ▼ WORKING  3                                                                        │
     ⠋ atelier-web-m4TzpD                          atelier                               │

@@ -65,7 +65,7 @@ func TestDoingCountsForTheSessionsOwnCreation(t *testing.T) {
 		pid           int
 		want          agents.Mark
 	}{
-		{"its own, in another zone", session, created.Local(), sessionPID, agents.Finished},
+		{"its own, in another zone", session, created.Local(), sessionPID, agents.Waiting},
 		{"another made under the name since", session, created.Add(time.Second), sessionPID, agents.Shell},
 		{"another made in the same second", session, created, sessionPID + 1, agents.Shell},
 		{"one whose creation isn't known", session, time.Time{}, 0, agents.Shell},

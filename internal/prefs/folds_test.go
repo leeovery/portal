@@ -25,7 +25,7 @@ func writtenPrefs(t *testing.T, content string) string {
 func TestFoldsRoundTripBesideEveryOtherKey(t *testing.T) {
 	path := writtenPrefs(t, `{"session_list_mode":"by-group","theme":"nord"}`)
 	store := prefs.NewStore(path)
-	want := prefs.Folds{Folded: []string{"harbour"}, States: []string{"asleep", "finished"}}
+	want := prefs.Folds{Folded: []string{"harbour"}, States: []string{"asleep", "waiting"}}
 
 	if err := store.ChangeFolds(func(prefs.Folds) prefs.Folds { return want }); err != nil {
 		t.Fatalf("ChangeFolds: %v", err)

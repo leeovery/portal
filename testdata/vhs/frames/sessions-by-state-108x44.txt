@@ -7,11 +7,11 @@
   ▌ ? duplicate invoices                     harbour/api                                              4m
     ? new look for settings                  personal/atelier                                        12m
 
-    ▼ FINISHED  4
-    ✓ compare the two models                 orchard/data                                             2h
-    ✓ cut the start-up time                  personal/quill                                          35m
-    ✓ move secrets out of the cluster        harbour/infra                                           22m
-    ✓ why messages arrive twice              orchard/relay                                            3h
+    ▼ WAITING  4
+    ← compare the two models                 orchard/data                                             2h
+    ← cut the start-up time                  personal/quill                                          35m
+    ← move secrets out of the cluster        harbour/infra                                           22m
+    ← why messages arrive twice              orchard/relay                                            3h
 
     ▼ WORKING  4
     ⠋ shape the importer                     personal/tessera                                         1m
@@ -29,16 +29,16 @@
     $ dev server                             sundial                                                  2m ●
 
     ▼ ASLEEP  24                                                                                ▼ 14 more
-    z clean the import                       orchard/data                                             9d
-    z cost alert overnight                   harbour/infra                                            1d
-    z dark mode                              harbour/web                                             12d
-    z email templates                        lumen/api                                                7d
-    z fix the feed                           personal/pebble                                          1d
-    z keyboard shortcuts                     personal/atelier                                         6d
-    z new billing page                       harbour/web                                              3d
-    z new laptop                             personal/kiln                                           11d
-    z nightly export                         harbour/workflows                                        8d
-    z old exports                            personal/loom                                            9d
+    ⏾ clean the import                       orchard/data                                             9d
+    ⏾ cost alert overnight                   harbour/infra                                            1d
+    ⏾ dark mode                              harbour/web                                             12d
+    ⏾ email templates                        lumen/api                                                7d
+    ⏾ fix the feed                           personal/pebble                                          1d
+    ⏾ keyboard shortcuts                     personal/atelier                                         6d
+    ⏾ new billing page                       harbour/web                                              3d
+    ⏾ new laptop                             personal/kiln                                           11d
+    ⏾ nightly export                         harbour/workflows                                        8d
+    ⏾ old exports                            personal/loom                                            9d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help

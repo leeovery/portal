@@ -6,31 +6,31 @@
   ▌ it.
 
     ▼ HARBOUR  14
-    z cost alert overnight             infra                       1d
-    z dark mode                        web                        12d
-  ▌ z duplicate invoices               api                         4m
-    z move secrets out of the cluster  infra                      22m
-    z new billing page                 web                         3d
-    z nightly export                   workflows                   8d
-    z on-call runbook                  docs                        4d
-    z rate limits per key              api                         5d
-    z resize the node pool             k8s                         2d
-    z restore drill                    infra                       6d
-    z retry failed webhooks            api                         3d
-    z sign-in redirects twice          web                        11m
-    z upgrade the engine               workflows                   2h
-    z worker shutdown breaks jobs      api                         3m
+    ⏾ cost alert overnight             infra                       1d
+    ⏾ dark mode                        web                        12d
+  ▌ ⏾ duplicate invoices               api                         4m
+    ⏾ move secrets out of the cluster  infra                      22m
+    ⏾ new billing page                 web                         3d
+    ⏾ nightly export                   workflows                   8d
+    ⏾ on-call runbook                  docs                        4d
+    ⏾ rate limits per key              api                         5d
+    ⏾ resize the node pool             k8s                         2d
+    ⏾ restore drill                    infra                       6d
+    ⏾ retry failed webhooks            api                         3d
+    ⏾ sign-in redirects twice          web                        11m
+    ⏾ upgrade the engine               workflows                   2h
+    ⏾ worker shutdown breaks jobs      api                         3m
 
     ▼ LUMEN  3
-    z booking calendar                 web                         5h
-    z email templates                  api                         7d
-    z opening hours                    web                         4d
+    ⏾ booking calendar                 web                         5h
+    ⏾ email templates                  api                         7d
+    ⏾ opening hours                    web                         4d
 
     ▼ ORCHARD  7                                             ▼ 19 more
-    z checkout on small screens        shop                        1h
-    z clean the import                 data                        9d
-    z compare the two models           data                        2h
-    z photo uploads                    shop                        2d
+    ⏾ checkout on small screens        shop                        1h
+    ⏾ clean the import                 data                        9d
+    ⏾ compare the two models           data                        2h
+    ⏾ photo uploads                    shop                        2d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · …    ? help

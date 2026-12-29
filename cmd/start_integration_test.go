@@ -82,7 +82,7 @@ func TestStartedAgentIsHeardWithNobodyWatchingAgainstZmx(t *testing.T) {
 
 	// Its resume command starts it again, heard again.
 	a.ask(t, "report state=done")
-	w.awaitDoing(t, name, agents.Finished)
+	w.awaitDoing(t, name, agents.Waiting)
 	if got := w.portal(t, "snooze", "night shift"); got != name+"\tsnoozed\n" {
 		t.Errorf("portal snooze printed %q, want %s snoozed", got, name)
 	}

@@ -440,7 +440,7 @@ var (
 )
 
 func snoozedScreen(ago string) []string {
-	return []string{"z Snoozed", "release checklist", "", "Snoozed " + ago + ".", "⏎ open   space preview   esc picker"}
+	return []string{"⏾ Snoozed", "release checklist", "", "Snoozed " + ago + ".", "⏎ open   space preview   esc picker"}
 }
 
 func endedScreen(how string) []string {
@@ -927,7 +927,7 @@ func TestSignpost_Listings(t *testing.T) {
 		running := takenSessions[1]
 		running.Doing.Since = time.Now().Add(-5 * time.Hour)
 		p := follow(t, Signpost{Where: Snoozed}, running)
-		p.requireReads("z Snoozed", "release checklist", "⏎ open   space preview   esc picker")
+		p.requireReads("⏾ Snoozed", "release checklist", "⏎ open   space preview   esc picker")
 	})
 }
 

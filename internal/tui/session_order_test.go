@@ -57,7 +57,7 @@ func orderedSessions() []Session {
 		{Name: "wedge", NotAnswering: true},
 		in(acmeSite, doing("hero", agents.Idle, 5*time.Hour)),
 		in(notes, doing("scratch", agents.Shell, 26*time.Hour)),
-		in(acmeAPI, doing("schema", agents.Finished, 0)),
+		in(acmeAPI, doing("schema", agents.Waiting, 0)),
 	}
 }
 
@@ -132,7 +132,7 @@ func TestByState_AHeadingForEachStateThereIs(t *testing.T) {
 			headings = append(headings, text)
 		}
 	}
-	want := "▼ ASKING  2|▼ FINISHED  1|▼ WORKING  2|▼ IDLE  1|▼ SHELL  1|▼ ASLEEP  2|▼ NOT ANSWERING  1"
+	want := "▼ ASKING  2|▼ WAITING  1|▼ WORKING  2|▼ IDLE  1|▼ SHELL  1|▼ ASLEEP  2|▼ NOT ANSWERING  1"
 	if got := strings.Join(headings, "|"); got != want {
 		t.Errorf("headings %q, want %q", got, want)
 	}
@@ -412,7 +412,7 @@ func TestUnderAHeadingSessionsStandByName(t *testing.T) {
 		"each in another state": {
 			in(notes, asleepFor("s6", time.Hour)), in(notes, doing("s7", agents.Asking, 0)), {Name: "s5", NotAnswering: true},
 			in(acmeSite, named(asleepFor("s2", 0), "crane")), in(acmeSite, named(doing("s3", agents.Shell, 90*time.Hour), "Beacon two")),
-			in(acmeAPI, named(doing("s1", agents.Asking, 0), "beacon")), in(acmeAPI, named(doing("s4", agents.Finished, 0), "Anchor")),
+			in(acmeAPI, named(doing("s1", agents.Asking, 0), "beacon")), in(acmeAPI, named(doing("s4", agents.Waiting, 0), "Anchor")),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
