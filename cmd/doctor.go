@@ -260,7 +260,7 @@ func fixRefusal(ctx context.Context, deps *DoctorDeps) string {
 func runDoctorFix(cmd *cobra.Command, deps *DoctorDeps) {
 	w := cmd.OutOrStdout()
 	pruneDoctorStaleHooks(cmd.Context(), w, deps)
-	pruneDoctorStaleProjects(w, deps)
+	pruneDoctorStaleProjects(cmd.Context(), w, deps)
 	sweepDoctorLogs(deps)
 }
 
@@ -381,9 +381,13 @@ func reportFailedPrune(w io.Writer, phrase string) {
 	_, _ = fmt.Fprintf(w, "Skipped stale hook prune: %s\n", phrase)
 }
 
-func pruneDoctorStaleProjects(w io.Writer, deps *DoctorDeps) {
+func pruneDoctorStaleProjects(ctx context.Context, w io.Writer, deps *DoctorDeps) {
 	if deps.ProjectStore == nil {
 		return
+	}
+	// With no state dir to be found, following would leave the sessions behind.
+	if dir, err := doctorStateDir(deps); err == nil {
+		followFolders(ctx, dir, deps.ProjectStore)
 	}
 	removed, err := deps.ProjectStore.CleanStale()
 	if err != nil {

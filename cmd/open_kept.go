@@ -190,5 +190,5 @@ func keptRestorer(dir string, unopened bool) (*restore.Restorer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Unopened: unopened, Logger: restoreLogger})
+	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Unopened: unopened, Follow: followFoldersIn(dir), Logger: restoreLogger})
 }

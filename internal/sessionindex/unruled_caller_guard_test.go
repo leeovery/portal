@@ -23,19 +23,22 @@ const (
 // fn is empty.
 type unruledCaller struct{ pkg, fn string }
 
-// Remove, Restored, Owe, Hydrated, Sleep and Wake change an entry with no claim
-// rule consulted: Remove drops one, Restored adopts whatever creation an entry
+// Remove, Restored, Owe, Hydrated, Sleep, Wake and Relocate change an entry with no
+// claim rule consulted: Remove drops one, Restored adopts whatever creation an entry
 // records, Owe and Sleep keep one from every drop, Hydrated ends the restore
-// that kept it, and Wake takes back that it was left asleep. Anywhere else, the
+// that kept it, Wake takes back that it was left asleep, and Relocate says it
+// starts somewhere else. Anywhere else, the
 // first two would stand for a replace the rule never judged, Owe and Sleep
 // would bring back a session the saver saw end, Hydrated would let a session
 // whose helper never finished its replay be dropped as a kill, and Wake one
-// that a snooze has ended. Remove's callers are kill and the saver's drop of a
+// that a snooze has ended; Relocate would start a session's command where its
+// work never was. Remove's callers are kill and the saver's drop of a
 // session that ended. Restored's is restore. Owe's are restore and the saver's
 // marking of a mass vanish, which it takes for a crash. Hydrated's is the
 // hydrate helper's claim. Sleep's is the snooze, before it ends the session.
 // Wake's are that snooze and the saver's poll, each of which has asked the
-// session.
+// session. Relocate's is what follows the folders that have moved, which has
+// found each on disk.
 var unruledCallers = map[string][]unruledCaller{
 	"Remove": {
 		{pkg: modulePath + "/cmd", fn: "forgetSession"},
@@ -52,6 +55,7 @@ var unruledCallers = map[string][]unruledCaller{
 		{pkg: modulePath + "/internal/snooze"},
 		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleAsleep"},
 	},
+	"Relocate": {{pkg: modulePath + "/internal/follow", fn: "(Follower).sessions"}},
 }
 
 // guardLane is a build the guard scans.
@@ -207,6 +211,16 @@ func elsewhere(idx *sessionindex.Index) {
 	idx.Hydrated("a", at, 0)
 }
 `
+	const relocates = `package fixture
+
+import "github.com/leeovery/portal/internal/sessionindex"
+
+type Follower struct{}
+
+func (Follower) sessions(idx *sessionindex.Index) { idx.Relocate(nil) }
+
+func (Follower) projects(idx *sessionindex.Index) { idx.Relocate(nil) }
+`
 	const methodNamedAsAllowed = `package fixture
 
 import "github.com/leeovery/portal/internal/sessionindex"
@@ -326,6 +340,16 @@ func elsewhere(s store, r remover) {
 				"fixture.go:12: Sleep in elsewhere",
 				"fixture.go:13: Wake in elsewhere",
 			},
+		},
+		{
+			name: "it allows Relocate from the follower's step for the sessions alone",
+			pkg:  modulePath + "/internal/follow", src: relocates,
+			want: []string{"fixture.go:9: Relocate in (Follower).projects"},
+		},
+		{
+			name: "it reports Relocate from a package not named",
+			pkg:  modulePath + "/cmd", src: relocates,
+			want: []string{"fixture.go:7: Relocate in (Follower).sessions", "fixture.go:9: Relocate in (Follower).projects"},
 		},
 		{
 			name: "it reports a Remove promoted through an embedded index",

@@ -70,6 +70,9 @@ type daemonDeps struct {
 	// RecordProjects records the project of each saved session that has none,
 	// until ctx is done; nil records none.
 	RecordProjects func(ctx context.Context)
+	// FollowFolders has what is kept go with the folders that have moved, time and
+	// again until ctx is done; nil follows none.
+	FollowFolders func(ctx context.Context)
 	// Ticks drives the loop, each tick carrying the time it fired.
 	Ticks <-chan time.Time
 	// PollEvery is how far apart, on the tick, the saver's polls are.
@@ -163,10 +166,13 @@ func (d *daemonDeps) runLoop(ctx context.Context, loop func(context.Context, *da
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	heard := d.startHearing(ctx)
-	// Beside the loop, which asking git about each session would hold up. The
-	// daemon's end may cut it short: each record is one atomic write.
-	if d.RecordProjects != nil {
-		go d.RecordProjects(ctx)
+	// Beside the loop, which asking git about each session, or the disk about each
+	// folder, would hold up. The daemon's end may cut either short: each write is
+	// atomic, and what is left undone is done the next time.
+	for _, beside := range []func(context.Context){d.RecordProjects, d.FollowFolders} {
+		if beside != nil {
+			go beside(ctx)
+		}
 	}
 	done := make(chan error, 1)
 	go func() { done <- loop(ctx, d) }()
@@ -394,6 +400,7 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		RecordProjects: func(ctx context.Context) {
 			projectRecorder(ctx, dir).RecordAll(ctx)
 		},
+		FollowFolders: followingFolders(dir, projectStore),
 		Ticks:         ticks,
 		PollEvery:     state.SandboxDuration(saver.PollEveryEnv, saver.PollEvery),
 		Signals:       signals,

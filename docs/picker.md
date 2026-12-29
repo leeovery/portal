@@ -180,7 +180,7 @@ Until the session is asleep, opening it or pressing `z` again only says that it 
 
 `n` opens a card to start a session in. It lists the folder you ran `x` from, then your projects, most recently used first. Each has its group, its folder, and how long ago you last started a session there. A project of a [hidden group](#by-group) shows only once you type for it.
 
-Portal remembers a project as you start a session in it. One whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
+Portal remembers a project as you start a session in it. Rename or move its folder, and the project [goes with it](how-it-works.md#when-a-folder-moves). One whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
 
 Type to narrow the list. A project's name and aliases are matched as [finding a session](#finding-a-session) matches, scattered letters too. Its group and its folder must hold what you type whole. The best match is first. Type a path, such as `~/Code/new`, and its folder is offered once Portal has found one there, with the folders you could go on to under it. A folder inside a git repository starts its session at the repository's root, as [`xctl open -p`](commands.md) does.
 
@@ -220,13 +220,13 @@ A session is in its project, and its project may be in a group. The session list
 
 ### Which project a session is in
 
-A session's project is the repository its folder is in, or the folder itself outside one. A session in a git worktree is in the repository the worktree came from, wherever the worktree is. Portal records the project as it makes the session, so the session stays in it whatever becomes of the folder. One saved before Portal recorded projects gets its own the next time you open it, or when the save daemon next starts.
+A session's project is the repository its folder is in, or the folder itself outside one. A session in a git worktree is in the repository the worktree came from, wherever the worktree is. Portal records the project as it makes the session, so the session stays in it whatever becomes of the folder. If the repository itself [moves](how-it-works.md#when-a-folder-moves), the project and its sessions go with it. One saved before Portal recorded projects gets its own the next time you open it, or when the save daemon next starts.
 
 ### Which group a project is in
 
 A group is a name, such as a client's or a team's. A project is in one group at most, by one of two ways:
 
-- **Its folder.** Link a folder to a group, and every project under it is in that group, those you open later included. With one linked folder inside another, the nearest wins.
+- **Its folder.** Link a folder to a group, and every project under it is in that group, those you open later included. With one linked folder inside another, the nearest wins. A project that moves out from under its folder keeps the group it was in, as its own, unless a folder where it is now is linked to one.
 - **Its own.** Set a project's own group, and it wins over its folder's.
 
 The [groups card](#the-groups-card) links folders, a project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:

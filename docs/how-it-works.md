@@ -21,6 +21,7 @@ This page explains how Portal sits on zmx: how it opens your sessions, saves the
 - [Hearing agents](#hearing-agents)
 - [After a restart](#after-a-restart)
 - [What comes back, and what doesn't](#what-comes-back-and-what-doesnt)
+- [When a folder moves](#when-a-folder-moves)
 - [The zmx directory](#the-zmx-directory)
 - [Agents Portal loses track of](#agents-portal-loses-track-of)
 
@@ -90,7 +91,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 - **Those come back in that same first step,** with nobody opening them: the ones whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
 - **Every other session comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
 - **It runs its [resume hook](resume.md)** once your terminal is attached. With none, it opens at a login shell.
-- **It starts in its last working directory.** If that has gone, it starts in the one it was made in, or in your home directory if that has gone too.
+- **It starts in its last working directory,** or where that is now if you have [renamed or moved it](#when-a-folder-moves). If it has gone, it starts in the one it was made in, or in your home directory if that has gone too.
 - **If the directory is on a disk that isn't connected,** the session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares. A disk mounted anywhere else reads as gone while it is away.
 
 ## What comes back, and what doesn't
@@ -115,6 +116,17 @@ Portal waits the two minutes because a shutdown can take a while to end every se
 - **Ended as a snooze goes wrong.** Portal may not be able to tell whether a session it was snoozing ended, as when the session stops answering. If it ends within about a minute, it is asleep, whatever ended it. After that it is an ordinary session again.
 - **Closed as it comes back.** A session closed before Portal has put its scrollback back is asleep again.
 - **Scrollback that can't be replayed.** If Portal couldn't replay a session's saved scrollback as it came back, it says where the file is kept. The session is asleep again once it ends, for as long as that file can't be replayed.
+
+## When a folder moves
+
+Rename a project's folder, or move it somewhere else on the same disk, and the project goes with it. It makes no difference whether you moved the folder itself or one above it, and there is nothing to run.
+
+- **The project keeps its group and its aliases.** It takes the folder's new name, unless you gave it one of its own. A folder linked to a group stays linked.
+- **Its sessions go with it.** A sleeping one starts where the folder is now, and a running one runs on. None changes its name.
+- **Moved onto another project's folder, the two become one.** A name you gave comes before a folder's, and the group and name of the project already there before the other's.
+- **A copy, a fresh clone or a move to another disk is a new project.** A folder that has been deleted, or put in the Trash, has gone, and so [does its project](configuration.md#projectsjson).
+
+The save daemon looks about once a minute. Portal looks too as the picker opens, as you open a session whose folder has gone, as you start one in a folder it doesn't know, and at `xctl doctor --fix`. It knows a folder by the number the disk gave it as it was made, which a move on that disk leaves alone. A folder it has yet to see, as in a `projects.json` you wrote by hand, has to be there at one of those looks before Portal can follow it.
 
 ## The zmx directory
 

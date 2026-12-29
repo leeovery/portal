@@ -406,11 +406,12 @@ func hasResumeCommand(name string) bool {
 // make makes a new session in the folder dir. A signal leaves it to finish: one
 // cut short may have been made with nobody told its name.
 func (s *starter) make(dir string) error {
-	store, err := loadProjectStore()
+	ctx := context.WithoutCancel(s.cmd.Context())
+	store, err := loadFollowedProjects(ctx)
 	if err != nil {
 		return err
 	}
-	creator := newIndexingCreator(context.WithoutCancel(s.cmd.Context()), store, unopened(s.backend), "cli")
+	creator := newIndexingCreator(ctx, store, unopened(s.backend), "cli")
 	creator.minter = creator.minter.InLoginShell()
 	creator.label = s.line.label
 	created, unrecorded, err := creator.create(dir, s.line.command)

@@ -281,6 +281,103 @@ func TestARestoreWhoseSessionsWereNeverLookedForIsUnfinished(t *testing.T) {
 	})
 }
 
+// followed has the restorer follow moved folders by saving after in place of what was
+// saved, and returns how often it has.
+func (w *world) followed(t *testing.T, after ...sessionindex.Entry) *int {
+	t.Helper()
+	times := new(int)
+	restore.FollowWith(w.r.Restorer, func(context.Context) {
+		*times++
+		w.save(t, after...)
+	})
+	return times
+}
+
+// A folder that has gone may only have been moved, and its session is to start where
+// it is now.
+func TestASessionWhoseFolderHasMovedStartsWhereItIsNow(t *testing.T) {
+	for name, was := range map[string]func(t *testing.T) sessionindex.Entry{
+		"it was made there and worked there": func(t *testing.T) sessionindex.Entry {
+			gone := goneFolder(t)
+			return sessionindex.Entry{Dir: gone, Cwd: gone}
+		},
+		"it last worked there, and was made elsewhere": func(t *testing.T) sessionindex.Entry {
+			return sessionindex.Entry{Dir: t.TempDir(), Cwd: goneFolder(t)}
+		},
+		"it was made there, and nothing says where it worked": func(t *testing.T) sessionindex.Entry {
+			return sessionindex.Entry{Dir: goneFolder(t)}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for how, make := range map[string]func(t *testing.T, w *world){
+				"opened": func(t *testing.T, w *world) {
+					if _, err := w.r.BringBack(t.Context(), "agent"); err != nil {
+						t.Fatalf("BringBack: %v", err)
+					}
+				},
+				"by a bootstrap": func(t *testing.T, w *world) {
+					if res := w.r.Restore(t.Context()); res != (restore.Result{Restored: 1}) {
+						t.Fatalf("Restore = %+v, want it made", res)
+					}
+				},
+			} {
+				t.Run(how, func(t *testing.T) {
+					w := newWorld(t)
+					saved, now := entry(t, "agent"), t.TempDir()
+					folders := was(t)
+					saved.Dir, saved.Cwd = folders.Dir, folders.Cwd
+					w.save(t, saved)
+					times := w.followed(t, in(saved, now))
+
+					make(t, w)
+
+					if got := w.onlyCreate(t); got.Dir != now || *times != 1 {
+						t.Errorf("started in %q, having followed %d times; want %q, and once", got.Dir, *times, now)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestOnlyAFolderThatHasGoneIsFollowed(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	t.Run("one still there isn't", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, entry(t, "agent"))
+		times := w.followed(t, entry(t, "agent"))
+		if _, err := w.r.BringBack(t.Context(), "agent"); err != nil || *times != 0 {
+			t.Errorf("BringBack = %v, having followed %d times; want it brought back, and never", err, *times)
+		}
+	})
+
+	t.Run("nor is one on a disk that is away", func(t *testing.T) {
+		w := newWorld(t)
+		away := in(entry(t, "agent"), onAwayDisk)
+		w.save(t, away)
+		times := w.followed(t, away)
+		if _, err := w.r.BringBack(t.Context(), "agent"); err == nil || *times != 0 {
+			t.Errorf("BringBack = %v, having followed %d times; want its disk said to be away, and never", err, *times)
+		}
+	})
+
+	t.Run("one that has gone for good sends its session home, as ever", func(t *testing.T) {
+		w := newWorld(t)
+		gone := entry(t, "agent")
+		gone.Dir = goneFolder(t)
+		w.save(t, gone)
+		times := w.followed(t, gone)
+		if _, err := w.r.BringBack(t.Context(), "agent"); err != nil {
+			t.Fatalf("BringBack: %v", err)
+		}
+		if got := w.onlyCreate(t); got.Dir != home || *times != 1 {
+			t.Errorf("started in %q, having followed %d times; want %q, and once", got.Dir, *times, home)
+		}
+	})
+}
+
 // A disk's folder in /Volumes can outlast it, an ordinary one on the Mac's own
 // disk, and be a folder any session could start in.
 func TestAFolderLeftWhereADiskWasMountedIsNoneOfItsSessions(t *testing.T) {

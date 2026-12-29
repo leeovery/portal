@@ -113,12 +113,19 @@ func (s *Store) mutate(asked change, via string, fn func(*Catalog) (*change, err
 	switch {
 	case !reached:
 		asked.warn(via, "error", err)
-	case made != nil && err != nil:
-		made.warn(via, "error", err, "error_class", fileutil.ClassifyWriteError(err))
 	case made != nil:
-		logger.Info(made.op, made.record(via)...)
+		made.tell(via, err)
 	}
 	return before, after, err
+}
+
+// tell logs the change, made in a write that failed with err, or landed with none.
+func (c change) tell(via string, err error) {
+	if err != nil {
+		c.warn(via, "error", err, "error_class", fileutil.ClassifyWriteError(err))
+		return
+	}
+	logger.Info(c.op, c.record(via)...)
 }
 
 func (c change) record(via string) []any {
@@ -138,7 +145,14 @@ func (c change) warn(via string, failure ...any) {
 // the bump must not be skipped. It returns the name the project goes by, which
 // holds even when err is not nil: name itself when the store could not say.
 // via records the mutation origin for the audit breadcrumb: cli or internal.
+//
+// The folder there is kept with it, so the project can be followed once that moves, and
+// path is stored in the case the disk has it in, so typing it in another makes no
+// second project. Both are asked of the disk before the lock is taken.
 func (s *Store) Upsert(path, name, via string) (string, error) {
+	look := Catalog{}.look(path)
+	folder := look.sights[path].here
+	path = inDiskCase(path, look.key(path))
 	goesBy := name
 	_, _, err := s.mutate(change{op: "set", path: path}, via, func(c *Catalog) (*change, error) {
 		op, i := "modify", c.projectAt(path)
@@ -146,6 +160,7 @@ func (s *Store) Upsert(path, name, via string) (string, error) {
 			op, i = "set", len(c.Projects)
 			c.Projects = append(c.Projects, Project{Path: path})
 		}
+		c.saw(path, folder)
 		p := &c.Projects[i]
 		p.Name = cmp.Or(p.Name, name)
 		p.LastUsed = time.Now().UTC()
@@ -171,31 +186,30 @@ func (s *Store) storedName(path string) string {
 	return ""
 }
 
-// StaleEntries returns the records whose directory has gone from disk, as gone
-// tells it. It is read-only.
-func (s *Store) StaleEntries() ([]Project, error) {
+// Holds reports whether a project is stored at path, as that is spelled.
+func (s *Store) Holds(path string) (bool, error) {
 	c, err := s.Load()
+	return c.projectAt(path) >= 0, err
+}
+
+// StaleEntries returns the records whose directory has gone from disk for good. It is
+// read-only. One that can't be read, for want of permission say, is no evidence that
+// it has gone, nor is one missing with the whole of its volume, which comes back when
+// that does. One that has only moved is Follow's.
+func (s *Store) StaleEntries() ([]Project, error) {
+	look, err := s.Look()
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(c.Projects, func(p Project) bool { return !gone(p.Path) }), nil
-}
-
-// gone reports whether the directory at path has gone. One that can't be read,
-// for want of permission say, is no evidence that it has, nor is one missing
-// with the whole of its volume, which comes back when that does.
-func gone(path string) bool {
-	_, err := os.Stat(path)
-	return errors.Is(err, os.ErrNotExist) && VolumeThere(path)
+	return slices.DeleteFunc(look.stored.Projects, func(p Project) bool { return !look.lost(p.Path) }), nil
 }
 
 // CleanStale removes and returns the projects StaleEntries does. No group
 // goes, nor any folder linked to one, there or not. A clean that removes
 // nothing takes no lock, writes no file and emits no summary.
 //
-// The directories are looked for before the lock is taken, since a disk that
-// has gone away can hold the look without limit, so a project used since is
-// kept.
+// The directories are looked for before the lock is taken, since a disk can take
+// its time to answer, so a project used since is kept.
 func (s *Store) CleanStale() ([]Project, error) {
 	start := time.Now()
 	stale, err := s.StaleEntries()

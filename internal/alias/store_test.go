@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/alias"
@@ -35,6 +36,59 @@ func assertAliasesFile(t *testing.T, path, want string) {
 	if string(got) != want {
 		t.Errorf("aliases file = %q, want %q", got, want)
 	}
+}
+
+// movedFrom says each path at or under from is there under to instead.
+func movedFrom(from, to string) func(path string) (string, bool) {
+	return func(path string) (string, bool) {
+		rest, under := strings.CutPrefix(path, from)
+		return to + rest, under
+	}
+}
+
+func TestRelocate(t *testing.T) {
+	const kept = "# work\napi=/code/api\n\nweb=/code/web\n  spaced=/code/api/cmd  \napi=~/code/api\r\nlast=/code/api"
+
+	t.Run("it changes the path of each line that has moved, and nothing else", func(t *testing.T) {
+		store, path := stageAliases(t, kept)
+		if err := store.Relocate(movedFrom("/code/api", "/work/a=b"), "internal"); err != nil {
+			t.Fatal(err)
+		}
+		assertAliasesFile(t, path, "# work\napi=/work/a=b\n\nweb=/code/web\n  spaced=/work/a=b/cmd  \napi=~/code/api\r\nlast=/work/a=b")
+		if got, _ := store.Get("last"); got != "/work/a=b" {
+			t.Errorf("last = %q as the store has it, want its new path", got)
+		}
+	})
+
+	t.Run("it reads the file as it stands", func(t *testing.T) {
+		store, path := stageAliases(t, "api=/code/api\n")
+		if _, err := store.Load(); err != nil {
+			t.Fatal(err)
+		}
+		mustSet(t, alias.NewStore(path), "docs", "/code/api/docs")
+		if err := store.Relocate(movedFrom("/code/api", "/work/ferry"), "internal"); err != nil {
+			t.Fatal(err)
+		}
+		assertAliasesFile(t, path, "api=/work/ferry\ndocs=/work/ferry/docs\n")
+	})
+
+	t.Run("a path no line can hold leaves its alias as it was, and the rest go", func(t *testing.T) {
+		store, path := stageAliases(t, "api=/code/api\ndocs=/code/api/docs\n")
+		if err := store.Relocate(movedFrom("/code/api", "/work/ferry "), "internal"); err != nil {
+			t.Fatal(err)
+		}
+		assertAliasesFile(t, path, "api=/code/api\ndocs=/work/ferry /docs\n")
+	})
+
+	t.Run("with nothing moved it writes nothing", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "aliases")
+		if err := alias.NewStore(path).Relocate(movedFrom("/code/api", "/work/ferry"), "internal"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stat = %v, want no file made", err)
+		}
+	})
 }
 
 func TestMutationsKeepEveryOtherLine(t *testing.T) {

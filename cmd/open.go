@@ -15,7 +15,6 @@ import (
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/prefs"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
@@ -395,11 +394,11 @@ func openPath(cmd *cobra.Command, resolvedPath string, command []string) error {
 	if err != nil {
 		return err
 	}
-	projectsPath, err := projectsFilePath()
+	store, err := loadFollowedProjects(cmd.Context())
 	if err != nil {
 		return err
 	}
-	creator := newIndexingCreator(cmd.Context(), project.NewStore(projectsPath), b, "cli")
+	creator := newIndexingCreator(cmd.Context(), store, b, "cli")
 	name, err := creator.CreateFromDir(resolvedPath, command)
 	if err != nil {
 		return err
@@ -544,7 +543,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		defer pipe.unwind()
 	}
 
-	store, err := loadProjectStore()
+	store, err := loadFollowedProjects(cmd.Context())
 	if err != nil {
 		return err
 	}

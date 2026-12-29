@@ -43,6 +43,8 @@ type startPoint struct {
 	// away is why the session can't start yet, its folder out of reach rather
 	// than gone.
 	away error
+	// gone is that a folder of its own, one it would sooner start in, has gone.
+	gone bool
 }
 
 // LookFor looks at the folders of the saved session named name, ahead of a
@@ -78,10 +80,20 @@ func (r *Restorer) LookAhead(ctx context.Context) {
 	})
 }
 
-// look finds where each entry wanted picks starts, each asked about on its own,
-// so one whose disk doesn't answer costs the others nothing but the wait. One
-// that can't read what to look for looks at none, and startOf says why.
+// look finds where each entry wanted picks starts. A folder gone may only have been
+// moved, so once what is saved has followed it, it looks again.
 func (r *Restorer) look(ctx context.Context, wanted func(sessionindex.Index) ([]sessionindex.Entry, error)) {
+	if gone := r.lookOnce(ctx, wanted); gone && r.follow != nil {
+		r.follow(ctx)
+		r.lookOnce(ctx, wanted)
+	}
+}
+
+// lookOnce is one look, each folder asked about on its own, so one whose disk
+// doesn't answer costs the others nothing but the wait, and reports whether any of
+// them has gone. One that can't read what to look for looks at none, and startOf
+// says why.
+func (r *Restorer) lookOnce(ctx context.Context, wanted func(sessionindex.Index) ([]sessionindex.Entry, error)) (gone bool) {
 	r.starts = map[folders]startPoint{}
 	idx, err := sessionindex.Read(r.dir)
 	var entries []sessionindex.Entry
@@ -103,9 +115,11 @@ func (r *Restorer) look(ctx context.Context, wanted func(sessionindex.Index) ([]
 			found.Lock()
 			defer found.Unlock()
 			r.starts[f] = at
+			gone = gone || at.gone
 		})
 	}
 	looks.Wait()
+	return gone
 }
 
 // startIn is where a session with folders f starts: the last it worked in, else
@@ -115,19 +129,21 @@ func (r *Restorer) look(ctx context.Context, wanted func(sessionindex.Index) ([]
 // made, not only where the session was made. It starts nowhere while a folder of
 // its own is out of reach: sent elsewhere, its command would run there.
 func (r *Restorer) startIn(ctx context.Context, f folders) startPoint {
+	gone := false
 	for _, dir := range []string{f.cwd, f.dir} {
 		switch err := r.lookAt(ctx, dir); {
 		case err == nil:
-			return startPoint{dir: dir}
+			return startPoint{dir: dir, gone: gone}
 		case !errors.Is(err, errFolderGone):
-			return startPoint{away: err}
+			return startPoint{away: err, gone: gone}
 		}
+		gone = gone || dir != ""
 	}
 	home, _ := os.UserHomeDir()
 	if r.lookAt(ctx, home) == nil {
-		return startPoint{dir: home}
+		return startPoint{dir: home, gone: gone}
 	}
-	return startPoint{dir: "/"}
+	return startPoint{dir: "/", gone: gone}
 }
 
 // errFolderGone is a folder no session can start in, that no wait brings back.

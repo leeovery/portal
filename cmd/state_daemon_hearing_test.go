@@ -21,19 +21,20 @@ import (
 
 func reported(body string) string { return "\x1b]7501;" + body + "\x1b\\" }
 
-// Whatever hearing the sessions and recording their projects cost, the daemon's
-// own work goes on at its own pace, its flush included. Only then is the hearing
-// waited for, a moment, for the last of what it heard. A project left
-// unrecorded is found the next time, so nothing waits for that.
+// Whatever hearing the sessions, recording their projects and following the folders
+// that move cost, the daemon's own work goes on at its own pace, its flush included.
+// Only then is the hearing waited for, a moment, for the last of what it heard. A
+// project left unrecorded or a folder left behind is found the next time, so nothing
+// waits for either.
 func TestDaemonNeverWaitsOnWhatRunsBesideItsLoop(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		// beside is either job, until it ends.
+		// beside is each job, until it ends.
 		beside func(ctx context.Context, release <-chan struct{})
 		ends   time.Duration
 	}{
-		{"neither ever ending", func(_ context.Context, release <-chan struct{}) { <-release }, lastHearing},
-		{"both ending with it", func(ctx context.Context, _ <-chan struct{}) { <-ctx.Done() }, 0},
+		{"none ever ending", func(_ context.Context, release <-chan struct{}) { <-release }, lastHearing},
+		{"all ending with it", func(ctx context.Context, _ <-chan struct{}) { <-ctx.Done() }, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) { runBeside(t, tc.beside, tc.ends) })
@@ -41,8 +42,9 @@ func TestDaemonNeverWaitsOnWhatRunsBesideItsLoop(t *testing.T) {
 	}
 }
 
-// runBeside runs a daemon whose hearing and whose recording of projects are each
-// beside, and holds it to its pace and to ending within ends of its signal.
+// runBeside runs a daemon whose hearing, whose recording of projects and whose
+// following of folders are each beside, and holds it to its pace and to ending within
+// ends of its signal.
 func runBeside(t *testing.T, beside func(context.Context, <-chan struct{}), ends time.Duration) {
 	flushed := time.Time{}
 	s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
@@ -55,7 +57,7 @@ func runBeside(t *testing.T, beside func(context.Context, <-chan struct{}), ends
 	defer close(release)
 	var began atomic.Int32
 	job := func(ctx context.Context) { began.Add(1); beside(ctx, release) }
-	deps.Hear, deps.RecordProjects = job, job
+	deps.Hear, deps.RecordProjects, deps.FollowFolders = job, job, job
 	ticks, signals := make(chan time.Time), make(chan os.Signal, 1)
 	deps.Ticks, deps.Signals = ticks, signals
 	loop := startLoop(t, deps)
@@ -64,8 +66,8 @@ func runBeside(t *testing.T, beside func(context.Context, <-chan struct{}), ends
 		ticks <- second(n)
 	}
 	synctest.Wait()
-	if n := began.Load(); n != 2 {
-		t.Errorf("%d jobs began beside the loop, want both", n)
+	if n := began.Load(); n != 3 {
+		t.Errorf("%d jobs began beside the loop, want all three", n)
 	}
 	if polls, _ := s.counts(); polls != 3 {
 		t.Errorf("%d polls in 11 ticks, want 3", polls)

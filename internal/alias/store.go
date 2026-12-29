@@ -132,14 +132,20 @@ func (s *Store) SetAndSave(name, path, via string) error {
 		op = "modify"
 	}
 
-	if err := s.write(withLine(lines, name, line)); err != nil {
-		logger.Warn(op, "op", op, "alias", name, "value", path, "via", via,
-			"error", err, "error_class", fileutil.ClassifyWriteError(err))
-		return err
-	}
+	err = s.write(withLine(lines, name, line))
+	tellWritten(op, Alias{Name: name, Path: path}, via, err)
+	return err
+}
 
-	logger.Info(op, "op", op, "alias", name, "value", path, "via", via)
-	return nil
+// tellWritten logs a, as op left it, in a write that failed with err, or landed with
+// none.
+func tellWritten(op string, a Alias, via string, err error) {
+	attrs := []any{"op", op, "alias", a.Name, "value", a.Path, "via", via}
+	if err != nil {
+		logger.Warn(op, append(attrs, "error", err, "error_class", fileutil.ClassifyWriteError(err))...)
+		return
+	}
+	logger.Info(op, attrs...)
 }
 
 // withLine puts line in place of name's last line, the one that holds, or after
@@ -186,6 +192,40 @@ func (s *Store) DeleteNaming(name, via string, ours func(path string) bool) (els
 	}
 	_, err = s.deleteFrom(lines, name, via)
 	return "", err
+}
+
+// Relocate gives every alias whose path has moved, as now says, the path it is at now,
+// in the file as it stands. Only the path in the alias's own line changes. One whose
+// new path no line can hold keeps its old. via records the mutation origin.
+func (s *Store) Relocate(now func(path string) (to string, moved bool), via string) error {
+	lines, err := s.read()
+	if err != nil {
+		logger.Warn("modify", "op", "modify", "via", via, "error", err)
+		return err
+	}
+	var made []Alias
+	for i, line := range lines {
+		was, ok := parseLine(line)
+		to, moved := now(was.Path)
+		if !ok || !moved || to == was.Path {
+			continue
+		}
+		a := Alias{Name: was.Name, Path: to}
+		if _, err := formatLine(a); err != nil {
+			logger.Warn("modify", "op", "modify", "alias", a.Name, "value", a.Path, "via", via, "error", err)
+			continue
+		}
+		lines[i] = strings.Replace(line, "="+was.Path, "="+to, 1)
+		made = append(made, a)
+	}
+	if len(made) == 0 {
+		return nil
+	}
+	err = s.write(lines)
+	for _, a := range made {
+		tellWritten("modify", a, via, err)
+	}
+	return err
 }
 
 func (s *Store) deleteFrom(lines []string, name, via string) (existed bool, err error) {

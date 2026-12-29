@@ -55,7 +55,7 @@ The line says why, and that the session is still asleep. Nothing saved for it is
 - **`Couldn't bring back <label>: its disk, <disk>, isn't answering.`** The disk is there, but gave no answer within 2 seconds, as a network share can fail to. Open the session again once the disk answers. A folder on your own disk that doesn't answer is named instead.
 - **Any other reason:** try again, then look at doctor's `zmx` and `sessions` lines and the log's `restore:` lines.
 
-Portal can tell that a disk is away only for those macOS mounts in `/Volumes`. A folder on a disk mounted anywhere else reads as gone while the disk is away. A session whose folder has gone still wakes, in the folder it was made in, or in your home directory.
+Portal can tell that a disk is away only for those macOS mounts in `/Volumes`. A folder on a disk mounted anywhere else reads as gone while the disk is away. A session whose folder has gone still wakes, in the folder it was made in, or in your home directory. If the folder was only renamed or moved on its disk, the session wakes [where it is now](how-it-works.md#when-a-folder-moves).
 
 If you no longer want the session, `k` in the picker or `xctl kill` deletes it.
 
@@ -169,7 +169,7 @@ While the stale hooks can't be counted, the line reads not evaluable, never fail
 
 ### Stale projects
 
-**`stale projects`** counts the remembered projects whose directory no longer exists, and fails if there are any. `--fix` prunes them. A directory that can't be read doesn't count, nor does one on a disk under `/Volumes` that isn't connected.
+**`stale projects`** counts the remembered projects whose directory no longer exists, and fails if there are any. `--fix` prunes them. A directory that can't be read doesn't count, nor does one on a disk under `/Volumes` that isn't connected, nor one that has been renamed or moved: Portal [follows it](how-it-works.md#when-a-folder-moves).
 
 It also fails, saying why, when Portal can't make sense of `projects.json`. The JSON is broken, or a field isn't what Portal expects, such as a `groups` that isn't a list, or the file is another version's. For 1.1.5's, which says no version, see [Coming from an older version](upgrading.md#from-115). Portal never writes over such a file. Until you mend it, sessions open as usual, but no new project is remembered and no change to one is kept.
 
@@ -205,7 +205,7 @@ After the checks, a `⚠` line names each theme file Portal can't use, and why. 
 `--fix` prints the report, does the three things below, then runs the diagnosis again and prints a second report:
 
 - prune stale hooks;
-- prune stale projects, naming each: `Pruned stale project: <name> (<path>)`;
+- follow the projects whose folders [have moved](how-it-works.md#when-a-folder-moves), then prune the stale ones, naming each: `Pruned stale project: <name> (<path>)`;
 - delete every log from before today, whatever `PORTAL_LOG_RETENTION_DAYS` says.
 
 **The logs don't come back.** They hold the resume commands Portal has removed and the sessions it has dropped. If you're looking for either, [search the logs](#the-logs) before you run `--fix`.

@@ -142,6 +142,16 @@ func TestChangesResolveNoPathUnderTheLock(t *testing.T) {
 		"rename":      func(s *project.Store, _ string) error { _, err := s.RenameGroup("clients", "quay", "cli"); return err },
 		"delete":      func(s *project.Store, _ string) error { _, err := s.DeleteGroup("clients", "cli"); return err },
 		"upsert":      func(s *project.Store, real string) error { _, err := s.Upsert(real, "harbour", "cli"); return err },
+		"follow": func(s *project.Store, real string) error {
+			if err := os.Rename(real, real+"-moved"); err != nil {
+				return err
+			}
+			look, err := s.Look()
+			if err != nil {
+				return err
+			}
+			return s.Follow(look, "internal")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, path, real, _ := spelledTwice(t, "work", "home")

@@ -1,10 +1,14 @@
 package sessionindex_test
 
 import (
+	"bytes"
+	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
@@ -58,6 +62,64 @@ func TestRecordProject(t *testing.T) {
 			t.Errorf("sessions.json = %s, want no project member", data)
 		}
 	})
+}
+
+func TestRelocate(t *testing.T) {
+	const saved = `{"version":2,"label_order":["a"],"sessions":[
+		{"name":"running","dir":"/code/api","project":"/code/api","cwd":"/code/api/cmd","created_at":"2026-12-26T09:00:00Z","pid":41,"pinned":true},
+		{"name":"asleep","label":"Tidy up","dir":"/trees/fix","project":"/code/api","cwd":"/trees/fix","owed":true,"asleep":{"at":"2026-12-27T09:00:00Z","by":"snooze"}},
+		{"name":"elsewhere","dir":"/code/web","project":"/code/web","cwd":"/code/web"},
+		{"name":"bare"}
+	]}`
+	moved := func(dir string) (string, bool) {
+		rest, under := strings.CutPrefix(dir, "/code/api")
+		return "/work/ferry" + rest, under
+	}
+	relocate := func(t *testing.T, dir string) {
+		t.Helper()
+		if _, err := sessionindex.Update(dir, "internal", func(idx *sessionindex.Index) error { idx.Relocate(moved); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	writeIndex(t, dir, saved)
+	before, err := sessionindex.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := logtest.Install(t)
+
+	relocate(t, dir)
+
+	want := before.Entries()
+	want[0].Dir, want[0].Project, want[0].Cwd = "/work/ferry", "/work/ferry", "/work/ferry/cmd"
+	want[1].Project = "/work/ferry"
+	idx, err := sessionindex.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := idx.Entries(); !slices.Equal(got, want) {
+		t.Errorf("entries = %+v\nwant %+v", got, want)
+	}
+	for _, member := range []string{`"label_order"`, `"pinned"`} {
+		if data := string(readFile(t, dir)); !strings.Contains(data, member) {
+			t.Errorf("sessions.json = %s, want the %s it doesn't know kept", data, member)
+		}
+	}
+	rec := sink.Records().Matching("sessions", "move-cwd").Only(t, "the folder it works in")
+	logtest.AssertRecord(t, rec, logtest.RecordWant{Level: slog.LevelInfo, Msg: "move-cwd", Component: "sessions", Op: "move-cwd", Via: "internal"})
+	if rec.AttrString(t, "session") != "running" || rec.AttrString(t, "value") != "/work/ferry/cmd" || rec.AttrString(t, "detail") != "was /code/api/cmd" {
+		t.Errorf("logged %v, want running's, with where it was", rec.Attrs)
+	}
+	if dirs, projects := len(sink.Records().Matching("sessions", "move-dir")), len(sink.Records().Matching("sessions", "move-project")); dirs != 1 || projects != 2 {
+		t.Errorf("logged %d folders and %d projects moved, want 1 and 2", dirs, projects)
+	}
+
+	written := readFile(t, dir)
+	relocate(t, dir)
+	if again := readFile(t, dir); !bytes.Equal(again, written) {
+		t.Errorf("moved a second time, sessions.json = %s, want it as the first left it, %s", again, written)
+	}
 }
 
 // Every way a session changes under its entry keeps the project it was made in,

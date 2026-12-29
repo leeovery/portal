@@ -2,6 +2,7 @@ package alias_test
 
 import (
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -224,5 +225,51 @@ func TestDeleteAndSave(t *testing.T) {
 			Via:       "cli",
 		})
 		logtest.AssertWriteFailure(t, rec, "write-failed-temp-create", fileutil.ErrWriteTempCreate)
+	})
+}
+
+func TestRelocateLogging(t *testing.T) {
+	const kept = "api=/code/api\nweb=/code/web\ndocs=/code/api/docs\n"
+	aliasesIn := func(t *testing.T, sink *logtest.Sink, want logtest.RecordWant) map[string]string {
+		t.Helper()
+		logged := map[string]string{}
+		for _, rec := range sink.Records().AtOrAboveLevel(slog.LevelInfo) {
+			logtest.AssertRecord(t, rec, want)
+			logged[rec.AttrString(t, "alias")] = rec.AttrString(t, "value")
+		}
+		return logged
+	}
+	want := map[string]string{"api": "/work/ferry", "docs": "/work/ferry/docs"}
+
+	t.Run("emits INFO op=modify for each alias it changed", func(t *testing.T) {
+		store, _ := stageAliases(t, kept)
+		sink := logtest.Install(t)
+		if err := store.Relocate(movedFrom("/code/api", "/work/ferry"), "internal"); err != nil {
+			t.Fatal(err)
+		}
+		if got := aliasesIn(t, sink, logtest.RecordWant{Level: slog.LevelInfo, Msg: "modify", Component: "aliases", Op: "modify", Via: "internal"}); !maps.Equal(got, want) {
+			t.Errorf("logged %q, want %q", got, want)
+		}
+	})
+
+	t.Run("emits WARN op=modify for each when the write fails", func(t *testing.T) {
+		path := readOnlyDirAliasPath(t)
+		dir := filepath.Dir(path)
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(kept), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		sink := logtest.Install(t)
+		if err := alias.NewStore(path).Relocate(movedFrom("/code/api", "/work/ferry"), "internal"); !fileutil.IsWriteFailure(err) {
+			t.Errorf("Relocate = %v, want the write's failure", err)
+		}
+		if got := aliasesIn(t, sink, logtest.RecordWant{Level: slog.LevelWarn, Msg: "modify", Component: "aliases", Op: "modify", Via: "internal"}); !maps.Equal(got, want) {
+			t.Errorf("logged %q, want %q", got, want)
+		}
 	})
 }

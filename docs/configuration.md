@@ -31,13 +31,14 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 
 ### `aliases`
 
-Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only the line of the alias it sets or removes. Any other line, a comment included, stays as you wrote it. A name can't hold `=` or a line break, and a path you write by hand can start with `~/`. See [Aliases](sessions.md#aliases).
+Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only the line of the alias it sets or removes. Any other line, a comment included, stays as you wrote it. A name can't hold `=` or a line break, and a path you write by hand can start with `~/`. When a project's folder [moves](how-it-works.md#when-a-folder-moves), Portal changes the path of each alias to it, or to a folder inside it, and one that starts with `~/` still does if it can. See [Aliases](sessions.md#aliases).
 
 ### `projects.json`
 
 Remembered project directories, with their names, and your [groups](picker.md#groups): each one's name, its linked folders, and whether it is hidden. [Edit a project](picker.md#editing-a-project) in the picker, and change groups with [`xctl group`](commands.md#xctl-group).
 
 - **A project is added** the first time you start a session in it. A session there is named from the project's name, and never changes it.
+- **A project whose directory is renamed or moved** on the same disk [goes with it](how-it-works.md#when-a-folder-moves). `folder_ids` is how Portal knows each directory again: the number its disk gave it, and when it was made.
 - **A project whose directory is gone is dropped** hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. Its group and the folders linked to it stay.
 - **A project on a disk that isn't connected is kept,** if the disk belongs under `/Volumes`. Portal can't tell a disk mounted anywhere else from a directory that's gone.
 - **A file Portal can't make sense of is left alone.** Sessions still open, the picker's new-session card says so, and [`xctl doctor`](troubleshooting.md#stale-projects) says why. Until you mend it, no project is remembered. That goes for 1.1.5's file too, which says no version: move it aside, and Portal starts a new one.

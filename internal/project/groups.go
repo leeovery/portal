@@ -34,10 +34,12 @@ func (s *Store) LinkFolder(group, folder, via string) (GroupChange, error) {
 	if err != nil {
 		return GroupChange{}, err
 	}
-	key := s.keys(folder)
+	look := s.lookWith(folder)
+	key := look.key
 	folder = key(folder)
 	var done GroupChange
 	_, after, err := s.mutate(change{op: "link", path: folder}, via, func(c *Catalog) (*change, error) {
+		c.saw(folder, look.folder(folder))
 		i, made := c.ensureGroup(name)
 		done = GroupChange{Group: c.Groups[i].Name, Made: made, Was: c.link(i, folder, key)}
 		if done.Changed = done.Was != done.Group; !done.Changed {
@@ -70,7 +72,8 @@ func (s *Store) UnlinkFolder(folder, via string) (GroupChange, error) {
 // does only what its caller was shown: it makes no group, and refuses a folder
 // that has come to be linked elsewhere than from.
 func (s *Store) MoveFolder(folder, from, to, via string) (bool, error) {
-	key := s.keys(folder)
+	look := s.lookWith(folder)
+	key := look.key
 	folder = key(folder)
 	op, attrs := "link", movedTo(to, from)
 	if to == "" {
@@ -78,6 +81,7 @@ func (s *Store) MoveFolder(folder, from, to, via string) (bool, error) {
 	}
 	changed := false
 	_, _, err := s.mutate(change{op: op, path: folder}, via, func(c *Catalog) (*change, error) {
+		c.saw(folder, look.folder(folder))
 		var err error
 		if changed, err = c.moveFolder(folder, from, to, key); !changed {
 			return nil, err
@@ -92,10 +96,12 @@ func (s *Store) MoveFolder(folder, from, to, via string) (bool, error) {
 // MoveFolder of each, so one linked as it is to be already stays so, and two
 // spellings of one folder are no change.
 func (s *Store) ReplaceFolder(was, folder, from, group, via string) (bool, error) {
-	key := s.keys(was, folder)
+	look := s.lookWith(was, folder)
+	key := look.key
 	was, folder = key(was), key(folder)
 	changed := false
 	_, _, err := s.mutate(change{op: "link", path: folder}, via, func(c *Catalog) (*change, error) {
+		c.saw(folder, look.folder(folder))
 		linked, unlinked, err := c.replaceFolder(was, folder, from, group, key)
 		if changed = linked || unlinked; !changed || err != nil {
 			return nil, err

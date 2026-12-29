@@ -20,6 +20,7 @@ type currentFile struct {
 	Version  int                      `json:"version"`
 	Projects map[string]projectRecord `json:"projects"`
 	Groups   []groupRecord            `json:"groups"`
+	Seen     seenRecords              `json:"folder_ids,omitempty"`
 }
 
 type projectRecord struct {
@@ -32,6 +33,28 @@ type groupRecord struct {
 	Name    string   `json:"name"`
 	Folders []string `json:"folders,omitempty"`
 	Hidden  bool     `json:"hidden,omitempty"`
+}
+
+// seenRecords are the folders last seen, by path. What can't be read of them is none,
+// never a reason to refuse the file: the next look finds them out again.
+type seenRecords map[string]seenRecord
+
+type seenRecord struct {
+	ID   uint64    `json:"id"`
+	Born time.Time `json:"born"`
+}
+
+func (r *seenRecords) UnmarshalJSON(data []byte) error {
+	*r = seenRecords{}
+	var each map[string]json.RawMessage
+	_ = json.Unmarshal(data, &each)
+	for path, one := range each {
+		var seen seenRecord
+		if json.Unmarshal(one, &seen) == nil {
+			(*r)[path] = seen
+		}
+	}
+	return nil
 }
 
 func decode(data []byte) (Catalog, error) {
@@ -71,6 +94,9 @@ func decodeCurrent(data []byte) (Catalog, error) {
 		}
 		c.Projects = append(c.Projects, p)
 	}
+	for path, r := range f.Seen {
+		c.saw(path, folderID{id: r.ID, born: r.Born})
+	}
 	c.sort()
 	return c, nil
 }
@@ -89,12 +115,17 @@ func (c *Catalog) namedGroup(raw string) (int, bool) {
 }
 
 func encode(c Catalog) ([]byte, error) {
-	f := currentFile{Version: fileVersion, Projects: make(map[string]projectRecord, len(c.Projects)), Groups: make([]groupRecord, 0, len(c.Groups))}
+	f := currentFile{Version: fileVersion, Projects: make(map[string]projectRecord, len(c.Projects)), Groups: make([]groupRecord, 0, len(c.Groups)), Seen: seenRecords{}}
 	for _, p := range c.Projects {
 		f.Projects[p.Path] = projectRecord{Name: p.Name, LastUsed: p.LastUsed, Group: p.Group}
 	}
 	for _, g := range c.Groups {
 		f.Groups = append(f.Groups, groupRecord(g))
+	}
+	for _, path := range c.paths() {
+		if seen, ok := c.seen[path]; ok {
+			f.Seen[path] = seenRecord{ID: seen.id, Born: seen.born}
+		}
 	}
 	return json.MarshalIndent(f, "", "  ")
 }

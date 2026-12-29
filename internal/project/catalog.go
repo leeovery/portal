@@ -3,6 +3,7 @@ package project
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,6 +43,9 @@ type Group struct {
 type Catalog struct {
 	Projects []Project
 	Groups   []Group
+	// seen is the folder last seen at each path the catalog holds, by the path as it
+	// is stored: what tells that folder once it has moved.
+	seen map[string]folderID
 }
 
 // ErrGroupName refuses a name no group can have. Its text is the user's to
@@ -86,6 +90,7 @@ func (c Catalog) clone() Catalog {
 	for i := range c.Groups {
 		c.Groups[i].Folders = slices.Clone(c.Groups[i].Folders)
 	}
+	c.seen = maps.Clone(c.seen)
 	return c
 }
 
