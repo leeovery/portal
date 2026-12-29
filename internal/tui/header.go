@@ -70,10 +70,10 @@ func blankCanvasRow(w int, th theme.Theme, colourless bool) string {
 	return headerCanvasBg(th, colourless).Render(strings.Repeat(" ", w))
 }
 
-// headerBlockUnder is the header block, band its row and its rule in colour. No blank row parts the band
-// from the rule: it reads taller than the one-row gutter over the band and
-// unbalances the wordmark. The blank under it belongs here, so what follows the
-// block starts on its first line.
+// headerBlockUnder is the header block, band its row and its rule in colour. No
+// blank row parts the band from the rule: it reads taller than the one-row gutter
+// over the band and unbalances the wordmark. The blank under it belongs here, so
+// what follows the block starts on its first line.
 func headerBlockUnder(band string, colour theme.Token, w int, th theme.Theme, colourless bool) string {
 	rule := headerSeparatorRule(w, colour, th, colourless)
 	blank := blankCanvasRow(w, th, colourless)
