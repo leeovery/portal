@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-30
+
+Start a coding agent or other program straight from the new-session card.
+
+✨ Added
+
+- Start an agent from the new-session card — list each one's `name` and `run` command under `agents` in `prefs.json`, then press Control + Return (or Control + O, which works in any terminal) to start it in the highlighted folder, choosing which if you have several.
+- `doctor` now checks your agent list — it reports how many are listed and which entries can't be used.
+
+🔒 Security
+
+- Logs no longer quote any of an unreadable `prefs.json` when reading key settings or saving a theme fails.
+
 ## [2.4.0] - 2026-12-29
 
 Snooze or kill several sessions at once from the picker.
