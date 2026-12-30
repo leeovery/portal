@@ -94,7 +94,7 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		t.Cleanup(release)
 		p.find(t, asleep)
 		asked := p.mark()
-		p.typeIn(t, "kk") // The second says the first is under way.
+		p.typeIn(t, "kz") // The second says the first is under way.
 		p.awaitAfter(t, asked, asleep+" is being killed.")
 		return p, release
 	}

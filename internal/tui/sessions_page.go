@@ -384,7 +384,7 @@ func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	return m.openSession(si.Session.Name)
+	return m.openRow(si.Session)
 }
 
 // With a modal open the page chrome is not composed at all: only the centred

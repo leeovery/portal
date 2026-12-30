@@ -10,7 +10,8 @@ import (
 // it.
 //
 //  1. A change that is none of the user's doing leaves a picture of the list it
-//     replaced: what each line stood for, and which were on screen. It is
+//     replaced: what each line stood for, which were on screen, and which sessions were
+//     asleep. It is
 //     forgotten 300 ms after it was replaced, always, and the oldest one left is
 //     the one read. Nothing acts through it but by what a line stood for, and only
 //     on what is a line of the list now. A mark that spins turning is no change, nor is the
@@ -177,7 +178,17 @@ import (
 //     is no other. On one of them it steps, and stays, among them alone, as 7 and 22 have
 //     it, and as Enter opens it and k asks to delete it. No other key for a session does
 //     anything there, nor is it marked by a tap, which only puts the highlight on it. What
-//     is found, and a group alone, have none of them.
+//     is found, and a group alone, have none of them. Only Enter there, or a tap, brings
+//     one back: anything else the user asks to open by its name is of the session it was.
+//  25. A k that kills unasked, one session or several, may be held down or pressed twice,
+//     and the session highlighted by the next was never chosen. So k does nothing, whatever
+//     it is on, until none has come for 600 ms, counted from when each is taken up: Work
+//     can keep those pressed as it looks waiting. The user's own arrow, wheel or tap ends
+//     that once it moves the highlight. A press the terminal says is the key held does
+//     nothing, ever, but to last such a wait out. No other key is any different for it.
+//  26. A kill is of the session as the user saw it: one asleep in the picture is told to
+//     the killer as asleep, though it runs by now, so nothing is looked at or asked of it,
+//     and the killer leaves it.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
@@ -193,6 +204,8 @@ type frame struct {
 	filter       string
 	typing       bool
 	form         previewForm
+	// asleep are the sessions among its lines that are.
+	asleep []string
 	// foot is the keys the last row of a preview over the whole screen draws.
 	foot []footKey
 	// orders are those the header draws on the row head.
@@ -247,7 +260,7 @@ func (f frame) samePlaces(o frame) bool {
 	if f.form == previewWhole && (f.high != o.high || f.height != o.height) {
 		return false
 	}
-	return f.from == o.from && f.to == o.to && f.top == o.top && f.edge == o.edge && slices.Equal(f.lines, o.lines) &&
+	return f.from == o.from && f.to == o.to && f.top == o.top && f.edge == o.edge && slices.Equal(f.lines, o.lines) && slices.Equal(f.asleep, o.asleep) &&
 		f.form == o.form && slices.Equal(f.foot, o.foot)
 }
 
@@ -362,8 +375,9 @@ type hand struct {
 	unseen bool
 	// moved is whether a key of the user's has moved its rows since, and no more.
 	moved bool
-	// deaf is until when a screen that came up by itself takes no key.
-	deaf time.Time
+	// deaf is until when a screen that came up by itself takes no key, and killed until when
+	// k does nothing.
+	deaf, killed time.Time
 }
 
 func (h *hand) pass(d time.Duration) {
@@ -390,6 +404,17 @@ func (h *hand) resting() bool { return h.now.Before(h.rested) }
 // 5 and 7), so the keys may then act on a line of no picture's.
 func (h *hand) spent() bool {
 	return h.rested.Equal(h.began.Add(2*moveSettle)) && h.now.Sub(h.arrowed) < moveSettle
+}
+
+// restsK is a k having killed unasked, or come too soon after one that did.
+func (h *hand) restsK()        { h.killed = h.now.Add(killSettle) }
+func (h *hand) killsNo() bool  { return h.now.Before(h.killed) }
+func (h *hand) chosenAnother() { h.killed = time.Time{} }
+
+// sawAsleep is whether the user saw s, as it is listed now, asleep as they reached for a
+// key.
+func (h *hand) sawAsleep(s Session) bool {
+	return s.Asleep || len(h.frames) > 0 && slices.Contains(h.frames[0].asleep, s.Name)
 }
 
 func (h *hand) cameUp()     { h.deaf = h.now.Add(moveSettle) }

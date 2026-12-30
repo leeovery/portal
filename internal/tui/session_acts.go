@@ -165,10 +165,16 @@ func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 		m.failures.add(msg.act.err)
 	}
 	m, cmd := m.applySessionsMsg(msg.listing)
-	if said := msg.act.saysOver(m.acts); said != (notice{}) && msg.listing.Err == nil {
+	if said := msg.act.saysOver(m.acts); said != (notice{}) && msg.listing.Err == nil && !msg.act.undeleted(msg.listing.Sessions) {
 		cmd = tea.Batch(cmd, m.setDoneFlash(said))
 	}
 	return m, cmd
+}
+
+// undeleted is whether a was to delete a killed session that sessions, read since, still
+// has: brought back first, it was left.
+func (a *sessionAct) undeleted(sessions []Session) bool {
+	return a.session.killed() && slices.ContainsFunc(sessions, func(s Session) bool { return s.Name == a.session.Name })
 }
 
 // uselessOnce are the fates that leave each key no use on a session: one gone to sleep
@@ -206,17 +212,13 @@ type Unfinished struct {
 	acts []*sessionAct
 	// left is how much of the picker's wait for what it left is to come.
 	left time.Duration
-	// unseen is the last of them where no picker began it, nil for none.
-	unseen *sessionAct
 }
 
 // SeeThrough is Model.SeeThrough for what u holds, over what was left of its wait,
 // for Portal to call as it goes.
 func (u Unfinished) SeeThrough(w io.Writer) []error {
 	failed := seeThrough(w, u.left, underWayOf(u.acts))
-	if u.unseen != nil {
-		tellLate(w, []*sessionAct{u.unseen})
-	}
+	tellLate(w, u.acts)
 	return failed
 }
 

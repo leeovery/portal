@@ -34,8 +34,8 @@ type openReadMsg struct {
 }
 
 // openSession picks the session name to attach once the picker ends. Every
-// open of a listed session comes through here. One that is asleep or killed is brought
-// back first. One the listing found not answering is read again first, since
+// open of a listed session comes through here, but for one killed (openRow). One that is
+// asleep is brought back first. One the listing found not answering is read again first, since
 // the listing may be long out of date: a picker opened by a take lists its
 // sessions as the taking terminal's take detaches every client of the session,
 // its probe among them. With no reader to ask, it is refused on the listing's

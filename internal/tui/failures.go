@@ -162,7 +162,7 @@ func (m Model) answersFailure(msg tea.Msg) bool {
 		return m.failureOnScreen()
 	case tea.KeyPressMsg:
 		typed := m.takesText() && typedInto(msg) && !m.actsWithAgent(msg)
-		return m.failureOnScreen() && !typed
+		return m.failureOnScreen() && !typed && !m.passesOverKill(msg)
 	}
 	return false
 }

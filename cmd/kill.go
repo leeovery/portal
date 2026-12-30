@@ -60,8 +60,8 @@ func killSession(ctx context.Context, b backend.Backend, name, via string) error
 }
 
 // killCalled is killSession of s, called in every message by the text its row shows. One
-// it is told is asleep is left if it has woken: the yes was to deleting what was saved of
-// it, and under that lock none is being brought back.
+// it is told is asleep is left if it has woken: that is what the user saw, and under that
+// lock none is being brought back.
 func killCalled(ctx context.Context, b backend.Backend, s tui.Session, via string) error {
 	name, called := s.Name, s.DisplayName()
 	if backend.IsPortalOwned(name) {
@@ -228,15 +228,15 @@ func (k pickerKiller) KillSession(s tui.Session, _ bool) error {
 // DeleteKilled has nothing to delete while no killed session is kept.
 func (pickerKiller) DeleteKilled(tui.Session) error { return nil }
 
-// askedKiller kills on y at the prompt the kill key asked for, counting the
-// session already gone as killed.
+// askedKiller kills what a kill key asked for from inside the session, counting one already
+// gone as killed.
 func askedKiller(ctx context.Context, b backend.Backend) pickerKiller {
 	return pickerKiller{ctx: ctx, b: goneCountsKilled{b}}
 }
 
 // goneCountsKilled is a backend whose Kill counts a session already gone as
-// killed, for the kill key's prompt: the session can end, or be killed
-// elsewhere, between the key and the kill, and the key's intent is met. A
+// killed: it can end, or be killed elsewhere, between that key and the kill, and what the
+// key was for is met. A
 // name held under another spelling is still refused: that session lives.
 type goneCountsKilled struct {
 	backend.Backend

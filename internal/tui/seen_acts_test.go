@@ -71,7 +71,7 @@ func (w *walk) beganAt(at int, verb, name, shown string) {
 	if w.acts[at].session.Name != name {
 		w.failf("what is under way for %s is to be to %s %s", w.acts[at].session.Name, verb, name)
 	}
-	did := walkAct{what: verb + " " + name, name: name, act: w.acts[at], asleep: verb == "kill" && w.acts[at].session.Asleep}
+	did := walkAct{what: verb + " " + name, name: name, act: w.acts[at], asleep: verb == "kill" && slices.Contains(w.sawSleeping, name)}
 	if done := map[string]string{"kill": "killed", "delete": "deleted", "snooze": "snoozed"}[verb]; done != "" {
 		did.going = shown + " is being " + done + "."
 	}
@@ -256,6 +256,18 @@ func (w *walk) atWork(name string) bool {
 	return !w.asleep(name) && w.snoozer.workOf(Session{Name: name}) != agents.NotAtWork
 }
 
+// toldAtWork is atWork of each of names, about to be ended so, noting which the user
+// sees asleep: a kill looks at none of those.
+func (w *walk) toldAtWork(way endWay, names ...string) bool {
+	w.sawSleeping = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !w.sawAsleep(w.rowOf(name)) })
+	if way == killing && slices.ContainsFunc(w.sawSleeping, w.runs) {
+		w.tally["kills of one seen asleep as it woke"]++
+	}
+	return slices.ContainsFunc(names, func(name string) bool {
+		return w.atWork(name) && (way != killing || !slices.Contains(w.sawSleeping, name))
+	})
+}
+
 // verb is what the walk calls way.
 func (w endWay) verb() string { return w.words().does }
 
@@ -271,6 +283,7 @@ func (w *walk) asksEnd(way endWay, is frame, want lineID, by tea.Msg) {
 		way = deleting
 	}
 	before, shown := len(w.acts), w.rowOf(want.key).DisplayName()
+	atWork := w.toldAtWork(way, want.key)
 	w.send(by)
 	if want == (lineID{}) {
 		if w.covered() || len(w.acts) != before {
@@ -279,7 +292,7 @@ func (w *walk) asksEnd(way endWay, is frame, want lineID, by tea.Msg) {
 		w.viewed(is, w.frame())
 		return
 	}
-	if way != deleting && !w.atWork(want.key) {
+	if way != deleting && !atWork {
 		w.viewed(is, w.frame())
 		w.ended(way, is, want, before, shown)
 		w.tally[way.verb()+"s unasked"]++
@@ -312,6 +325,13 @@ func (w *walk) confirmEnd(is frame) {
 	w.send(press('y'))
 	w.uncovers(is)
 	w.viewed(is, w.frame())
+	if p.way == deleting && !slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == p.session.Name && s.Killed.Equal(p.session.Killed) }) {
+		if w.covered() || len(w.acts) != before || w.flashText != "" || w.frame().high != is.high {
+			w.failf("%s is killed no more, and y did something: %d more things under way, saying %q", p.session.Name, len(w.acts)-before, w.flashText)
+		}
+		w.tally["deletes of one brought back"]++
+		return
+	}
 	if p.way == snoozing && p.by.Session != "" {
 		w.began(before, "snooze", p.session.Name, p.session.DisplayName())
 		if w.frame().high != is.high {
@@ -331,6 +351,10 @@ func (w *walk) pickActs() {
 	if w.IntN(2) == 0 {
 		way, verbs = snoozing, anyEnd
 	}
+	if way == killing && w.killsNo() {
+		w.pressesOn()
+		return
+	}
 	key := press(rune(way.words().key[0]))
 	w.say("%s over a pick of %d", key, len(w.selectedSessions))
 	w.requireCounted(key.String(), len(w.usefulOn(w.orderedMarkedSessions(), way)))
@@ -349,11 +373,12 @@ func (w *walk) pickActs() {
 			w.viewed(is, w.frame())
 		} else if w.asksEnd(way, is, s.line(), key); len(w.acts) > before {
 			w.pickOver()
+			w.keepsPressing(way)
 		}
 		w.tally["one picked acted on"]++
 	default:
 		left := w.usefulOn(marked, way)
-		shown := w.shownAs(left)
+		shown, atWork := w.shownAs(left), w.toldAtWork(way, left...)
 		w.send(key)
 		if len(left) == 0 {
 			if w.covered() || !strings.HasPrefix(w.flashText, "Nothing picked is left to ") {
@@ -363,12 +388,13 @@ func (w *walk) pickActs() {
 			w.tally["none picked left"]++
 			break
 		}
-		if way == killing && !slices.ContainsFunc(left, w.atWork) {
+		if way == killing && !atWork {
 			w.viewed(is, w.frame())
 			w.endedSeveral(way, is, left, shown, before)
 			w.pickOver()
 			w.tally["several killed unasked"]++
-			break
+			w.keepsPressing(way)
+			return
 		}
 		if got := w.asksOf(); !w.covered() || !slices.Equal(got, left) || len(w.several.sessions) != len(left) {
 			w.failf("%s asks of %q, want %q", key, got, left)
@@ -380,6 +406,38 @@ func (w *walk) pickActs() {
 	if !w.multiSelectMode && len(w.acts) == before {
 		w.failf("%s ended the pick, having begun nothing", key)
 	}
+}
+
+// keepsPressing is the key just pressed having ended something so unasked: a k may be held
+// down then, or pressed twice.
+func (w *walk) keepsPressing(way endWay) {
+	if way != killing {
+		return
+	}
+	w.restsK()
+	for range w.IntN(5) {
+		w.waits(time.Duration(w.IntN(700)) * time.Millisecond)
+		w.pressesOn()
+	}
+}
+
+// pressesOn is a k with one that killed unasked too lately before it, or, let go of since,
+// one the terminal says is held. Neither does anything.
+func (w *walk) pressesOn() {
+	held := press('k')
+	held.IsRepeat = !w.killsNo() || w.IntN(3) == 0
+	is, before, says := w.frame(), len(w.acts), w.flashText
+	w.say("k again on %v, held %v", is.high, held.IsRepeat)
+	w.send(held)
+	if now := w.frame(); len(w.acts) != before || w.covered() || now.high != is.high || w.flashText != says || !now.samePlaces(is) {
+		w.failf("it did something: %d more things under way, modal %v, the highlight on %v, saying %q", len(w.acts)-before, w.modal, now.high, w.flashText)
+	}
+	if w.killsNo() {
+		w.restsK()
+		w.tally["ks held or doubled"]++
+		return
+	}
+	w.tally["ks held, let go of first"]++
 }
 
 // requireCounted holds the footer to naming key with how many of those picked it is of use

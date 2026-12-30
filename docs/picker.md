@@ -182,6 +182,8 @@ Killed duplicate invoices. It's under Killed for a week.
 
 The highlight moves to the next session. Until the one killed has gone, a key on it only says that it is being killed.
 
+Holding `k` down, or pressing it twice, kills one session and no more: after a kill that didn't ask, `k` does nothing until you've let go of it for just over half a second. Move the highlight yourself and it works at once, so `k`, `↓`, `k` is as quick as you are.
+
 It asks first only when [a snooze would](sessions.md#snoozing-a-session): when a kill would end a program or stop an agent at work, or Portal can't tell. `y` kills it, and `Esc` keeps it. The question takes no key for a third of a second, in case one was already on its way.
 
 If a sleeping session has been opened elsewhere since the list last showed it asleep, `k` leaves it running, and the picker says so. To kill several at once, [pick them](#snoozing-or-killing-several) first.
@@ -194,7 +196,7 @@ A killed session is kept for a week, then goes for good. Until then it is under 
 |---|---|
 | `Enter` | Bring it back, and open it: its name, label, folder, scrollback and [resume hook](resume.md) are as they were |
 | `Space` | [Preview](#scrollback-preview) what was saved of it |
-| `k` | Delete it now. Nothing brings it back after that, so this always asks |
+| `k` | Delete it now. Nothing brings it back after that, so this always asks. One you've brought back somewhere else meanwhile is left alone |
 
 The other keys for a session do nothing on one.
 

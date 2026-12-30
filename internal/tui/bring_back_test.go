@@ -2,12 +2,15 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // restorerStub brings back whatever it is asked to, or fails with err,
@@ -189,6 +192,60 @@ func TestBurst_AnAsleepTriggerIsBroughtBackOnceTheOthersOpened(t *testing.T) {
 		}
 		if _, marked := m.selectedSessions["charlie"]; !marked || m.SelectedSessionCount() != 1 {
 			t.Errorf("marked %v, want the trigger alone, for Enter to try again", m.selectedSessions)
+		}
+	})
+}
+
+// One killed comes back as its user opens its own row, and by nothing that opens a session
+// by its name.
+func TestOnlyItsRowBringsBackAKilledSession(t *testing.T) {
+	killed := []Session{{Name: "alpha"}, {Name: "bravo", Killed: testNow.Add(-time.Hour)}}
+	on := func(t *testing.T) (Model, *restorerStub) {
+		m, _ := killPicker(t, prefs.ModeAll, killed, &snoozerStub{}, "alpha")
+		return m, m.sessionRestorer.(*restorerStub)
+	}
+	run := func(cmd tea.Cmd) {
+		if cmd != nil {
+			_ = opened(cmd)
+		}
+	}
+	for _, form := range []int{120, 73} {
+		t.Run(fmt.Sprintf("enter on its row does, at %d cells, the preview open", form), func(t *testing.T) {
+			m, restorer := on(t)
+			m = openKilled(t, resizedTo(t, m, form, 40))
+			m.highlight(lineID{lineKilledSession, "bravo"})
+			m, _ = pressKeys(m, keySpace)
+			_, cmd := pressKeys(m, keyEnter)
+			if run(cmd); !slices.Equal(restorer.asked, killed[1:]) {
+				t.Errorf("brought back %+v, want bravo, as it was killed", restorer.asked)
+			}
+		})
+	}
+	for name, asks := range map[string]SessionAsk{"kill": {Session: "bravo", Kill: true}, "snooze": {Session: "bravo"}} {
+		t.Run("going back in from the "+name+" prompt doesn't", func(t *testing.T) {
+			m, restorer := on(t)
+			m = deliver(t, m, SessionsMsg{Sessions: []Session{{Name: "alpha"}, {Name: "bravo"}}})
+			m.sessionSnoozer, m.askedKiller = &snoozerStub{working: []string{"bravo"}}, m.sessionKiller
+			m, _ = m.askEnd(asks.way(), Session{Name: "bravo"}, asks)
+			m = deliver(t, m, SessionsMsg{Sessions: killed})
+			m, cmd := pressKeys(stood(m), keyEsc)
+			if len(restorer.asked) != 0 || m.Selected() != "bravo" || !quits(cmd) {
+				t.Errorf("brought back %+v, selected %q; want it left, and gone as any that has ended is", restorer.asked, m.Selected())
+			}
+		})
+	}
+	t.Run("nor does the last of a burst", func(t *testing.T) {
+		m, restorer := on(t)
+		m.burstTrigger = "bravo"
+		if m, _ := m.openBurstTrigger(); len(restorer.asked) != 0 || m.(Model).Selected() != "bravo" {
+			t.Errorf("brought back %+v, selected %q", restorer.asked, m.(Model).Selected())
+		}
+	})
+	t.Run("nor a search", func(t *testing.T) {
+		m, restorer := on(t)
+		m.searchDecide = func() (Session, error) { return killed[1], nil }
+		if msg := m.searchDecisionCmd()(); msg != (searchDecisionMsg{}) || len(restorer.asked) != 0 {
+			t.Errorf("it decided on %+v, bringing back %+v", msg, restorer.asked)
 		}
 	})
 }

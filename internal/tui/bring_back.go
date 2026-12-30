@@ -15,7 +15,8 @@ type SessionRestorer interface {
 }
 
 // WithSessionRestorer has the picker bring a session back through r as it is opened,
-// asleep or killed. Without it, such a session opens as a running one does.
+// asleep or killed. Without it, one asleep opens as a running one does, and one killed
+// doesn't.
 func WithSessionRestorer(r SessionRestorer) Option {
 	return func(m *Model) {
 		m.sessionRestorer = r
@@ -66,7 +67,23 @@ func (m Model) rowOf(name string) Session {
 // calledOnRow is what its row calls the session name, or its name once it has none.
 func (m Model) calledOnRow(name string) string { return cmp.Or(m.rowOf(name).DisplayName(), name) }
 
-// bringsBack is whether opening s is bringing it back first.
+// bringsBack is whether opening the session s, by its name, is bringing it back first. One
+// killed is no session to open by its name: only openRow brings that back.
 func (m Model) bringsBack(s Session) bool {
-	return s.notRunning() && m.sessionRestorer != nil
+	return s.Asleep && m.sessionRestorer != nil
+}
+
+// openRow opens the session s for its user, on its own row. It is the one way back for one
+// that was killed.
+func (m Model) openRow(s Session) (tea.Model, tea.Cmd) {
+	if !s.killed() {
+		return m.openSession(s.Name)
+	}
+	if a := m.ending(s.Name, openKeyGlyph); a != nil {
+		return m.sayEnding(a)
+	}
+	if m.sessionRestorer == nil {
+		return m, nil
+	}
+	return m.bringBack(s)
 }

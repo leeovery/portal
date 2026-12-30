@@ -119,8 +119,15 @@ func (l sessionList) picture() picture {
 	lines := l.lines()
 	v := l.view(lines)
 	p := picture{lines: make([]lineID, len(lines)), from: v.from, to: v.to, screenful: l.screenful()}
+	items := l.VisibleItems()
 	for i, line := range lines {
 		p.lines[i] = line.id
+		if line.lineKind != lineSession {
+			continue
+		}
+		if s := items[line.item].(SessionItem).Session; s.Asleep {
+			p.asleep = append(p.asleep, s.Name)
+		}
 	}
 	return p
 }

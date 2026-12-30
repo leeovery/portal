@@ -324,7 +324,7 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	}
 	name, detail := look.name, look.detail
 	age, ageEnd := inkedText{detail, ageLabel(s, r.now)}, r.width-dotCells
-	if s.killed() && ageEnd-ageRoom(age.text)-nameColumn < leastCutName {
+	if s.killed() && !r.saysLeft() {
 		age.text = strings.TrimSuffix(age.text, leftWord)
 	}
 	if isSelected(r.gone, s.Name) {
@@ -377,6 +377,12 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	if s.Attached && !s.NotAnswering && ageEnd == r.width-dotCells {
 		r.endBy(r.width, terminalDot(r.colourless))
 	}
+}
+
+// saysLeft is whether the rows of those killed say that what they end in is left, which
+// all of them do or none: wherever the name keeps enough beside the longest.
+func (r *rowCells) saysLeft() bool {
+	return r.width-dotCells-leftCells-cellGap-nameColumn >= leastCutName
 }
 
 // saysUnanswered is whether a row with no column for a state says word, that its session

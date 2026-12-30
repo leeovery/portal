@@ -177,6 +177,180 @@ func said(m Model) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(drawn(m), "│", " ")), " ")
 }
 
+// slowLook is a look at what a session runs that takes a while of now's.
+type slowLook struct {
+	*snoozerStub
+	now   *time.Time
+	takes time.Duration
+}
+
+func (l slowLook) Work(sessions ...Session) []agents.Work {
+	*l.now = l.now.Add(l.takes)
+	return l.snoozerStub.Work(sessions...)
+}
+
+// A k that killed unasked may still be held down, or pressed twice, with the highlight on a
+// session its user never chose.
+func TestAKAfterOneThatKilled(t *testing.T) {
+	type hand struct {
+		Model
+		now   *time.Time
+		kills *killsOf
+	}
+	stage := func(t *testing.T, takes time.Duration, working ...string) *hand {
+		m, kills := killPicker(t, prefs.ModeAll, killRows, &snoozerStub{}, "alpha")
+		now := testNow
+		m.now = func() time.Time { return now }
+		m.sessionSnoozer = slowLook{&snoozerStub{working: working}, &now, takes}
+		return &hand{stood(m), &now, kills}
+	}
+	press := func(h *hand, after time.Duration, keys ...tea.KeyPressMsg) {
+		*h.now = h.now.Add(after)
+		h.Model, _ = pressKeys(h.Model, keys...)
+	}
+	held := keyK
+	held.IsRepeat = true
+	requireKilled := func(t *testing.T, h *hand, want ...string) {
+		t.Helper()
+		if got := h.kills.told(h.Model); !slices.Equal(got, want) || h.modal != modalNone {
+			t.Errorf("asked for %q under modal %v, want %q alone", got, h.modal, want)
+		}
+	}
+	t.Run("does nothing however long it is held, and once let go of for 600 ms kills again", func(t *testing.T) {
+		h := stage(t, 0)
+		press(h, 0, keyK)
+		for range 100 {
+			press(h, 599*time.Millisecond, keyK)
+		}
+		requireKilled(t, h, "kill alpha")
+		if got := highlightedLine(h.Model).key; got != "bravo" {
+			t.Errorf("the highlight went on to %q", got)
+		}
+		press(h, 600*time.Millisecond, keyK)
+		requireKilled(t, h, "kill alpha", "kill bravo")
+	})
+	t.Run("nor does one that waited as the first looked", func(t *testing.T) {
+		h := stage(t, time.Second)
+		press(h, 0, keyK, keyK, keyK)
+		requireKilled(t, h, "kill alpha")
+	})
+	t.Run("nor asks of one at work, or of one killed", func(t *testing.T) {
+		h := stage(t, 0, "bravo")
+		press(h, 0, keyK, keyK)
+		requireKilled(t, h, "kill alpha")
+		h.Model = openKilled(t, h.Model)
+		h.highlight(lineID{lineKilledSession, "zulu"})
+		press(h, 0, keyK)
+		requireKilled(t, h, "kill alpha")
+	})
+	t.Run("but an arrow between them, or the wheel, is the user choosing", func(t *testing.T) {
+		h := stage(t, 0)
+		press(h, 0, keyK, keyDown, keyK)
+		requireKilled(t, h, "kill alpha", "kill charlie")
+		h = stage(t, 0)
+		press(h, 0, keyK)
+		h.wheel = wheelGesture{}
+		h.Model, _ = pointerUpdate(t, h.Model, fingerDown)
+		press(h, 0, keyK)
+		requireKilled(t, h, "kill alpha", "kill charlie")
+	})
+	t.Run("one that moves it nowhere isn't", func(t *testing.T) {
+		h := stage(t, 0)
+		h.Model = deliver(t, h.Model, SessionsMsg{Sessions: killRows[:1]})
+		press(h, 0, keyK, keyDown, keyK)
+		requireKilled(t, h, "kill alpha")
+	})
+	t.Run("one the terminal says is held never does anything", func(t *testing.T) {
+		h := stage(t, 0, "bravo")
+		press(h, 0, held)
+		press(h, 0, keyDown, held)
+		requireKilled(t, h)
+		press(h, 0, keyUp, keyK)
+		press(h, 599*time.Millisecond, held)
+		press(h, 599*time.Millisecond, keyK)
+		requireKilled(t, h, "kill alpha")
+	})
+	t.Run("after several too", func(t *testing.T) {
+		h := stage(t, 0)
+		WithInitialMultiSelect([]string{"alpha", "bravo"})(&h.Model)
+		press(h, 0, keyK)
+		press(h, 599*time.Millisecond, keyK)
+		requireKilled(t, h, "kill alpha", "kill bravo")
+	})
+	t.Run("it leaves what is said", func(t *testing.T) {
+		h := stage(t, 0)
+		press(h, 0, keyK)
+		_ = h.setDoneFlash(killing.notice(killRows[1]))
+		if press(h, 0, keyK); h.flashText != killedChecklist {
+			t.Errorf("it says %q, want %q", h.flashText, killedChecklist)
+		}
+	})
+	t.Run("it is no answer to a failure", func(t *testing.T) {
+		h := stage(t, 0)
+		h.failures.add(errDisk)
+		press(h, 0, keyK)
+		if h.answersFailure(keyK) || !h.answersFailure(keyZ) {
+			t.Error("a k that does nothing answers it, or another key doesn't")
+		}
+	})
+	t.Run("the other keys work meanwhile, z as ever", func(t *testing.T) {
+		h := stage(t, 0)
+		press(h, 0, keyK, keyZ, keyZ)
+		if len(h.acts) != 3 || h.acts[1].fate != sleeps || h.acts[2].fate != sleeps {
+			t.Errorf("%d things are under way, want two snoozes with the kill", len(h.acts))
+		}
+	})
+	t.Run("one that asked first rests nothing", func(t *testing.T) {
+		h := stage(t, 0, "alpha")
+		press(h, 0, keyK)
+		press(h, moveSettle, keyY, keyK)
+		requireKilled(t, h, "kill alpha asked", "kill bravo")
+	})
+}
+
+// A kill is told of each session as the user saw it, asleep above all: the killer leaves
+// one that has woken since.
+func TestAKillIsToldWhatTheUserSaw(t *testing.T) {
+	woken := slices.Clone(killRows)
+	woken[3].Asleep = false
+	wakes := SessionsMsg{Sessions: woken}
+	t.Run("several, one of them waking as the prompt is up", func(t *testing.T) {
+		m, kills := killPicker(t, prefs.ModeAll, killRows, &snoozerStub{working: []string{"alpha"}}, "alpha")
+		WithInitialMultiSelect([]string{"alpha", "charlie", "delta"})(&m)
+		m, _ = pressKeys(m, keyK)
+		m = deliver(t, m, wakes)
+		m, _ = pressKeys(stood(m), keyY)
+		if got, want := kills.told(m), []string{"kill alpha asked", "kill charlie", "kill delta asleep"}; !slices.Equal(got, want) {
+			t.Errorf("asked for %q, want %q", got, want)
+		}
+	})
+	for name, picked := range map[string][]string{"the one highlighted": nil, "the one picked": {"delta"}, "several picked": {"charlie", "delta"}} {
+		t.Run(name+", waking as k is pressed", func(t *testing.T) {
+			snoozer := &snoozerStub{working: []string{"delta"}}
+			m, kills := killPicker(t, prefs.ModeAll, killRows, snoozer, "delta")
+			now := testNow
+			m.now = func() time.Time { return now }
+			WithInitialMultiSelect(picked)(&m)
+			at := func(after time.Duration) []string {
+				now = testNow
+				later := deliver(t, m, wakes)
+				now = now.Add(after)
+				later, _ = pressKeys(later, keyK)
+				if later.modal != modalNone {
+					return []string{"asks"}
+				}
+				return kills.told(later)
+			}
+			if got := at(moveSettle); !slices.Equal(got, []string{"asks"}) {
+				t.Errorf("a moment on, it did %q, want it asked of as it runs", got)
+			}
+			if got := at(moveSettle - 1); len(got) == 0 || got[len(got)-1] != "kill delta asleep" {
+				t.Errorf("asked for %q, want it killed as the user saw it, asleep", got)
+			}
+		})
+	}
+}
+
 // The highlight never goes to what is killed while a session is there to take it.
 func TestTheHighlightAfterAKill(t *testing.T) {
 	alone := []Session{killRows[0], killRows[4], killRows[5]}
@@ -240,6 +414,90 @@ func TestDeletingAKilledSession(t *testing.T) {
 			t.Errorf("modal %v, asked for %q, the highlight on %v", m.modal, kills.told(m), highlightedLine(m))
 		}
 	})
+}
+
+// One brought back since, wherever, isn't deleted, and nothing says it was.
+func TestDeletingOneKilledNoMore(t *testing.T) {
+	asks := func(t *testing.T) (Model, *killsOf) {
+		m, kills := killPicker(t, prefs.ModeByState, killRows, &snoozerStub{}, "alpha")
+		m = openKilled(t, m)
+		m.highlight(lineID{lineKilledSession, "zulu"})
+		m, _ = pressKeys(m, keyK)
+		return m, kills
+	}
+	again := testNow.Add(-time.Minute)
+	for name, now := range map[string]Session{"runs": {Name: "zulu"}, "sleeps": {Name: "zulu", Asleep: true}, "was killed again": {Name: "zulu", Killed: again}} {
+		t.Run("as y is pressed it "+name, func(t *testing.T) {
+			m, kills := asks(t)
+			kills.sessions = append(slices.Clone(killRows[:5]), now)
+			m = deliver(t, m, SessionsMsg{Sessions: kills.sessions})
+			m, _ = pressKeys(m, keyY)
+			if got := kills.told(m); len(got) != 0 || m.modal != modalNone || m.flashText != "" || len(m.acts) != 0 {
+				t.Errorf("asked for %q, saying %q under modal %v; want it left, nothing said", got, m.flashText, m.modal)
+			}
+		})
+	}
+	t.Run("the picker yet to hear of it, it says nothing once it does", func(t *testing.T) {
+		m, kills := asks(t)
+		m, cmd := pressKeys(m, keyY)
+		done(m)
+		kills.sessions = append(slices.Clone(killRows[:5]), Session{Name: "zulu"})
+		if m, _ = land(t, m, cmd); m.flashText != "" {
+			t.Errorf("of one that runs it says %q", m.flashText)
+		}
+	})
+}
+
+// Every row of those killed says that what it ends in is left, or none does, and one whose
+// week is up ends in nothing.
+func TestWhatIsLeftOfTheWeekInTheRows(t *testing.T) {
+	left := []time.Duration{6 * day, 23*time.Hour + time.Minute, 5*time.Hour + time.Minute, 59*time.Minute + time.Second, 5*time.Minute + time.Second, time.Second}
+	labels := []string{"6d", "23h", "5h", "59m", "5m", "1m"}
+	rows := []Session{{Name: "over", Killed: testNow.Add(-KilledFor)}}
+	for i, l := range left {
+		rows = append(rows, Session{Name: "session" + labels[i], Killed: testNow.Add(l - KilledFor)})
+	}
+	var some, none int
+	for width := 20; width <= 160; width++ {
+		m, _ := killPicker(t, prefs.ModeAll, rows, &snoozerStub{}, "")
+		m = openKilled(t, resizedTo(t, m, width, 40))
+		said := 0
+		for _, row := range m.sessionRows().draw(m.sessionList) {
+			row = strings.TrimRight(ansi.Strip(row), " ")
+			if strings.HasSuffix(row, leftWord) {
+				said++
+			}
+			if strings.Contains(row, "over") && !strings.HasSuffix(row, "over") {
+				t.Errorf("at %d the row of one whose week is up is %q", width, row)
+			}
+		}
+		if said != 0 && said != len(left) {
+			t.Errorf("at %d %d rows of %d say left", width, said, len(left))
+		}
+		if said == 0 {
+			none++
+		} else {
+			some++
+		}
+	}
+	if some == 0 || none == 0 {
+		t.Errorf("%d widths say it and %d don't, want some of each", some, none)
+	}
+}
+
+func TestNextLeft(t *testing.T) {
+	for left, want := range map[time.Duration]time.Duration{ // from what is left to what is as it next reads otherwise
+		3*day + time.Hour: 3*day - 1, 2*time.Minute + time.Second: 2*time.Minute - 1, 90 * time.Second: 0, time.Second: 0,
+	} {
+		killed := testNow.Add(left - KilledFor)
+		at := nextLeft(killed, testNow)
+		if got := killedLeft(killed, at); got != want || leftLabel(killed, at) == leftLabel(killed, testNow) || leftLabel(killed, at.Add(-1)) != leftLabel(killed, testNow) {
+			t.Errorf("with %v left it reads otherwise with %v, want %v: %q, then %q", left, got, want, leftLabel(killed, testNow), leftLabel(killed, at))
+		}
+	}
+	if at := nextLeft(testNow.Add(-KilledFor), testNow); !at.IsZero() {
+		t.Errorf("its week up, it is next to change at %v", at)
+	}
 }
 
 // The prompt a kill puts up, and the one that deletes: the first loses nothing, so the

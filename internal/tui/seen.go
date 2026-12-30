@@ -72,6 +72,9 @@ func (m Model) look() look {
 // noteChange notes what msg changed of the list as was had it.
 func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
+	if now.highlighted != was.highlighted && movesHighlight(msg) {
+		m.killRests = time.Time{}
+	}
 	switch {
 	case own:
 		m.noteOwn(was, now, msg)
@@ -313,6 +316,38 @@ func (m Model) seen() picture {
 		return lately[0]
 	}
 	return m.look().picture
+}
+
+// asSeen is s as the user saw it as they reached for a key: asleep, though it runs by now.
+func (m Model) asSeen(s Session) Session {
+	s.Asleep = s.Asleep || !s.killed() && slices.Contains(m.seen().asleep, s.Name)
+	return s
+}
+
+// killSettle is how long the kill's key must be let go of, once it has killed unasked,
+// before it does anything again.
+const killSettle = 600 * time.Millisecond
+
+// restKill has the kill's key do nothing until it has been quiet for a while: held down,
+// it would go on to sessions the user never chose. It is counted from when each press is
+// taken up, not from when it was made, which nothing tells.
+func (m *Model) restKill() { m.killRests = m.clock().Add(killSettle) }
+
+func (m Model) killAtRest() bool { return m.clock().Before(m.killRests) }
+
+// passesOverKill reports whether msg is the kill's key, pressed on the list, where it does
+// nothing: too soon after the last, or held down.
+func (m Model) passesOverKill(msg tea.KeyPressMsg) bool {
+	onList := m.activePage == PageSessions && m.modal == modalNone && m.previewForm() != previewWhole && !m.sessionList.SettingFilter()
+	return onList && isRuneKey(msg, killKey) && (msg.IsRepeat || m.killAtRest())
+}
+
+// movesHighlight is whether msg is an arrow, or a tap: the user choosing a line. A wheel's
+// step comes as an arrow.
+func movesHighlight(msg tea.Msg) bool {
+	_, tapped := msg.(tea.MouseReleaseMsg)
+	_, stepped := moveOf(keyAsPressed(msg))
+	return tapped || stepped
 }
 
 // rowsSeen is each picture whose rows the user may still be reaching for, the

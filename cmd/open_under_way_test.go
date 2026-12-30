@@ -213,8 +213,8 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 		t.Run(name+", seen through before Portal exits", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := stage(t, thenKeys(tt.keys, tt.open), outcome(attachkeys.DetachToShell))
-				if said := open(t); said != "" || a.began != 0 {
-					t.Errorf("attached after %v, saying %q; want at once, and nothing said", a.began, said)
+				if said := open(t); said != tt.told || a.began != 0 {
+					t.Errorf("attached after %v, saying %q; want at once, and %q said", a.began, said, tt.told)
 				}
 				tt.is(t, a.fake, a.dir)
 			})
@@ -223,8 +223,8 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := stage(t, thenKeys(tt.keys, tt.open), runResult{err: runner.ErrNoTerminal})
 				a.rec.onExec = func() { tt.is(t, a.fake, a.dir) }
-				if open(t); len(a.rec.execs) != 1 {
-					t.Errorf("%d execs ran, want one", len(a.rec.execs))
+				if said := open(t); len(a.rec.execs) != 1 || said != tt.told {
+					t.Errorf("%d execs ran, saying %q; want one, and %q said", len(a.rec.execs), said, tt.told)
 				}
 			})
 		})

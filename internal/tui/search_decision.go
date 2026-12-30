@@ -43,6 +43,9 @@ type searchDecisionMsg struct {
 func (m Model) searchDecisionCmd() tea.Cmd {
 	return func() tea.Msg {
 		match, err := m.searchDecide()
+		if match.killed() {
+			match = Session{} // No session, to a search.
+		}
 		if err == nil && m.bringsBack(match) {
 			return searchDecisionMsg{name: match.Name, notBack: m.sessionRestorer.BringBack(match)}
 		}

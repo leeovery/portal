@@ -52,38 +52,56 @@ func killedLeft(killed, now time.Time) time.Duration {
 	return min(max(KilledFor-now.Sub(killed), 0), KilledFor)
 }
 
-// leftLabel is that in one unit, less than a minute counting as one.
+// leftLabel is that in one unit, less than a minute counting as one, and empty once it is
+// up.
 func leftLabel(killed, now time.Time) string {
 	left := killedLeft(killed, now)
+	if left == 0 {
+		return ""
+	}
 	unit, word := ageUnit(left)
 	return fmt.Sprintf("%d%s%s", max(left/unit, 1), word[:1], leftWord)
 }
 
-// leftWord ends a leftLabel, and goes where that leaves a name too little.
-const leftWord = " left"
+// leftWord ends a leftLabel, the longest of which takes leftCells.
+const (
+	leftWord  = " left"
+	leftCells = len("23h") + len(leftWord)
+)
 
 // nextLeft is when leftLabel, as of from, next reads otherwise, zero when it never will.
 func nextLeft(killed, from time.Time) time.Time {
 	left := killedLeft(killed, from)
 	unit, _ := ageUnit(left)
-	if left < 2*time.Minute {
+	switch {
+	case left == 0:
 		return time.Time{}
+	case left < 2*time.Minute:
+		return killed.Add(KilledFor)
 	}
 	return killed.Add(KilledFor - left/unit*unit + 1)
 }
 
-// handleKillKey kills the session highlighted, or deletes one already killed.
+// handleKillKey kills the sessions picked or the one highlighted, or deletes one already
+// killed. Once it has killed any unasked it rests.
 func (m Model) handleKillKey() (tea.Model, tea.Cmd) {
+	next, cmd := m.killsHere()
+	if len(next.acts) > len(m.acts) {
+		next.restKill()
+	}
+	return next, cmd
+}
+
+func (m Model) killsHere() (Model, tea.Cmd) {
 	if m.multiSelectMode {
 		return m.actOnPicked(killing)
 	}
 	si, ok := m.chosenSession()
-	if !ok {
+	switch {
+	case !ok:
 		return m, nil
+	case si.Session.killed():
+		return m.askEnd(deleting, si.Session, SessionAsk{})
 	}
-	way := killing
-	if si.Session.killed() {
-		way = deleting
-	}
-	return m.askEnd(way, si.Session, SessionAsk{})
+	return m.askEnd(killing, m.asSeen(si.Session), SessionAsk{})
 }

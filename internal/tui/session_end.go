@@ -205,7 +205,7 @@ func (u Unfinished) End(ask SessionAsk, s Session, z SessionSnoozer, k SessionKi
 	}
 	a := through.act(ask.way(), s, false)
 	a.begin(lastOn(u.acts, s.Name), a.do)
-	return Unfinished{acts: append(slices.Clone(u.acts), a), left: SeeThroughWait, unseen: a}, true
+	return Unfinished{acts: append(slices.Clone(u.acts), a), left: SeeThroughWait}, true
 }
 
 // applySessionAsk does what a key asked for from inside a session as the list is first
@@ -299,7 +299,11 @@ func (m Model) updateEndPrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 	p := m.endPrompt
 	switch {
 	case isRuneKey(keyMsg, endKeyConfirm):
-		m, cmd := m.closeEndPrompt().end(p, true)
+		m = m.closeEndPrompt()
+		if p.way == deleting && !m.killedStill(p.session) {
+			return m, nil
+		}
+		m, cmd := m.end(p, true)
 		return m.after(p.by, cmd)
 	case keyIsCode(keyMsg, tea.KeyEscape) && p.by.Session != "":
 		// Cancel puts the user back where they were: in the session.
@@ -308,6 +312,12 @@ func (m Model) updateEndPrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.closeEndPrompt(), nil
 	}
 	return m, nil
+}
+
+// killedStill is whether the kill of s is still its last: brought back since, it runs or
+// sleeps, or was killed again with more in it.
+func (m Model) killedStill(s Session) bool {
+	return slices.ContainsFunc(m.sessions, func(of Session) bool { return of.Name == s.Name && of.Killed.Equal(s.Killed) })
 }
 
 func (m Model) closeEndPrompt() Model {

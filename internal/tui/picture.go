@@ -18,6 +18,8 @@ type picture struct {
 	// the first of them on the row top.
 	lines         []lineID
 	from, to, top int
+	// asleep are the sessions among them that were.
+	asleep []string
 	// left is the column the list began at, edge the one it ended at, and form how the
 	// preview stood by it.
 	left, edge int
@@ -43,7 +45,7 @@ type picture struct {
 }
 
 func (p picture) same(o picture) bool {
-	return p.from == o.from && p.to == o.to && p.top == o.top && p.left == o.left && p.edge == o.edge && slices.Equal(p.lines, o.lines) &&
+	return p.from == o.from && p.to == o.to && p.top == o.top && p.left == o.left && p.edge == o.edge && slices.Equal(p.lines, o.lines) && slices.Equal(p.asleep, o.asleep) &&
 		p.form == o.form && p.shown == o.shown && slices.Equal(p.foot, o.foot) && (p.form != previewWhole || p.height == o.height)
 }
 

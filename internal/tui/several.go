@@ -94,6 +94,11 @@ func (m Model) worksOnPicked(key string) int {
 func (m Model) actOnPicked(way endWay) (Model, tea.Cmd) {
 	m.pendingBurstEnter = false
 	picked := m.pickedSessions()
+	if way == killing {
+		for i, s := range picked {
+			picked[i] = m.asSeen(s)
+		}
+	}
 	if len(picked) == 0 || !m.endersFor(SessionAsk{}).can(way) {
 		return m, nil
 	}

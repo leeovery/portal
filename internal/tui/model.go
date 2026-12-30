@@ -126,6 +126,8 @@ type Model struct {
 	resting   time.Time
 	restBegan time.Time
 	unheard   time.Time
+	// killRests is until when the kill's key does nothing, having killed unasked.
+	killRests time.Time
 	lastDrawn *look
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last good one of each to land; the stamps are
@@ -726,6 +728,12 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// One on its way as a screen came up by itself was meant for the last.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
+		return m, nil
+	}
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.passesOverKill(keyMsg) {
+		if m.killAtRest() {
+			m.restKill()
+		}
 		return m, nil
 	}
 
