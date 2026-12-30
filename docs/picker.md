@@ -138,7 +138,7 @@ After a logout or a crash that ended your sessions, the band says when they stop
 
 Each group has a [heading](#headings), its name in capitals whatever you typed. Under it are its sessions, by name, running and asleep alike.
 
-- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, but not while [one group is shown alone](#one-group-alone).
+- **`h`** hides the group the highlight is in, in every order. While any is hidden, the top right says how many sessions that leaves out.
 - **`g`** opens the [groups card](#the-groups-card), which shows them again.
 
 Portal remembers what you hide. With no groups at all, everything is under `NO GROUP`, and a line says there are none yet. Press `g`, then `n`, to make one.

@@ -33,7 +33,7 @@
     ▼ NO GROUP  1
     $ dev server                             sundial                        shell                     2m ●
 
-    1 group hidden: lumen
+
 
 
 

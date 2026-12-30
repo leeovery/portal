@@ -497,7 +497,7 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 	if !ok {
 		return "", false
 	}
-	first, last := tui.Vinset+headerRows+bandRows(tall), lastSession(tall[:bottom+1])
+	first, last := tui.Vinset+headerRows+bandRows(tall), bottom
 	if slices.ContainsFunc(tall[first:tallRule], saysMore) || slices.ContainsFunc(tall, saysNoneMatch) {
 		return "", false
 	}
@@ -525,19 +525,6 @@ func atItsTop(row, first string) bool {
 		said = row[:strings.LastIndex(row, "▼")]
 	}
 	return !strings.Contains(row, "│") && strings.HasPrefix(first, strings.TrimRight(said, " "))
-}
-
-// lastSession is the last row of the list that is a session or stands for some:
-// not the line of groups hidden, which nothing counts as more.
-func lastSession(rows []string) int {
-	last := len(rows) - 1
-	if strings.Contains(rows[last], " hidden: ") {
-		last--
-		for pageOf(rows[last]) == "" {
-			last--
-		}
-	}
-	return last
 }
 
 // headerRows are what every page has between its gutter and its notice band or

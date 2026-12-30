@@ -8,12 +8,12 @@
     · pick the icons                         personal/loom                  idle                      4h
     ⠋ shape the importer                     personal/tessera               working                   1m
 
-    1 group hidden: lumen
-
     ▼ KILLED  3
     ✕ duplicate invoices                     harbour/api                                         6d left
     ✕ reading list                           personal/marlow                                     3d left
     ✕ old exports                            personal/loom                                       3h left
+
+
 
 
 
