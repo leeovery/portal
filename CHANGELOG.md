@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.1] - 2026-12-30
+
+🔧 Changed
+
+- Hidden groups are no longer listed by name within the session list, leaving the header alone to say what is hidden.
+
 ## [2.8.0] - 2026-12-30
 
 Killed sessions are now kept for a week, so you can open one again if you want it back.
