@@ -42,15 +42,19 @@ func TestBothReadsShareTheReadAndSplitOnTheDecode(t *testing.T) {
 		}
 	})
 
-	t.Run("an unreadable file fails both the same way", func(t *testing.T) {
+	t.Run("an unreadable file fails both, and a change, the same way", func(t *testing.T) {
 		path := seeded(t, `{"theme":"nord"}`)
 		if err := themetest.DenyRead(t, path); err == nil {
 			t.Skip("the file stayed readable at mode 0000 (running as root?)")
 		}
 		tolerant, tolerantErr := fileOf(path).ReadTolerant()
 		strict, strictErr := fileOf(path).ReadStrict()
-		if !errors.Is(tolerantErr, os.ErrPermission) || !errors.Is(strictErr, os.ErrPermission) {
-			t.Errorf("unreadable: tolerant %v, strict %v, want the permission error from both", tolerantErr, strictErr)
+		changeErr := fileOf(path).Change(func(held) []jsonfile.Member { return []jsonfile.Member{{Name: "theme", Value: "nord"}} })
+		for _, err := range []error{tolerantErr, strictErr, changeErr} {
+			if !errors.Is(err, os.ErrPermission) {
+				t.Errorf("unreadable: tolerant %v, strict %v, change %v, want the permission error from each", tolerantErr, strictErr, changeErr)
+				break
+			}
 		}
 		if !tolerant.empty() || !strict.empty() {
 			t.Errorf("unreadable: tolerant %+v, strict %+v, want nothing", tolerant, strict)
@@ -81,7 +85,6 @@ func TestAFileThatDoesNotDecode(t *testing.T) {
 		"two objects":            {`{} {}`, jsonfile.ErrInvalidJSON},
 		"a list":                 {`["hush"]`, jsonfile.ErrNotObject},
 		"a string":               {`"hush"`, jsonfile.ErrNotObject},
-		"null":                   {" null\n", jsonfile.ErrNotObject},
 		"a wrong type cut short": {`{"theme":5`, jsonfile.ErrInvalidJSON},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -64,7 +64,7 @@ func set(object []byte, name string, value []byte, gone []string) []byte {
 	}
 	key, _ := json.Marshal(name)
 	for _, m := range found.members {
-		if namesAny(m.name, gone) {
+		if slices.ContainsFunc(gone, func(g string) bool { return strings.EqualFold(g, m.name) }) {
 			colon := object[m.keyEnd:m.value]
 			return splice(object, m.key, m.end, key, colon, found.laidOut(m, value))
 		}
@@ -93,15 +93,6 @@ func leaving(object []byte, name string, keep int) []byte {
 		}
 		object = found.without(named[0])
 	}
-}
-
-func namesAny(name string, names []string) bool {
-	for _, n := range names {
-		if strings.EqualFold(name, n) {
-			return true
-		}
-	}
-	return false
 }
 
 func splice(object []byte, from, to int, with ...[]byte) []byte {
@@ -156,17 +147,23 @@ func (s scanned) last(name string) int {
 	return -1
 }
 
-// without is the object with member i gone, and the comma and the space that were its own.
+// without is the object with member i gone, the space ahead of the one after it kept.
 func (s scanned) without(i int) []byte {
 	m := s.members[i]
 	switch {
-	case i+1 < len(s.members):
-		return splice(s.object, m.key, s.members[i+1].key)
 	case i > 0:
 		return splice(s.object, s.members[i-1].end, m.end)
+	case len(s.members) == 1:
+		return splice(s.object, s.open, s.close)
 	}
-	return splice(s.object, s.open, s.close)
+	next := s.members[1]
+	if beginsLine(s.leadOf(next)) && !beginsLine(s.leadOf(m)) {
+		return splice(s.object, m.lead, next.lead)
+	}
+	return splice(s.object, m.key, next.key)
 }
+
+func beginsLine(lead string) bool { return strings.Contains(lead, "\n") }
 
 // firstIndent is the indent of a file Portal starts.
 const firstIndent = "  "

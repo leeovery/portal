@@ -1,4 +1,4 @@
-package config_test
+package config
 
 import (
 	"encoding/json"
@@ -9,15 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/jsonfile"
 	"github.com/leeovery/portal/internal/resumemode"
 	"github.com/leeovery/portal/internal/themetest"
 )
 
-func loadAgents(t *testing.T, agents string) ([]config.Agent, []string) {
+func loadAgents(t *testing.T, agents string) ([]Agent, []string) {
 	t.Helper()
-	got, leftOut, err := config.NewStore(writeConfigFile(t, `{"theme":"nord","agents":`+agents+`}`)).LoadAgents()
+	got, leftOut, err := NewStore(seedConfigFile(t, `{"theme":"nord","agents":`+agents+`}`)).LoadAgents()
 	if err != nil {
 		t.Fatalf("LoadAgents of %s: %v", agents, err)
 	}
@@ -26,7 +25,7 @@ func loadAgents(t *testing.T, agents string) ([]config.Agent, []string) {
 
 func TestLoadAgentsKeepsWhatIsListedInItsOrder(t *testing.T) {
 	got, leftOut := loadAgents(t, `[{"name":"scribe","run":"scribe --name \"$(portal current)\""},{"run":" mason ","name":" Mason ","colour":"red"},{"name":"scribe","run":"s2"}]`)
-	want := []config.Agent{{Name: "scribe", Run: `scribe --name "$(portal current)"`}, {Name: " Mason ", Run: " mason "}, {Name: "scribe", Run: "s2"}}
+	want := []Agent{{Name: "scribe", Run: `scribe --name "$(portal current)"`}, {Name: " Mason ", Run: " mason "}, {Name: "scribe", Run: "s2"}}
 	if !slices.Equal(got, want) || leftOut != nil {
 		t.Errorf("LoadAgents = %q, left out %q, want %q", got, leftOut, want)
 	}
@@ -63,7 +62,7 @@ func TestLoadAgentsLeavesOutWhatCannotBeUsed(t *testing.T) {
 		`7`:                                         "entry 2 is not an object, so it is left out",
 	} {
 		got, leftOut := loadAgents(t, `[{"name":"a","run":"a"},`+entry+`,{"name":"b","run":"b"}]`)
-		if want := []config.Agent{{Name: "a", Run: "a"}, {Name: "b", Run: "b"}}; !slices.Equal(got, want) || !slices.Equal(leftOut, []string{why}) {
+		if want := []Agent{{Name: "a", Run: "a"}, {Name: "b", Run: "b"}}; !slices.Equal(got, want) || !slices.Equal(leftOut, []string{why}) {
 			t.Errorf("with %s LoadAgents = %q, left out %q, want %q and %q", entry, got, leftOut, want, why)
 		}
 	}
@@ -82,7 +81,7 @@ func TestLoadAgentsReadsWhatIsWrittenWhole(t *testing.T) {
 		`say \"\u0041\"`:    `say "A"`,
 	} {
 		got, leftOut := loadAgents(t, `[{"name":"`+written+`","run":"`+written+`"}]`)
-		if !slices.Equal(got, []config.Agent{{Name: want, Run: want}}) || leftOut != nil {
+		if !slices.Equal(got, []Agent{{Name: want, Run: want}}) || leftOut != nil {
 			t.Errorf("%q: LoadAgents = %q, left out %q, want %q", written, got, leftOut, want)
 		}
 	}
@@ -99,7 +98,7 @@ func TestLoadAgentsOfNoList(t *testing.T) {
 			t.Errorf("agents %s: LoadAgents = %q, left out %q, want none and nothing said", value, got, leftOut)
 		}
 	}
-	if got, leftOut, err := config.NewStore(writeConfigFile(t, `{"theme":"nord"}`)).LoadAgents(); got != nil || leftOut != nil || err != nil {
+	if got, leftOut, err := NewStore(seedConfigFile(t, `{"theme":"nord"}`)).LoadAgents(); got != nil || leftOut != nil || err != nil {
 		t.Errorf("with no agents set LoadAgents = %q, %q, %v", got, leftOut, err)
 	}
 }
@@ -111,18 +110,18 @@ func TestLoadAgentsOfAFileThatCannotBeRead(t *testing.T) {
 		`["hush"]`:                             jsonfile.ErrNotObject,
 		`4711`:                                 jsonfile.ErrNotObject,
 	} {
-		got, leftOut, err := config.NewStore(writeConfigFile(t, content)).LoadAgents()
+		got, leftOut, err := NewStore(seedConfigFile(t, content)).LoadAgents()
 		if !errors.Is(err, want) || got != nil || leftOut != nil {
 			t.Errorf("%s: LoadAgents = %q, %q, %v, want an error wrapping %q", content, got, leftOut, err, want)
 		} else if said := err.Error(); !strings.HasSuffix(said, "config.json is "+want.Error()) {
 			t.Errorf("%s: the error says %q, want which it is and no more", content, said)
 		}
 	}
-	path := writeConfigFile(t, `{"agents":[]}`)
+	path := seedConfigFile(t, `{"agents":[]}`)
 	if err := themetest.DenyRead(t, path); err == nil {
 		t.Skip("config.json stayed readable at mode 0000 (running as root?)")
 	}
-	if _, _, err := config.NewStore(path).LoadAgents(); err == nil {
+	if _, _, err := NewStore(path).LoadAgents(); err == nil {
 		t.Error("LoadAgents of an unreadable file gave no error")
 	}
 }
@@ -134,13 +133,13 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 		`[{"run":"a <&> b","name":"second","colour":2.50},{"name":"first"},7,null]`,
 		`{"not":"a list"}`, `"text"`, `12.0`, `true`, `[]`,
 	}
-	writes := map[string]func(*config.Store) error{
-		"the theme":    func(s *config.Store) error { return s.SaveTheme("nord-wave") },
-		"a theme slot": func(s *config.Store) error { return s.SaveThemeSlot("nord", config.SlotDark) },
+	writes := map[string]func(*Store) error{
+		"the theme":    func(s *Store) error { return s.SaveTheme("nord-wave") },
+		"a theme slot": func(s *Store) error { return s.SaveThemeSlot("nord", SlotDark) },
 	}
 	for _, value := range values {
 		content := `{"resume_mode":"eager","theme":"nord","keys":{"kill":"alt+x"},"agents":` + value + `}`
-		store := config.NewStore(writeConfigFile(t, content))
+		store := NewStore(seedConfigFile(t, content))
 		if mode, err := store.LoadResumeMode(); mode != resumemode.Eager || err != nil {
 			t.Errorf("agents %s: LoadResumeMode = %v, %v, want eager", value, mode, err)
 		}
@@ -151,8 +150,8 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 			t.Errorf("agents %s: LoadKeys = %s, %v", value, keys, err)
 		}
 		for name, write := range writes {
-			path := writeConfigFile(t, content)
-			if err := write(config.NewStore(path)); err != nil {
+			path := seedConfigFile(t, content)
+			if err := write(NewStore(path)); err != nil {
 				t.Errorf("agents %s: a write of %s: %v", value, name, err)
 			}
 			if got := rawValue(t, path, "agents"); got != value {
@@ -163,8 +162,8 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 }
 
 func TestAWrongTypedSettingCostsNoAgents(t *testing.T) {
-	got, _, err := config.NewStore(writeConfigFile(t, `{"theme":42,"agents":[{"name":"a","run":"a"}]}`)).LoadAgents()
-	if want := []config.Agent{{Name: "a", Run: "a"}}; err != nil || !reflect.DeepEqual(got, want) {
+	got, _, err := NewStore(seedConfigFile(t, `{"theme":42,"agents":[{"name":"a","run":"a"}]}`)).LoadAgents()
+	if want := []Agent{{Name: "a", Run: "a"}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadAgents = %q, %v, want %q", got, err, want)
 	}
 }

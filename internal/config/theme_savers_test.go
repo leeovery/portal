@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leeovery/portal/internal/fileutil"
+	"github.com/leeovery/portal/internal/jsonfile"
 )
 
 // Asserted structurally: a "theme" substring would also match "theme_light".
@@ -245,67 +246,21 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 	})
 }
 
-func TestThemeSavers_RepeatedCommitIsByteIdentical(t *testing.T) {
+// What a change does to the file is jsonfile's, whose own tests hold it: here, that a
+// save goes through it.
+func TestThemeSavers_LeaveAFileThatDoesNotDecodeAlone(t *testing.T) {
+	const content = `{"theme":"gruvbox"`
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedConfigFile(t, `{"resume_mode":"eager","theme":"gruvbox","theme_light":"tokyo-night-day"}`)
-			store := NewStore(path)
-
-			var first []byte
-			for i := range 3 {
-				if err := c.save(store, "nord"); err != nil {
-					t.Fatalf("unexpected save error on commit %d: %v", i+1, err)
-				}
-
-				data := readRaw(t, path)
-				if i == 0 {
-					first = data
-					continue
-				}
-				if !bytes.Equal(data, first) {
-					t.Fatalf("commit %d rewrote the file: got %q, want %q byte-identical", i+1, data, first)
-				}
+			path := seedConfigFile(t, content)
+			if err := c.save(NewStore(path), "nord"); !errors.Is(err, jsonfile.ErrInvalidJSON) {
+				t.Errorf("save = %v, want an error wrapping %q", err, jsonfile.ErrInvalidJSON)
+			}
+			if got := string(readRaw(t, path)); got != content {
+				t.Errorf("config.json = %s, want it as it was", got)
 			}
 		})
 	}
-}
-
-func TestThemeSavers_InheritWritePathRules(t *testing.T) {
-	t.Run("create-on-absent", func(t *testing.T) {
-		for _, c := range themeSaverCases() {
-			t.Run(c.name, func(t *testing.T) {
-				path := filepath.Join(t.TempDir(), "sub", "config.json")
-
-				if err := c.save(NewStore(path), "nord"); err != nil {
-					t.Fatalf("unexpected save error: %v", err)
-				}
-
-				assertWrittenValue(t, decodeWritten(t, path), c.writtenKey, "nord")
-				assertNoTempFiles(t, filepath.Dir(path))
-			})
-		}
-	})
-
-	t.Run("abort-on-undecodable", func(t *testing.T) {
-		for _, saver := range themeSaverCases() {
-			t.Run(saver.name, func(t *testing.T) {
-				for _, c := range undecodableConfigCases() {
-					t.Run(c.name, func(t *testing.T) {
-						path := seedConfigFile(t, c.content)
-						before := readRaw(t, path)
-
-						err := saver.save(NewStore(path), "nord")
-						if err == nil {
-							t.Fatalf("save returned nil, want an abort error")
-						}
-						c.assertErr(t, err)
-
-						assertUntouched(t, path, before)
-					})
-				}
-			})
-		}
-	})
 }
 
 func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
@@ -331,7 +286,7 @@ func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
 	}
 }
 
-// A person keeps this file in their dotfiles, so a theme saved is one line of its diff:
+// A person keeps this file in their dotfiles, so what a save leaves is as they wrote it:
 // everything else, members Portal doesn't know among it, is theirs byte for byte.
 func TestThemeSavers_ChangeOneLineOfAHandFormattedFile(t *testing.T) {
 	const above = "{\r\n\t\"$schema\" : \"mine\",\r\n\r\n\t\"keys\": { \"kill\":[],  \"detach\": \"alt+<\" },\r\n"
@@ -398,12 +353,13 @@ func TestSaveThemeSlot_InvalidSlotWritesNothing(t *testing.T) {
 					t.Errorf("error = %q, want %q", err, c.wantErr)
 				}
 
-				assertUntouched(t, path, before)
+				if after := readRaw(t, path); !bytes.Equal(after, before) {
+					t.Errorf("config.json = %s, want it as it was: %s", after, before)
+				}
 			})
 
 			t.Run("an absent file is not created", func(t *testing.T) {
-				dir := t.TempDir()
-				path := filepath.Join(dir, "config.json")
+				path := filepath.Join(t.TempDir(), "config.json")
 
 				if err := NewStore(path).SaveThemeSlot("nord", c.slot); err == nil {
 					t.Fatalf("SaveThemeSlot returned nil, want an error naming the invalid slot")
@@ -412,7 +368,6 @@ func TestSaveThemeSlot_InvalidSlotWritesNothing(t *testing.T) {
 				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 					t.Errorf("os.Stat error = %v, want the file still absent", err)
 				}
-				assertNoTempFiles(t, dir)
 			})
 		})
 	}

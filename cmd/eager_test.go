@@ -45,7 +45,7 @@ func TestEagerSessions(t *testing.T) {
 		{"with no config only a command set eager comes back", "", map[string]bool{"eager": true}},
 		{"a lazy install is the same", `{"resume_mode": "lazy"}`, map[string]bool{"eager": true}},
 		{"an eager install brings back every command not set lazy", `{"resume_mode": "eager"}`, map[string]bool{"plain": true, "unset": true, "eager": true}},
-		{"a config that can't be read are the shipped default, lazy", `{`, map[string]bool{"eager": true}},
+		{"a config that can't be read is the shipped default, lazy", `{`, map[string]bool{"eager": true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stageRegistrations(t, registrations, tc.config)

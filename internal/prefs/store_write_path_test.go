@@ -1,7 +1,6 @@
 package prefs
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/leeovery/portal/internal/jsonfile"
 )
 
 func seedPrefsFile(t *testing.T, content string) string {
@@ -55,155 +56,17 @@ func assertWrittenValue(t *testing.T, decoded map[string]any, key, want string) 
 	}
 }
 
-func assertNoTempFiles(t *testing.T, dir string) {
-	t.Helper()
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("failed to read dir: %v", err)
+// What a change does to the file is jsonfile's, whose own tests hold it: here, that a
+// save goes through it.
+func TestSave_LeavesAFileThatDoesNotDecodeAlone(t *testing.T) {
+	const content = `{"session_list_mode":"by-state"`
+	path := seedPrefsFile(t, content)
+	if err := NewStore(path).Save(ModeByGroup); !errors.Is(err, jsonfile.ErrInvalidJSON) {
+		t.Errorf("Save = %v, want an error wrapping %q", err, jsonfile.ErrInvalidJSON)
 	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".atomic-") {
-			t.Errorf("leftover temp file: %s", e.Name())
-		}
+	if got := string(readRaw(t, path)); got != content {
+		t.Errorf("prefs.json = %s, want it as it was", got)
 	}
-}
-
-func assertUntouched(t *testing.T, path string, before []byte) {
-	t.Helper()
-
-	if after := readRaw(t, path); !bytes.Equal(after, before) {
-		t.Errorf("prefs file was rewritten: got %q, want %q byte-identical", after, before)
-	}
-	assertNoTempFiles(t, filepath.Dir(path))
-}
-
-type undecodableErrClass int
-
-const (
-	classSyntax undecodableErrClass = iota
-	// A *json.UnmarshalTypeError with empty Field: the whole document is the
-	// wrong JSON type, decoding to a wholly zero record.
-	classTopLevelTypeMismatch
-)
-
-type undecodableCase struct {
-	name     string
-	content  string
-	errClass undecodableErrClass
-}
-
-func (c undecodableCase) assertErr(t *testing.T, err error) {
-	t.Helper()
-
-	switch c.errClass {
-	case classSyntax:
-		if _, ok := errors.AsType[*json.SyntaxError](err); !ok {
-			t.Errorf("error = %v (%T), want the decoder's *json.SyntaxError", err, err)
-		}
-	case classTopLevelTypeMismatch:
-		var typeErr *json.UnmarshalTypeError
-		if !errors.As(err, &typeErr) {
-			t.Fatalf("error = %v (%T), want a *json.UnmarshalTypeError", err, err)
-		}
-		if typeErr.Field != "" {
-			t.Errorf("UnmarshalTypeError.Field = %q, want empty — the top-level discriminator", typeErr.Field)
-		}
-	default:
-		t.Fatalf("undecodableCase %q declares errClass %d with no assertion — extend assertErr", c.name, c.errClass)
-	}
-}
-
-func undecodablePrefsCases() []undecodableCase {
-	return []undecodableCase{
-		{name: "a truncated object", content: `{`, errClass: classSyntax},
-		{name: "a trailing comma", content: `{"session_list_mode":"by-state",}`, errClass: classSyntax},
-		{name: "junk that is not JSON at all", content: `not json`, errClass: classSyntax},
-		{name: "an unterminated object carrying real values", content: `{"session_list_mode":"by-state","theme":"nord"`, errClass: classSyntax},
-		{name: "a zero-byte file", content: ``, errClass: classSyntax},
-		{name: "a top-level array", content: `[1,2]`, errClass: classTopLevelTypeMismatch},
-		{name: "a top-level bare string", content: `"x"`, errClass: classTopLevelTypeMismatch},
-		{name: "a top-level bare number", content: `3`, errClass: classTopLevelTypeMismatch},
-		{name: "a top-level bare boolean", content: `true`, errClass: classTopLevelTypeMismatch},
-	}
-}
-
-type absentPathCase struct {
-	name string
-	rel  []string
-}
-
-func (c absentPathCase) path(dir string) string {
-	return filepath.Join(append([]string{dir}, c.rel...)...)
-}
-
-func absentPathCases() []absentPathCase {
-	return []absentPathCase{
-		{name: "the file is absent", rel: []string{"prefs.json"}},
-		{name: "the parent directory is absent too", rel: []string{"sub", "nested", "prefs.json"}},
-	}
-}
-
-func TestSave_CreatesAbsentFile(t *testing.T) {
-	for _, c := range absentPathCases() {
-		t.Run(c.name, func(t *testing.T) {
-			path := c.path(t.TempDir())
-			store := NewStore(path)
-
-			if err := store.Save(ModeByGroup); err != nil {
-				t.Fatalf("unexpected Save error: %v", err)
-			}
-
-			assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-group")
-			assertNoTempFiles(t, filepath.Dir(path))
-		})
-	}
-}
-
-func TestSave_AbortsOnUndecodable(t *testing.T) {
-	for _, c := range undecodablePrefsCases() {
-		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, c.content)
-			before := readRaw(t, path)
-			store := NewStore(path)
-
-			err := store.Save(ModeByGroup)
-			if err == nil {
-				t.Fatalf("Save returned nil, want an abort error")
-			}
-			c.assertErr(t, err)
-
-			assertUntouched(t, path, before)
-		})
-	}
-}
-
-func TestSave_AbortsOnReadError(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord"}`)
-	before := readRaw(t, path)
-
-	if err := os.Chmod(path, 0o000); err != nil {
-		t.Fatalf("failed to chmod prefs file unreadable: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
-
-	if _, err := os.ReadFile(path); err == nil {
-		t.Skip("this user can read a 0000-mode file; the unreadable-file branch is unreachable here")
-	}
-
-	store := NewStore(path)
-	err := store.Save(ModeByGroup)
-	if err == nil {
-		t.Fatalf("Save returned nil for an unreadable file, want an abort error")
-	}
-	if !errors.Is(err, os.ErrPermission) {
-		t.Errorf("error = %v, want the OS permission error returned verbatim", err)
-	}
-
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatalf("failed to restore prefs file mode: %v", err)
-	}
-	assertUntouched(t, path, before)
 }
 
 func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
