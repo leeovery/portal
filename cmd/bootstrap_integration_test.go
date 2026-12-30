@@ -61,6 +61,7 @@ func newBootWorld(t *testing.T) *bootWorld {
 	env := slices.Concat(dir.Env, dir.Backend.ReachEnv(), []string{
 		"PATH=" + filepath.Dir(zmxtest.Binary(t)) + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"PORTAL_PROJECTS_FILE=" + filepath.Join(t.TempDir(), "projects.json"),
+		themesPicked(t),
 		"SHELL=/bin/sh",
 		// Every second tick polls, leaving the others to the idle work.
 		saver.PollEveryEnv + "=1500ms",
