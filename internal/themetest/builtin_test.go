@@ -17,16 +17,16 @@ func TestBuiltin_ReturnsTheParsedPalette(t *testing.T) {
 	}
 }
 
-func TestDefaultDarkAndDefaultLight_ResolveTheShippedPair(t *testing.T) {
-	dark, light := themetest.DefaultDark(t), themetest.DefaultLight(t)
+func TestStarterDarkAndStarterLight_ResolveTheShippedPair(t *testing.T) {
+	dark, light := themetest.StarterDark(t), themetest.StarterLight(t)
 
-	if want := themetest.Builtin(t, theme.DefaultDarkSlug); dark != want {
-		t.Errorf("DefaultDark() = %+v, want the %q palette %+v", dark, theme.DefaultDarkSlug, want)
+	if want := themetest.Builtin(t, theme.StarterDarkSlug); dark != want {
+		t.Errorf("DefaultDark() = %+v, want the %q palette %+v", dark, theme.StarterDarkSlug, want)
 	}
-	if want := themetest.Builtin(t, theme.DefaultLightSlug); light != want {
-		t.Errorf("DefaultLight() = %+v, want the %q palette %+v", light, theme.DefaultLightSlug, want)
+	if want := themetest.Builtin(t, theme.StarterLightSlug); light != want {
+		t.Errorf("DefaultLight() = %+v, want the %q palette %+v", light, theme.StarterLightSlug, want)
 	}
 	if dark.Canvas.Value == light.Canvas.Value {
-		t.Errorf("the shipped pair share canvas %q; they must be distinguishable", dark.Canvas.Value)
+		t.Errorf("the starters share canvas %q; they must be distinguishable", dark.Canvas.Value)
 	}
 }

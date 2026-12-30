@@ -134,8 +134,8 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 		`{"not":"a list"}`, `"text"`, `12.0`, `true`, `[]`,
 	}
 	writes := map[string]func(*Store) error{
-		"the theme":    func(s *Store) error { return s.SaveTheme("nord-wave") },
-		"a theme slot": func(s *Store) error { return s.SaveThemeSlot("nord", SlotDark) },
+		"the theme":    func(s *Store) error { return fixTheme(s, "nord-wave") },
+		"a theme slot": func(s *Store) error { return pickDark(s, "nord") },
 	}
 	for _, value := range values {
 		content := `{"resume_mode":"eager","theme":"nord","keys":{"kill":"alt+x"},"agents":` + value + `}`

@@ -2,7 +2,7 @@ package theme
 
 import "cmp"
 
-// RawKeys are config.json's theme keys as read: no defaults substituted, no
+// RawKeys are config.json's theme keys as read: no starters substituted, no
 // charset check, no state collapsed. They travel alongside the resolved Setting
 // because that collapse hides what surfaces still have to report — an unset
 // slot, and a slug the tiebreak left unread, are invisible in a Setting.
@@ -28,21 +28,49 @@ func (k RawKeys) stripped() RawKeys {
 	}
 }
 
-// WithConstant is these keys with slug as the constant and both slots cleared:
-// nothing of the receiver survives, so the mutual exclusion cannot half-apply.
-func (k RawKeys) WithConstant(slug string) RawKeys {
-	return RawKeys{Theme: slug}
+// Fixed is k with slug set whatever the terminal is, over the pair, which it keeps.
+func (k RawKeys) Fixed(slug string) RawKeys {
+	k.Theme = slug
+	return k
 }
 
-// WithMember is these keys with slug in the named half of the adaptive pair, the
-// other half carried across verbatim and the constant cleared. The half is a
-// Member, not a Slot, which is what makes this total: a Slot's constant position
-// is no half of the pair and names nothing to put a slug in.
-func (k RawKeys) WithMember(m Member, slug string) RawKeys {
+// Unfixed is k with the pair in force again.
+func (k RawKeys) Unfixed() RawKeys {
+	k.Theme = ""
+	return k
+}
+
+// With is k with slug in m's half of the pair. The half is a Member, not a Slot, which
+// is what makes this total: a Slot's constant position is no half of the pair.
+func (k RawKeys) With(m Member, slug string) RawKeys {
 	if m == MemberLight {
-		return RawKeys{Light: slug, Dark: k.Dark}
+		k.Light = slug
+	} else {
+		k.Dark = slug
 	}
-	return RawKeys{Light: k.Light, Dark: slug}
+	return k
+}
+
+// For is the slug in m's half of the pair, empty for none.
+func (k RawKeys) For(m Member) string {
+	if m == MemberLight {
+		return k.Light
+	}
+	return k.Dark
+}
+
+// WithStarters is k with the starter in each half of the pair that has nothing in it.
+func (k RawKeys) WithStarters() RawKeys {
+	k.Light = cmp.Or(k.Light, starterFor(SlotLight))
+	k.Dark = cmp.Or(k.Dark, starterFor(SlotDark))
+	return k
+}
+
+// Picked reports whether anything is set for m, one fixed being set for both. Until
+// something is, Portal draws in m's starter.
+func (k RawKeys) Picked(m Member) bool {
+	setting, raw := ResolveSetting(k)
+	return setting.IsConstant || raw.For(m) != ""
 }
 
 // Setting is the theme setting collapsed to its two states: constant (one slug,
@@ -61,9 +89,9 @@ type Setting struct {
 
 // ResolveSetting collapses config.json's raw theme keys onto the two-state
 // setting and returns the stripped raw keys alongside it. A non-empty `theme`
-// wins the tiebreak and the slots are not read at all — a hand-edited file may
-// legally carry all three, and the stale slots are left untouched on disk.
-// Otherwise the pair, with a shipped default per unset slot.
+// wins the tiebreak and the slots are not read at all — a file may
+// legally carry all three, as one does with a theme fixed over a pair.
+// Otherwise the pair, with the starter per unset slot.
 func ResolveSetting(keys RawKeys) (Setting, RawKeys) {
 	// Re-stripped, since a caller may have built its keys as a plain literal
 	// rather than through NewRawKeys.
@@ -74,28 +102,28 @@ func ResolveSetting(keys RawKeys) (Setting, RawKeys) {
 	}
 
 	return Setting{
-		Light: cmp.Or(raw.Light, defaultSlugFor(SlotLight)),
-		Dark:  cmp.Or(raw.Dark, defaultSlugFor(SlotDark)),
+		Light: cmp.Or(raw.Light, starterFor(SlotLight)),
+		Dark:  cmp.Or(raw.Dark, starterFor(SlotDark)),
 	}, raw
 }
 
-// Slug is the slug one slot nominates, with the shipped default substituted for
+// Slug is the slug one slot nominates, with its starter substituted for
 // an unset slot — the per-slot half of ResolveSetting's substitution, so a
 // single-slot caller cannot report a fallback of a slug nobody set. An unset
-// constant answers the empty string; there is no constant default.
+// constant answers the empty string; a constant has no starter.
 func (s Setting) Slug(slot Slot) string {
 	switch slot {
 	case SlotLight:
-		return cmp.Or(s.Light, defaultSlugFor(SlotLight))
+		return cmp.Or(s.Light, starterFor(SlotLight))
 	case SlotDark:
-		return cmp.Or(s.Dark, defaultSlugFor(SlotDark))
+		return cmp.Or(s.Dark, starterFor(SlotDark))
 	default:
 		return s.Constant
 	}
 }
 
 // SlugForSlot is the collapse from the persisted raw keys to the slug one slot
-// nominates: the tiebreak a constant wins, then the shipped default substituted
+// nominates: the tiebreak a constant wins, then the starter substituted
 // for an unset slot. The two halves are paired here rather than at a call site,
 // because pairing them there is what lets them drift apart.
 func SlugForSlot(keys RawKeys, slot Slot) string {
@@ -105,7 +133,7 @@ func SlugForSlot(keys RawKeys, slot Slot) string {
 
 // InForceKey is one persisted value Portal is actually reading, and where in the
 // setting it sits. The value is as persisted, never validated, resolved or
-// defaulted: a value the charset check rejects is still in force and still has
+// substituted: a value the charset check rejects is still in force and still has
 // to be reportable.
 type InForceKey struct {
 	Value string
@@ -121,7 +149,7 @@ type InForceKey struct {
 // force, never every key present, since reporting a value Portal is not reading
 // would put the user to work fixing something with no effect. Under a pair only
 // slots with a non-empty raw value qualify: the raw value is what distinguishes
-// "the user chose this" from "Portal substituted the default". Two slots naming
+// "the user chose this" from "Portal draws in a starter". Two slots naming
 // the same value collapse to one entry. The order is light then dark.
 func InForceKeys(keys RawKeys) []InForceKey {
 	setting, raw := ResolveSetting(keys)

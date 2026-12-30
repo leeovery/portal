@@ -241,20 +241,20 @@ func TestTheFirstOfAStateScrollsInWithItsHeading(t *testing.T) {
 func TestCtrlArrowsMoveAScreenful(t *testing.T) {
 	m := listModel(t, prefs.ModeMostRecent, 100, 20, workingSessions(40), project.Catalog{})
 	first := listText(m)
-	m, _ = pressKeys(m, arrowPageDown)
+	m, _ = pressKeys(m, pagesDown)
 	at := m.sessionList.Index()
 	if at < m.sessionList.Height()/2 || at > m.sessionList.Height() {
 		t.Errorf("ctrl+↓ moved the cursor %d down a list of %d rows", at, m.sessionList.Height())
 	}
 	requireCursorRow(t, m, selectedSessionName(t, m))
 	for range 5 {
-		m, _ = pressKeys(m, arrowPageDown)
+		m, _ = pressKeys(m, pagesDown)
 	}
 	if got := selectedSessionName(t, m); got != "s39" {
 		t.Errorf("ctrl+↓ ends on %s, want the last session, going no further", got)
 	}
 	for range 6 {
-		m, _ = pressKeys(m, arrowPageUp)
+		m, _ = pressKeys(m, pagesUp)
 	}
 	if got := selectedSessionName(t, m); got != "s00" || listText(m) != first {
 		t.Errorf("ctrl+↑ ends on %s, want the first session, the list as it opened", got)

@@ -60,7 +60,7 @@ Your settings, for you to write. A setting you leave out keeps its default, and 
 
 | Key | What it holds |
 |---|---|
-| `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
+| `theme`, or `theme_light` / `theme_dark` | one theme, fixed, or the light and dark pair, which waits while one is fixed; see [Theme](#theme) |
 | `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
 | `agents` | the agents the new-session card starts; see [Agents](#agents) |
@@ -159,8 +159,8 @@ Each needs both, as text. Portal leaves out an entry that lacks either, and uses
 Every colour Portal draws comes from the active theme, painted onto its own canvas so the palette always sits on the surface it was tuned for.
 
 - [Sixteen themes](theming.md#the-built-in-themes) ship, dark and light.
-- By default Portal picks a light or dark one by asking your terminal what colour its background is, falling back to dark if the terminal doesn't answer.
-- Press `t` in the picker to choose a theme, or set `"theme": "<slug>"` in `config.json` to have one whatever the terminal looks like.
+- You pick one for dark terminals and one for light. Portal tells which yours is by asking it what colour its background is, falling back to dark if the terminal doesn't answer.
+- Press `t` in the picker to choose them, or make one fixed, the same in any terminal: `"theme": "<slug>"` in `config.json`.
 - Your own themes are `.theme` files dropped into the themes directory.
 - Setting `NO_COLOR` to any non-empty value disables the canvas and renders on your terminal's native colours. With no colour to theme, `t` is unavailable there.
 

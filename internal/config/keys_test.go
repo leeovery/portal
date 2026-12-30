@@ -104,8 +104,8 @@ func TestKeysSurviveOtherWrites(t *testing.T) {
 		// trailing zero, and the characters an HTML-escaping encoder rewrites.
 		const content = `{"theme":"dracula","keys":{"kill":"alt+<&>","unknown":{"nested":[1, 2.50]},"detach":42}}`
 		path := seedConfigFile(t, content)
-		if err := NewStore(path).SaveTheme("nord"); err != nil {
-			t.Fatalf("SaveTheme error = %v", err)
+		if err := fixTheme(NewStore(path), "nord"); err != nil {
+			t.Fatalf("ChangeThemes error = %v", err)
 		}
 		got, err := os.ReadFile(path)
 		if err != nil {
@@ -119,8 +119,8 @@ func TestKeysSurviveOtherWrites(t *testing.T) {
 
 	t.Run("no keys object is written when there was none", func(t *testing.T) {
 		path := seedConfigFile(t, `{"theme":"dracula"}`)
-		if err := NewStore(path).SaveTheme("nord"); err != nil {
-			t.Fatalf("SaveTheme error = %v", err)
+		if err := fixTheme(NewStore(path), "nord"); err != nil {
+			t.Fatalf("ChangeThemes error = %v", err)
 		}
 		if _, ok := decodeWritten(t, path)["keys"]; ok {
 			t.Error("a theme write added a keys object")

@@ -40,9 +40,9 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// Read off the shipped default rather than restated, so moving that default
+// Read off the starter rather than restated, so moving that
 // moves every unflagged capture with it.
-const defaultThemeSlug = theme.DefaultDarkSlug
+const defaultThemeSlug = theme.StarterDarkSlug
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr, os.Getenv); err != nil {

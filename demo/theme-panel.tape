@@ -1,5 +1,5 @@
-# A still: the theme panel over the sessions, its cursor on tokyo-night, the theme it
-# paints. capturetool plays the themes scenario (internal/capture/portal_tour.go) as far
+# A still: the theme picker over the sessions, its highlight on tokyo-night, the theme
+# it paints. capturetool plays the themes scenario (internal/capture/portal_tour.go) as far
 # as this; its last frame is the art.
 #
 # Record it, and make art/theme-panel.webp:

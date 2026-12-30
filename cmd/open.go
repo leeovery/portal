@@ -567,12 +567,15 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	// A path that can't be resolved must not block opening the picker: degrade to a nil
-	// persister, zero keys (the shipped pair), no agents and the default order.
+	// persister, zero keys (no theme picked, and none asked for), no agents and the
+	// default order.
 	configStore, _ := loadConfigStore()
 	var savedTheme config.ThemeKeys
+	var themesUnread bool
 	var agents []config.Agent
 	if configStore != nil {
 		savedTheme, _ = configStore.LoadThemeKeys()
+		themesUnread = configStore.Readable() != nil
 		agents = listedAgents(configStore)
 	}
 	prefsStore, _ := loadPrefsStore()
@@ -621,6 +624,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		InitialMode:    initialMode,
 		Theme:          resolution.Nomination,
 		ThemeKeys:      themeKeys,
+		ThemesUnread:   themesUnread,
 		ThemeSource:    newThemeSource(themeLoader),
 		CWD:            cwd,
 		Detector:       spawnSeams.Detector,

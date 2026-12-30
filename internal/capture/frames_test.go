@@ -116,7 +116,7 @@ func TestFramesAreDeterministic(t *testing.T) {
 func TestAFrameWrittenFromItsFixtureIsHeldToIt(t *testing.T) {
 	dir := t.TempDir()
 	th := framesTheme(t)
-	written := []string{"sessions-few", "theme-panel-min-height-message", ContrastValidationFixture}
+	written := []string{"sessions-few", "preview-narrow", ContrastValidationFixture}
 	var stems []string
 	for _, name := range written {
 		d := drawingNamed(t, name)
@@ -153,7 +153,7 @@ func TestAStemNamesTheFixtureAndTheSizeItIsDrawnAt(t *testing.T) {
 		name, want string
 	}{
 		{name: "sessions-few", want: "sessions-few-" + harnessSize.String()},
-		{name: "theme-panel-dir-unreadable", want: fmt.Sprintf("theme-panel-dir-unreadable-%dx%d", harnessSize.Width, themePanelDirUnreadableFrameHeight)},
+		{name: "themes-pair-phone", want: "themes-pair-phone-" + phoneSize.String()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -167,13 +167,13 @@ func TestAStemNamesTheFixtureAndTheSizeItIsDrawnAt(t *testing.T) {
 // The declared render size wins over the frame size it would otherwise take,
 // so the stem names the size the frame is truly drawn at.
 func TestAGeometryFixturesStemIsItsDeclaredSize(t *testing.T) {
-	fx, err := FixtureByName("theme-panel-min-height-message")
+	fx, err := FixtureByName("preview-narrow")
 	if err != nil {
 		t.Fatalf("FixtureByName: %v", err)
 	}
 	want := Size{Width: fx.width, Height: fx.height}
 	if got := drawingNamed(t, fx.Name()).Size(); got != want {
-		t.Errorf("theme-panel-min-height-message's frame size = %v, want its declared %v", got, want)
+		t.Errorf("preview-narrow's frame size = %v, want its declared %v", got, want)
 	}
 }
 

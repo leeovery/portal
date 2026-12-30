@@ -58,7 +58,8 @@ var sweptFully = map[string]string{
 	"preview-screen":             "the preview of a short screen",
 	"preview-beside":             "the preview of a full one",
 	"loading-screen":             "the loading page",
-	"theme-panel-adaptive-pair":  "the theme panel",
+	"themes-pair":                "the themes card",
+	"themes-first":               "that card as it asks for a theme",
 }
 
 // tallest is the height every shorter draw's chrome and cursor are held to:
@@ -217,9 +218,16 @@ func sweepSizes(fully bool) []Size {
 	return sizes
 }
 
-// knownNames are the names the fixture's world gives that a row may cut.
+// knownNames are the names the fixture's world gives that a row may cut: the themes', where
+// their card is over the page, since it is the card's row that has the cursor.
 func knownNames(f *Fixture) []string {
 	var names []string
+	if f.themes != nil {
+		for _, entry := range f.themes.Entries {
+			names = append(names, cmp.Or(entry.Slug, entry.Filename))
+		}
+		return append(names, theme.BuiltinSlugs()...)
+	}
 	for _, s := range f.Lister.sessions {
 		names = append(names, s.Name, s.Label, path.Base(s.Dir))
 	}
@@ -268,7 +276,7 @@ func plainRows(content string, height int) []string {
 	return rows
 }
 
-// cursorOf is the text the picker's cursor row shows, as selectedRun reads
+// cursorOf is the text the picker's cursor row shows, as selectedRuns reads
 // it, or, with no row on the selection's background, as under NO_COLOR, as
 // barRun does, where it shows a name the world gives; "" where no row does.
 func cursorOf(content string, th theme.Theme, names []string) (string, error) {
@@ -280,11 +288,14 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 		return "", err
 	}
 	selection := colourOf(th.BgSelection.Color())
-	selected := func(row []cell) string { return selectedRun(row, selection) }
-	for _, read := range []func([]cell) string{selected, barRun} {
+	selected := func(row []cell) []string { return selectedRuns(row, selection) }
+	bar := func(row []cell) []string { return []string{barRun(row)} }
+	for _, read := range []func([]cell) []string{selected, bar} {
 		for _, row := range g {
-			if text := read(row); text != "" && !ofABand(row) && showsAName(text, names) {
-				return text, nil
+			for _, text := range read(row) {
+				if text != "" && !ofABand(row) && showsAName(text, names) {
+					return text, nil
+				}
 			}
 		}
 	}
@@ -298,22 +309,22 @@ func ofABand(row []cell) bool {
 	return i >= 0 && !row[i].bold
 }
 
-// selectedRun is the row's first run of cells on the selection's background,
-// as text, trimmed.
-func selectedRun(row []cell, selection colour) string {
+// selectedRuns are the row's runs of cells on the selection's background, as text,
+// trimmed: a card over the page's cursor row leaves the ends of it beside its own.
+func selectedRuns(row []cell, selection colour) []string {
+	var runs []string
 	var run strings.Builder
 	for _, c := range row {
 		if c.bg != selection {
-			if run.Len() > 0 {
-				break
-			}
+			runs = append(runs, strings.TrimSpace(run.String()))
+			run.Reset()
 			continue
 		}
 		if c.glyph != continuation {
 			run.WriteString(c.glyph)
 		}
 	}
-	return strings.TrimSpace(run.String())
+	return append(runs, strings.TrimSpace(run.String()))
 }
 
 // barRun is the row from its selector bar on.
@@ -470,7 +481,7 @@ func (l drawnList) room() int { return l.rule - 1 - l.from }
 // has. read is whether the page has a list the rule can read: a footer's rule in
 // both draws; in the tall one, rows over it showing a known name, with nothing
 // said of more, and more than word that nothing matches; and in both the list at
-// its top, uncovered by the theme panel, since a row's right end says it. A notice
+// its top, uncovered by a card, since a row's right end says it. A notice
 // band takes the rows it takes in the tall draw, unless bandCut allows it fewer,
 // starting the list that much higher.
 func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, read bool) {
@@ -506,7 +517,7 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 
 // atItsTop reports whether row, a scrolling list's first, is the first of the
 // list, as the tall draw has it, but for what it says of those below; false with
-// the theme panel over its end.
+// a card over it.
 func atItsTop(row, first string) bool {
 	said := row
 	if saysMore(row) {
@@ -569,8 +580,8 @@ func lastItem(rows []string, names []string) (last int, ok bool) {
 	return last, slices.ContainsFunc(rows[first:last+1], func(r string) bool { return showsAName(pageOf(r), names) })
 }
 
-// pageOf is the row's text the page beneath the theme panel shows, trimmed:
-// all of it, or what's left of the panel's border.
+// pageOf is the row's text the page beneath a card shows, trimmed: all of
+// it, or what's left of the card's border.
 func pageOf(row string) string {
 	page, _, _ := strings.Cut(row, "│")
 	return strings.TrimSpace(page)
@@ -613,7 +624,7 @@ func TestTheCursorsSessionIsShownAtEverySweptHeight(t *testing.T) {
 }
 
 // R4: no row cuts a name its drawing's world gives with "…" while more blank
-// cells end the row's content, inside the gutter, than the cut took, but the
+// cells end the row's content, inside the gutter or its box, than the cut took, but the
 // cuts the design draws.
 func TestNoKnownNameIsCutWithRoom(t *testing.T) {
 	for _, d := range sweptDrawings(t) {
@@ -680,9 +691,12 @@ type nameCut struct {
 	shown string
 }
 
+// boxInset is what a box keeps clear at the end of each row it lists.
+const boxInset = 3
+
 // cutsWithRoom are where the rows cut one of the names given, two runes left
 // at least, with more blank cells at the end of the row's content, inside the
-// gutter, than the cut took: of the names the cut may be of, the longest's.
+// gutter or the row's box, than the cut took: of the names the cut may be of, the longest's.
 func cutsWithRoom(rows []string, width int, names []string) []nameCut {
 	var cuts []nameCut
 	for _, row := range rows {
@@ -695,6 +709,11 @@ func cutsWithRoom(rows []string, width int, names []string) []nameCut {
 			}
 			if n := utf8.RuneCountInString(name) - utf8.RuneCountInString(cut); n > took {
 				took, left = n, cut
+			}
+		}
+		if _, inBox, boxed := strings.Cut(row, "│"); boxed && strings.Contains(inBox, left+"…") {
+			if within, _, closed := strings.Cut(inBox, "│"); closed {
+				spare = len(within) - len(strings.TrimRight(within, " ")) - boxInset
 			}
 		}
 		if took > 0 && spare > took {

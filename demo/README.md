@@ -21,7 +21,7 @@ demo/record.sh portal-agents loading  # the tapes named
 |---|---|---|---|
 | `portal-agents` | `portal-agents` | 120 × 40 | `art/portal-agents.webp`, `.mp4`: the README's lead: agents at work, one that begins to ask something, previewed, opened and answered, then seen to finish from the list; and a restart, which leaves every session asleep, and its conversation opened again and carried on |
 | `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state and by group, one group shown alone, then by most recent and by name, the preview beside it, a session snoozed, found and opened again, and one started from the card |
-| `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
+| `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme picker over the sessions, previewing themes either side of tokyo-night, and back |
 | `loading` | `loading` | 120 × 40 | `art/loading.webp`, a still: the loading page, 2 of 3 eager sessions brought back |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
 | `sessions-by-group` | `portal-tour` | 120 × 40 | `art/sessions-by-group.webp`, a still: the sessions by group |
@@ -29,7 +29,7 @@ demo/record.sh portal-agents loading  # the tapes named
 | `filtering` | `portal-tour` | 120 × 40 | `art/filtering.webp`, a still: the sessions a term finds, by label and by group, those asleep among them |
 | `new-session` | `portal-tour` | 120 × 40 | `art/new-session.webp`, a still: the card that starts a session, listing the folder it was opened from and then the projects |
 | `edit-project` | `portal-tour` | 120 × 40 | `art/edit-project.webp`, a still: a project's card, its name, aliases and group |
-| `theme-panel` | `themes` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
+| `theme-panel` | `themes` | 120 × 40 | `art/theme-panel.webp`, a still: the theme picker over the sessions, its highlight on tokyo-night |
 
 A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills. One plays a
 scenario as far as the screen it shows, most of them the tour's or the themes clip's, with the keys
@@ -109,7 +109,7 @@ Each key pressed is shown for a moment as a keycap in the top gutter row, right-
 gutter's inset, so a reader sees what was typed: the capture tool draws them, not the picker. A cap
 shows for 1.5 seconds after the last key, the latest four at most, each named as Portal's footer
 names keys (`⏎ ␣ ↑ ↓ ← → ^↑ ^↓ shift-tab`), bold, in the canvas colour on the theme's `accent.key`.
-They follow the theme the screen shows, the theme panel's previews included, and are drawn in
+They follow the theme the screen shows, the theme picker's previews included, and are drawn in
 reverse video under `NO_COLOR`. They never widen the row or touch the page under it. A
 sentence typed to an agent shows none, since its screen shows the sentence.
 
@@ -117,7 +117,7 @@ Each tape runs the capture tool under `TZ=UTC`, so the art never depends on the 
 zone.
 
 The keys are the tape's, timed to the cues, and its comments name each beat as it comes. The themes
-tape never presses `Enter`, which would commit the theme.
+tape never presses `Enter`, which would set the theme.
 
 ## How a tape becomes art
 
@@ -130,7 +130,7 @@ hands them to `finalize.sh`, which makes the art:
   pixel a little from frame to frame, which an animated WebP then stores whole; from the frames
   themselves it stores only what changed, losslessly.
 - **The art.** The cursor's layer goes over the text's, in a 24 px margin of the screen's own
-  canvas, read from each frame's top-right pixel so it follows the theme panel's previews. A clip
+  canvas, read from each frame's top-right pixel so it follows the theme picker's previews. A clip
   becomes a lossless animated WebP, which GitHub shows inline, at the tapes' 30 frames a second, and
   an H.264 MP4 of the same frames; a still becomes a lossless WebP of its last frame.
 - **The size.** A cell is 10 × 22 px

@@ -543,15 +543,15 @@ func TestFailuresAreToldApartByWhatFailed(t *testing.T) {
 	})
 }
 
-func TestAFatalLeavesNoThemePanelOpen(t *testing.T) {
+func TestAFatalLeavesNoThemesOpen(t *testing.T) {
 	m := pressSession(t, themeGuardModel(t, sessionsGuardModel(t)), press('t'))
-	if !m.themePanel.open {
-		t.Fatal("fixture: t opened no theme panel")
+	if m.modal != modalThemes {
+		t.Fatal("fixture: t opened no themes")
 	}
 	m.createFatal = func(err error) error { return err }
 	m = deliver(t, m, sessionCreateErrMsg{Err: errors.New("zmx speaks another protocol")})
-	if view := drawn(m); m.themePanel.open || !strings.Contains(view, "zmx speaks another protocol") {
-		t.Errorf("the panel is open %v over the error frame:\n%s", m.themePanel.open, view)
+	if view := drawn(m); m.modal != modalNone || !strings.Contains(view, "zmx speaks another protocol") {
+		t.Errorf("%v is open over the error frame:\n%s", m.modal, view)
 	}
 	if _, cmd := pressKeys(m, press('q')); !quits(cmd) {
 		t.Error("q on the error frame doesn't quit")

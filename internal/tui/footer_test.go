@@ -101,7 +101,7 @@ func foldedList(t *testing.T, w int) Model {
 	m.groupEditor, m.projectStore = &groupHiderStub{}, stubProjectStore{}
 	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
 	m.sessionSnoozer, m.sessionKiller, m.sessionLabeller, m.sessionCreator = &snoozerStub{}, &killerStub{}, &recordingLabeller{}, quietCreator{}
-	m.history, m.themeState.source = newPreviewHistory(keymapParityHistory{}), newEntryThemeSource(t, false)
+	m.history, m.themeState.source = newPreviewHistory(keymapParityHistory{}), themesIn(t, t.TempDir())
 	return m
 }
 

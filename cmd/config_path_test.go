@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/leeovery/portal/internal/config"
 	"os"
 	"path/filepath"
 	"testing"
@@ -69,8 +70,8 @@ func TestLoadConfigStore(t *testing.T) {
 			t.Fatal("loadConfigStore() returned nil store")
 		}
 
-		if err := store.SaveTheme("nord"); err != nil {
-			t.Fatalf("SaveTheme failed: %v", err)
+		if _, err := store.ChangeThemes(func(config.ThemeKeys) config.ThemeKeys { return config.ThemeKeys{Theme: "nord"} }); err != nil {
+			t.Fatalf("ChangeThemes failed: %v", err)
 		}
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("store should write to the resolved path %q: %v", path, err)

@@ -69,7 +69,7 @@ func resultFromBytes(slug string, data []byte) (Result, *Rejection) {
 // LoadFile loads the theme file at path, returning its slug and palette or
 // exactly one Rejection with a zero Result. Rung order is load-bearing and
 // short-circuits at the first failure: without a fixed order a file failing two
-// rungs has two defensible answers, and doctor and the panel could disagree
+// rungs has two defensible answers, and doctor and the theme picker could disagree
 // about the same file. `not found` is never returned here — it applies to a slug
 // with no corresponding file.
 func (l Loader) LoadFile(path string) (Result, *Rejection) {

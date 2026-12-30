@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -310,7 +311,7 @@ func rowNaming(screen, name string) string {
 	return ""
 }
 
-// The themes scenario previews each built-in as the panel's cursor reaches it,
+// The themes scenario previews each built-in as the card's highlight reaches it,
 // in its own palette, and Esc goes back to the theme it's drawn in.
 func TestTheThemesScenarioPreviewsEachBuiltIn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -322,11 +323,15 @@ func TestTheThemesScenarioPreviewsEachBuiltIn(t *testing.T) {
 				shown = append(shown, slug)
 			}
 		})
-		// Up from the last but one to the first, then down to the last.
-		down := theme.BuiltinSlugs()
-		up := slices.Clone(down[:len(down)-1])
-		slices.Reverse(up)
-		want := append(slices.Concat(up, down[1:]), "tokyo-night")
+		// Up to the first of the dark ones, down to the last of the light, and back.
+		var want []string
+		for rows := 0; rows > -8; rows-- {
+			want = append(want, builtinFrom(FramesThemeSlug, rows))
+		}
+		for rows := -8; rows <= 7; rows++ {
+			want = append(want, builtinFrom(FramesThemeSlug, rows))
+		}
+		want = append(want, FramesThemeSlug)
 		if !slices.Equal(shown, want) {
 			t.Errorf("the screen is drawn in %q in turn, want %q", shown, want)
 		}
@@ -345,22 +350,33 @@ func canvasSlug(t *testing.T, v tea.View) string {
 	return ""
 }
 
+// builtinFrom is the built-in so many rows below the one named on the themes card, or
+// above it, going round.
+func builtinFrom(slug string, rows int) string {
+	palettes := maps.Collect(builtins())
+	listed := slices.SortedFunc(maps.Keys(palettes), func(a, b string) int {
+		return cmp.Or(cmp.Compare(palettes[b].Mode(), palettes[a].Mode()), strings.Compare(a, b))
+	})
+	at := slices.Index(listed, slug) + rows + len(listed)
+	return listed[at%len(listed)]
+}
+
 // unplayed is the act on a stage whose clock stands still, no session on it.
 func unplayed(a act) *stage { return a.stagedOn(nil, func() time.Duration { return 0 }) }
 
-// A scenario's own theme source is the panel's, opened on the keys it gives, for
+// A scenario's own theme source is the picker's, opened on the keys it gives, for
 // the palette the scenario is drawn in.
-func TestAScenariosOwnThemeSourceIsThePanels(t *testing.T) {
+func TestAScenariosOwnThemeSourceIsThePickers(t *testing.T) {
 	nord := themeNamed(t, "nord")
 	var asked theme.Theme
-	source := previewingThemeSource{slug: "nord"}
+	source := fakeThemeSource{palette: nord}
 	s := Scenario{Name: "own", Size: harnessSize, act: act{world: tourWorld}, theme: nord, themes: func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys) {
 		asked = palette
 		return source, theme.RawKeys{Theme: "nord"}
 	}}
 	deps := s.deps(s.world(), unplayed(s.act))
 	if !reflect.DeepEqual(deps.ThemeSource, source) || deps.ThemeKeys != (theme.RawKeys{Theme: "nord"}) || asked != nord {
-		t.Errorf("the panel's source is %#v on %+v, asked for %v, want the scenario's own on its keys, for its palette", deps.ThemeSource, deps.ThemeKeys, asked)
+		t.Errorf("the picker's source is %#v on %+v, asked for %v, want the scenario's own on its keys, for its palette", deps.ThemeSource, deps.ThemeKeys, asked)
 	}
 	if deps := scenarioNamed(t, "portal-tour").deps(tourWorld(), unplayed(act{})); deps.ThemeSource != nil {
 		t.Errorf("a scenario with no theme source of its own opens the world's, none, not %#v", deps.ThemeSource)
@@ -375,7 +391,7 @@ func TestThePreviewingSourceKeepsEachBuiltInsOwnPalette(t *testing.T) {
 	_, union := source.Open(keys)
 	palettes := maps.Collect(builtins())
 	if len(union.Rows) != len(palettes) {
-		t.Fatalf("the panel lists %d rows, want the %d built-ins", len(union.Rows), len(palettes))
+		t.Fatalf("the card lists %d rows, want the %d built-ins", len(union.Rows), len(palettes))
 	}
 	for _, row := range union.Rows {
 		if row.Theme != palettes[row.Slug] {
@@ -384,7 +400,7 @@ func TestThePreviewingSourceKeepsEachBuiltInsOwnPalette(t *testing.T) {
 	}
 	resolution, err := source.Resolve(theme.Enumeration{}, keys)
 	if err != nil || keys.Theme != FramesThemeSlug || len(resolution.Slots) != 1 || resolution.Slots[0].Theme != tokyo || resolution.Slots[0].Resolved != FramesThemeSlug {
-		t.Errorf("it resolves to %+v (%v) on %+v, want %s, a constant, marked", resolution.Slots, err, keys, FramesThemeSlug)
+		t.Errorf("it resolves to %+v (%v) on %+v, want %s, fixed", resolution.Slots, err, keys, FramesThemeSlug)
 	}
 	if _, keys := previewingThemes(themeWithCanvas(tokyo, "#102030")); keys.Theme != "" {
 		t.Errorf("a palette that is no built-in marks %q, want none", keys.Theme)

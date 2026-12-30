@@ -14,7 +14,7 @@ const themeCommitFailedEvent = "commit failed"
 
 // themePersister lives in cmd because config is a deliberate no-logging leaf and
 // the write needs config path resolution. It logs *and* returns: one that only
-// logged would leave the panel silently "applied but not persisted".
+// logged would leave the picker silently "applied but not persisted".
 type themePersister struct {
 	store  *config.Store
 	logger *slog.Logger
@@ -28,39 +28,20 @@ func newThemePersister(store *config.Store) themePersister {
 	return themePersister{store: store, logger: themeLogger}
 }
 
-func (p themePersister) CommitTheme(slug string) error {
-	return p.reportCommit(p.store.SaveTheme(slug), "slug", slug)
-}
-
-func (p themePersister) CommitThemeSlot(slug string, member theme.Member) error {
-	return p.reportCommit(
-		p.store.SaveThemeSlot(slug, configSlotFor(member)),
-		"slug", slug, "slot", themeSlotAttr(member),
-	)
-}
-
-// `reason` is appended here rather than at the call sites so the attr order is
-// one decision in one place. The caller is given the whole error, and the log none
-// of what config.json holds.
-func (p themePersister) reportCommit(err error, identity ...any) error {
-	if err == nil {
-		return nil
+// CommitThemes writes the setting as to makes it of what config.json holds, which it
+// returns. slug is the theme it is for, empty for none, and is the log's alone. The
+// caller is given the whole error, and the log none of what config.json holds.
+func (p themePersister) CommitThemes(slug string, to func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error) {
+	saved, err := p.store.ChangeThemes(func(held config.ThemeKeys) config.ThemeKeys {
+		return config.ThemeKeys(to(themeRawKeys(held)))
+	})
+	if err != nil {
+		attrs := []any{"reason", jsonfile.Unquoted(err).Error()}
+		if slug != "" {
+			attrs = append([]any{"slug", slug}, attrs...)
+		}
+		log.OrDiscard(p.logger).Warn(themeCommitFailedEvent, attrs...)
+		return theme.RawKeys{}, err
 	}
-
-	log.OrDiscard(p.logger).Warn(themeCommitFailedEvent, append(identity, "reason", jsonfile.Unquoted(err).Error())...)
-	return err
-}
-
-func themeSlotAttr(member theme.Member) string {
-	name, _ := member.Slot().AttrName()
-	return name
-}
-
-// The two slot vocabularies stay separate types because config must not import
-// internal/theme; this is where they convert.
-func configSlotFor(member theme.Member) config.ThemeSlot {
-	if member == theme.MemberLight {
-		return config.SlotLight
-	}
-	return config.SlotDark
+	return themeRawKeys(saved), nil
 }

@@ -15,7 +15,7 @@ import (
 //     the one read. Nothing acts through it but by what a line stood for, and only
 //     on what is a line of the list now. A mark that spins turning is no change: it
 //     leaves no picture, and begins and ends nothing.
-//  2. What covers the list, a prompt, help or a panel, hides changes,
+//  2. What covers the list, a prompt, help or a card, hides changes,
 //     not what was last seen. As it closes, the list as it was last drawn is the
 //     picture replaced at that moment, if it differs from the list now. That is
 //     judged before the closing key does anything more. What the picker opens on
@@ -94,9 +94,10 @@ import (
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
 //     session, nor the snooze prompt, of one session or of several, which not every snooze
-//     asks. Nor does a kill prompt drawn again: y on one that called a session asleep
-//     kills nothing where that runs since, and has it ask again, of things as they are,
-//     saying which woke. Only time ends that. It is no rest: it neither begins nor ends
+//     asks. Nor do the themes, come up as the picker opens with none saved for the mode
+//     the terminal is in. Nor does a kill prompt drawn again: y on one that called a
+//     session asleep kills nothing where that runs since, and has it ask again, of things
+//     as they are, saying which woke. Only time ends that. It is no rest: it neither begins nor ends
 //     one, and a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
@@ -163,6 +164,11 @@ import (
 //     user has moved the highlight or folded anything from there meanwhile. A highlighted
 //     session that goes for good leaves it on the next session below that is there still,
 //     or where there is none on the next line, or the last.
+//  23. The themes, over the list as it is, cover it as any card does (13), whichever way
+//     they came up. Their list goes by 15 and their arrows, and a tap, show the theme
+//     they go to. No key there does anything to the list under it, though that shows, nor
+//     does a tap on what shows beside the card. They come up by themselves only before
+//     the user has done anything, so over a list nobody has seen.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows

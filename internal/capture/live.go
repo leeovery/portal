@@ -78,7 +78,7 @@ type ScenarioModel struct {
 	size      tea.WindowSizeMsg
 	now       func() time.Time
 	// palettes are the themes a screen can be drawn in, the scenario's first,
-	// then the built-ins the theme panel previews; coloured is whether it's
+	// then the built-ins the themes card previews; coloured is whether it's
 	// drawn in colour.
 	palettes []theme.Theme
 	coloured bool
@@ -354,7 +354,7 @@ func (m ScenarioModel) capStyles(canvas color.Color) (capStyle, gapStyle lipglos
 }
 
 // showing is the theme the screen is drawn in, as its canvas says: the
-// scenario's, or the built-in the theme panel previews, whose canvas it is;
+// scenario's, or the built-in the themes card previews, whose canvas it is;
 // reporting false for a screen that paints none.
 func (m ScenarioModel) showing(canvas color.Color) (theme.Theme, bool) {
 	if canvas == nil || !m.coloured {

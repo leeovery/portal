@@ -62,50 +62,6 @@ func assertRepointed(t *testing.T, what, rendered, want, stale string) {
 	}
 }
 
-func TestRestylePath_RepointsListOwnedStyles(t *testing.T) {
-	before, after := probeThemeBefore(t), probeThemeAfter(t)
-	m := newRestylePanelProbeModel(t, before)
-	restyleTo(&m, after)
-	l := &m.themePanel.list
-
-	activeDot := l.Styles.ActivePaginationDot.String()
-	assertRepointed(t, "Styles.ActivePaginationDot foreground",
-		activeDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
-	assertRepointed(t, "Styles.ActivePaginationDot background",
-		activeDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-	inactiveDot := l.Styles.InactivePaginationDot.String()
-	assertRepointed(t, "Styles.InactivePaginationDot foreground",
-		inactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
-	assertRepointed(t, "Styles.InactivePaginationDot background",
-		inactiveDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-	// list.New snapshots the dot strings from the styles at construction,
-	// so re-pointing only the styles leaves the old theme's dots forever.
-	assertRepointed(t, "Paginator.ActiveDot",
-		l.Paginator.ActiveDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
-	assertRepointed(t, "Paginator.InactiveDot",
-		l.Paginator.InactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
-
-	// The paginator escalates to the arabic form whenever the dot row is
-	// wider than the list, so it must follow the swap like the dots.
-	arabic := l.Styles.ArabicPagination.Render("x")
-	assertRepointed(t, "Styles.ArabicPagination foreground",
-		arabic, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-	assertRepointed(t, "Styles.ArabicPagination background",
-		arabic, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-	noItems := l.Styles.NoItems.Render("x")
-	assertRepointed(t, "Styles.NoItems foreground",
-		noItems, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-	assertRepointed(t, "Styles.NoItems background",
-		noItems, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-	assertRepointed(t, "Styles.PaginationStyle",
-		l.Styles.PaginationStyle.Render("x"),
-		tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-}
-
 func TestRestylePath_RepointsTheSessionRows(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
 	m := newRestyleProbeModel(t, before)
@@ -128,36 +84,6 @@ func TestRestylePath_RepointsPreviewChrome(t *testing.T) {
 		tokenFgSeq(t, after.AccentMode), tokenFgSeq(t, before.AccentMode))
 }
 
-// Enough rows to paginate at the probe height: without the dot row on the
-// frame, the scan below finds nothing and passes vacuously.
-const restylePanelProbeRows = 20
-
-// Every union row carries `before`: opening applies the cursor row's theme, so
-// any other palette would repaint the model and the swap would not be a swap.
-func newRestylePanelProbeModel(t *testing.T, before theme.Theme) Model {
-	t.Helper()
-
-	rows := make([]theme.Row, 0, restylePanelProbeRows)
-	for i := range restylePanelProbeRows {
-		rows = append(rows, theme.Row{Slug: arrowSlug(i), Source: theme.SourceBuiltin, Theme: before})
-	}
-
-	m := populateRestyleProbe(t, Build(newArrowPanelDeps(t, rows, arrowSlug(0))))
-	m = pressThemeKey(t, m)
-	if !m.themePanel.open {
-		t.Fatal("probe setup: the panel did not open, so its list instance was never built")
-	}
-	if got := m.themePanel.list.Paginator.TotalPages; got < 2 {
-		t.Fatalf("probe setup: want a multi-page panel list, got TotalPages=%d", got)
-	}
-	if m.themeState.active != before {
-		t.Fatalf("probe setup: the open painted canvas %s, want the pre-swap %s", m.themeState.active.Canvas.Value, before.Canvas.Value)
-	}
-	_ = m.View()
-
-	return m
-}
-
 type restyledSurface struct {
 	name     string
 	rendered string
@@ -168,13 +94,16 @@ func restyledSurfaces(t *testing.T, m *Model) []restyledSurface {
 
 	return []restyledSurface{
 		{"sessions", m.viewSessionList()},
-		{"theme panel", renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless)},
+		{"themes card", strings.Join(m.themesView().rows, "\n")},
 	}
 }
 
-func TestRestylePath_NoStaleColourSurvivesOnAnyList(t *testing.T) {
+func TestRestylePath_NoStaleColourSurvives(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
-	m := newRestylePanelProbeModel(t, before)
+	m := newRestyleProbeModel(t, before)
+	m.themeState.source = themesIn(t, t.TempDir())
+	m.openThemes(themesCard{})
+	m.ApplyTheme(before)
 
 	for _, surface := range restyledSurfaces(t, &m) {
 		if !strings.Contains(surface.rendered, tokenBgSeq(t, before.Canvas)) {

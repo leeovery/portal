@@ -124,10 +124,10 @@ func (m *Model) placePreview() {
 	}
 }
 
-// listBusy is whether anything is under way on the list, or said over it until it is
-// answered.
+// listBusy is whether anything is under way on the list, drawn over it, or said there
+// until it is answered.
 func (m Model) listBusy() bool {
-	return m.sessionList.SettingFilter() || m.themePanel.open || m.burstPending || m.abortBannerText != ""
+	return m.sessionList.SettingFilter() || m.modal == modalThemes || m.burstPending || m.abortBannerText != ""
 }
 
 // togglePreview opens the preview on the session under the cursor, or closes it.

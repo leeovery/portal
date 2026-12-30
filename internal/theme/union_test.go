@@ -94,7 +94,7 @@ func TestUnion_BuiltinRowsCarryNoMarker(t *testing.T) {
 
 	_, union := assembler.Open(dir, theme.RawKeys{})
 
-	builtin := onlyRowWithSlug(t, union, theme.DefaultDarkSlug)
+	builtin := onlyRowWithSlug(t, union, theme.StarterDarkSlug)
 	dropIn := onlyRowWithSlug(t, union, "nord-lee")
 
 	if !builtin.Selectable() || !dropIn.Selectable() {
@@ -117,8 +117,8 @@ func TestUnion_BrokenBuiltinNeverBecomesASelectableBlankRow(t *testing.T) {
 		source  func(string) ([]byte, bool)
 		wantRow bool
 	}{
-		{name: "absent from the embedded set", source: withoutBuiltin(theme.DefaultDarkSlug)},
-		{name: "present and unparseable", source: corruptBuiltin(theme.DefaultDarkSlug), wantRow: true},
+		{name: "absent from the embedded set", source: withoutBuiltin(theme.StarterDarkSlug)},
+		{name: "present and unparseable", source: corruptBuiltin(theme.StarterDarkSlug), wantRow: true},
 	}
 
 	for _, tt := range tests {
@@ -128,10 +128,10 @@ func TestUnion_BrokenBuiltinNeverBecomesASelectableBlankRow(t *testing.T) {
 
 			_, union := theme.Assembler{Loader: loader}.Open(t.TempDir(), theme.RawKeys{})
 
-			rows := rowsWithSlug(union, theme.DefaultDarkSlug)
+			rows := rowsWithSlug(union, theme.StarterDarkSlug)
 			if !tt.wantRow {
 				if len(rows) != 0 {
-					t.Fatalf("slug %q has %d rows, want none — a built-in the binary cannot supply is absent, never a selectable blank: %+v", theme.DefaultDarkSlug, len(rows), rows)
+					t.Fatalf("slug %q has %d rows, want none — a built-in the binary cannot supply is absent, never a selectable blank: %+v", theme.StarterDarkSlug, len(rows), rows)
 				}
 				if got, want := union.Count, len(theme.BuiltinSlugs())-1; got != want {
 					t.Errorf("union count = %d, want %d — the remaining built-ins", got, want)
@@ -142,13 +142,13 @@ func TestUnion_BrokenBuiltinNeverBecomesASelectableBlankRow(t *testing.T) {
 				return
 			}
 			if len(rows) != 1 {
-				t.Fatalf("slug %q has %d rows, want exactly 1 — a built-in that is present and broken keeps its row: %v", theme.DefaultDarkSlug, len(rows), unionSlugs(union))
+				t.Fatalf("slug %q has %d rows, want exactly 1 — a built-in that is present and broken keeps its row: %v", theme.StarterDarkSlug, len(rows), unionSlugs(union))
 			}
 			if rows[0].Selectable() {
-				t.Errorf("row %q is selectable, want it carrying the rejection its bytes earned", theme.DefaultDarkSlug)
+				t.Errorf("row %q is selectable, want it carrying the rejection its bytes earned", theme.StarterDarkSlug)
 			}
 			if rows[0].Theme != (theme.Theme{}) {
-				t.Errorf("row %q carries the palette %+v alongside a rejection, want the zero one — a rejected row is never half-populated", theme.DefaultDarkSlug, rows[0].Theme)
+				t.Errorf("row %q carries the palette %+v alongside a rejection, want the zero one — a rejected row is never half-populated", theme.StarterDarkSlug, rows[0].Theme)
 			}
 			if union.Rejected != 1 {
 				t.Errorf("union rejected = %d, want 1 — the broken built-in's row", union.Rejected)
@@ -254,17 +254,17 @@ func TestUnion_IsAnOrdinaryValue(t *testing.T) {
 func TestUnion_PersistedBuiltinIsOneRow(t *testing.T) {
 	assembler := theme.Assembler{Loader: theme.NewSilentLoader()}
 
-	_, union := assembler.Open(t.TempDir(), theme.RawKeys{Theme: theme.DefaultDarkSlug})
+	_, union := assembler.Open(t.TempDir(), theme.RawKeys{Theme: theme.StarterDarkSlug})
 
-	rows := rowsWithSlug(union, theme.DefaultDarkSlug)
+	rows := rowsWithSlug(union, theme.StarterDarkSlug)
 	if len(rows) != 1 {
-		t.Fatalf("slug %q has %d rows, want exactly 1 — one slug is one row: %v", theme.DefaultDarkSlug, len(rows), unionSlugs(union))
+		t.Fatalf("slug %q has %d rows, want exactly 1 — one slug is one row: %v", theme.StarterDarkSlug, len(rows), unionSlugs(union))
 	}
 	if rows[0].Source != theme.SourceBuiltin {
-		t.Errorf("row %q source = %v, want %v — the persisted slug IS the built-in's row", theme.DefaultDarkSlug, rows[0].Source, theme.SourceBuiltin)
+		t.Errorf("row %q source = %v, want %v — the persisted slug IS the built-in's row", theme.StarterDarkSlug, rows[0].Source, theme.SourceBuiltin)
 	}
 	if !rows[0].Selectable() {
-		t.Errorf("row %q carries the rejection %v, want it selectable", theme.DefaultDarkSlug, rows[0].Rejection)
+		t.Errorf("row %q carries the rejection %v, want it selectable", theme.StarterDarkSlug, rows[0].Rejection)
 	}
 	if persisted := persistedRows(union); len(persisted) != 0 {
 		t.Errorf("union carries %d persisted rows, want none — a resolving slug mints no `not found` twin: %+v", len(persisted), persisted)
@@ -375,7 +375,7 @@ func TestUnion_BothSlotsSameMissingSlugIsOneRow(t *testing.T) {
 	}{
 		{name: "both slots name the same missing slug", keys: theme.RawKeys{Light: "ghost", Dark: "ghost"}, want: []string{"ghost"}},
 		{name: "each slot names its own missing slug", keys: theme.RawKeys{Light: "phantom", Dark: "ghost"}, want: []string{"ghost", "phantom"}},
-		{name: "an unset slot holds the shipped default", keys: theme.RawKeys{Dark: "ghost"}, want: []string{"ghost"}},
+		{name: "an unset slot holds the starter", keys: theme.RawKeys{Dark: "ghost"}, want: []string{"ghost"}},
 		{name: "both slots name the same illegal string", keys: theme.RawKeys{Light: "../evil", Dark: "../evil"}, want: []string{"../evil"}},
 	}
 

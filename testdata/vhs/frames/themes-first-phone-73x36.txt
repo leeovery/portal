@@ -1,0 +1,36 @@
+
+  P O R T A L ▌   all  by state  by group  most recent
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+             ╭────────────────────────────────────────────╮
+    ▼ ASKING │  Pick your theme                           │
+    ? lumen-s│  One for dark and one for light.           │        4h
+    ? orchard├────────────────────────────────────────────┤       10m
+    ? quill-U│                                            │       14h
+             │   Dark                                     │
+    ▼ WAITING│   catppuccin-mocha                         │
+    ← lumen w│   github-dark                              │        1h
+    ← relay-v│   gitlab-dark-grey                         │        7h
+             │   gruvbox-dark                             │
+    ▼ WORKING│   horizon                                  │
+    ⠋ atelier│   nord                                     │        2h
+    ⠋ loom-p8│   nord-wave                                │       11h
+    ⠋ orchard│   rose-pine                                │        3m
+             │   tokyo-night                              │
+    ▼ IDLE  2│                                            │
+    · kiln-aw│   Light                                    │        5h
+    · kiln-re│   catppuccin-latte                         │       31m
+             │   github-light                             │
+    ▼ SHELL  │   gitlab-light                             │
+    $ relayx-│   gruvbox-light                            │        9h
+    $ tessera│   nord-light                               │        1h
+             │   paper-lantern                            │
+             │   rose-pine-dawn                           │
+             │   tokyo-night-day                          │
+             │                                            │
+             ├────────────────────────────────────────────┤
+             │  ⏎ use for dark   ↑↓ move   esc done       │
+             ╰────────────────────────────────────────────╯
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · …    ? help

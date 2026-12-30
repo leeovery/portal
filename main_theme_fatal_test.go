@@ -12,7 +12,7 @@ func TestRun_ThemeFatalPrintsOnePinnedLine(t *testing.T) {
 	// internal/theme's format string, so the two must agree.
 	const want = "built-in theme tokyo-night is missing or invalid — this binary is broken\n"
 
-	buf := withSeams(t, func() error { return theme.BrokenBuiltinError(theme.DefaultDarkSlug) })
+	buf := withSeams(t, func() error { return theme.BrokenBuiltinError(theme.StarterDarkSlug) })
 
 	code := run()
 

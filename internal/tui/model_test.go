@@ -21,12 +21,12 @@ import (
 // highlighted is what m drew as text, its highlighted row begun with a bar.
 func highlighted(t *testing.T, m tea.Model) string {
 	t.Helper()
-	return themetest.HighlightText(m.View().Content, themetest.DefaultDark(t))
+	return themetest.HighlightText(m.View().Content, themetest.StarterDark(t))
 }
 
 func editFieldFocused(t *testing.T, view, label string) bool {
 	t.Helper()
-	probe := lipgloss.NewStyle().Foreground(themetest.DefaultDark(t).AccentPrimary.Color()).Render("x")
+	probe := lipgloss.NewStyle().Foreground(themetest.StarterDark(t).AccentPrimary.Color()).Render("x")
 	start := strings.IndexByte(probe, '[')
 	end := strings.IndexByte(probe, 'm')
 	if start < 0 || end <= start {

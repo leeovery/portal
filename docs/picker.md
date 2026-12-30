@@ -15,7 +15,7 @@ This page covers the TUI that `x` opens: its keys, its list and orders, what eac
 - [Multi-select and new windows](#multi-select-and-new-windows)
 - [Themes](#themes)
 
-The TUI is one page: the list of your sessions. A scrollback preview opens beside it, and cards open over it to start a session, edit a project or see your groups. It paints its own canvas in the colours of the active theme. Inside a session, the list leaves out the one you're in, and names it at the top right, as `current: tidy the shell setup`.
+The TUI is one page: the list of your sessions. A scrollback preview opens beside it, and cards open over it to start a session, edit a project, see your groups or pick your themes. It paints its own canvas in the colours of the active theme. Inside a session, the list leaves out the one you're in, and names it at the top right, as `current: tidy the shell setup`.
 
 ## Keys
 
@@ -58,7 +58,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A session | Opens it, as `Enter` would. In [multi-select](#multi-select-and-new-windows) it picks the row, as `m` would |
 | A folder in the [new-session card](#starting-a-session) | Starts a session there |
 | An agent in the [list of them](#starting-an-agent) | Starts it |
-| A group in the [groups card](#the-groups-card) | Highlights it |
+| A group in the [groups card](#the-groups-card), or a theme in the [theme picker](#themes) | Highlights it |
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
 | A heading in the list | [Folds or opens](#headings) it, as `Enter` or `Space` would |
@@ -398,4 +398,6 @@ Opening a single session with `Enter`, picked or not, still works, since that ta
 
 ## Themes
 
-Press `t` for the theme picker. [Themes](theming.md) has its keys, says how light and dark are chosen, and covers writing your own.
+Press `t` for the theme picker, a card over the middle of the list. The list behind it is drawn in each theme as you reach it. [Themes](theming.md#choosing-a-theme) says how to pick one for dark and one for light, and covers writing your own.
+
+The card opens by itself as a picker starts, while you've no theme picked for the mode your terminal is in.

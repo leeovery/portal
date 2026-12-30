@@ -5,16 +5,7 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-const (
-	selectorBar = "▌"
-	// Fixed 2-cell column (glyph + trailing cell); a row without the bar renders
-	// two blank cells, so what follows always starts at the same left edge.
-	leftBarColumnWidth = 2
-)
-
-// nameBase is a name's weight wherever a page or a panel lists some: attributes
-// alone, for rowTokenStyle to ink.
-var nameBase = lipgloss.NewStyle().Bold(true)
+const selectorBar = "▌"
 
 func rowBgStyle(th theme.Theme, selected, colourless bool) lipgloss.Style {
 	if colourless {
@@ -42,8 +33,6 @@ func rowTokenStyle(base lipgloss.Style, fg theme.Token, th theme.Theme, selected
 func hasBar(selected, colourless, faintTint bool) bool {
 	return selected && (colourless || faintTint)
 }
-
-func padTo(s string, n int) string { return s + spaces(n-lipgloss.Width(s)) }
 
 func spaces(n int) string {
 	if n <= 0 {

@@ -49,7 +49,7 @@ func TestWhereATintTellsTheHighlightedRow(t *testing.T) {
 }
 
 func TestAFaintTintTellsNothingInFullColour(t *testing.T) {
-	th := themetest.DefaultDark(t)
+	th := themetest.StarterDark(t)
 	th.BgSelection.Value = "#0D0E17" // 1.02 against the canvas.
 	if th.TintTells(colorprofile.TrueColor) {
 		t.Error("TintTells() = true, want false")

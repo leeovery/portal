@@ -143,7 +143,7 @@ func (m Model) failureOnScreen() bool {
 	if m.modal == modalSignpost {
 		return m.signpostNote().text == said
 	}
-	if m.modal != modalNone || m.themePanel.open || m.activePage != PageSessions {
+	if m.modal != modalNone || m.activePage != PageSessions {
 		return false
 	}
 	claim := m.activeNoticeBand

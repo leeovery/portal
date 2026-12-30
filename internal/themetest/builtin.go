@@ -23,12 +23,12 @@ func Builtin(t *testing.T, slug string) theme.Theme {
 	return loaded.Theme
 }
 
-func DefaultDark(t *testing.T) theme.Theme {
+func StarterDark(t *testing.T) theme.Theme {
 	t.Helper()
-	return Builtin(t, theme.DefaultDarkSlug)
+	return Builtin(t, theme.StarterDarkSlug)
 }
 
-func DefaultLight(t *testing.T) theme.Theme {
+func StarterLight(t *testing.T) theme.Theme {
 	t.Helper()
-	return Builtin(t, theme.DefaultLightSlug)
+	return Builtin(t, theme.StarterLightSlug)
 }

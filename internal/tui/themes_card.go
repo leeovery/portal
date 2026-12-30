@@ -1,0 +1,208 @@
+package tui
+
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/theme"
+)
+
+// themesCard is the card of the themes, over the page as it is: the highlight previews
+// each on the whole screen. Every way out of it goes back to what is set.
+type themesCard struct {
+	list cardList
+	note cardNote
+	// title is empty for the card's own, and why what it says of its coming up by
+	// itself, empty where t opened it.
+	title, why string
+	// pressed is that Return has been, on a theme.
+	pressed bool
+	// enumeration is the themes directory as it was read when the card opened, so a
+	// preview reads nothing, and union every theme there is by that.
+	enumeration theme.Enumeration
+	union       theme.Union
+}
+
+// themeLine is a line of the card: a heading, a theme, or neither, a blank.
+type themeLine struct {
+	heading string
+	theme   *theme.Row
+}
+
+// key is empty for what the highlight can't rest on, a theme Portal can't use among it.
+func (l themeLine) key() string {
+	if l.theme == nil || !l.theme.Selectable() {
+		return ""
+	}
+	return l.theme.Identity()
+}
+
+const (
+	darkHeading  = "Dark"
+	lightHeading = "Light"
+)
+
+// lines are the themes under the mode each suits, each by name, and last those Portal
+// can't use.
+func (c themesCard) lines() []themeLine {
+	var dark, light, unusable []themeLine
+	for i := range c.union.Rows {
+		row := &c.union.Rows[i]
+		switch line := (themeLine{theme: row}); {
+		case !row.Selectable():
+			unusable = append(unusable, line)
+		case row.Theme.Mode() == theme.MemberLight:
+			light = append(light, line)
+		default:
+			dark = append(dark, line)
+		}
+	}
+	return parted(under(darkHeading, dark), under(lightHeading, light), unusable)
+}
+
+// under is lines with heading over them, nothing where there are none.
+func under(heading string, lines []themeLine) []themeLine {
+	if len(lines) == 0 {
+		return nil
+	}
+	return append([]themeLine{{heading: heading}}, lines...)
+}
+
+// parted is parts one after another, a blank between each two that hold any.
+func parted(parts ...[]themeLine) []themeLine {
+	var lines []themeLine
+	for _, part := range parts {
+		if len(lines) > 0 && len(part) > 0 {
+			lines = append(lines, themeLine{})
+		}
+		lines = append(lines, part...)
+	}
+	return lines
+}
+
+func themeKeys(lines []themeLine) []string {
+	keys := make([]string, len(lines))
+	for i, l := range lines {
+		keys[i] = l.key()
+	}
+	return keys
+}
+
+// highlighted is the theme the highlight is on, false for none.
+func (c themesCard) highlighted() (theme.Row, bool) {
+	lines := c.lines()
+	i := c.list.row(themeKeys(lines))
+	if i < 0 {
+		return theme.Row{}, false
+	}
+	return *lines[i].theme, true
+}
+
+// handleThemesKey opens the card. Under NO_COLOR there is nothing for it to preview, and
+// a theme set would show nowhere.
+func (m Model) handleThemesKey() (tea.Model, tea.Cmd) {
+	switch {
+	case m.colourless:
+		cmd := m.setFlash(themesNoColourFlash)
+		return m, cmd
+	case m.themeState.source != nil:
+		m.openThemes(themesCard{})
+	}
+	return m, nil
+}
+
+// openThemes opens c on the theme in force, as its file is now: the directory is read
+// each time, so an edit shows without a restart.
+func (m *Model) openThemes(c themesCard) {
+	c.enumeration, c.union = m.themeState.source.Open(m.themeState.keys)
+	c.list.ask()
+	c.list.at = m.applyInForceTheme(c.enumeration)
+	m.themes = c
+	m.openCard(modalThemes)
+}
+
+func (m *Model) settleThemes(msg tea.Msg) tea.Cmd {
+	m.settleList(&m.themes.list, themeKeys(m.themes.lines()), true, m.themesView, msg)
+	return nil
+}
+
+func (m Model) updateThemes(msg tea.Msg) (tea.Model, tea.Cmd) {
+	pressed, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return m, nil
+	}
+	m.themes.note = cardNote{}
+	if by, moves := moveOf(pressed); moves {
+		m.themes.list.step(themeKeys(m.themes.lines()), by, m.clock())
+		m.previewTheme()
+		return m, nil
+	}
+	if keyIsCode(pressed, tea.KeyEscape) {
+		return m.leaveThemes()
+	}
+	row, ok := m.themes.highlighted()
+	if !ok || m.themes.list.rests(m.clock()) {
+		return m, nil
+	}
+	if keyIsCode(pressed, tea.KeyEnter) {
+		m.setTheme(row)
+	}
+	return m, nil
+}
+
+func (m Model) leaveThemes() (tea.Model, tea.Cmd) {
+	m.keepStarters()
+	closed := m.closeCard()
+	return m, tea.Batch(closed, m.reportUnsaved())
+}
+
+// clearThemes goes back to what is set, worked out afresh rather than kept from when the
+// card opened: a theme may have been set since, or its file broken.
+func (m *Model) clearThemes() {
+	m.applyInForceTheme(m.themes.enumeration)
+	m.themes = themesCard{}
+}
+
+// tapTheme is a tap on a theme, which highlights it: a tap on a row sets none.
+func (m Model) tapTheme() (tea.Model, tea.Cmd) {
+	m.themes.note = cardNote{}
+	m.previewTheme()
+	return m, nil
+}
+
+// previewTheme draws the screen in the theme highlighted. The terminal's own background
+// follows by itself: View names it, and Bubble Tea sends what changes.
+func (m *Model) previewTheme() {
+	if row, ok := m.themes.highlighted(); ok && row.Theme != m.themeState.active {
+		m.ApplyTheme(row.Theme)
+	}
+}
+
+// applyInForceTheme applies the theme set for the mode in, returning its slug. It reads
+// e, never the disk, which may say other than the rows on screen. A broken built-in
+// leaves the screen as it is rather than end Portal.
+func (m *Model) applyInForceTheme(e theme.Enumeration) string {
+	resolution, err := m.themeState.source.Resolve(e, m.themeState.keys)
+	if err != nil {
+		return ""
+	}
+	inForce, ok := inForceSlot(resolution, m.themeState.inForceMode())
+	if !ok {
+		return ""
+	}
+	if inForce.Theme != m.themeState.active {
+		m.ApplyTheme(inForce.Theme)
+	}
+	return inForce.Resolved
+}
+
+// inForceSlot is r's slot for mode, false where it has none.
+func inForceSlot(r theme.Resolution, mode theme.Member) (theme.SlotResolution, bool) {
+	i := slices.IndexFunc(r.Slots, func(s theme.SlotResolution) bool {
+		return s.Slot == theme.SlotConstant || s.Slot == mode.Slot()
+	})
+	if i < 0 {
+		return theme.SlotResolution{}, false
+	}
+	return r.Slots[i], true
+}

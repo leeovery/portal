@@ -21,7 +21,7 @@ func drawnIn(t *testing.T, m Model, profile colorprofile.Profile) Model {
 }
 
 // Where a theme's tint is too faint as the terminal draws it, the highlighted row has its
-// bar beside the tint, before its box in a pick, in the list, a card and the theme panel.
+// bar beside the tint, before its box in a pick, in the list and a card.
 func TestTheHighlightedRowHasItsBarWhereItsTintIsFaint(t *testing.T) {
 	// textRow is the text of m's row that has text, as it is drawn.
 	textRow := func(t *testing.T, m Model, text string) string {
@@ -69,24 +69,22 @@ func TestTheHighlightedRowHasItsBarWhereItsTintIsFaint(t *testing.T) {
 		})
 	}
 
-	t.Run("a theme in the panel, which changes under it", func(t *testing.T) {
-		m := drawnIn(t, newChromePanelModel(t), colorprofile.ANSI256)
+	t.Run("a theme in the card, which changes under it", func(t *testing.T) {
+		m := drawnIn(t, themeStage{keys: theme.RawKeys{Theme: "nord"}}.open(t).Model, colorprofile.ANSI256)
+		m, _ = pressKeys(m, press('t'))
 		faint, clear := themetest.Builtin(t, "tokyo-night"), themetest.Builtin(t, "horizon")
-		cursor := func(m Model) string {
-			row := themePanelLines(renderRecomputePanel(m))[panelHeaderRowsOf(m)+m.themePanel.list.Index()]
-			return strings.TrimPrefix(row, themePanelContentPrefix())
-		}
+		barred := func(m Model) bool { return strings.Contains(textRow(t, m, "nord "), selectorBar+" nord ") }
 		for _, tt := range []struct {
 			th   theme.Theme
 			want bool
 		}{{faint, true}, {clear, false}, {faint, true}} {
 			m.ApplyTheme(tt.th)
-			if got := strings.HasPrefix(cursor(m), selectorBar+" "); got != tt.want {
-				t.Errorf("the panel's row %q has its bar %v, want %v", cursor(m), got, tt.want)
+			if got := barred(m); got != tt.want {
+				t.Errorf("the card's row %q has its bar %v, want %v", textRow(t, m, "nord "), got, tt.want)
 			}
 		}
-		if m = drawnIn(t, m, colorprofile.TrueColor); strings.Contains(cursor(m), selectorBar) {
-			t.Errorf("told since of full colour, the panel's row is %q, want no bar", cursor(m))
+		if m = drawnIn(t, m, colorprofile.TrueColor); barred(m) {
+			t.Errorf("told since of full colour, the card's row is %q, want no bar", textRow(t, m, "nord "))
 		}
 	})
 }

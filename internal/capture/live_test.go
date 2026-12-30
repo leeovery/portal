@@ -182,20 +182,21 @@ func TestKeycapsAreDrawnInTheThemeShown(t *testing.T) {
 	})
 }
 
-// As the theme panel previews a built-in, the keycaps are drawn in it, the
+// As the themes card previews a built-in, the keycaps are drawn in it, the
 // theme whose canvas is on screen, not the theme the scenario started in.
-func TestKeycapsFollowTheCanvasThePanelPreviews(t *testing.T) {
-	previewed, tokyo := themeNamed(t, "nord-wave"), framesTheme(t)
+func TestKeycapsFollowTheCanvasTheCardPreviews(t *testing.T) {
+	name := builtinFrom(FramesThemeSlug, -3)
+	previewed, tokyo := themeNamed(t, name), framesTheme(t)
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "themes"), harnessSize)
 		p.press(offset(1), keyRune('t'))
 		p.press(offset(2), keyUp, keyUp, keyUp)
-		if slug := canvasSlug(t, p.drawn); slug != "nord-wave" {
-			t.Fatalf("three rows up the panel, the screen is drawn in %s, want nord-wave previewed", slug)
+		if slug := canvasSlug(t, p.drawn); slug != name {
+			t.Fatalf("three rows up the card, the screen is drawn in %s, want %s previewed", slug, name)
 		}
 		caps := p.rows()[0]
 		if !strings.Contains(caps, sgr(48, previewed.AccentKey)) || !strings.Contains(caps, sgr(38, previewed.Canvas)) || strings.Contains(caps, sgr(48, tokyo.AccentKey)) {
-			t.Errorf("the keycaps are drawn %q, want them in nord-wave's accent.key and canvas, the theme previewed", caps)
+			t.Errorf("the keycaps are drawn %q, want them in %s's accent.key and canvas, the theme previewed", caps, name)
 		}
 	})
 }

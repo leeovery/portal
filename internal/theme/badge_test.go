@@ -1,238 +1,44 @@
 package theme_test
 
 import (
-	"go/ast"
 	"maps"
 	"testing"
 
-	"github.com/leeovery/portal/internal/sourceguardtest"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 )
 
-func TestBadges_ConstantIsBareDot(t *testing.T) {
-	slots := []theme.SlotResolution{{Slot: theme.SlotConstant, Requested: "nord", Resolved: "nord"}}
-
-	badges := theme.Badges(slots)
-
-	want := map[string]theme.Badge{"nord": theme.BadgeConstant}
-	if !maps.Equal(badges, want) {
-		t.Fatalf("Badges(a constant) = %v, want %v", badgeNames(badges), badgeNames(want))
+func TestBadges_AreOfTheKeysInForceAlone(t *testing.T) {
+	for name, tt := range map[string]struct {
+		keys theme.RawKeys
+		want map[string]theme.Badge
+	}{
+		"one fixed":                   {theme.RawKeys{Theme: "nord"}, map[string]theme.Badge{"nord": theme.BadgeConstant}},
+		"one fixed over a pair":       {theme.RawKeys{Theme: "nord", Light: "solar", Dark: "gruv"}, map[string]theme.Badge{"nord": theme.BadgeConstant}},
+		"a pair":                      {theme.RawKeys{Light: "solar", Dark: "nord"}, map[string]theme.Badge{"solar": theme.BadgeLight, "nord": theme.BadgeDark}},
+		"one slug in both halves":     {theme.RawKeys{Light: "nord", Dark: "nord"}, map[string]theme.Badge{"nord": theme.BadgeBoth}},
+		"half a pair, no starter":     {theme.RawKeys{Dark: "nord"}, map[string]theme.Badge{"nord": theme.BadgeDark}},
+		"nothing set, no starters":    {theme.RawKeys{}, map[string]theme.Badge{}},
+		"a value that yields no slug": {theme.RawKeys{Light: "../evil", Dark: "nord"}, map[string]theme.Badge{"../evil": theme.BadgeLight, "nord": theme.BadgeDark}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := theme.Badges(tt.keys); got == nil || !maps.Equal(got, tt.want) {
+				t.Errorf("Badges(%+v) = %v, want %v", tt.keys, badgeNames(got), badgeNames(tt.want))
+			}
+		})
 	}
 }
 
-func TestBadges_PairBadgesLightAndDark(t *testing.T) {
-	slots := []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: "tokyo-night-day", Resolved: "tokyo-night-day"},
-		{Slot: theme.SlotDark, Requested: "nord", Resolved: "nord"},
-	}
-
-	badges := theme.Badges(slots)
-
-	want := map[string]theme.Badge{"tokyo-night-day": theme.BadgeLight, "nord": theme.BadgeDark}
-	if !maps.Equal(badges, want) {
-		t.Errorf("Badges(a pair) = %v, want %v", badgeNames(badges), badgeNames(want))
-	}
-}
-
-func TestBadges_SameSlugInBothSlotsIsBoth(t *testing.T) {
-	slots := []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: "nord", Resolved: "nord"},
-		{Slot: theme.SlotDark, Requested: "nord", Resolved: "nord"},
-	}
-
-	badges := theme.Badges(slots)
-
-	if len(badges) != 1 {
-		t.Fatalf("Badges(both slots on one slug) = %v, want a single entry", badgeNames(badges))
-	}
-	if got, want := badges["nord"], theme.BadgeBoth; got != want {
-		t.Errorf("badge on %q = %s, want %s", "nord", badgeName(got), badgeName(want))
-	}
-}
-
-func TestBadges_FallbackDoesNotMoveTheBadge(t *testing.T) {
-	slots := []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: theme.DefaultLightSlug, Resolved: theme.DefaultLightSlug},
-		{Slot: theme.SlotDark, Requested: "gone-dark", Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonNotFound},
-	}
-
-	badges := theme.Badges(slots)
-
-	want := map[string]theme.Badge{theme.DefaultLightSlug: theme.BadgeLight, "gone-dark": theme.BadgeDark}
-	if !maps.Equal(badges, want) {
-		t.Errorf("Badges(a fallen-back dark slot) = %v, want %v", badgeNames(badges), badgeNames(want))
-	}
-	if badge, ok := badges[theme.DefaultDarkSlug]; ok {
-		t.Errorf("the fallback %q carries %s, want no badge — the marker means what is SET, and nobody set the fallback", theme.DefaultDarkSlug, badgeName(badge))
-	}
-}
-
-func TestBadges_UnsetSlotBadgesShippedDefault(t *testing.T) {
-	requireDistinctDefaults(t)
-	setting, _ := theme.ResolveSetting(theme.RawKeys{})
-
-	resolution, err := nominationLoader().ResolveNomination(setting, t.TempDir())
-	if err != nil {
-		t.Fatalf("ResolveNomination(the shipped pair) = %v", err)
-	}
-	badges := theme.Badges(resolution.Slots)
-
-	want := map[string]theme.Badge{theme.DefaultLightSlug: theme.BadgeLight, theme.DefaultDarkSlug: theme.BadgeDark}
-	if !maps.Equal(badges, want) {
-		t.Errorf("Badges(a virgin install) = %v, want %v — both shipped defaults badge their own row", badgeNames(badges), badgeNames(want))
-	}
-}
-
+// The row of a value that yields no slug and its badge derive from the value by two paths,
+// which must meet.
 func TestBadges_CharsetRejectedValueKeepsItsBadge(t *testing.T) {
 	const illegal = "../evil"
-	loader := nominationLoader()
-	setting, keys := theme.ResolveSetting(theme.RawKeys{Theme: illegal})
+	keys := theme.RawKeys{Theme: illegal}
+	_, union := theme.Assembler{Loader: nominationLoader()}.Open(t.TempDir(), keys)
 
-	_, union := theme.Assembler{Loader: loader}.Open(t.TempDir(), keys)
-	resolution, err := loader.ResolveNomination(setting, t.TempDir())
-	if err != nil {
-		t.Fatalf("ResolveNomination(a charset-rejected constant) = %v", err)
+	if row := onlyPersistedRow(t, union); theme.Badges(keys)[row.BadgeKey()] != theme.BadgeConstant {
+		t.Errorf("the row's key %q has no badge in %v", row.BadgeKey(), badgeNames(theme.Badges(keys)))
 	}
-	badges := theme.Badges(resolution.Slots)
-
-	if want := (map[string]theme.Badge{illegal: theme.BadgeConstant}); !maps.Equal(badges, want) {
-		t.Fatalf("Badges = %v, want %v — the badge sits on the raw value", badgeNames(badges), badgeNames(want))
-	}
-
-	row := onlyPersistedRow(t, union)
-	if got, want := row.BadgeKey(), illegal; got != want {
-		t.Fatalf("the charset-rejected row's BadgeKey() = %q, want %q", got, want)
-	}
-	if badges[row.BadgeKey()] != theme.BadgeConstant {
-		t.Errorf("the charset-rejected row carries %s, want %s — the row and its badge derive from one value by two paths and must meet", badgeName(badges[row.BadgeKey()]), badgeName(theme.BadgeConstant))
-	}
-}
-
-func TestBadges_KeyedOnRequestedNotResolved(t *testing.T) {
-	tests := []struct {
-		name  string
-		slots []theme.SlotResolution
-		want  map[string]theme.Badge
-	}{
-		{
-			name: "a constant that fell back",
-			slots: []theme.SlotResolution{
-				{Slot: theme.SlotConstant, Requested: "gone", Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonNotFound},
-			},
-			want: map[string]theme.Badge{"gone": theme.BadgeConstant},
-		},
-		{
-			name: "both slots fell back",
-			slots: []theme.SlotResolution{
-				{Slot: theme.SlotLight, Requested: "gone-light", Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonNotFound},
-				{Slot: theme.SlotDark, Requested: "gone-dark", Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonBadColour},
-			},
-			want: map[string]theme.Badge{"gone-light": theme.BadgeLight, "gone-dark": theme.BadgeDark},
-		},
-		{
-			name: "both slots fell back from the same slug",
-			slots: []theme.SlotResolution{
-				{Slot: theme.SlotLight, Requested: "gone", Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonNotFound},
-				{Slot: theme.SlotDark, Requested: "gone", Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonNotFound},
-			},
-			want: map[string]theme.Badge{"gone": theme.BadgeBoth},
-		},
-		{
-			name: "a charset-rejected slot beside a loadable one",
-			slots: []theme.SlotResolution{
-				{Slot: theme.SlotLight, Requested: "../evil", Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonBadName},
-				{Slot: theme.SlotDark, Requested: "nord", Resolved: "nord"},
-			},
-			want: map[string]theme.Badge{"../evil": theme.BadgeLight, "nord": theme.BadgeDark},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			badges := theme.Badges(tt.slots)
-
-			if !maps.Equal(badges, tt.want) {
-				t.Errorf("Badges = %v, want %v", badgeNames(badges), badgeNames(tt.want))
-			}
-			for _, slot := range tt.slots {
-				if slot.Resolved == slot.Requested {
-					continue
-				}
-				if badge, ok := badges[slot.Resolved]; ok {
-					t.Errorf("what %v resolved TO (%q) carries %s, want the badge on what it asked FOR (%q)", slot.Slot, slot.Resolved, badgeName(badge), slot.Requested)
-				}
-			}
-		})
-	}
-}
-
-func TestBadges_PureAndTotal(t *testing.T) {
-	t.Run("no input shape panics", func(t *testing.T) {
-		tests := []struct {
-			name  string
-			slots []theme.SlotResolution
-			want  map[string]theme.Badge
-		}{
-			{name: "a nil slice", slots: nil, want: map[string]theme.Badge{}},
-			{name: "an empty slice", slots: []theme.SlotResolution{}, want: map[string]theme.Badge{}},
-			{
-				name:  "a lone light slot",
-				slots: []theme.SlotResolution{{Slot: theme.SlotLight, Requested: "nord"}},
-				want:  map[string]theme.Badge{"nord": theme.BadgeLight},
-			},
-			{
-				name: "a constant mixed with a slot",
-				slots: []theme.SlotResolution{
-					{Slot: theme.SlotConstant, Requested: "nord"},
-					{Slot: theme.SlotDark, Requested: "tokyo-night"},
-				},
-				want: map[string]theme.Badge{"tokyo-night": theme.BadgeDark},
-			},
-		}
-
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				badges := theme.Badges(tt.slots)
-
-				if badges == nil {
-					t.Fatal("Badges = nil, want an empty map — a nil map is a second shape of nothing")
-				}
-				if !maps.Equal(badges, tt.want) {
-					t.Errorf("Badges = %v, want %v — a slice mixing the two setting states is a programming error, never both forms at once", badgeNames(badges), badgeNames(tt.want))
-				}
-			})
-		}
-	})
-
-	t.Run("repeat calls answer identically", func(t *testing.T) {
-		slots := []theme.SlotResolution{
-			{Slot: theme.SlotLight, Requested: "gone", Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonNotFound},
-			{Slot: theme.SlotDark, Requested: "nord", Resolved: "nord"},
-		}
-
-		first := theme.Badges(slots)
-		second := theme.Badges(slots)
-
-		if !maps.Equal(first, second) {
-			t.Errorf("Badges answered %v then %v for one input, want them identical", badgeNames(first), badgeNames(second))
-		}
-	})
-
-	t.Run("the derivation reads no palette", func(t *testing.T) {
-		source := sourceguardtest.PackageSource(t, ".", "badge.go")
-
-		ast.Inspect(source.File, func(n ast.Node) bool {
-			sel, ok := n.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if sel.Sel.Name == "Theme" {
-				t.Errorf("%s:%d reads a .Theme — a badge is a fact about a SLUG, and no palette, canvas or colour value may reach this derivation", source.Path, source.Fset.Position(sel.Pos()).Line)
-			}
-			return true
-		})
-	})
 }
 
 func TestBadgeKey_MatchesRowIdentity(t *testing.T) {
@@ -243,8 +49,8 @@ func TestBadgeKey_MatchesRowIdentity(t *testing.T) {
 	}{
 		{
 			name: "a built-in",
-			row:  theme.Row{Slug: theme.DefaultDarkSlug, Source: theme.SourceBuiltin},
-			want: theme.DefaultDarkSlug,
+			row:  theme.Row{Slug: theme.StarterDarkSlug, Source: theme.SourceBuiltin},
+			want: theme.StarterDarkSlug,
 		},
 		{
 			name: "a valid drop-in file",
@@ -304,14 +110,9 @@ func TestBadgeKey_ReservedNameRowHasNone(t *testing.T) {
 		dir := t.TempDir()
 		themetest.Write(t, dir, "nord.theme", themetest.Lines())
 		loader := nominationLoader()
-		setting, _ := theme.ResolveSetting(theme.RawKeys{Theme: "nord"})
 
 		_, union := theme.Assembler{Loader: loader}.Open(dir, theme.RawKeys{Theme: "nord"})
-		resolution, err := loader.ResolveNomination(setting, dir)
-		if err != nil {
-			t.Fatalf("ResolveNomination(a constant %q) = %v", "nord", err)
-		}
-		badges := theme.Badges(resolution.Slots)
+		badges := theme.Badges(theme.RawKeys{Theme: "nord"})
 
 		var badged []theme.Row
 		for _, row := range union.Rows {

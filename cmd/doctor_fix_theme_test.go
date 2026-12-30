@@ -145,7 +145,7 @@ func TestDoctorFix_AdvisoryOnlyExitsZero(t *testing.T) {
 	requireBothReportsEndWith(t, out, ""+
 		"  ⚠ theme a-missing: missing tokens — missing text.primary\n"+
 		"  ⚠ theme b-colour: bad colour — canvas = blue\n"+
-		"  ⚠ theme gone does not resolve: not found\n"+
+		"  ⚠ theme gone (fixed) does not resolve: not found\n"+
 		"  11 checks passed · 3 advisories")
 }
 
@@ -328,7 +328,7 @@ func TestDoctorFix_RemainsBootstrapExempt(t *testing.T) {
 		}
 		requireBothReportsEndWith(t, outBuf.String(), ""+
 			"  ⚠ theme a-missing: missing tokens — missing text.primary\n"+
-			"  ⚠ theme gone does not resolve: not found\n"+
+			"  ⚠ theme gone (fixed) does not resolve: not found\n"+
 			"  11 checks passed · 2 advisories")
 	})
 

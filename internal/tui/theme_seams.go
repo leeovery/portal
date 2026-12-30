@@ -2,8 +2,8 @@ package tui
 
 import "github.com/leeovery/portal/internal/theme"
 
-// Every method takes the raw persisted keys — the tiebreak and shipped-default
-// substitution belong to internal/theme, so this package never emits the `theme`
+// Every method takes the raw persisted keys — the tiebreak and the
+// starter's substitution belong to internal/theme, so this package never emits the `theme`
 // log component. Open performs the one directory read; the others must not — a
 // further parse of the same slug could disagree with the row on screen. LoadSlot
 // resolves the named slot and

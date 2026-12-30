@@ -12,8 +12,6 @@ type keymapEntry struct {
 	// OfSession is that the key is for the session under the cursor, so on any other
 	// line it is of no use.
 	OfSession bool
-	// Core has the theme panel's footer name the key.
-	Core bool
 	// Attention has the list's footer draw the key in the accent of what wants the user.
 	Attention   bool
 	Destructive bool
@@ -62,23 +60,10 @@ func sessionsKeymap() []keymapEntry {
 		{Key: killKey, Action: "kill", HelpAction: "Kill session", OfSession: true, Destructive: true},
 		{Key: "e", Action: "edit project", HelpAction: "Set project name, aliases, group", OfSession: true},
 		{Key: "m", Action: "multi", HelpAction: "Multi-select mode", OfSession: true},
-		{Key: "t", Action: "theme", HelpAction: "Theme picker"},
+		{Key: "t", Action: "theme", HelpAction: "Pick themes for dark and light, or fix one"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "esc", Action: "back", HelpAction: "Close the preview, clear, cancel or quit"},
 		{Key: helpKey, Action: "help", HelpAction: "Show this help"},
-	}
-}
-
-// Complete scope — every key the panel dispatches, arrows and paging included.
-// Do not trim it to the Core keys the footer shows.
-func themePanelKeymap() []keymapEntry {
-	return []keymapEntry{
-		{Key: "↑↓", HelpKey: "↑/↓", Action: "navigate", HelpAction: "Move selection"},
-		{Key: "^↑/↓", Action: "page", HelpAction: "Next / prev page"},
-		{Key: "⏎", Action: "set theme", HelpAction: "Set as the theme", Core: true},
-		{Key: "d", Action: "set as dark", HelpAction: "Assign to the dark slot", Core: true},
-		{Key: "l", Action: "set as light", HelpAction: "Assign to the light slot", Core: true},
-		{Key: "esc", Action: "close", HelpAction: "Close the theme picker", Core: true},
 	}
 }
 
@@ -113,8 +98,6 @@ func (m Model) previewKeymap() []keymapEntry {
 }
 
 // Filters the copy only, so the footer cannot advertise a key that can only flash.
-// A narrow or short terminal is deliberately not filtered: that is a space
-// shortage the panel degrades for, not a capability absence.
 func (m Model) sessionsHelpKeymap() []keymapEntry {
 	entries := sessionsKeymap()
 	if m.themeKeyBlocked() {
@@ -123,7 +106,7 @@ func (m Model) sessionsHelpKeymap() []keymapEntry {
 	return entries
 }
 
-// Under NO_COLOR the panel previews nothing and a commit would persist a choice
+// Under NO_COLOR the themes card previews nothing and a commit would persist a choice
 // with no visible feedback.
 func (m Model) themeKeyBlocked() bool {
 	return m.colourless

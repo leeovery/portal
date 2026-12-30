@@ -1,11 +1,11 @@
-# The theme panel: each built-in previewed as the cursor reaches it.
-# capturetool plays the themes scenario (internal/capture/portal_tour.go), whose
-# panel rows keep their own palettes, through the real picker, in real time.
+# The theme picker: each theme previewed as the highlight reaches it. capturetool plays
+# the themes scenario (internal/capture/portal_tour.go), whose themes keep their own
+# palettes, through the real picker, in real time.
 #
-# t at 1s opens the panel on tokyo-night, last but one. ↑ every 0.4s from 2s,
-# fourteen times, to catppuccin-latte; ↓ every 0.4s from 8s, fifteen times, to
-# tokyo-night-day; esc at 14.4s, back to tokyo-night. Never Enter: it would
-# commit.
+# t at 1s opens the card on tokyo-night, the last dark one. ↑ every 0.4s from 2s, eight
+# times, to the first; ↓ every 0.4s from 5.6s, fifteen times, to the last light one; esc
+# at 12s, back to tokyo-night.
+# Never Enter: it would set one.
 #
 # Record it, and make art/themes.webp and art/themes.mp4:
 #   demo/record.sh themes
@@ -36,7 +36,7 @@ Show
 Sleep 1s
 Type "t"
 Sleep 950ms
-Up@400ms 14
+Up@400ms 8
 Sleep 400ms
 Down@400ms 15
 Sleep 400ms

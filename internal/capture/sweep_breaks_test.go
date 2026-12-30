@@ -84,16 +84,7 @@ func designedBreaks() []knownBreak {
 
 // extremeBreaks are the breaks that fall only at extreme sizes.
 func extremeBreaks() []knownBreak {
-	return []knownBreak{
-		{
-			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(sweptWidths, 8), "20x10", "20x12"),
-			why: "the notice band that closes the panel, too short or too narrow, takes every row the list had, the cursor's among them",
-		},
-		{
-			fixture: "theme-panel-adaptive-pair", rule: ruleMore, class: extreme, sizes: []string{"20x12"},
-			why: "the same band leaves the list no row to say anything on",
-		},
-	}
+	return nil
 }
 
 // sizesOf names each of the widths given at each of the heights given, as

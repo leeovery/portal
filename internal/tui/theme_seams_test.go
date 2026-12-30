@@ -114,11 +114,11 @@ func TestThemeSourceLoadsASlotFromTheRawKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveSlot: %v", err)
 	}
-	if slot.Requested != theme.DefaultDarkSlug {
-		t.Errorf("the unset dark slot requested %q, want the shipped default %q", slot.Requested, theme.DefaultDarkSlug)
+	if slot.Requested != theme.StarterDarkSlug {
+		t.Errorf("the unset dark slot requested %q, want the starter %q", slot.Requested, theme.StarterDarkSlug)
 	}
-	if slot.Resolved != theme.DefaultDarkSlug || slot.FellBack {
-		t.Errorf("the unset dark slot resolved %q (fell back: %v), want %q with no fallback", slot.Resolved, slot.FellBack, theme.DefaultDarkSlug)
+	if slot.Resolved != theme.StarterDarkSlug || slot.FellBack {
+		t.Errorf("the unset dark slot resolved %q (fell back: %v), want %q with no fallback", slot.Resolved, slot.FellBack, theme.StarterDarkSlug)
 	}
 }
 

@@ -83,27 +83,27 @@ func (m Model) spinnerShows() bool {
 		return false
 	case m.fillsScreen():
 		return m.spinsOverWholeScreen()
-	case m.modal != modalNone:
+	case !m.pageShows():
 		return false
 	}
-	edge := m.contentWidth()
-	if m.themePanel.open {
-		edge -= m.themePanel.width
+	var over placedPanel
+	if kind, ok := cardOf(m.modal); ok {
+		over = kind.over(m)
 	}
-	return m.spinsInRows(edge) || m.spinsBeside(edge)
+	return m.spinsInRows(over) || m.spinsBeside(over)
 }
 
-// spinsInRows reports whether a row in view has a mark that spins, left of the column
-// edge, where what is over the page begins.
-func (m Model) spinsInRows(edge int) bool {
+// spinsInRows reports whether a row in view has a mark that spins, clear of what is over
+// the page.
+func (m Model) spinsInRows(over placedPanel) bool {
 	l := m.sessionList
-	if markColumn >= min(edge, l.width) {
+	if markColumn >= l.width {
 		return false
 	}
 	rows, items, lines := m.sessionRows(), l.VisibleItems(), l.lines()
 	v := l.view(lines)
-	for _, line := range lines[v.from:v.to] {
-		if line.lineKind == lineSession && rows.spins(items[line.item].(SessionItem).Session) {
+	for i, line := range lines[v.from:v.to] {
+		if line.lineKind == lineSession && rows.spins(items[line.item].(SessionItem).Session) && !over.covers(markColumn, m.listTop()+i) {
 			return true
 		}
 	}
@@ -117,12 +117,12 @@ func (r sessionRows) spins(s Session) bool {
 }
 
 // spinsBeside is spinsInRows for the title of the preview beside the list.
-func (m Model) spinsBeside(edge int) bool {
+func (m Model) spinsBeside(over placedPanel) bool {
 	if m.previewForm() != previewBeside || m.sessionList.Height() <= 0 {
 		return false
 	}
 	at, ok := m.spinnerInTitle(m.boxWidth())
-	return ok && m.listWidth()+1+at < edge
+	return ok && !over.covers(m.listWidth()+1+at, m.listTop())
 }
 
 // spinsOverWholeScreen reports whether the title of the preview over the whole screen
@@ -137,8 +137,7 @@ func (m Model) spinsOverWholeScreen() bool {
 		return true
 	}
 	y := len(m.wholeBand())
-	help := centredOn(w, h, m.helpOverPreview())
-	return x < help.x || x >= help.x+help.w || y < help.y || y >= help.y+help.h
+	return !centredOn(w, h, m.helpOverPreview()).covers(x, y)
 }
 
 // spinnerInTitle is the column of a preview's box w wide that a mark that spins has in

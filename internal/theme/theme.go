@@ -8,6 +8,7 @@ import (
 	"image/color"
 
 	"charm.land/lipgloss/v2"
+	"github.com/lucasb-eyer/go-colorful"
 )
 
 // Token is one semantic role: the name a theme file keys against, and the
@@ -45,6 +46,16 @@ type Theme struct {
 	BgSubtle        Token
 	Border          Token
 	TextOnAttention Token
+}
+
+// Mode is the terminal t suits, by the rule a terminal's own background is told light or
+// dark by: how light its canvas is.
+func (t Theme) Mode() Member {
+	canvas, _ := colorful.MakeColor(t.Canvas.Color())
+	if _, _, lightness := canvas.Hsl(); lightness < 0.5 {
+		return MemberDark
+	}
+	return MemberLight
 }
 
 type fieldRef struct {

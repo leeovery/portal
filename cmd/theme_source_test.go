@@ -30,7 +30,7 @@ func pressThemeKeyOnModel(t *testing.T, m tui.Model) string {
 }
 
 // Restated rather than reached for: internal/tui holds the label unexported.
-const themePanelHeaderCopy = "Themes"
+const themesTitle = "Themes"
 
 func TestThemeSource_ReadsOnlyWhenOpened(t *testing.T) {
 	dir := useThemesDir(t)
@@ -75,7 +75,7 @@ func TestThemeSource_ReassembleDoesNoIO(t *testing.T) {
 	}
 }
 
-// A Loader owns the `theme` component's per-process dedup state, so a panel
+// A Loader owns the `theme` component's per-process dedup state, so a picker
 // handed a second loader would WARN twice about one misconfiguration.
 func TestThemeSource_SharesTheConstructionReadsDedupScope(t *testing.T) {
 	// A drop-in slug: a built-in would resolve out of the embedded set and
@@ -101,10 +101,10 @@ func TestThemeSource_SharesTheConstructionReadsDedupScope(t *testing.T) {
 		return themeEventCount(t, sink, "directory unusable")
 	}
 
-	t.Run("the construction loader dedups the panel's repeat", func(t *testing.T) {
+	t.Run("the construction loader dedups the picker's repeat", func(t *testing.T) {
 		got := openAfterConstruction(t, func(l theme.Loader) theme.Loader { return l })
 		if got != 1 {
-			t.Errorf("`theme: directory unusable` was emitted %d times, want 1 — the panel must share the construction read's dedup scope", got)
+			t.Errorf("`theme: directory unusable` was emitted %d times, want 1 — the picker must share the construction read's dedup scope", got)
 		}
 	})
 
@@ -132,7 +132,7 @@ func TestRunPicker_BuildsOneThemeLoader(t *testing.T) {
 }
 
 // Asserts the argument's shape, not its identity: any call expression in that
-// position is a loader built for the panel alone.
+// position is a loader built for the picker alone.
 func assertThemeSourceTakesBoundLoader(t *testing.T, n ast.Node) {
 	t.Helper()
 	found := false
@@ -170,9 +170,9 @@ func callCount(n ast.Node, name string) int {
 	return count
 }
 
-// Nothing is injected for the `●`, so the marker exists only if the panel
+// Nothing is injected for the `●`, so the marker exists only if the picker
 // reached themeSource.Resolve and got the constant back.
-func TestThemePanelOpen_WiredThroughBuildTUIModel(t *testing.T) {
+func TestThemesOpen_WiredThroughBuildTUIModel(t *testing.T) {
 	dir := useThemesDir(t)
 	writeThemeFile(t, dir, "sunset", "#101010")
 	loader, _ := themeSourceForTest(t)
@@ -183,7 +183,7 @@ func TestThemePanelOpen_WiredThroughBuildTUIModel(t *testing.T) {
 
 	view := pressThemeKeyOnModel(t, buildTUIModel(deps, pickerLanding{}, nil))
 
-	for _, want := range []string{themePanelHeaderCopy, "sunset", "●"} {
+	for _, want := range []string{themesTitle, "sunset", "●"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the frame after `t` does not contain %q:\n%s", want, view)
 		}
@@ -192,7 +192,7 @@ func TestThemePanelOpen_WiredThroughBuildTUIModel(t *testing.T) {
 
 // The poisoned (mode 0000) directory makes any read loud: an unusable directory
 // earns a `theme: directory unusable` WARN, where an absent one is silent.
-func TestThemePanelOpen_ExecPathUntouched(t *testing.T) {
+func TestThemesOpen_ExecPathUntouched(t *testing.T) {
 	_ = themetest.DenyDir(t, useThemesDir(t))
 	// A drop-in slug: a built-in would never touch the poison.
 	setConfigFile(t, `{"theme":"a-drop-in"}`)
@@ -200,7 +200,7 @@ func TestThemePanelOpen_ExecPathUntouched(t *testing.T) {
 	loud := logtest.Install(t)
 	newThemeSource(newThemeLoader()).Open(theme.RawKeys{Theme: "a-drop-in"})
 	if len(themeEvents(t, loud)) == 0 {
-		t.Fatal("the panel seam emitted no theme record against the poisoned directory; the zero-record assertion below would be vacuous")
+		t.Fatal("the picker seam emitted no theme record against the poisoned directory; the zero-record assertion below would be vacuous")
 	}
 
 	sink := logtest.Install(t)
