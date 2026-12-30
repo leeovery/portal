@@ -159,7 +159,7 @@ Each needs both, as text. Portal leaves out an entry that lacks either, and uses
 Every colour Portal draws comes from the active theme, painted onto its own canvas so the palette always sits on the surface it was tuned for.
 
 - [Sixteen themes](theming.md#the-built-in-themes) ship, dark and light.
-- You pick one for dark terminals and one for light. Portal tells which yours is by asking it what colour its background is, falling back to dark if the terminal doesn't answer.
+- You pick one for dark terminals and one for light. Portal tells which yours is by asking it what colour its background is, falling back to dark if the terminal doesn't answer. An open picker [follows the terminal](theming.md#how-light-and-dark-is-decided) as it turns from one to the other.
 - Press `t` in the picker to choose them, or make one fixed, the same in any terminal: `"theme": "<slug>"` in `config.json`.
 - Your own themes are `.theme` files dropped into the themes directory.
 - Setting `NO_COLOR` to any non-empty value disables the canvas and renders on your terminal's native colours. With no colour to theme, `t` is unavailable there.

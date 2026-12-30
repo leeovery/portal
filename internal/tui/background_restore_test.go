@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -61,24 +60,6 @@ func TestInit_BatchesBackgroundColorQuery(t *testing.T) {
 			t.Error("Init did not batch the background-color query on the loading path")
 		}
 	})
-}
-
-func TestInit_BackgroundQueryYieldsOSC11(t *testing.T) {
-	wantType := reflect.TypeOf(tea.Cmd(tea.RequestBackgroundColor)())
-
-	m := New(fakeLister{})
-	msgs := initCmds(t, m.Init())
-
-	found := false
-	for _, msg := range msgs {
-		if reflect.TypeOf(msg) == wantType {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("Init batch did not include the tea.RequestBackgroundColor query (no %v produced)", wantType)
-	}
 }
 
 func TestBackgroundColorMsg_StoresHex(t *testing.T) {
@@ -147,11 +128,11 @@ func TestRestoreTerminalBackground_WritesSetBack(t *testing.T) {
 	})
 
 	var buf strings.Builder
-	RestoreTerminalBackground(&buf, updated.(Model))
+	restoreTerminalBackground(&buf, updated.(Model))
 
 	want := ansi.SetBackgroundColor("#1e1e2e")
 	if got := buf.String(); got != want {
-		t.Errorf("RestoreTerminalBackground wrote %q, want %q", got, want)
+		t.Errorf("restoreTerminalBackground wrote %q, want %q", got, want)
 	}
 }
 
@@ -159,10 +140,10 @@ func TestRestoreTerminalBackground_EmptyWritesNothing(t *testing.T) {
 	m := New(fakeLister{})
 
 	var buf strings.Builder
-	RestoreTerminalBackground(&buf, m)
+	restoreTerminalBackground(&buf, m)
 
 	if got := buf.String(); got != "" {
-		t.Errorf("RestoreTerminalBackground wrote %q for an empty original, want nothing", got)
+		t.Errorf("restoreTerminalBackground wrote %q for an empty original, want nothing", got)
 	}
 }
 

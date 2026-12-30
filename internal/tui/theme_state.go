@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -69,6 +72,13 @@ type themeState struct {
 
 	reply terminalReply
 
+	// tellsTurns is whether the terminal is known to say when it turns between light
+	// and dark: a report has come of it, the first being its answer to asksAtFirst.
+	tellsTurns bool
+
+	// question is the last one a report had the picker ask, zero for none.
+	question askedAgain
+
 	// Runs from a failed write until a later commit succeeds or the close-time
 	// report discharges it — longer than the card's note, which goes with the next
 	// key, and than the card.
@@ -94,6 +104,111 @@ func (s *themeState) adoptGateAnswer() {
 // reply already in hand — no new query, no new race, the gate untouched.
 func (s *themeState) adoptRetainedReply() {
 	s.canvasMode = s.reply.answer()
+}
+
+// asksAtFirst is what the terminal is asked as the picker opens: its background, to say
+// when it turns between light and dark, and which it is now. The last is answered as a
+// turn is told of, by a terminal that knows the mode alone, and once it is, the
+// background's answer has come or never will. All go in one write, so that none waits on
+// another's answer: one that lands once the picker has gone is typed at what comes next.
+//
+// Under NO_COLOR nothing would come of a turn.
+func (m Model) asksAtFirst() string {
+	if m.colourless {
+		return ansi.RequestBackgroundColor
+	}
+	return ansi.RequestBackgroundColor + ansi.SetModeLightDark + ansi.RequestLightDarkReport
+}
+
+// askedAgain is a question of the terminal's background asked since the picker's first.
+type askedAgain struct {
+	// said is what the report that prompted it said, and at when that was.
+	said theme.Member
+	at   time.Time
+	// over is the canvas the terminal then had for its background, none before the first
+	// paint.
+	over string
+}
+
+// ownReports is how long after a question a report that says what the last did is taken
+// for the question's own doing. tmux before 3.7 reports each background set in a pane, so
+// a question for each of those would never end.
+const ownReports = time.Second
+
+// terminalReports has the terminal asked what its background is now. A report says only
+// that something changed: Ghostty tells of each turn of the system, though its own theme
+// be dark both ways. Those that report have their new colours by the time they do, so one
+// question is enough. The first report tells of no turn, being an answer (asksAtFirst).
+func (m *Model) terminalReports(said theme.Member) tea.Cmd {
+	s := &m.themeState
+	if !s.tellsTurns {
+		s.tellsTurns = true
+		return nil
+	}
+	if m.colourless || m.leaving || said == s.question.said && m.clock().Sub(s.question.at) < ownReports {
+		return nil
+	}
+	s.question.said, s.question.at = said, m.clock()
+	if !m.modeResolved() {
+		return tea.RequestBackgroundColor
+	}
+	return m.askPastCanvas()
+}
+
+// pastCanvas asks a terminal for its own background past the canvas it is, which it then
+// has again: one write, so that nothing is drawn between.
+type pastCanvas string
+
+func (canvas pastCanvas) String() string {
+	return ansi.ResetBackgroundColor + ansi.RequestBackgroundColor + ansi.SetBackgroundColor(string(canvas))
+}
+
+func (m *Model) askPastCanvas() tea.Cmd {
+	s := &m.themeState
+	s.question.over = s.active.Canvas.Value
+	return tea.Raw(pastCanvas(s.question.over))
+}
+
+// questionWritten asks again where the canvas changed while the question was on its way,
+// since it has just had the terminal put the old one back, which nothing else would undo.
+func (m *Model) questionWritten(msg tea.RawMsg) tea.Cmd {
+	canvas, asked := msg.Msg.(pastCanvas)
+	if !asked || string(canvas) == m.themeState.active.Canvas.Value {
+		return nil
+	}
+	return m.askPastCanvas()
+}
+
+// firstBackground is whether an answer is the picker's first question's: none has come,
+// and no report has had it ask another. A terminal answers in order, so once one has, the
+// first's answer has come or been lost.
+func (s themeState) firstBackground() bool {
+	return !s.reply.arrived && s.question.at.IsZero()
+}
+
+// answersAgain is whether an answer after the first says anything. One that is the canvas
+// is of a terminal that ignored the reset, and says nothing, as does one with no question
+// asked for it.
+func (s themeState) answersAgain(msg tea.BackgroundColorMsg) bool {
+	return !s.question.at.IsZero() && msg.Color != nil && !sameHexColour(msg.String(), s.question.over)
+}
+
+// terminalTurned acts on the terminal's background being light or dark now, and is the
+// one place that does. The answer to the picker's first question never comes here: it
+// settles the first paint, or comes too late to. Themes being tried on are left up, since
+// closing their card paints the mode then in force. A mode with no theme saved is asked
+// for as one is when the picker opens in it.
+func (m *Model) terminalTurned(member theme.Member) tea.Cmd {
+	s := &m.themeState
+	if member == s.inForceMode() {
+		return nil
+	}
+	s.canvasMode = member
+	if m.hasNomination() && m.modal != modalThemes {
+		m.ApplyTheme(s.nomination.Select(member))
+	}
+	m.askForTheme()
+	return nil
 }
 
 func (m *Model) armAppearanceDetection() {

@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/prefs"
@@ -449,13 +450,13 @@ func (m Model) Init() tea.Cmd {
 	// Issued regardless of the nomination's shape — a constant skips the gate,
 	// never the query — because the exit-time background restore and the
 	// mid-session constant → adaptive conversion both need the reply in hand.
-	requestBg := tea.Cmd(tea.RequestBackgroundColor)
+	ask := tea.Raw(m.asksAtFirst())
 
 	// Races the OSC 11 query so a non-responding terminal still resolves. Nil for
 	// an already-resolved gate, which is harmless in Batch.
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
-	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
+	cmds := []tea.Cmd{ask, detectTimeout, m.pruneProjects()}
 
 	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
@@ -551,14 +552,32 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// offered to the gate — a late reply must still reach restore-on-exit
 		// without re-theming. The nil guard is required: BackgroundColorMsg.String()
 		// panics on a nil Color. COLORFGBG is deliberately not consulted.
+		first := m.themeState.firstBackground()
+		if !first && !m.themeState.answersAgain(msg) {
+			return m, nil
+		}
 		m.themeState.reply = terminalReplyFrom(msg)
-		if msg.Color != nil {
+		if first && msg.Color != nil {
 			m.originalBg = msg.String()
 		}
 		if m.themeState.gate.resolve(m.themeState.reply.member) {
 			m.syncResolvedMode()
+			return m, nil
 		}
-		return m, nil
+		if first {
+			return m, nil
+		}
+		cmd := m.terminalTurned(m.themeState.reply.member)
+		return m, cmd
+	case uv.DarkColorSchemeEvent:
+		cmd := m.terminalReports(theme.MemberDark)
+		return m, cmd
+	case uv.LightColorSchemeEvent:
+		cmd := m.terminalReports(theme.MemberLight)
+		return m, cmd
+	case tea.RawMsg:
+		cmd := m.questionWritten(msg)
+		return m, cmd
 	case tea.ColorProfileMsg:
 		m.themeState.profile = msg.Profile
 		m.applyCanvasMode()

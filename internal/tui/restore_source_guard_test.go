@@ -13,13 +13,15 @@ import (
 
 const (
 	restoreFileName   = "restore.go"
-	restoreHelperName = "RestoreTerminalBackground"
+	restoreHelperName = "restoreTerminalBackground"
+	restoreLaunchName = "RestoreTerminal"
 )
 
 var restoreComparisonReads = []string{
 	"OriginalBackground",
 	"colourless",
 	"themeState.startupCanvasHex",
+	"themeState.tellsTurns",
 }
 
 const restoreAnchorRead = "themeState.startupCanvasHex"
@@ -88,15 +90,15 @@ func TestLaunchSites_RestoreIdentically(t *testing.T) {
 		t.Run(rel, func(t *testing.T) {
 			args, called := sites[rel]
 			if !called {
-				t.Fatalf("%s no longer calls %s after its program returns", rel, restoreHelperName)
+				t.Fatalf("%s no longer calls %s after its program returns", rel, restoreLaunchName)
 			}
 			if len(args) != 1 {
 				t.Fatalf("%s reaches %s with %d writers (%s), want exactly 1 — one launch site, one writer, however many hops it takes to get there",
-					rel, restoreHelperName, len(args), strings.Join(args, ", "))
+					rel, restoreLaunchName, len(args), strings.Join(args, ", "))
 			}
 			if args[0] != "os.Stdout" {
 				t.Errorf("%s calls %s(%s, ...); want os.Stdout — both sites must write to the program's output",
-					rel, restoreHelperName, args[0])
+					rel, restoreLaunchName, args[0])
 			}
 		})
 	}
@@ -109,7 +111,7 @@ func TestLaunchSites_RestoreIdentically(t *testing.T) {
 		for rel := range sites {
 			if !known[rel] {
 				t.Errorf("%s also calls %s; the restore is a two-site contract, and a third site is a place the behaviour can diverge",
-					rel, restoreHelperName)
+					rel, restoreLaunchName)
 			}
 		}
 	})
@@ -252,7 +254,7 @@ func paramIndex(fn *ast.FuncDecl, name string) (int, bool) {
 }
 
 func callsRestoreHelper(call *ast.CallExpr) bool {
-	return sourceguardtest.CalleeName(call) == restoreHelperName
+	return sourceguardtest.CalleeName(call) == restoreLaunchName
 }
 
 func selectorPath(sel *ast.SelectorExpr) (string, bool) {

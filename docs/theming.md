@@ -90,8 +90,13 @@ same theme for both is marked `● both`.
 Portal asks **the terminal what colour its background is**, never macOS whether it's in
 dark mode. The two often differ, as with a dark terminal on a light desktop.
 
-It asks once, as it starts, and takes no answer as dark. So change the background while
-the picker is open, and Portal follows at the next launch. With a theme fixed, none of this applies.
+It asks once, as it starts, and takes no answer as dark. With a theme fixed, none of
+this applies.
+
+**While the picker is open, it follows the terminal's background**, in Ghostty,
+Contour, foot and the terminals built on VTE, such as GNOME Terminal. As that turns between
+light and dark, Portal changes to the other theme of the pair, over SSH and inside a session
+too. In any other terminal, open the picker again.
 
 ## The built-in themes
 
