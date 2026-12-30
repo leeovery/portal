@@ -6,14 +6,14 @@ Version-bound behaviour this skill's rules work around. Each entry says what was
 
 - **Seen:** Paper's web app in Safari on iPadOS and iOS, version not recorded, 2026-12-18. Paper made it view-only there to work around memory issues; before that it never got past its splash screen.
 - **What happens:** the file can be looked at, but nothing can be set or commented: on a tablet the right panel's props are locked, and on a phone comments can't be left either.
-- **Affects:** the person's calls and comments. Away from a desktop they come in the chat, naming the card or board, and Claude mirrors each call onto its square.
+- **Affects:** the person's calls and comments. Away from a desktop they come in the chat, naming the card or board, and the card's square stays as it was.
 - **Fixed when:** a call can be set and a comment left from Paper on a phone or tablet. Then the chat goes back to being only a fallback.
 
 ## Resolving a comment through the MCP doesn't reach the app
 
 - **Seen:** Paper MCP, version not recorded, 2026-12-17/18; reported to Paper, who list it as a bug, 2026-12-18
 - **What happens:** `set_comment_thread_status` reports success and the MCP then reads the thread as resolved, but the person's app still shows it open, and later reads revert too.
-- **Affects:** the person resolves their own comments. A call given as a comment on a card's square is read, mirrored onto the square, and left open; acting on the call deletes the card, which takes the pin off the canvas, though the thread may linger in the app's comment list.
+- **Affects:** the person resolves their own comments. A call given as a comment on a card's square is read and left open; acting on the call deletes the card, which takes the pin off the canvas, though the thread may linger in the app's comment list.
 - **Fixed when:** a thread resolved through the MCP shows resolved in the person's app and stays so on later reads. Then Claude resolves a call's comment once it has acted on it, and comments can become the only way to give a call if the person prefers.
 
 ## The MCP can't reply on a comment thread
@@ -79,6 +79,13 @@ Version-bound behaviour this skill's rules work around. Each entry says what was
 - **Affects:** a card or board written at the root is checked against the result's note and placed again with `update_styles` when Paper moved it.
 - **Fixed when:** an artboard written with `left` and `top` always lands there.
 
+## A page's list stops at 100 artboards
+
+- **Seen:** Paper MCP, version not recorded, 2026-12-30
+- **What happens:** `get_basic_info` and `get_children` on a page give its first 100 artboards. `get_basic_info` says `truncated`; `get_children` only gives a count of 100.
+- **Affects:** any check of a whole page: compare the list's length with `artboardCount`, and read the ones it lacks by their ids with `get_node_info`.
+- **Fixed when:** both list every artboard, or take a page of results at a time.
+
 ## An empty div becomes a Rectangle, and a padded div around text becomes a Frame
 
 - **Seen:** Paper MCP, version not recorded, 2026-12-17/18
@@ -134,3 +141,17 @@ Version-bound behaviour this skill's rules work around. Each entry says what was
 - **What happens:** clicking anything an instance holds in a slot selects the whole instance, and a double or triple click doesn't get in. A square in a card component's slot can't be selected, so the person can't set its call in the right panel.
 - **Affects:** each card's square is the card artboard's own child, beside its component's instance, absolute, 64px from the artboard's top and right; no card component has a slot for it. A square moved out of a slot with `move_nodes` lands at the artboard's left edge, so it's placed again with `update_styles`.
 - **Fixed when:** a slot's contents can be selected on the canvas. Then the square can go back into a slot of its card's component.
+
+## A scale set with transform is dropped, and zoom can draw wrong on an iPad
+
+- **Seen:** Paper MCP, version not recorded, 2026-12-23 and 2026-12-27
+- **What happens:** `transform: scale(2)`, or the `scale` property, is dropped without a word, so what's meant to show at twice its size is drawn at its true size. `zoom` is kept, and is right on a Mac and in every MCP screenshot, but in Safari on an iPad, boards shrunk with it had their boxes shrink and their text not, so the words ran over each other.
+- **Affects:** a close-up, or a preview at a smaller size. Write the bigger or smaller sizes out where that's practical. Where `zoom` is used, measure what's drawn, and say that it hasn't been seen on an iPad, since a screenshot won't show it.
+- **Fixed when:** `transform` is kept, or refused with a reason, and `zoom` draws the same in Safari on an iPad.
+
+## A part of an instance can be left empty when its component is rewritten
+
+- **Seen:** Paper MCP, version not recorded, 2026-12-27, once; the cause isn't known
+- **What happens:** after a component is written again, an icon inside one of its instances can be gone, its frame still there and nothing in it. The other instances are whole, and nothing says so.
+- **Affects:** every rewrite of a component. After one, look through the boards that use it for a frame with nothing in it that had something before, and look at each at full size.
+- **Fixed when:** an instance keeps what it holds through a rewrite.

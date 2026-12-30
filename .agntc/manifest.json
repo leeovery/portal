@@ -1,7 +1,7 @@
 {
   "leeovery/agentic-skills/go": {
-    "ref": "v0.2.8",
-    "commit": "8fa2f27054d05ce007c37b09f60594c032543c12",
+    "ref": "go/v0.2.9",
+    "commit": "d1ea1b183c54541214250b7836ceb4e312c30ba1",
     "files": [
       ".claude/skills/go-actions/",
       ".claude/skills/go-architecture/",
@@ -14,12 +14,12 @@
     ],
     "type": "pack",
     "cloneUrl": "https://github.com/leeovery/agentic-skills.git",
-    "installedAt": "2026-11-26T13:57:28.141Z",
+    "installedAt": "2026-12-30T19:47:42.804Z",
     "constraint": "^0.2.5"
   },
   "leeovery/agentic-skills/design": {
-    "ref": "design/v0.2.0",
-    "commit": "b84de864e79bee6530ac18b2ff91724f929909c4",
+    "ref": "design/v0.7.1",
+    "commit": "777afb1772ba89a30bcf63064331113e90116c86",
     "files": [
       ".claude/skills/design-copywriting/",
       ".claude/skills/design-marketing-pages/",
@@ -30,19 +30,19 @@
     ],
     "type": "pack",
     "cloneUrl": "https://github.com/leeovery/agentic-skills.git",
-    "installedAt": "2026-12-24T15:49:40.295Z",
-    "constraint": "^0.2.0"
+    "installedAt": "2026-12-30T19:48:03.260Z",
+    "constraint": "^0.7.1"
   },
   "leeovery/agentic-skills/engineering": {
-    "ref": "engineering/v0.1.0",
-    "commit": "083faca899c1088b2f0447fd964088c655d31600",
+    "ref": "engineering/v0.1.1",
+    "commit": "3cd2249afbc6894c65c08fab179538475f516d0a",
     "files": [
       ".claude/skills/chestertons-fence/",
       ".claude/skills/engineering-principles/"
     ],
     "type": "pack",
     "cloneUrl": "https://github.com/leeovery/agentic-skills.git",
-    "installedAt": "2026-12-28T11:47:53.618Z",
+    "installedAt": "2026-12-30T19:47:47.352Z",
     "constraint": "^0.1.0"
   }
 }
