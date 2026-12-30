@@ -1,6 +1,9 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+)
 
 // quit is the one way out of the picker.
 func (m Model) quit() (Model, tea.Cmd) {
@@ -15,7 +18,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 // fatal, which is what Portal then ends with.
 func (m Model) passes(msg tea.Msg) bool {
 	switch msg.(type) {
-	case tea.BackgroundColorMsg, tea.ModeReportMsg, BootstrapFatalMsg:
+	case tea.BackgroundColorMsg, uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent, BootstrapFatalMsg:
 		return false
 	}
 	return m.leaving

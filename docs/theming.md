@@ -80,10 +80,10 @@ dark mode. The two often differ, as with a dark terminal on a light desktop.
 It asks once, as it starts, and takes no answer as dark. With one theme set, none of this
 applies.
 
-**While the picker is open, it follows the terminal's background**, in Ghostty, Kitty,
-Contour and the terminals built on VTE, such as GNOME Terminal. As that turns between light
-and dark, Portal changes to the other theme of the pair, over SSH and inside a session too.
-In any other terminal, open the picker again.
+**While the picker is open, it follows the terminal's background**, in Ghostty,
+Contour, foot and the terminals built on VTE, such as GNOME Terminal. As that turns between
+light and dark, Portal changes to the other theme of the pair, over SSH and inside a session
+too. In any other terminal, open the picker again.
 
 ### Going back to the shipped pair
 

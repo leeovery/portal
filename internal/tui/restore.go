@@ -15,6 +15,10 @@ import (
 //
 // The background is reset as well, though Bubble Tea has done so: a question a report had
 // the picker ask as it left may have been written after that, and put the canvas back.
+//
+// An answer still on its way as the picker goes is typed at what comes next. That takes
+// leaving within a round trip of opening it or of a turn, and to read the terminal for it
+// here would take what the user has typed ahead.
 func RestoreTerminal(w io.Writer, m Model) {
 	if m.colourless {
 		return

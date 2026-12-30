@@ -73,7 +73,7 @@ type themeState struct {
 	reply terminalReply
 
 	// tellsTurns is whether the terminal is known to say when it turns between light
-	// and dark: it has said that it knows the mode, or has told of a turn.
+	// and dark: a report has come of it, the first being its answer to asksAtFirst.
 	tellsTurns bool
 
 	// question is the last one a report had the picker ask, zero for none.
@@ -105,11 +105,24 @@ func (s *themeState) adoptGateAnswer() {
 	s.canvasMode = s.gate.appearance
 }
 
-// For the mid-session constant → adaptive conversion and a terminal that has turned:
-// the answer comes from the reply already in hand — no new query, no new race, the gate
-// untouched.
+// For the mid-session constant → adaptive conversion: the answer comes from the
+// reply already in hand — no new query, no new race, the gate untouched.
 func (s *themeState) adoptRetainedReply() {
 	s.canvasMode = s.reply.answer()
+}
+
+// asksAtFirst is what the terminal is asked as the picker opens: its background, to say
+// when it turns between light and dark, and which it is now. The last is answered as a
+// turn is told of, by a terminal that knows the mode alone, and once it is, the
+// background's answer has come or never will. All go in one write, so that none waits on
+// another's answer: one that lands once the picker has gone is typed at what comes next.
+//
+// Under NO_COLOR nothing would come of a turn.
+func (m Model) asksAtFirst() string {
+	if m.colourless {
+		return ansi.RequestBackgroundColor
+	}
+	return ansi.RequestBackgroundColor + ansi.SetModeLightDark + ansi.RequestLightDarkReport
 }
 
 // askedAgain is a question of the terminal's background asked since the picker's first.
@@ -130,15 +143,14 @@ const ownReports = time.Second
 // terminalReports has the terminal asked what its background is now. A report says only
 // that something changed: Ghostty tells of each turn of the system, though its own theme
 // be dark both ways. Those that report have their new colours by the time they do, so one
-// question is enough.
-//
-// Before the first paint it is asked too, though the picker's first question is still
-// open. The answer to that may come after the gate has given up on it, and then paints
-// nothing.
+// question is enough. The first report tells of no turn, being an answer (asksAtFirst).
 func (m *Model) terminalReports(said theme.Member) tea.Cmd {
 	s := &m.themeState
-	s.tellsTurns = true
-	if m.colourless || said == s.question.said && m.clock().Sub(s.question.at) < ownReports {
+	if !s.tellsTurns {
+		s.tellsTurns = true
+		return nil
+	}
+	if m.colourless || m.leaving || said == s.question.said && m.clock().Sub(s.question.at) < ownReports {
 		return nil
 	}
 	s.question.said, s.question.at = said, m.clock()
@@ -172,17 +184,18 @@ func (m *Model) questionWritten(msg tea.RawMsg) tea.Cmd {
 	return m.askPastCanvas()
 }
 
-// answeredAgain takes in any answer after the first. A terminal answers in order, so the
-// first to come is the picker's first question's, however late, and the last is the
-// newest. One that is the canvas is of a terminal that ignored the reset, and says
-// nothing, as does one with no question asked for it.
-func (m *Model) answeredAgain(msg tea.BackgroundColorMsg) tea.Cmd {
-	s := &m.themeState
-	if s.question.at.IsZero() || msg.Color == nil || sameHexColour(msg.String(), s.question.over) {
-		return nil
-	}
-	s.reply = terminalReplyFrom(msg)
-	return m.terminalTurned(s.reply.member)
+// firstBackground is whether an answer is the picker's first question's: none has come,
+// and no report has had it ask another. A terminal answers in order, so once one has, the
+// first's answer has come or been lost.
+func (s themeState) firstBackground() bool {
+	return !s.reply.arrived && s.question.at.IsZero()
+}
+
+// answersAgain is whether an answer after the first says anything. One that is the canvas
+// is of a terminal that ignored the reset, and says nothing, as does one with no question
+// asked for it.
+func (s themeState) answersAgain(msg tea.BackgroundColorMsg) bool {
+	return !s.question.at.IsZero() && msg.Color != nil && !sameHexColour(msg.String(), s.question.over)
 }
 
 // terminalTurned acts on the terminal's background being light or dark now, and is the
@@ -194,34 +207,9 @@ func (m *Model) terminalTurned(member theme.Member) tea.Cmd {
 	if member == s.inForceMode() {
 		return nil
 	}
-	s.adoptRetainedReply()
+	s.canvasMode = member
 	if m.hasNomination() && !m.themePanel.open {
 		m.ApplyTheme(s.nomination.Select(member))
-	}
-	return nil
-}
-
-// followTerminal asks the terminal to say when it turns between light and dark. Under
-// NO_COLOR nothing would come of it.
-func (m Model) followTerminal() tea.Cmd {
-	if m.colourless {
-		return nil
-	}
-	return tea.Raw(ansi.SetModeLightDark)
-}
-
-// takeInModeReport learns whether the terminal knows the mode followTerminal set, which
-// says how its background is to be given back. Some terminals print part of a question
-// about a mode, so this one waits for the answer to Bubble Tea's own, which it asks only
-// where that is safe.
-func (m *Model) takeInModeReport(msg tea.ModeReportMsg) tea.Cmd {
-	switch msg.Mode {
-	case ansi.ModeSynchronizedOutput:
-		if !m.colourless && !m.leaving {
-			return tea.Raw(ansi.RequestModeLightDark)
-		}
-	case ansi.ModeLightDark:
-		m.themeState.tellsTurns = m.themeState.tellsTurns || msg.Value.IsSet()
 	}
 	return nil
 }

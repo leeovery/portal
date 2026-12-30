@@ -164,6 +164,7 @@ var terminalTraffic = regexp.MustCompile(`\x1b\[\?1049l` +
 // device attributes that end a drain of the input among them, fails the test.
 var terminalAnswers = map[string]string{
 	ansi.RequestBackgroundColor:        lightReply,
+	ansi.RequestLightDarkReport:        "\x1b[?997;2n",
 	ansi.RequestKittyKeyboard:          "\x1b[?0u",
 	ansi.RequestModeSynchronizedOutput: "\x1b[?2026;0$y",
 	ansi.RequestModeUnicodeCore:        "\x1b[?2027;0$y",

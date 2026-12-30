@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"fmt"
 	"image/color"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,15 +24,16 @@ var (
 	nowDark  = tea.BackgroundColorMsg{Color: color.RGBA{R: 0x10, G: 0x20, B: 0x30, A: 0xff}}
 	nowLight = tea.BackgroundColorMsg{Color: color.RGBA{R: 0xfa, G: 0xfb, B: 0xfc, A: 0xff}}
 
-	knowsTurns = tea.ModeReportMsg{Mode: ansi.ModeLightDark, Value: ansi.ModeSet}
+	// knowsTurns is a terminal's answer as the picker opens, a report like any other.
+	knowsTurns = saysDark
 )
 
-// inPair is m in a pair of themes, on a terminal that opened dark.
+// inPair is m in a pair of themes, on a terminal that opened dark and tells of its turns.
 func inPair(t *testing.T, m Model) Model {
 	t.Helper()
 	m.themeState.nomination = testBuiltinPair(t)
 	m.syncResolvedMode()
-	return told(t, m, nowDark)
+	return told(t, m, nowDark, knowsTurns)
 }
 
 func told(t *testing.T, m Model, msgs ...tea.Msg) Model {
@@ -99,7 +102,8 @@ func requireDrawnIn(t *testing.T, m Model, in, out theme.Theme) {
 	}
 }
 
-// A terminal answers in order, so the first answer is the first question's.
+// A terminal answers in order, so an answer is the first question's until a turn is told
+// of, which it is only after the answer to whether it tells of any.
 func TestOnlyAnAnswerAfterTheFirstTurnsThePicker(t *testing.T) {
 	late := appearanceTimeoutMsg{}
 	canvas := func(th theme.Theme) tea.Msg { return tea.BackgroundColorMsg{Color: th.Canvas.Color()} }
@@ -107,22 +111,25 @@ func TestOnlyAnAnswerAfterTheFirstTurnsThePicker(t *testing.T) {
 		told []tea.Msg
 		want theme.Member
 	}{
-		"a report alone turns nothing":                    {[]tea.Msg{nowDark, saysLight}, theme.MemberDark},
-		"nor does one the background hasn't changed with": {[]tea.Msg{nowDark, saysLight, nowDark}, theme.MemberDark},
-		"one it has changed with turns it":                {[]tea.Msg{nowDark, saysLight, nowLight}, theme.MemberLight},
-		"and back":                                        {[]tea.Msg{nowDark, saysLight, nowLight, saysDark, nowDark}, theme.MemberDark},
-		"whichever the report says":                       {[]tea.Msg{nowDark, saysDark, nowLight}, theme.MemberLight},
+		"a report alone turns nothing":                    {[]tea.Msg{nowDark, knowsTurns, saysLight}, theme.MemberDark},
+		"nor does one the background hasn't changed with": {[]tea.Msg{nowDark, knowsTurns, saysLight, nowDark}, theme.MemberDark},
+		"one it has changed with turns it":                {[]tea.Msg{nowDark, knowsTurns, saysLight, nowLight}, theme.MemberLight},
+		"and back":                                        {[]tea.Msg{nowDark, knowsTurns, saysLight, nowLight, saysDark, nowDark}, theme.MemberDark},
+		"whichever the report says":                       {[]tea.Msg{nowDark, knowsTurns, saysDark, nowLight}, theme.MemberLight},
+		"the first report has nothing asked":              {[]tea.Msg{nowDark, saysLight, nowLight}, theme.MemberDark},
 		"an answer to no question turns nothing":          {[]tea.Msg{nowDark, nowLight}, theme.MemberDark},
 		"the first answer, late, turns nothing":           {[]tea.Msg{late, nowLight}, theme.MemberDark},
-		"nor does it after a report":                      {[]tea.Msg{late, saysLight, nowLight}, theme.MemberDark},
-		"the report's own, behind it, does":               {[]tea.Msg{late, saysLight, nowDark, nowLight}, theme.MemberLight},
-		"two reports end on the last answer":              {[]tea.Msg{nowDark, saysLight, saysDark, nowLight, nowDark}, theme.MemberDark},
-		"and the other way":                               {[]tea.Msg{nowLight, saysDark, saysLight, nowDark, nowLight}, theme.MemberLight},
-		"the canvas for an answer says nothing":           {[]tea.Msg{nowLight, saysDark, nowDark, saysLight, canvas(testDarkTheme(t))}, theme.MemberDark},
-		"nor does no colour":                              {[]tea.Msg{nowLight, saysDark, tea.BackgroundColorMsg{}}, theme.MemberLight},
-		"before the first paint, an answer settles it":    {[]tea.Msg{saysLight, nowLight}, theme.MemberLight},
-		"and the report's own then turns it":              {[]tea.Msg{saysLight, nowDark, nowLight}, theme.MemberLight},
-		"with no answer it opens dark":                    {[]tea.Msg{saysLight, late}, theme.MemberDark},
+		"nor does it out of order":                        {[]tea.Msg{late, knowsTurns, nowLight}, theme.MemberDark},
+		"which leaves the next to turn it":                {[]tea.Msg{late, knowsTurns, nowDark, saysLight, nowLight}, theme.MemberLight},
+		"the first lost, a report's own turns it":         {[]tea.Msg{late, knowsTurns, saysLight, nowLight}, theme.MemberLight},
+		"the first late, a report's own does":             {[]tea.Msg{late, nowDark, knowsTurns, saysLight, nowLight}, theme.MemberLight},
+		"two reports end on the last answer":              {[]tea.Msg{nowDark, knowsTurns, saysLight, saysDark, nowLight, nowDark}, theme.MemberDark},
+		"and the other way":                               {[]tea.Msg{nowLight, knowsTurns, saysDark, saysLight, nowDark, nowLight}, theme.MemberLight},
+		"the canvas for an answer says nothing":           {[]tea.Msg{nowLight, knowsTurns, saysDark, nowDark, saysLight, canvas(testDarkTheme(t))}, theme.MemberDark},
+		"nor does no colour":                              {[]tea.Msg{nowLight, knowsTurns, saysDark, tea.BackgroundColorMsg{}}, theme.MemberLight},
+		"out of order, the first paint is still settled":  {[]tea.Msg{knowsTurns, nowLight, late}, theme.MemberLight},
+		"the first lost, a report's own settles it":       {[]tea.Msg{knowsTurns, saysLight, nowLight, late}, theme.MemberLight},
+		"with no answer it opens dark":                    {[]tea.Msg{knowsTurns, saysLight, late}, theme.MemberDark},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assertPaintedCanvas(t, told(t, detectModel(t, testBuiltinPair(t)), tt.told...), tt.want)
@@ -144,7 +151,7 @@ func TestTheCanvasTriedOnIsNoAnswer(t *testing.T) {
 func TestAReportHasTheTerminalAsked(t *testing.T) {
 	past := func(th theme.Theme) []tea.Msg { return []tea.Msg{tea.RawMsg{Msg: pastCanvas(th.Canvas.Value)}} }
 	const again = time.Duration(-1)
-	dark := detectModel(t, testBuiltinPair(t))
+	dark := told(t, detectModel(t, testBuiltinPair(t)), knowsTurns)
 	colourless := Build(Deps{Lister: fakeLister{}, NoColor: true})
 	for name, tt := range map[string]struct {
 		m     Model
@@ -156,7 +163,9 @@ func TestAReportHasTheTerminalAsked(t *testing.T) {
 		"past the canvas in force":                     {told(t, dark, nowLight), again, saysLight, past(testLightTheme(t))},
 		"whatever it says":                             {told(t, dark, nowDark), again, saysDark, past(testDarkTheme(t))},
 		"with no canvas yet, for its background alone": {dark, again, saysLight, []tea.Msg{tea.RequestBackgroundColor()}},
-		"not without colour":                           {colourless, again, saysLight, nil},
+		"not by the first, an answer itself":           {told(t, detectModel(t, testBuiltinPair(t)), nowDark), again, saysLight, nil},
+		"not without colour":                           {told(t, colourless, knowsTurns), again, saysLight, nil},
+		"not on the way out":                           {told(t, dark, nowDark, keyCtrlC), again, saysLight, nil},
 		"not by what may be the question's own doing":  {told(t, dark, nowDark), ownReports - 1, saysLight, nil},
 		"by the same said once that can't be":          {told(t, dark, nowDark), ownReports, saysLight, past(testDarkTheme(t))},
 		"by the other said, however soon":              {told(t, dark, nowDark), 0, saysDark, past(testDarkTheme(t))},
@@ -194,6 +203,7 @@ func TestAQuestionWrittenLatePutsBackTheCanvasThereIs(t *testing.T) {
 
 func TestASingleThemeStaysAsTheTerminalTurns(t *testing.T) {
 	m := detectModel(t, theme.ConstantNomination(testNordTheme(t)))
+	m = told(t, m, knowsTurns)
 	before := m.View()
 	for _, is := range []tea.Msg{nowDark, nowLight, nowDark, nowLight} {
 		m = told(t, m, saysLight, is)
@@ -223,7 +233,7 @@ func TestATurnUnderTheThemePanel(t *testing.T) {
 		m := tryingOn(t, theme.RawKeys{})
 		tried, before := m.themeState.active, m.View().Content
 
-		m = told(t, m, nowDark, saysLight, nowLight)
+		m = told(t, m, nowDark, knowsTurns, saysLight, nowLight)
 		if m.themeState.active != tried || m.View().Content != before {
 			t.Fatalf("the turn took %s off, for %s", tried.Canvas.Value, m.themeState.active.Canvas.Value)
 		}
@@ -233,7 +243,7 @@ func TestATurnUnderTheThemePanel(t *testing.T) {
 	})
 	t.Run("is what a single theme made one of a pair then goes by", func(t *testing.T) {
 		m := tryingOn(t, theme.RawKeys{Theme: nordSlug})
-		m = told(t, m, nowDark, saysLight, nowLight)
+		m = told(t, m, nowDark, knowsTurns, saysLight, nowLight)
 		m = pressPanelKey(t, pressPanelKey(t, m, press('d')), keyEsc)
 		requireDrawnIn(t, m, testLightTheme(t), testDarkTheme(t))
 	})
@@ -248,7 +258,7 @@ func TestATurnPaintsThePairAsLastRead(t *testing.T) {
 	themetest.Write(t, dir, "sunrise.theme", themetest.MonochromeLines("#e0e0e0"))
 	m = pressPanelKey(t, pressThemeKey(t, openedAt(m, 120, 40)), keyEsc)
 
-	m = told(t, m, nowDark, saysLight, nowLight)
+	m = told(t, m, nowDark, knowsTurns, saysLight, nowLight)
 
 	if got := m.themeState.active.Canvas.Value; !strings.EqualFold(got, "#e0e0e0") {
 		t.Errorf("it turned to a canvas of %s, want the edited #e0e0e0", got)
@@ -261,26 +271,20 @@ func openedAt(m Model, width, height int) Model {
 	return m
 }
 
-// Only a terminal that says it knows the mode, or has told of a turn, is left to Bubble
-// Tea's reset: the others may ignore that.
+// Only a terminal that tells of its turns, which it says as the picker opens, is left to
+// Bubble Tea's reset: the others may ignore that.
 func TestTheBackgroundIsSetBackUnlessTheTerminalTellsOfItsTurns(t *testing.T) {
-	report := func(value ansi.ModeSetting) tea.Msg {
-		return tea.ModeReportMsg{Mode: ansi.ModeLightDark, Value: value}
-	}
 	const given = ansi.ResetModeLightDark + ansi.ResetBackgroundColor
 	setBack := given + ansi.SetBackgroundColor("#0b0c14")
 	for name, tt := range map[string]struct {
 		told []tea.Msg
 		want string
 	}{
-		"it says nothing of the mode":     {nil, setBack},
-		"it doesn't know the mode":        {[]tea.Msg{report(ansi.ModeNotRecognized)}, setBack},
-		"it can't set the mode":           {[]tea.Msg{report(ansi.ModePermanentlyReset)}, setBack},
-		"it knows another":                {[]tea.Msg{tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeSet}}, setBack},
-		"it knows the mode":               {[]tea.Msg{knowsTurns}, given},
-		"it has told of a turn, no more":  {[]tea.Msg{saysLight}, given},
-		"it told of a turn, and answered": {[]tea.Msg{saysLight, nowLight}, given},
-		"a turn, and then no such mode":   {[]tea.Msg{saysLight, report(ansi.ModeNotRecognized)}, given},
+		"it says nothing of them":         {nil, setBack},
+		"it answers of another mode":      {[]tea.Msg{tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeSet}}, setBack},
+		"it says it does":                 {[]tea.Msg{knowsTurns}, given},
+		"it has told of one":              {[]tea.Msg{knowsTurns, saysLight}, given},
+		"it told of one, and answered":    {[]tea.Msg{knowsTurns, saysLight, nowLight}, given},
 		"it says so as the picker leaves": {[]tea.Msg{keyCtrlC, knowsTurns}, given},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -297,26 +301,38 @@ func TestTheBackgroundIsSetBackUnlessTheTerminalTellsOfItsTurns(t *testing.T) {
 	}
 }
 
-func TestTheModeIsAskedOfOnlyWhereATerminalAnswersOfModes(t *testing.T) {
-	answersModes := tea.ModeReportMsg{Mode: ansi.ModeSynchronizedOutput, Value: ansi.ModeReset}
-	leaving := asModel(t, dropCmd(detectModel(t, testBuiltinPair(t)).Update(keyCtrlC)))
+// One write, so that the answers come together and none waits on another.
+func TestWhatTheTerminalIsAskedAsThePickerOpens(t *testing.T) {
 	for name, tt := range map[string]struct {
 		m    Model
-		told tea.Msg
-		want []tea.Msg
+		want string
 	}{
-		"once it has answered of another": {detectModel(t, testBuiltinPair(t)), answersModes, []tea.Msg{tea.RawMsg{Msg: ansi.RequestModeLightDark}}},
-		"not at its answer of this one":   {detectModel(t, testBuiltinPair(t)), knowsTurns, nil},
-		"not without colour":              {Build(Deps{Lister: fakeLister{}, NoColor: true}), answersModes, nil},
-		"not on the way out":              {leaving, answersModes, nil},
+		"in a pair of themes":  {detectModel(t, testBuiltinPair(t)), "\x1b]11;?\a\x1b[?2031h\x1b[?996n"},
+		"in a single theme":    {detectModel(t, theme.ConstantNomination(testNordTheme(t))), "\x1b]11;?\a\x1b[?2031h\x1b[?996n"},
+		"without colour, less": {Build(Deps{Lister: fakeLister{}, NoColor: true}), "\x1b]11;?\a"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, cmd := tt.m.Update(tt.told)
-			if got := initCmds(t, cmd); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("it asked %q, want %q", got, tt.want)
+			if got, want := written(initCmds(t, tt.m.Init())), []string{tt.want}; !slices.Equal(got, want) {
+				t.Errorf("it wrote %q, want %q", got, want)
 			}
 		})
 	}
+}
+
+// written is what msgs have the terminal written, or asked as Bubble Tea asks it.
+func written(msgs []tea.Msg) []string {
+	var out []string
+	for _, msg := range msgs {
+		switch msg := msg.(type) {
+		case tea.RawMsg:
+			out = append(out, fmt.Sprint(msg.Msg))
+		default:
+			if reflect.TypeOf(msg) == reflect.TypeOf(tea.RequestBackgroundColor()) {
+				out = append(out, ansi.RequestBackgroundColor)
+			}
+		}
+	}
+	return out
 }
 
 // A turn while the picker rests its keys, or shows pictures, is no reason to begin again.

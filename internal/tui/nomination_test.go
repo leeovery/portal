@@ -3,11 +3,12 @@ package tui
 import (
 	"go/ast"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/sourceguardtest"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -180,17 +181,12 @@ func TestConstruction_ReadsNoThemesDirectory(t *testing.T) {
 	}
 }
 
-// The request marker type is unexported, so the match is by type against a
-// reference taken from tea.RequestBackgroundColor itself.
 func assertBackgroundQueryIssued(t *testing.T, m Model) {
 	t.Helper()
-	wantType := reflect.TypeOf(tea.Cmd(tea.RequestBackgroundColor)())
-	for _, msg := range initCmds(t, m.Init()) {
-		if reflect.TypeOf(msg) == wantType {
-			return
-		}
+	asked := written(initCmds(t, m.Init()))
+	if !slices.ContainsFunc(asked, func(w string) bool { return strings.Contains(w, ansi.RequestBackgroundColor) }) {
+		t.Errorf("Init issued no OSC 11 background query, only %q; restore-on-exit and the adaptive conversion both need the reply", asked)
 	}
-	t.Errorf("Init issued no OSC 11 background query (no %v produced); restore-on-exit and the adaptive conversion both need the reply", wantType)
 }
 
 func packageCalls(t *testing.T) map[string][]string {

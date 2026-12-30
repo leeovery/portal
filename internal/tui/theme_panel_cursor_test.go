@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"reflect"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -384,12 +383,12 @@ func TestPanelOpen_NoNewOSC11Query(t *testing.T) {
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
 	m = updated.(Model)
 
-	queryType := reflect.TypeOf(tea.Cmd(tea.RequestBackgroundColor)())
 	assertBackgroundQueryIssued(t, m)
-	for _, msg := range initCmds(t, cmd) {
-		if reflect.TypeOf(msg) == queryType {
-			t.Errorf("opening the panel issued a %v; the gate resolves exactly once", queryType)
-		}
+	msgs := initCmds(t, cmd)
+	if wrote := written(msgs); len(wrote) != 0 {
+		t.Errorf("opening the panel wrote %q; the gate resolves exactly once", wrote)
+	}
+	for _, msg := range msgs {
 		if _, ok := msg.(appearanceTimeoutMsg); ok {
 			t.Error("opening the panel armed a detection timeout; there is no question left to ask")
 		}

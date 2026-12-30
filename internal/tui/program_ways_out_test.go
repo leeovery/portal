@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/harnesstest"
 )
@@ -118,9 +119,8 @@ func TestEveryWayOutGivesTheTerminalBack(t *testing.T) {
 	canvas := ansi.SetBackgroundColor(strings.ToLower(testDarkThemeCanvas))
 	setBack := ansi.SetBackgroundColor(ownBackground)
 	tells := map[string]string{
-		ansi.RequestBackgroundColor:        ownReply,
-		ansi.RequestModeSynchronizedOutput: "\x1b[?2026;2$y",
-		ansi.RequestModeLightDark:          "\x1b[?2031;1$y",
+		ansi.RequestBackgroundColor: ownReply,
+		ansi.RequestLightDarkReport: ansi.LightDarkReport(true),
 	}
 	const left, reset = ansi.ResetModeAltScreenSaveCursor, ansi.ResetBackgroundColor
 	const follow, unfollow = ansi.SetModeLightDark, ansi.ResetModeLightDark
@@ -180,6 +180,9 @@ func TestEveryWayOutGivesTheTerminalBack(t *testing.T) {
 				if way.broken && picker.OriginalBackground() == "" {
 					want = []string{follow, canvas, left, reset, unfollow, reset, onceGone}
 				}
+				if len(got) > 1 && got[0] == canvas { // The first paint waits for the terminal only so long.
+					got[0], got[1] = got[1], got[0]
+				}
 				if !slices.Equal(got, want) {
 					t.Errorf("the terminal was written\n%q\nwant\n%q", got, want)
 				}
@@ -200,6 +203,8 @@ func onTerminal(t *testing.T, a *answering, deps Deps, answers int) (*tea.Progra
 			case tea.BackgroundColorMsg:
 				heard["background"] = true
 				a.heard <- struct{}{}
+			case uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent:
+				heard["turns"] = true
 			case tea.ModeReportMsg:
 				heard[ansi.RequestMode(reply.Mode)] = true
 			}
@@ -247,8 +252,8 @@ func TestThePickerFollowsItsTerminal(t *testing.T) {
 	}
 	open := func(t *testing.T) (*answering, func() string) {
 		t.Helper()
-		a := answeringTerminal(t, map[string]string{ansi.RequestBackgroundColor: ownReply})
-		p, final := onTerminal(t, a, Deps{Lister: stubLister{sessions: []Session{{Name: "alpha"}}}, Theme: testBuiltinPair(t)}, 1)
+		a := answeringTerminal(t, map[string]string{ansi.RequestBackgroundColor: ownReply, ansi.RequestLightDarkReport: ansi.LightDarkReport(true)})
+		p, final := onTerminal(t, a, Deps{Lister: stubLister{sessions: []Session{{Name: "alpha"}}}, Theme: testBuiltinPair(t)}, 2)
 		a.await(t, "alpha")
 		return a, func() string {
 			p.Send(struct{}{})
@@ -296,7 +301,7 @@ func TestWithoutColourTheTerminalIsAskedNothingOfItsTurns(t *testing.T) {
 	_, _ = io.WriteString(a.tty, onceGone)
 	a.await(t, onceGone)
 
-	if out := a.written(); strings.Contains(out, "2031") || strings.Contains(out, "\x1b]111") {
+	if out := a.written(); strings.Contains(out, "2031") || strings.Contains(out, ansi.RequestLightDarkReport) || strings.Contains(out, "\x1b]111") {
 		t.Errorf("it wrote %q", terminalOwed.FindAllString(out, -1))
 	}
 }

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -61,24 +60,6 @@ func TestInit_BatchesBackgroundColorQuery(t *testing.T) {
 			t.Error("Init did not batch the background-color query on the loading path")
 		}
 	})
-}
-
-func TestInit_BackgroundQueryYieldsOSC11(t *testing.T) {
-	wantType := reflect.TypeOf(tea.Cmd(tea.RequestBackgroundColor)())
-
-	m := New(fakeLister{})
-	msgs := initCmds(t, m.Init())
-
-	found := false
-	for _, msg := range msgs {
-		if reflect.TypeOf(msg) == wantType {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("Init batch did not include the tea.RequestBackgroundColor query (no %v produced)", wantType)
-	}
 }
 
 func TestBackgroundColorMsg_StoresHex(t *testing.T) {
