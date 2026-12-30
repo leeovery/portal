@@ -234,6 +234,19 @@ func (s *Store) readFileStrict() (prefsFile, error) {
 	return f, nil
 }
 
+// readFileUnquoted is readFileStrict for a read whose error is logged: without the
+// decoder's own, which quotes what it stopped at, and that may be of what an agent
+// runs.
+func (s *Store) readFileUnquoted() (prefsFile, error) {
+	f, err := s.readFileStrict()
+	for _, is := range []error{ErrInvalidJSON, ErrNotObject} {
+		if errors.Is(err, is) {
+			return prefsFile{}, fmt.Errorf("prefs: %s is %w", s.path, is)
+		}
+	}
+	return f, err
+}
+
 // changing holds each change in this process to its own turn, from its read to its
 // write: the picker makes some off its update loop.
 var changing sync.Mutex
@@ -281,10 +294,10 @@ func (s *Store) LoadResumeMode() (resumemode.Mode, error) {
 // LoadKeys reads the attach runner's keys object verbatim; nil when prefs.json
 // sets none. Unlike the other loads it reads strictly, so its caller can say
 // why the keys keep their defaults: a prefs.json that does not decode is an
-// error wrapping ErrInvalidJSON or ErrNotObject. It writes nothing, so it is
-// safe on doctor's read-only path.
+// error wrapping ErrInvalidJSON or ErrNotObject, and saying no more. It writes
+// nothing, so it is safe on doctor's read-only path.
 func (s *Store) LoadKeys() (json.RawMessage, error) {
-	f, err := s.readFileStrict()
+	f, err := s.readFileUnquoted()
 	if err != nil {
 		return nil, err
 	}
@@ -293,15 +306,9 @@ func (s *Store) LoadKeys() (json.RawMessage, error) {
 
 // LoadAgents reads the agents the new-session card starts, in the order listed, and
 // why each entry left out was. It reads strictly and writes nothing, as LoadKeys
-// does, and its errors wrap the same, but without the decoder's own, which quotes what
-// it stopped at.
+// does, and its errors are the same.
 func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
-	f, err := s.readFileStrict()
-	for _, is := range []error{ErrInvalidJSON, ErrNotObject} {
-		if errors.Is(err, is) {
-			return nil, nil, fmt.Errorf("prefs: %s is %w", s.path, is)
-		}
-	}
+	f, err := s.readFileUnquoted()
 	if err != nil {
 		return nil, nil, err
 	}
