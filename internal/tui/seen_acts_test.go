@@ -417,27 +417,23 @@ func (w *walk) keepsPressing(way endWay) {
 	w.restsK()
 	for range w.IntN(5) {
 		w.waits(time.Duration(w.IntN(700)) * time.Millisecond)
+		if !w.killsNo() {
+			return
+		}
 		w.pressesOn()
 	}
 }
 
-// pressesOn is a k with one that killed unasked too lately before it, or, let go of since,
-// one the terminal says is held. Neither does anything.
+// pressesOn is a k too soon after one that killed unasked, which does nothing.
 func (w *walk) pressesOn() {
-	held := press('k')
-	held.IsRepeat = !w.killsNo() || w.IntN(3) == 0
 	is, before, says := w.frame(), len(w.acts), w.flashText
-	w.say("k again on %v, held %v", is.high, held.IsRepeat)
-	w.send(held)
+	w.say("k again on %v", is.high)
+	w.send(press('k'))
 	if now := w.frame(); len(w.acts) != before || w.covered() || now.high != is.high || w.flashText != says || !now.samePlaces(is) {
 		w.failf("it did something: %d more things under way, modal %v, the highlight on %v, saying %q", len(w.acts)-before, w.modal, now.high, w.flashText)
 	}
-	if w.killsNo() {
-		w.restsK()
-		w.tally["ks held or doubled"]++
-		return
-	}
-	w.tally["ks held, let go of first"]++
+	w.restsK()
+	w.tally["ks held or doubled"]++
 }
 
 // requireCounted holds the footer to naming key with how many of those picked it is of use

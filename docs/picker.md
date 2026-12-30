@@ -182,11 +182,11 @@ Killed duplicate invoices. It's under Killed for a week.
 
 The highlight moves to the next session. Until the one killed has gone, a key on it only says that it is being killed.
 
-Holding `k` down, or pressing it twice, kills one session and no more: after a kill that didn't ask, `k` does nothing until you've let go of it for just over half a second. Move the highlight yourself and it works at once, so `k`, `↓`, `k` is as quick as you are.
+After a kill that didn't ask, a second `k` within 600 ms does nothing, and starts the wait again. So a `k` pressed twice kills one session and no more, and so does one held down, as most keyboards repeat a held key sooner than that. Move the highlight yourself and it works at once, so `k`, `↓`, `k` is as quick as you are.
 
 It asks first only when [a snooze would](sessions.md#snoozing-a-session): when a kill would end a program or stop an agent at work, or Portal can't tell. `y` kills it, and `Esc` keeps it. The question takes no key for a third of a second, in case one was already on its way.
 
-If a sleeping session has been opened elsewhere since the list last showed it asleep, `k` leaves it running, and the picker says so. To kill several at once, [pick them](#snoozing-or-killing-several) first.
+`k` is for the session as the list showed it when you reached for the key. If it was asleep there and has been opened elsewhere since, `k` leaves it running, and the picker says so, even where the list has only this moment caught up. To kill several at once, [pick them](#snoozing-or-killing-several) first.
 
 ### What you've killed
 

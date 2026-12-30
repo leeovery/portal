@@ -233,7 +233,7 @@ Kills a session by name, running or [asleep](sessions.md#sleeping-sessions).
 xctl kill api-Rf4TmZ
 ```
 
-What runs in it ends at once, and the command never asks first. Portal keeps the session for a week, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in x for a week.`
+What runs in it ends at once, and the command never asks first. Portal keeps the session for a week, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for a week.`
 
 Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the week it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
 
