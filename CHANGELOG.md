@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-30
+
+An open Portal picker now changes theme as your terminal switches between light and dark.
+
+💥 Breaking
+- The theme picker's `d` and `l` keys are gone and Enter no longer fixes a theme straight away — press Enter to use a theme for dark or light (whichever it suits), and Enter again to keep it fixed in both.
+
+✨ Added
+- Live light and dark switching — in terminals that report the change, an open picker moves to your other theme without a restart, unless you've fixed one.
+- Portal asks you to pick a theme when none is set for your terminal's current light or dark mode — press Esc to keep the Tokyo Night defaults.
+- Ten more built-in themes — Catppuccin, gruvbox, Rosé Pine and GitHub in dark and light, plus Nord Light and GitLab Light.
+
+🔧 Changed
+- The theme picker is now a card over the session list, with themes grouped into dark and light, and it opens even in small terminals.
+- `doctor` now labels a fixed theme as `fixed` when it warns that the theme can't be loaded.
+
 ## [2.6.0] - 2026-12-30
 
 💥 Breaking
