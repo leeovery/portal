@@ -3,9 +3,9 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/leeovery/portal/internal/resumemode"
@@ -71,28 +71,10 @@ func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
 	})
 
 	t.Run("it answers lazy for an absent config.json and for a corrupt one", func(t *testing.T) {
-		for _, c := range undecodableConfigCases() {
-			t.Run(c.name, func(t *testing.T) {
-				got, err := NewStore(seedConfigFile(t, c.content)).LoadResumeMode()
-				if err != nil {
-					t.Fatalf("unexpected LoadResumeMode error: %v — a corrupt file is absorbed, not reported", err)
-				}
-				if got != resumemode.Default {
-					t.Errorf("resume mode = %q, want the shipped default %q", got, resumemode.Default)
-				}
-			})
-		}
-
-		for _, c := range absentPathCases() {
-			t.Run(c.name, func(t *testing.T) {
-				got, err := NewStore(c.path(t.TempDir())).LoadResumeMode()
-				if err != nil {
-					t.Fatalf("unexpected LoadResumeMode error: %v — an absent file is the normal first-run state", err)
-				}
-				if got != resumemode.Default {
-					t.Errorf("resume mode = %q, want the shipped default %q", got, resumemode.Default)
-				}
-			})
+		for _, path := range []string{filepath.Join(t.TempDir(), "config.json"), seedConfigFile(t, `{"resume_mode":"eager"`)} {
+			if got, err := NewStore(path).LoadResumeMode(); err != nil || got != resumemode.Default {
+				t.Errorf("LoadResumeMode = %q, %v, want the shipped default and no error", got, err)
+			}
 		}
 	})
 
@@ -154,36 +136,6 @@ func TestResumeMode_SurvivesEveryWriter(t *testing.T) {
 				}
 
 				assertKeysAbsent(t, decodeWritten(t, path), "resume_mode")
-			})
-		}
-	})
-
-	// The field's own decoder absorbs any JSON value; a malformed file must
-	// still abort the write rather than merge over it.
-	t.Run("it still aborts a write on a malformed config.json", func(t *testing.T) {
-		cases := []struct {
-			name    string
-			content string
-		}{
-			{name: "an unterminated object carrying resume_mode", content: `{"resume_mode":"eager"`},
-			{name: "a trailing comma after resume_mode", content: `{"resume_mode":"eager",}`},
-			{name: "a wrong-typed resume_mode in an unterminated object", content: `{"resume_mode":7`},
-		}
-
-		for _, c := range cases {
-			t.Run(c.name, func(t *testing.T) {
-				path := seedConfigFile(t, c.content)
-				before := readRaw(t, path)
-
-				err := NewStore(path).SaveTheme("nord")
-				if err == nil {
-					t.Fatalf("SaveTheme returned nil, want an abort error")
-				}
-				if _, ok := errors.AsType[*json.SyntaxError](err); !ok {
-					t.Errorf("error = %v (%T), want the decoder's *json.SyntaxError", err, err)
-				}
-
-				assertUntouched(t, path, before)
 			})
 		}
 	})

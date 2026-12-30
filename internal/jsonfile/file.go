@@ -23,10 +23,6 @@ var (
 	ErrNotObject = errors.New("not a JSON object")
 )
 
-// errNull is the decoder's part of a file that is null, which it takes for an object
-// with nothing in it.
-var errNull = errors.New("null")
-
 // undecodable is a file that is, as is says, not one Portal can read. Its text ends in
 // the decoder's own, which quotes what it stopped at.
 type undecodable struct {
@@ -91,7 +87,8 @@ func (f File[T]) ReadStrict() (T, error) {
 var changing sync.Mutex
 
 // Change makes the changes asked for of what the file holds now, in one write, and
-// leaves every byte of its other members as it was. An absent file is made, one that does
+// leaves every byte of its other members as it was. An absent file is made, one that is
+// null is an empty one, one that does
 // not decode is an error and is left alone, and nothing is written where nothing changes.
 func (f File[T]) Change(ask func(held T) []Member) error {
 	changing.Lock()
@@ -101,7 +98,8 @@ func (f File[T]) Change(ask func(held T) []Member) error {
 	if err != nil {
 		return err
 	}
-	if !present {
+	// The decoder takes null for an object with nothing in it.
+	if !present || string(bytes.Trim(data, " \t\r\n")) == "null" {
 		data = []byte("{}\n")
 	}
 	held, err := f.decode(data)
@@ -143,8 +141,6 @@ func (f File[T]) decode(data []byte) (T, error) {
 	err := json.Unmarshal(data, &held)
 	wrongType, isType := errors.AsType[*json.UnmarshalTypeError](err)
 	switch {
-	case err == nil && bytes.Equal(bytes.TrimSpace(data), []byte("null")):
-		return none, undecodable{f.Owner, f.Path, ErrNotObject, errNull}
 	case err == nil, isType && wrongType.Field != "":
 		return held, nil
 	case isType:

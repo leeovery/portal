@@ -244,7 +244,7 @@ These encode incidents and data-loss traps. Most have a source guard.
 
 **Nothing for an earlier version's state.** Before you change anything Portal stores: write no code that converts, sweeps up or guards against what an earlier version left, unless Lee has talked it over first. Nobody controls when people upgrade, so what ships can never be taken out.
 
-**What the user sets goes in `config.json`, what Portal notes for its own ease in `prefs.json`.** The test is Lee's: delete `prefs.json`, and Portal carries on with its order, folds and preview back at their defaults, and nothing the user set is lost. `config.json` is theirs to keep in a dotfiles repository: Portal writes it only for a theme saved in the theme panel, one line of its diff. Each file is changed through `jsonfile` alone, never written whole from a struct, since a version that does removes what it doesn't know, a setting among it. Neither is read for what belongs in the other.
+**What the user sets goes in `config.json`, what Portal notes for its own ease in `prefs.json`.** The test is Lee's: delete `prefs.json`, and Portal carries on with its order, folds and preview back at their defaults, and nothing the user set is lost. `config.json` is theirs to keep in a dotfiles repository: Portal writes it only for a theme saved in the theme panel, and the rest of the file stays as they wrote it. Each file is changed through `jsonfile` alone, never written whole from a struct, since a version that does removes what it doesn't know, a setting among it. Neither is read for what belongs in the other.
 
 ### Session names and labels
 
