@@ -118,25 +118,35 @@ func (m Model) highlightsOneOf(lines []lineID) bool {
 // saysOver is what is said as a ends, under being what still is under way: its own word,
 // or as the last of several ends, theirs.
 func (a *sessionAct) saysOver(under []*sessionAct) notice {
-	if a.with == nil {
-		if a.err != nil {
-			return notice{}
-		}
-		return a.said
+	if a.with != nil && slices.ContainsFunc(under, func(b *sessionAct) bool { return b.with == a.with }) {
+		return notice{}
 	}
+	return a.saysDone()
+}
+
+// saysDone is what is said of a, if it was done, and as one of several, of as many of them
+// as were.
+func (a *sessionAct) saysDone() notice {
+	if a.with != nil {
+		return a.with.saysDone()
+	}
+	if !a.isDone() {
+		return notice{}
+	}
+	return a.said
+}
+
+func (t *actedTogether) saysDone() notice {
 	done := 0
-	for _, b := range a.with.acts {
-		if slices.Contains(under, b) {
-			return notice{}
-		}
-		if b.err == nil {
+	for _, a := range t.acts {
+		if a.isDone() {
 			done++
 		}
 	}
-	if done == 0 || a.with.said == nil {
+	if done == 0 || t.said == nil {
 		return notice{}
 	}
-	return a.with.said(done)
+	return t.said(done)
 }
 
 // lastOn is the last of acts asked of the session name, nil for none.
@@ -223,21 +233,15 @@ func (u Unfinished) SeeThrough(w io.Writer) []error {
 }
 
 // tellLate says on w what is said of each of acts that is done, no picker being up to: of
-// several asked for together, once.
+// several asked for together, once, for as many as were done before Portal stopped waiting.
 func tellLate(w io.Writer, acts []*sessionAct) {
-	var under []*sessionAct
-	for _, a := range acts {
-		if !closed(a.ended) {
-			under = append(under, a)
-		}
-	}
 	told := map[*actedTogether]bool{}
 	for _, a := range acts {
-		if !a.toldLate || slices.Contains(under, a) || told[a.with] {
+		if !a.toldLate || told[a.with] {
 			continue
 		}
 		told[a.with] = a.with != nil
-		if said := a.saysOver(under); said != (notice{}) {
+		if said := a.saysDone(); said != (notice{}) {
 			_, _ = fmt.Fprintln(w, said.text)
 		}
 	}

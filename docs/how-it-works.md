@@ -100,7 +100,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 | You detach from it | It runs on |
 | You log out, shut down or restart | It is asleep, unless its hook is [eager](resume.md#lazy-or-eager) |
 | You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it or [start](commands.md#xctl-start) it |
-| You kill it in Portal, running or asleep | It ends at once, and is under Killed in `x` for a week, [for you to open again](commands.md#xctl-kill) |
+| You kill it in Portal, running or asleep | It ends at once, and is under Killed in the picker for a week, [for you to open again](commands.md#xctl-kill) |
 | Its shell exits, or you `zmx kill` it | It goes for good about two minutes later, with its scrollback and resume hook |
 
 There is nothing to run before you shut down.

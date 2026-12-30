@@ -1470,7 +1470,7 @@ func (w *walk) snooze() {
 
 // kill presses k, which asks first as z does, or of one killed already to delete it.
 func (w *walk) kill() {
-	if w.killsNo() || w.IntN(8) == 0 {
+	if w.killsNo() {
 		w.pressesOn()
 		return
 	}
@@ -1739,7 +1739,7 @@ func (w *walk) types() {
 // mustCover is what the walks must have done, or the rules went untried.
 var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "snoozes asked of", "snoozes unasked", "renames",
-	"kills", "kills asked of", "kills unasked", "ks held or doubled", "ks held, let go of first", "kills of one seen asleep as it woke", "deletes of one brought back", "kills of one that woke", "deletes", "deletes asked of", "those killed folded", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
+	"kills", "kills asked of", "kills unasked", "ks held or doubled", "kills of one seen asleep as it woke", "deletes of one brought back", "kills of one that woke", "deletes", "deletes asked of", "those killed folded", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened killing a session", "opened on the snooze prompt", "opened on the taken screen", "opened on the session left", "signposts turned",
 	"opened on a filter", "opened on a filter nothing matches",

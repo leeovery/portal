@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -376,15 +375,22 @@ func TestSomeOfSeveralFailing(t *testing.T) {
 }
 
 // A picker that closes waits six seconds for all of them: one not begun by then never
-// is, and is said not to have been done.
+// is, and is said not to have been done. Of those killed it says where they went, beside.
 func TestClosingWithSeveralUnderWay(t *testing.T) {
+	for _, way := range []endWay{snoozing, killing} {
+		t.Run(way.verb(), func(t *testing.T) { closeWithSeveralUnderWay(t, way) })
+	}
+}
+
+func closeWithSeveralUnderWay(t *testing.T, way endWay) {
 	acts := &contendedActs{}
 	pickingMany(t, 12, acts, func(p *livePicker, names []string) {
-		p.press(keyZ)
+		p.press(press(rune(way.words().key[0])))
 		p.wait(moveSettle)
 		p.press(keyY, press('q'))
 		began := time.Now()
-		told, _ := p.SeeThrough(io.Discard)
+		var says strings.Builder
+		told, _ := p.SeeThrough(&says)
 		if took := time.Since(began); took != SeeThroughWait {
 			t.Errorf("it was waited for %v, want %v", took, SeeThroughWait)
 		}
@@ -394,9 +400,9 @@ func TestClosingWithSeveralUnderWay(t *testing.T) {
 		for _, err := range told {
 			for _, name := range names {
 				switch err.Error() {
-				case "Portal stopped waiting before it could begin on " + name + ", so it won't be snoozed.":
+				case "Portal stopped waiting before it could begin on " + name + ", so it won't be " + way.words().done + ".":
 					unbegun = append(unbegun, name)
-				case "Portal stopped waiting for " + name + " to be snoozed, and doesn't know whether it was.":
+				case "Portal stopped waiting for " + name + " to be " + way.words().done + ", and doesn't know whether it was.":
 					unknown = append(unknown, name)
 				}
 			}
@@ -406,6 +412,10 @@ func TestClosingWithSeveralUnderWay(t *testing.T) {
 		}
 		if len(unbegun) == 0 || len(unknown) == 0 {
 			t.Errorf("%d never began and %d were under way, want some of each", len(unbegun), len(unknown))
+		}
+		done := len(names) - len(told)
+		if where := killing.severalNotice(done).text + "\n"; done < 2 || strings.HasSuffix(says.String(), where) != (way == killing) || strings.Contains(says.String(), "Snoozed") {
+			t.Errorf("with %d done it says\n%s", done, says.String())
 		}
 		time.Sleep(time.Hour)
 		if !slices.Equal(acts.begun, begun) {

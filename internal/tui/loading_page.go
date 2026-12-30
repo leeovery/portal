@@ -71,7 +71,7 @@ func (m Model) refetchSessionsAfterRestore() tea.Cmd {
 // behind a bootstrap's receiver, so its listing predates the restore, and
 // settling what it opens with here would latch openingSettled against it,
 // where the post-restore refetch could never re-decide. That refetch's
-// landing opens a pending kill prompt.
+// landing ends the session a key asked to end, or asks of it first.
 func (m *Model) transitionFromLoading() {
 	m.activePage = PageSessions
 }

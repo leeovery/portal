@@ -729,9 +729,7 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.passesOverKill(keyMsg) {
-		if m.killAtRest() {
-			m.restKill()
-		}
+		m.restKill()
 		return m, nil
 	}
 

@@ -336,10 +336,10 @@ func (m *Model) restKill() { m.killRests = m.clock().Add(killSettle) }
 func (m Model) killAtRest() bool { return m.clock().Before(m.killRests) }
 
 // passesOverKill reports whether msg is the kill's key, pressed on the list, where it does
-// nothing: too soon after the last, or held down.
+// nothing: too soon after the last.
 func (m Model) passesOverKill(msg tea.KeyPressMsg) bool {
 	onList := m.activePage == PageSessions && m.modal == modalNone && m.previewForm() != previewWhole && !m.sessionList.SettingFilter()
-	return onList && isRuneKey(msg, killKey) && (msg.IsRepeat || m.killAtRest())
+	return onList && isRuneKey(msg, killKey) && m.killAtRest()
 }
 
 // movesHighlight is whether msg is an arrow, or a tap: the user choosing a line. A wheel's

@@ -184,8 +184,7 @@ import (
 //     and the session highlighted by the next was never chosen. So k does nothing, whatever
 //     it is on, until none has come for 600 ms, counted from when each is taken up: Work
 //     can keep those pressed as it looks waiting. The user's own arrow, wheel or tap ends
-//     that once it moves the highlight. A press the terminal says is the key held does
-//     nothing, ever, but to last such a wait out. No other key is any different for it.
+//     that once it moves the highlight. No other key is any different for it.
 //  26. A kill is of the session as the user saw it: one asleep in the picture is told to
 //     the killer as asleep, though it runs by now, so nothing is looked at or asked of it,
 //     and the killer leaves it.

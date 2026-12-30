@@ -24,11 +24,19 @@ type killsOf struct {
 	*rowActionLister
 	err error
 
-	mu    sync.Mutex
+	mu    sync.Mutex // Kills go on beside each other, and the listings after them.
 	asked []string
 }
 
+func (k *killsOf) ListSessions() ([]Session, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.rowActionLister.ListSessions()
+}
+
 func (k *killsOf) KillSession(s Session, asked bool) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	what := "kill " + s.Name
 	if s.Asleep {
 		what += " asleep"
@@ -36,7 +44,7 @@ func (k *killsOf) KillSession(s Session, asked bool) error {
 	if asked {
 		what += " asked"
 	}
-	k.note(what)
+	k.asked = append(k.asked, what)
 	if k.err == nil {
 		k.sessions = slices.Clone(k.sessions)
 		i := slices.IndexFunc(k.sessions, func(of Session) bool { return of.Name == s.Name })
@@ -46,17 +54,13 @@ func (k *killsOf) KillSession(s Session, asked bool) error {
 }
 
 func (k *killsOf) DeleteKilled(s Session) error {
-	k.note("delete " + s.Name)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.asked = append(k.asked, "delete "+s.Name)
 	if k.err == nil {
 		k.sessions = slices.DeleteFunc(slices.Clone(k.sessions), func(of Session) bool { return of.Name == s.Name })
 	}
 	return k.err
-}
-
-func (k *killsOf) note(what string) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.asked = append(k.asked, what)
 }
 
 // told is what it has been asked, once all m has begun is done.
@@ -208,8 +212,6 @@ func TestAKAfterOneThatKilled(t *testing.T) {
 		*h.now = h.now.Add(after)
 		h.Model, _ = pressKeys(h.Model, keys...)
 	}
-	held := keyK
-	held.IsRepeat = true
 	requireKilled := func(t *testing.T, h *hand, want ...string) {
 		t.Helper()
 		if got := h.kills.told(h.Model); !slices.Equal(got, want) || h.modal != modalNone {
@@ -258,16 +260,6 @@ func TestAKAfterOneThatKilled(t *testing.T) {
 		h := stage(t, 0)
 		h.Model = deliver(t, h.Model, SessionsMsg{Sessions: killRows[:1]})
 		press(h, 0, keyK, keyDown, keyK)
-		requireKilled(t, h, "kill alpha")
-	})
-	t.Run("one the terminal says is held never does anything", func(t *testing.T) {
-		h := stage(t, 0, "bravo")
-		press(h, 0, held)
-		press(h, 0, keyDown, held)
-		requireKilled(t, h)
-		press(h, 0, keyUp, keyK)
-		press(h, 599*time.Millisecond, held)
-		press(h, 599*time.Millisecond, keyK)
 		requireKilled(t, h, "kill alpha")
 	})
 	t.Run("after several too", func(t *testing.T) {
@@ -553,6 +545,34 @@ func TestUnfinishedKill(t *testing.T) {
 			t.Error("it was begun unasked")
 		}
 	})
+}
+
+// One Portal has said it stopped waiting for isn't said to be killed too, though it ends
+// before Portal has gone: one never begun ends as well, with nothing done.
+func TestAKillGivenUpOnIsNotToldOf(t *testing.T) {
+	for name, begun := range map[string]bool{"as it was killed": true, "before it began": false} {
+		t.Run(name, func(t *testing.T) {
+			over, begins, ends := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			close(over)
+			a := (enders{killer: &killerStub{}}).act(killing, killRows[1], false)
+			a.turn = make(chan struct{})
+			a.begin(nil, func() error { close(begins); <-ends; return nil })
+			if begun {
+				close(a.turn)
+				<-begins
+			}
+			failed := a.seenThrough(io.Discard, nil, over)
+			if !begun {
+				close(a.turn)
+			}
+			close(ends)
+			<-a.ended
+			var says strings.Builder
+			if tellLate(&says, []*sessionAct{a}); failed == nil || says.String() != "" {
+				t.Errorf("it says %q, having told of %v; want that alone", says.String(), failed)
+			}
+		})
+	}
 }
 
 // A kill still under way as the picker quits is told of as Portal goes, several by one
