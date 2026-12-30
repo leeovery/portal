@@ -557,11 +557,12 @@ func TestPickerKiller(t *testing.T) {
 		}
 	})
 
-	t.Run("one gone since, running or asleep, with nothing saved of it, is done", func(t *testing.T) {
+	t.Run("one gone since, running or asleep, with nothing saved of it, is said to have ended, never to be kept", func(t *testing.T) {
 		stageKill(t, backendtest.New())
 		for _, asleep := range []bool{false, true} {
-			if err := pickersKiller(t, backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a", Asleep: asleep}, true); err != nil {
-				t.Errorf("KillSession of one seen asleep = %v, %v; want nil: there is nothing left to kill", asleep, err)
+			err := pickersKiller(t, backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a", Label: "api work", Asleep: asleep}, true)
+			if want := "api work had already ended, and nothing was saved of it."; err == nil || err.Error() != want {
+				t.Errorf("KillSession of one seen asleep = %v: %v, want %q", asleep, err, want)
 			}
 		}
 	})

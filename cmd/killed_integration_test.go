@@ -192,6 +192,11 @@ func TestKillOfASilentSessionLandingLateAgainstZmx(t *testing.T) {
 	if e, held := w.entry(name); !held || !e.Snoozed() || e.Label != "night shift" {
 		t.Errorf("entry for %s = %+v, %v; want it asleep\n--- portal.log ---\n%s", name, e, held, w.log())
 	}
+
+	w.flagAfresh(t, name)
+	w.terminal(t, "open", name).awaitClients(t, name, 1)
+	w.awaitNoFlags(t)
+	w.assertClosedByItsEnd(t, name)
 }
 
 // A session killed from inside it is on the list's Killed heading, comes back from there

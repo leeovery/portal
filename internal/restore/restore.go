@@ -98,6 +98,8 @@ type Restorer struct {
 	lookWait   time.Duration
 	starts     map[folders]startPoint
 	lookErr    error
+	// endingStuck is that AwaitEnding couldn't wait out the last it was asked to.
+	endingStuck bool
 }
 
 // exeName is the base name of every portal binary, as the daemon's identity
@@ -211,15 +213,16 @@ func owedWithNoSaver(e sessionindex.Entry, listed map[string]bool) bool {
 // looked at it leaves asleep too, saying so in Unlooked. It skips any other
 // entry from this boot, whose session ended while a saver watched and is the
 // saver's to drop; with no boot time to judge by, every entry may predate the
-// boot. A session it couldn't make for a reason that may pass it tries again,
-// within RetryBudget, once every other has had its first try, with any it made
-// whose helper died before finishing, as a listing after the first pass shows.
-// A listing once the retries end counts restored one it couldn't make that runs
-// its helper all the same, and failed one its retries made whose helper died
-// too. A session it can't make keeps its entry for the next bootstrap. It asks
-// the backend nothing when sessions.json can't be read, makes nothing when the
-// backend can't be listed, and makes no further session once ctx ends or the
-// backend refuses one it made as speaking a protocol Portal doesn't support.
+// boot. A session it couldn't make for a reason that may pass, as one still
+// being snoozed or killed, it tries again, within RetryBudget, once every
+// other has had its first try, with any it made whose helper died before
+// finishing, as a listing after the first pass shows. A listing once the
+// retries end counts restored one it couldn't make that runs its helper all
+// the same, and failed one its retries made whose helper died too. A session
+// it can't make keeps its entry for the next bootstrap. It asks the backend
+// nothing when sessions.json can't be read, makes nothing when the backend
+// can't be listed, and makes no further session once ctx ends or the backend
+// refuses one it made as speaking a protocol Portal doesn't support.
 func (r *Restorer) Restore(ctx context.Context) Result {
 	start := time.Now()
 	pass := &run{Restorer: r, raised: map[string]bool{}}
@@ -251,7 +254,8 @@ const (
 // about to attach it. The caller holds bootstrap.lock, so no bootstrap's
 // restore runs meanwhile, and called LookFor before it took it: a session whose
 // folder that found out of reach is left asleep, the error saying why, and one
-// whose folder it never looked at is ErrUnlooked. It is one try, with
+// whose folder it never looked at is ErrUnlooked. One being snoozed or killed is
+// ErrBeingEnded, unless AwaitEnding couldn't wait that out. It is one try, with
 // no retry: a failure is returned, the entry left kept, as is a refusal of a
 // session made by a zmx Portal can't talk to, wrapping
 // backend.ErrUnsupportedProtocol. sessions.json unread, or the sessions
@@ -276,9 +280,16 @@ func (r *Restorer) bringBackAs(ctx context.Context, name string, pass *run) (Bro
 }
 
 func (r *run) bringBack(ctx context.Context, name string) (Brought, error) {
-	idx, err := sessionindex.Read(r.dir)
+	if _, err := r.readIndex(); err != nil {
+		return 0, err
+	}
+	if err := r.listFor(ctx, name); err != nil {
+		return 0, err
+	}
+	// Judged on the index read again, now that whatever was ending the session has
+	// written its last: before then, one a kill was yet to move reads as asleep.
+	idx, err := r.readIndex()
 	if err != nil {
-		r.logger.Warn("sessions.json unreadable", "error", err)
 		return 0, err
 	}
 	e, ok := r.wanted(idx, name)
@@ -286,12 +297,6 @@ func (r *run) bringBack(ctx context.Context, name string) (Brought, error) {
 		r.logger.Debug("session skipped", "session", name, "reason", "its entry is gone")
 		return NoLongerKept, nil
 	}
-	live, err := r.backend.List(ctx)
-	if err != nil {
-		r.logger.Warn("list sessions failed", "error", err)
-		return 0, fmt.Errorf("list sessions: %w", err)
-	}
-	r.listing = r.judging(live)
 	if why := r.listing.notKept(ctx, e); why != "" {
 		r.logger.Debug("session skipped", "session", name, "reason", why)
 		if r.listing.listed[name] {
@@ -313,6 +318,29 @@ func (r *run) bringBack(ctx context.Context, name string) (Brought, error) {
 		return 0, err
 	}
 	return BroughtBack, nil
+}
+
+// listFor lists the sessions, and settles the ending of the one named name where it
+// isn't among them.
+func (r *run) listFor(ctx context.Context, name string) error {
+	live, err := r.backend.List(ctx)
+	if err != nil {
+		r.logger.Warn("list sessions failed", "error", err)
+		return fmt.Errorf("list sessions: %w", err)
+	}
+	r.listing = r.judging(live)
+	if r.listing.listed[name] {
+		return nil
+	}
+	return r.settleEnding(ctx, name)
+}
+
+func (r *run) readIndex() (sessionindex.Index, error) {
+	idx, err := sessionindex.Read(r.dir)
+	if err != nil {
+		r.logger.Warn("sessions.json unreadable", "error", err)
+	}
+	return idx, err
 }
 
 // wanted is the entry of the session name the run is to bring back: that of a
@@ -383,9 +411,8 @@ func (m made) recordedIn(e sessionindex.Entry) bool {
 const retried = "may be tried again within this bootstrap"
 
 func (r *run) restore(ctx context.Context) {
-	idx, err := sessionindex.Read(r.dir)
+	idx, err := r.readIndex()
 	if err != nil {
-		r.logger.Warn("sessions.json unreadable", "error", err)
 		r.res.IndexErr = err
 		return
 	}
@@ -631,8 +658,12 @@ func (r *run) tryAgain(ctx context.Context, e sessionindex.Entry) error {
 	return r.makeAgain(ctx, e)
 }
 
-// makeAgain makes e's session, whose name is free, while e is still due.
+// makeAgain makes e's session, whose name is free, while e is still due, judged once
+// nothing is ending it.
 func (r *run) makeAgain(ctx context.Context, e sessionindex.Entry) error {
+	if err := r.settleEnding(ctx, e.Name); err != nil {
+		return err
+	}
 	why, err := r.noLongerDue(e)
 	switch {
 	case err != nil:

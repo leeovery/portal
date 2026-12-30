@@ -5,14 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
-	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
-	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -200,56 +197,20 @@ func bringBackBy(ctx context.Context, name string, unopened bool, by func(*resto
 		return 0, err
 	}
 	bring := func() (restore.Brought, error) {
-		settled := awaitEnded(ctx, dir, name)
+		restorer.AwaitEnding(ctx, name, takeLockWait())
 		restorer.LookFor(ctx, name)
 		release, err := holdBootstrapLock(ctx, dir)
 		if err != nil {
 			return 0, err
 		}
 		defer release()
-		if settled && beingEnded(ctx, dir, name) {
-			return 0, errBeingEnded
-		}
 		return by(restorer, ctx, name)
 	}
 	brought, err := bring()
-	if errors.Is(err, restore.ErrUnlooked) || errors.Is(err, errBeingEnded) {
+	if errors.Is(err, restore.ErrUnlooked) || errors.Is(err, restore.ErrBeingEnded) {
 		return bring()
 	}
 	return brought, err
-}
-
-// awaitEnded waits for a snooze or a kill of the session name to settle, where one
-// is under way, and reports whether none is: a session being killed is marked
-// asleep until it is known to have ended, and brought back in that moment it would
-// be the killed session, back. One that can't be waited out is judged as it stands.
-func awaitEnded(ctx context.Context, dir, name string) (settled bool) {
-	err := tryTake(ctx, dir, name, takeLockWait())
-	if err != nil {
-		attachLogger.Warn("ending not awaited", "session", name, "detail", "lock", "error", err)
-	}
-	return err == nil
-}
-
-// beingEnded reports whether a snooze or a kill of the session name is under way
-// now, waiting for nothing: it is asked under bootstrap.lock, of one begun while
-// that was waited for.
-func beingEnded(ctx context.Context, dir, name string) bool {
-	return errors.Is(tryTake(ctx, dir, name, 0), fileutil.ErrLockTimedOut)
-}
-
-// tryTake takes the take lock of the session name within wait, and lets it go,
-// where the session's snoozing flag says a snooze or a kill may hold it. One that
-// has died holds no lock, whatever its flag says.
-func tryTake(ctx context.Context, dir, name string, wait time.Duration) error {
-	if !state.Snoozing.Raised(dir, name) {
-		return nil
-	}
-	release, err := runnerreg.New(dir).LockTake(ctx, name, wait)
-	if err == nil {
-		release()
-	}
-	return err
 }
 
 // keptRestorer is the restorer over the state directory dir that brings back

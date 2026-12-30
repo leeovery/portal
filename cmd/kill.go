@@ -144,9 +144,13 @@ func (k *killing) asleep(ctx context.Context) error {
 	return k.by.KillAsleep(ctx, k.s.Name)
 }
 
-// goneAlreadyError is a session with nothing left of it to kill, which is no
-// session found to all but whoever asked for it to go, seeing it there.
-type goneAlreadyError struct{ error }
+// goneAlreadyError is a session with nothing left of it to kill, no session found to
+// all but whoever sees it there still.
+type goneAlreadyError struct {
+	error
+	// killed is that it is with the killed, where nothing is saved of any other.
+	killed bool
+}
 
 // notKilled words err, which kept the session s from being kept with the killed,
 // for the user: whether it may yet end, has ended with nothing kept, sleeps or
@@ -159,7 +163,7 @@ func notKilled(s tui.Session, err error) error {
 		return notEndedYet(called, err)
 	case errors.Is(err, snooze.ErrKilled), errors.Is(err, backend.ErrNoSuchSession) && !heldUnderAnotherSpelling(err):
 		gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
-		return goneAlreadyError{gone}
+		return goneAlreadyError{error: gone, killed: errors.Is(err, snooze.ErrKilled)}
 	case errors.Is(err, snooze.ErrReopened):
 		return fmt.Errorf("%s was opened again as it was killed, and is running.", called) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrNothingSaved):
@@ -287,10 +291,14 @@ func (k pickerKiller) KillSession(s tui.Session, asked bool) error {
 		refuse = nil
 	}
 	err := killSession(k.ctx, k.b, s, "tui", refuse)
-	if _, gone := errors.AsType[goneAlreadyError](err); gone {
+	gone, ok := errors.AsType[goneAlreadyError](err)
+	switch {
+	case !ok:
+		return err
+	case gone.killed:
 		return nil
 	}
-	return err
+	return fmt.Errorf("%s had already ended, and %w.", s.DisplayName(), snooze.ErrNothingSaved) //nolint:staticcheck // user-facing message
 }
 
 // DeleteKilled forgets the killed session s, as it was killed then: one of its

@@ -338,13 +338,16 @@ func TestBringBack_WaitsForAKillUnderWay(t *testing.T) {
 		}
 	})
 
-	t.Run("but for none one that died left its flag behind", func(t *testing.T) {
-		fake, _ := stage(t)
+	t.Run("but for none one that died left its flag behind, which goes", func(t *testing.T) {
+		fake, dir := stage(t)
 		if brought, err := bringBack(t.Context(), name); brought != restore.BroughtBack || err != nil {
 			t.Errorf("bringBack = %v, %v; want it brought back", brought, err)
 		}
 		if made := fake.CallsTo(backendtest.OpCreate); len(made) != 1 {
 			t.Errorf("made %+v, want the session", made)
+		}
+		if state.Snoozing.Raised(dir, name) {
+			t.Error("the flag is up over the session made since")
 		}
 	})
 }
