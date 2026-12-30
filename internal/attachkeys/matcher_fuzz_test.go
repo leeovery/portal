@@ -80,6 +80,7 @@ var richKeyForms = []struct {
 	{"\x1b[100;4u", attachkeys.DetachToShell},
 	{"\x1b[68;4u", attachkeys.DetachToShell},
 	{"\x1b[113;3u", attachkeys.Kill},
+	{"\x1b[113;4u", attachkeys.KillToShell},
 	{"\x1b[122;3u", attachkeys.Snooze},
 	{"\x1b[122;4u", attachkeys.SnoozeToShell},
 	{"\x1b[1;3P", attachkeys.Detach},

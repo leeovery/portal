@@ -83,6 +83,16 @@ func (w *world) index(t *testing.T, names ...string) {
 	w.writeIndex(t, map[string]any{"version": sessionindex.SchemaVersion, "sessions": entries})
 }
 
+// killed writes a sessions.json with no session saved, each of names killed.
+func (w *world) killed(t *testing.T, names ...string) {
+	t.Helper()
+	killed := make([]map[string]any, 0, len(names))
+	for _, name := range names {
+		killed = append(killed, map[string]any{"at": "2026-12-26T09:00:00Z", "session": map[string]string{"name": name}})
+	}
+	w.writeIndex(t, map[string]any{"version": sessionindex.SchemaVersion, "sessions": []any{}, "killed": killed})
+}
+
 // writeIndex writes body as sessions.json, whatever it says.
 func (w *world) writeIndex(t *testing.T, body any) {
 	t.Helper()

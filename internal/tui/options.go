@@ -53,14 +53,6 @@ func WithKiller(k SessionKiller) Option {
 	}
 }
 
-// WithAskedKiller kills the session the kill key asked about, on y at its
-// prompt.
-func WithAskedKiller(k SessionKiller) Option {
-	return func(m *Model) {
-		m.askedKiller = k
-	}
-}
-
 func WithLabeller(l SessionLabeller) Option {
 	return func(m *Model) {
 		m.sessionLabeller = l
@@ -234,14 +226,6 @@ func WithInitialFlash(text string) Option {
 			return
 		}
 		m.flashText = text
-	}
-}
-
-// WithKillAsk opens the picker on the kill prompt for the session the kill
-// key asked to kill from inside it, once its row is listed.
-func WithKillAsk(name string) Option {
-	return func(m *Model) {
-		m.killAsk = name
 	}
 }
 

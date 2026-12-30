@@ -34,8 +34,8 @@ type openReadMsg struct {
 }
 
 // openSession picks the session name to attach once the picker ends. Every
-// open of a listed session comes through here. One that is asleep is brought
-// back first. One the listing found not answering is read again first, since
+// open of a listed session comes through here, but for one killed (openRow). One that is
+// asleep is brought back first. One the listing found not answering is read again first, since
 // the listing may be long out of date: a picker opened by a take lists its
 // sessions as the taking terminal's take detaches every client of the session,
 // its probe among them. With no reader to ask, it is refused on the listing's
@@ -48,7 +48,7 @@ func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
 		m.selected = name
 		return m.quit()
 	}
-	if row := m.rowOf(name); m.asleep(row) {
+	if row := m.rowOf(name); m.bringsBack(row) {
 		return m.bringBack(row)
 	}
 	if m.sessionReader == nil {
@@ -91,7 +91,7 @@ func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
 // nothing to say otherwise.
 func (m Model) opensAtOnce(name string) bool {
 	row := m.rowOf(name)
-	return !row.NotAnswering && !m.asleep(row)
+	return !row.NotAnswering && !m.bringsBack(row)
 }
 
 // takeInRead puts a fresh read of one session into its row, so the row shows

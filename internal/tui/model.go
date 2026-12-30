@@ -9,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -34,12 +33,6 @@ type ProjectStore interface {
 	Load() (project.Catalog, error)
 	CleanStale() ([]project.Project, error)
 	Remove(path, via string) error
-}
-
-// SessionKiller kills the session named name. asleep is that the user was asked about one
-// asleep: one running since is left so, and that is why. Its error is the user's to read.
-type SessionKiller interface {
-	KillSession(name string, asleep bool) error
 }
 
 type SessionCreator interface {
@@ -116,8 +109,11 @@ type Model struct {
 	stopAnswered  bool
 	folds         folds
 	foldPersister FoldPersister
-	alone         groupAlone
-	groupEditor   GroupEditor
+	// killedOpen is that the heading of those killed is, which it isn't until the user
+	// opens it.
+	killedOpen  bool
+	alone       groupAlone
+	groupEditor GroupEditor
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -130,6 +126,8 @@ type Model struct {
 	resting   time.Time
 	restBegan time.Time
 	unheard   time.Time
+	// killRests is until when the kill's key does nothing, having killed unasked.
+	killRests time.Time
 	lastDrawn *look
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last good one of each to land; the stamps are
@@ -191,33 +189,20 @@ type Model struct {
 	currentSession string
 	modal          modalState
 	// helpScroll is how far the help modal's keys are scrolled, from the top.
-	helpScroll  int
-	pendingKill Session
-	// killWoken is that the prompt called it asleep until it was found to have woken.
-	killWoken bool
-	// killFromInside is set while the kill prompt is the one the kill key
-	// asked for from inside the session, whose Esc attaches it again.
-	killFromInside bool
-	// killAsk is the session the kill key asked to kill, whose prompt opens
-	// as the list is first drawn; empty once it has.
-	killAsk        string
+	helpScroll     int
 	sessionSnoozer SessionSnoozer
 	// acts are what the user asked of sessions, here or in a picker before this one,
 	// each until its end is taken in.
 	acts []*sessionAct
 	// leaving is that the picker is on its way out.
 	leaving bool
-	// snoozeAsk is what a snooze key asked for, done as the list is first drawn;
-	// empty once it is.
-	snoozeAsk SnoozeAsk
-	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
-	// can be told of its work, and pendingAsk the snooze key's ask, whose Esc attaches
-	// the session again; none where z asked.
-	pendingSnooze Session
-	pendingWork   agents.Work
-	// several is what the prompt over a pick of more than one asks of them.
-	several    several
-	pendingAsk SnoozeAsk
+	// sessionAsk is what a key asked for from inside a session, done as the list is first
+	// drawn; empty once it is.
+	sessionAsk SessionAsk
+	// endPrompt is what the prompt over one session asks, and several what that over a
+	// pick of more does.
+	endPrompt endPrompt
+	several   several
 	// signpostAsk is the session that left this terminal, whose signpost opens as the
 	// list is first drawn; empty once it has. signpost is that screen, and
 	// signpostWatch what follows its session while it is up.
@@ -228,10 +213,8 @@ type Model struct {
 	// found not answering.
 	sessionReader SessionReader
 	opening       waitingOpen
-	// askedKiller kills on y at the prompt the kill key asked for.
-	askedKiller  SessionKiller
-	renameInput  textinput.Model
-	renameTarget Session
+	renameInput   textinput.Model
+	renameTarget  Session
 	// under is what is open beneath modal, the last opened last.
 	under []modalState
 	// newSession and edit are the cards that start a session and edit a project,
@@ -743,6 +726,10 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// One on its way as a screen came up by itself was meant for the last.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
+		return m, nil
+	}
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.passesOverKill(keyMsg) {
+		m.restKill()
 		return m, nil
 	}
 

@@ -72,6 +72,9 @@ func (m Model) look() look {
 // noteChange notes what msg changed of the list as was had it.
 func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
+	if now.highlighted != was.highlighted && movesHighlight(msg) {
+		m.killRests = time.Time{}
+	}
 	switch {
 	case own:
 		m.noteOwn(was, now, msg)
@@ -79,7 +82,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
 	}
-	if now.asksOfSnooze(was) || !own && now.cameUp(was) {
+	if now.asksOfWork(was) || !own && now.cameUp(was) {
 		m.deafen()
 	}
 	switch {
@@ -100,18 +103,18 @@ func (l look) signpostUp(was look) bool {
 	return l.prompt == modalSignpost && was.prompt != modalSignpost
 }
 
-// asksOfSnooze is whether a snooze prompt has come up since was, which only some
-// snoozes ask, and later than their key by as long as Work takes.
-func (l look) asksOfSnooze(was look) bool {
-	return l.prompt != was.prompt && (l.prompt == modalSnooze || l.prompt == modalSnoozeSeveral)
+// asksOfWork is whether the prompt of a snooze or a kill has come up since was, which only
+// some of them ask, and later than their key by as long as Work takes.
+func (l look) asksOfWork(was look) bool {
+	return l.prompt != was.prompt &&
+		slices.Contains([]modalState{modalSnooze, modalSnoozeSeveral, modalKillConfirm, modalKillSeveral}, l.prompt)
 }
 
 // cameUp is whether a screen whose keys mean other things came up in place of
 // was: a signpost, or the list as a preview over the whole of it went. So does one
 // whose session something else has become of, or the watch of it in its place, since
-// Enter then does something else. The kill prompt is the user's asking, the kill
-// key's among them, though it is the listing that opens that. The themes card is only
-// where it asks for a theme, since otherwise it comes up by its key.
+// Enter then does something else. The themes card is only where it asks for a theme, since
+// otherwise it comes up by its key.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
 	turned := l.signposted && was.signposted && l.where != was.where
@@ -315,6 +318,38 @@ func (m Model) seen() picture {
 	return m.look().picture
 }
 
+// asSeen is s as the user saw it as they reached for a key: asleep, though it runs by now.
+func (m Model) asSeen(s Session) Session {
+	s.Asleep = s.Asleep || !s.killed() && slices.Contains(m.seen().asleep, s.Name)
+	return s
+}
+
+// killSettle is how long the kill's key must be let go of, once it has killed unasked,
+// before it does anything again.
+const killSettle = 600 * time.Millisecond
+
+// restKill has the kill's key do nothing until it has been quiet for a while: held down,
+// it would go on to sessions the user never chose. It is counted from when each press is
+// taken up, not from when it was made, which nothing tells.
+func (m *Model) restKill() { m.killRests = m.clock().Add(killSettle) }
+
+func (m Model) killAtRest() bool { return m.clock().Before(m.killRests) }
+
+// passesOverKill reports whether msg is the kill's key, pressed on the list, where it does
+// nothing: too soon after the last.
+func (m Model) passesOverKill(msg tea.KeyPressMsg) bool {
+	onList := m.activePage == PageSessions && m.modal == modalNone && m.previewForm() != previewWhole && !m.sessionList.SettingFilter()
+	return onList && isRuneKey(msg, killKey) && m.killAtRest()
+}
+
+// movesHighlight is whether msg is an arrow, or a tap: the user choosing a line. A wheel's
+// step comes as an arrow.
+func movesHighlight(msg tea.Msg) bool {
+	_, tapped := msg.(tea.MouseReleaseMsg)
+	_, stepped := moveOf(keyAsPressed(msg))
+	return tapped || stepped
+}
+
 // rowsSeen is each picture whose rows the user may still be reaching for, the
 // oldest first: none from before they moved what is in view themselves.
 func (m Model) rowsSeen() []picture {
@@ -381,7 +416,7 @@ func (m *Model) stepBy(by move, next func(p picture, from lineID) lineID) {
 		m.sessionList.page(to, by)
 		return
 	}
-	if m.highlight(to) && to.kind == lineSession {
+	if m.highlight(to) && to.kind.session() {
 		m.signpost.steppedOff = to.key != m.signpost.session.Name
 	}
 }

@@ -213,17 +213,17 @@ func TestOpenPresence_AsleepSession(t *testing.T) {
 }
 
 func TestPickerKeysOnAnAsleepSession(t *testing.T) {
-	t.Run("k discards it, hook and files too, saying nothing", func(t *testing.T) {
+	t.Run("k keeps it with the killed, hook and files too", func(t *testing.T) {
 		fake, dir := stageAsleep(t)
 		stageKept(t, dir, "notes")
 		store, _ := stageHooks(t, "notes")
 
-		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession("notes", true); err != nil {
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(tui.Session{Name: "notes", Asleep: true}, false); err != nil {
 			t.Fatalf("KillSession: %v", err)
 		}
 
-		assertIndexed(t, dir, "notes", false)
-		assertKept(t, dir, store, "notes", nil)
+		assertKeptKilled(t, dir, "notes")
+		assertKept(t, dir, store, "notes", []string{"scrollback", "screen", "hook"})
 	})
 
 	t.Run("r labels it, leaving it asleep", func(t *testing.T) {

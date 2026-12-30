@@ -13,6 +13,7 @@ const (
 	modalNone modalState = iota
 	modalKillConfirm
 	modalKillSeveral
+	modalDelete
 	modalSignpost
 	modalSnooze
 	modalSnoozeSeveral
@@ -65,10 +66,6 @@ func renderHelpPanel(entries []keymapEntry, legend []helpLegendEntry, offset, he
 	return renderModalPanel(layout, offset, height, th, colourless)
 }
 
-func renderKillModalOnClearedCanvas(s Session, fromInside, woken bool, width, height int, th theme.Theme, colourless bool) string {
-	return placeConfirmation(killModalSpec(s, fromInside, woken), width, height, th, colourless)
-}
-
 func renderRenameModalOnClearedCanvas(input textinput.Model, oldName string, width, height int, th theme.Theme, colourless bool) string {
 	return placeModal(renameModalLayout(input, oldName, width, th, colourless), 0, width, height, th, colourless)
 }
@@ -82,12 +79,10 @@ func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return kind.update(m, msg)
 	}
 	switch m.modal {
-	case modalKillConfirm:
-		return m.updateKillConfirmModal(msg)
+	case modalSnooze, modalKillConfirm, modalDelete:
+		return m.updateEndPrompt(msg)
 	case modalSignpost:
 		return m.updateSignpost(msg)
-	case modalSnooze:
-		return m.updateSnoozeModal(msg)
 	case modalKillSeveral, modalSnoozeSeveral:
 		return m.updateSeveral(msg)
 	case modalRename:

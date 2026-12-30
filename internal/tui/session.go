@@ -45,6 +45,9 @@ type Session struct {
 	Asleep bool
 	// Snoozed is whether a snooze put one asleep to sleep.
 	Snoozed bool
+	// Killed is when a kill ended it, zero when none did. One killed is neither running nor
+	// asleep: it is kept for a week, for its user to open.
+	Killed time.Time
 	// NotAnswering marks a session that is listed but did not answer. It shows what
 	// was last recorded under its name, and neither its Created nor its PID is known.
 	NotAnswering bool
@@ -54,13 +57,13 @@ type Session struct {
 // there under the same name is the same, whatever its process: a script's or a
 // loop's commands come and go, and a reader asks after either as well.
 func (s Session) same(o Session) bool {
-	if !s.Created.Equal(o.Created) || !s.Doing.Since.Equal(o.Doing.Since) {
+	if !s.Created.Equal(o.Created) || !s.Doing.Since.Equal(o.Doing.Since) || !s.Killed.Equal(o.Killed) {
 		return false
 	}
 	if s.Foreground.Program != "" && s.Foreground.Program == o.Foreground.Program {
 		o.Foreground = s.Foreground
 	}
-	o.Created, o.Doing.Since = s.Created, s.Doing.Since
+	o.Created, o.Doing.Since, o.Killed = s.Created, s.Doing.Since, s.Killed
 	return s == o
 }
 

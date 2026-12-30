@@ -9,7 +9,8 @@ import (
 
 type keymapParityKiller struct{}
 
-func (keymapParityKiller) KillSession(string, bool) error { return nil }
+func (keymapParityKiller) KillSession(Session, bool) error { return nil }
+func (keymapParityKiller) DeleteKilled(Session) error      { return nil }
 
 type keymapParityLabeller struct{}
 
@@ -143,8 +144,8 @@ func TestSessionsRetainedActionParity(t *testing.T) {
 		if m.modal != modalKillConfirm {
 			t.Errorf("k must open the kill confirm modal; modal = %v", m.modal)
 		}
-		if m.pendingKill.Name != "alpha" {
-			t.Errorf("kill target = %q, want alpha", m.pendingKill.Name)
+		if m.endPrompt.session.Name != "alpha" {
+			t.Errorf("kill target = %q, want alpha", m.endPrompt.session.Name)
 		}
 	})
 

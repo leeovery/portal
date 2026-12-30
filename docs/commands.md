@@ -10,7 +10,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | [Sessions](#sessions) | [`xctl list`](#xctl-list) | Lists your sessions, running and asleep. |
 | | [`xctl start`](#xctl-start) | Gets sessions running in the background, leaving your terminal where it is. |
 | | [`xctl snooze`](#xctl-snooze) | Puts sessions to sleep, to come back when they're opened. |
-| | [`xctl kill`](#xctl-kill) | Kills a session, and everything Portal saved for it. |
+| | [`xctl kill`](#xctl-kill) | Kills a session, keeping it for a week in case you want it back. |
 | | [`xctl rename`](#xctl-rename) | Sets the current session's label. |
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
 | [Paths](#paths) | [`xctl alias`](#xctl-alias) | Sets, removes and lists path aliases. |
@@ -226,18 +226,21 @@ xctl snooze "api tests" --force
 
 ### `xctl kill`
 
-Kills a session by name.
+Kills a session by name, running or [asleep](sessions.md#sleeping-sessions).
 
 ```bash
 # xctl list --long shows a name beside its label
 xctl kill api-Rf4TmZ
 ```
 
-A kill is final: the session's saved state, scrollback and resume hook go, and it never comes back. To end a session you'll want again, [snooze](#xctl-snooze) it. The command doesn't ask first, as the picker does.
+What runs in it ends at once, and the command never asks first. Portal keeps the session for a week, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for a week.`
 
-- **A [sleeping session](sessions.md#sleeping-sessions)** goes the same way, and the kill says so: `Discarded api-Rf4TmZ, which wasn't running: Portal won't bring it back.`
-- **It takes the exact name**, never a label or a pattern.
-- **While another Portal is starting,** or bringing a session back, killing a sleeping one waits for it. If the session came back meanwhile, it is killed there and then.
+Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the week it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
+
+- **It takes the exact name**, never a label or a pattern. To every command, one you've killed is no session found.
+- **A session Portal can't keep is left running,** and the line says why, as when Portal can't write to its state directory. One it could never restore, such as a session whose name ends in `*`, is yours to end: type `exit` in it.
+- **One that isn't answering** is told to end all the same, and the line says that it may yet. If it does, it is asleep rather than under Killed.
+- **While another Portal is starting,** or bringing a session back, killing a sleeping one waits for it. If the session came back meanwhile, it is killed all the same.
 - **Portal's own sessions,** such as `_portal-saver`, are no session found to `kill`, as they are hidden everywhere else.
 
 ### `xctl rename`

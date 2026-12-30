@@ -61,7 +61,7 @@ func (st *stage) ListSessions() ([]tui.Session, error) {
 type playedHistory struct{ on *stage }
 
 func (h playedHistory) History(ctx context.Context, name string, lines int) ([]byte, error) {
-	asleep := h.on.sessions.asleep()
+	asleep := h.on.sessions.notRunning()
 	if script, ok := h.on.scripts[name]; ok && !slices.Contains(asleep, name) {
 		return []byte(script.screen()), nil
 	}

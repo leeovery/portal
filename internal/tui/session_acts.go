@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"io"
 	"slices"
 	"time"
@@ -20,6 +21,9 @@ type sessionAct struct {
 	// of others by the same key, whose own word is one for them all.
 	said notice
 	with *actedTogether
+	// toldLate is that Portal says it too as it goes, where the picker closed before it was
+	// done.
+	toldLate bool
 	// keeps is that the highlight stays on its session, which the user was in as they
 	// asked, for Enter to go back in.
 	keeps bool
@@ -53,7 +57,7 @@ type sessionActedMsg struct {
 // asked in a pick is of those picked, so the pick is over.
 func (m Model) actOn(a *sessionAct) (Model, tea.Cmd) {
 	m = m.begins(a)
-	if a.fate != stays && !a.keeps && m.highlightsOneOf([]string{a.session.Name}) {
+	if a.fate != stays && !a.keeps && m.highlightsOneOf([]lineID{a.session.line()}) {
 		m.stepOff(false)
 	}
 	return m, m.awaitAct(a)
@@ -74,12 +78,12 @@ type actedTogether struct {
 // actOnAll is actOn for each of all, which begin in turn, a few at a time. A highlight on
 // one of them moves on, or back with none below. all are of one fate, a session's end.
 func (m Model) actOnAll(all actedTogether) (Model, tea.Cmd) {
-	names, landings := make([]string, len(all.acts)), make([]tea.Cmd, len(all.acts))
+	lines, landings := make([]lineID, len(all.acts)), make([]tea.Cmd, len(all.acts))
 	turns := make(chan *sessionAct, len(all.acts)) // All there will be, so nothing waits to send.
 	for i, a := range all.acts {
 		a.with, a.turn = &all, make(chan struct{})
 		m = m.begins(a)
-		names[i], landings[i] = a.session.Name, m.awaitAct(a)
+		lines[i], landings[i] = a.session.line(), m.awaitAct(a)
 		turns <- a
 	}
 	close(turns)
@@ -91,7 +95,7 @@ func (m Model) actOnAll(all actedTogether) (Model, tea.Cmd) {
 			}
 		}()
 	}
-	if m.highlightsOneOf(names) {
+	if m.highlightsOneOf(lines) {
 		m.stepOff(true)
 	}
 	return m, tea.Batch(landings...)
@@ -107,33 +111,42 @@ func (m Model) begins(a *sessionAct) Model {
 	return m.exitMultiSelect()
 }
 
-func (m Model) highlightsOneOf(sessions []string) bool {
-	on := idOf(m.highlighted())
-	return on.kind == lineSession && slices.Contains(sessions, on.key)
+func (m Model) highlightsOneOf(lines []lineID) bool {
+	return slices.Contains(lines, idOf(m.highlighted()))
 }
 
 // saysOver is what is said as a ends, under being what still is under way: its own word,
 // or as the last of several ends, theirs.
 func (a *sessionAct) saysOver(under []*sessionAct) notice {
-	if a.with == nil {
-		if a.err != nil {
-			return notice{}
-		}
-		return a.said
+	if a.with != nil && slices.ContainsFunc(under, func(b *sessionAct) bool { return b.with == a.with }) {
+		return notice{}
 	}
+	return a.saysDone()
+}
+
+// saysDone is what is said of a, if it was done, and as one of several, of as many of them
+// as were.
+func (a *sessionAct) saysDone() notice {
+	if a.with != nil {
+		return a.with.saysDone()
+	}
+	if !a.isDone() {
+		return notice{}
+	}
+	return a.said
+}
+
+func (t *actedTogether) saysDone() notice {
 	done := 0
-	for _, b := range a.with.acts {
-		if slices.Contains(under, b) {
-			return notice{}
-		}
-		if b.err == nil {
+	for _, a := range t.acts {
+		if a.isDone() {
 			done++
 		}
 	}
-	if done == 0 || a.with.said == nil {
+	if done == 0 || t.said == nil {
 		return notice{}
 	}
-	return a.with.said(done)
+	return t.said(done)
 }
 
 // lastOn is the last of acts asked of the session name, nil for none.
@@ -162,10 +175,16 @@ func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 		m.failures.add(msg.act.err)
 	}
 	m, cmd := m.applySessionsMsg(msg.listing)
-	if said := msg.act.saysOver(m.acts); said != (notice{}) && msg.listing.Err == nil {
+	if said := msg.act.saysOver(m.acts); said != (notice{}) && msg.listing.Err == nil && !msg.act.undeleted(msg.listing.Sessions) {
 		cmd = tea.Batch(cmd, m.setDoneFlash(said))
 	}
 	return m, cmd
+}
+
+// undeleted is whether a was to delete a killed session that sessions, read since, still
+// has: brought back first, it was left.
+func (a *sessionAct) undeleted(sessions []Session) bool {
+	return a.session.killed() && slices.ContainsFunc(sessions, func(s Session) bool { return s.Name == a.session.Name })
 }
 
 // uselessOnce are the fates that leave each key no use on a session: one gone to sleep
@@ -208,7 +227,24 @@ type Unfinished struct {
 // SeeThrough is Model.SeeThrough for what u holds, over what was left of its wait,
 // for Portal to call as it goes.
 func (u Unfinished) SeeThrough(w io.Writer) []error {
-	return seeThrough(w, u.left, underWayOf(u.acts))
+	failed := seeThrough(w, u.left, underWayOf(u.acts))
+	tellLate(w, u.acts)
+	return failed
+}
+
+// tellLate says on w what is said of each of acts that is done, no picker being up to: of
+// several asked for together, once, for as many as were done before Portal stopped waiting.
+func tellLate(w io.Writer, acts []*sessionAct) {
+	told := map[*actedTogether]bool{}
+	for _, a := range acts {
+		if !a.toldLate || told[a.with] {
+			continue
+		}
+		told[a.with] = a.with != nil
+		if said := a.saysDone(); said != (notice{}) {
+			_, _ = fmt.Fprintln(w, said.text)
+		}
+	}
 }
 
 func underWayOf(acts []*sessionAct) []*underWay {

@@ -316,7 +316,8 @@ func (w *bootWorld) snoozer(t *testing.T, sessions snooze.Sessions, saved func()
 		Lock: func(ctx context.Context, name string) (func(), error) {
 			return runnerreg.New(w.dir.StateDir).LockTake(ctx, name, snooze.LockWait)
 		},
-		Via: "tui",
+		Forget: func(dropped ...sessionindex.Entry) { state.Forget(w.dir.StateDir, store, "tui", dropped...) },
+		Via:    "tui",
 	})
 }
 
@@ -336,8 +337,16 @@ func (c cutShort) Kill(ctx context.Context, name string) error {
 
 // A snooze cut short after each of its steps loses nothing: the session runs on
 // or is asleep, opens as it was either way, and the user's close of it later
-// is a close.
+// is a close. A kill's steps are a snooze's, up to its last.
 func TestSnoozeCutShortLosesNothingAgainstZmx(t *testing.T) {
+	cutShortLosesNothing(t, snooze.Snoozer.Snooze)
+}
+
+func TestKillCutShortLosesNothingAgainstZmx(t *testing.T) {
+	cutShortLosesNothing(t, snooze.Snoozer.Kill)
+}
+
+func cutShortLosesNothing(t *testing.T, end func(s snooze.Snoozer, ctx context.Context, name string) error) {
 	nothing := func() {}
 	for _, tc := range []struct {
 		after                        string
@@ -353,17 +362,18 @@ func TestSnoozeCutShortLosesNothingAgainstZmx(t *testing.T) {
 			dead := make(chan struct{})
 			go func() {
 				defer close(dead)
-				_ = w.snoozer(t, cutShort{w.dir.Backend, tc.beforeKill, tc.afterKill}, tc.saved).Snooze(context.Background(), name)
+				_ = end(w.snoozer(t, cutShort{w.dir.Backend, tc.beforeKill, tc.afterKill}, tc.saved), context.Background(), name)
 			}()
 			<-dead
 			if !state.Snoozing.Raised(w.dir.StateDir, name) {
-				t.Fatal("the flag is down, so the snooze wasn't cut short")
+				t.Fatal("the flag is down, so it wasn't cut short")
 			}
 			w.awaitPolls(t, 2)
 
 			if tc.asleep {
 				w.assertAsleep(t, name, workDir)
 				w.assertOpensAsItWas(t, name, workDir)
+				w.assertClosedByItsEnd(t, name)
 				return
 			}
 			w.assertRunning(t, name)
@@ -424,5 +434,27 @@ func TestSnoozeWhoseKillLandsLateAgainstZmx(t *testing.T) {
 	}
 	w.awaitPolls(t, 3)
 	w.assertAsleep(t, name, workDir)
+	w.flagAfresh(t, name)
 	w.assertOpensAsItWas(t, name, workDir)
+	w.assertClosedByItsEnd(t, name)
+}
+
+// flagAfresh has the snoozing flag that name's snooze or kill left up as good as new,
+// however long this test took to come to open it.
+func (w *bootWorld) flagAfresh(t *testing.T, name string) {
+	t.Helper()
+	if err := state.Snoozing.Set(w.dir.StateDir, name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// assertClosedByItsEnd ends the running session name, as its user's exit does, and holds
+// that to being a close: opened again, it is no longer what a snooze or a kill was ending.
+func (w *bootWorld) assertClosedByItsEnd(t *testing.T, name string) {
+	t.Helper()
+	if state.Snoozing.Raised(w.dir.StateDir, name) {
+		t.Errorf("%s runs with the flag up of what ended it before", name)
+	}
+	w.end(t, name)
+	w.awaitDropped(t, name)
 }

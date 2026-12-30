@@ -57,6 +57,7 @@ What you'll meet:
 - **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
 - **Leave a session, and the picker opens on it.** The highlight used to start on the first row. It still does where the session's group is hidden, as the list leaves it out.
 - **`Alt+Z` snoozes the session you're in,** and so does `Alt+Shift+Z`, which goes to the shell. Neither reaches the program there any more. If you had bound one to another action, it stays that action's, and you can [give `snooze` or `snooze_to_shell`](configuration.md) a key of its own.
+- **A kill no longer asks, unless something is at work.** `k` in the picker and `Alt+Q` in a session kill at once, and what you kill is [kept for a week](picker.md#what-youve-killed) at the foot of the list, where opening it brings it back. `Alt+Shift+Q` kills and goes to the shell. It too no longer reaches the program there, unless you'd bound it to another action. If you had turned `kill` off, `kill_to_shell` is on until you [turn that off](configuration.md#rebinding-the-attach-keys) too.
 - **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](resume.md) there. Leave both in, and whichever runs last wins.
 - **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.
 
@@ -66,7 +67,7 @@ On a session, `Space` opens the [preview](picker.md) beside the list, whose own 
 
 | Key | In 1.1.5 | Now |
 |---|---|---|
-| `j` / `k` | Scroll the preview | `Shift+↓` / `Shift+↑` do. `j` does nothing, and `k` asks to kill the session |
+| `j` / `k` | Scroll the preview | `Shift+↓` / `Shift+↑` do. `j` does nothing, and `k` kills the session |
 
 In a terminal under 100 columns wide the preview takes the whole screen, as it did. `Esc` closes it either way, as it did. Over the whole screen `k` does nothing.
 

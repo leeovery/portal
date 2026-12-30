@@ -51,10 +51,12 @@ func (dir In) UpdateThen(via string, fn func(*Index) error, landed func(Outcome)
 	return UpdateThen(string(dir), via, fn, landed)
 }
 
-// Outcome is what a written Update dropped, each entry as Update read it: those
-// fn removed, and those it replaced with an entry made afresh, in the order
-// they were read. What Portal keeps beside an entry goes with it, so a caller
-// forgets these entries in UpdateThen's landed, under the same lock.
+// Outcome is what a written Update dropped, each entry as Update read it, a
+// killed session's among them: those fn removed, and those it replaced with an
+// entry made afresh, in the order they were read. What Portal keeps beside an
+// entry goes with it, so a caller forgets these entries in UpdateThen's landed,
+// under the same lock. An entry moved to the killed, or back, is still there, and
+// is none of them.
 type Outcome struct {
 	Removed  []Entry
 	Replaced []Entry
@@ -65,17 +67,26 @@ func (o Outcome) Dropped() []Entry {
 	return slices.Concat(o.Removed, o.Replaced)
 }
 
-// outcomeOf compares the entries read with the index fn left. It judges by the
-// entries, not the change log: an fn that removes a name and claims it again
-// leaves an entry under the name that is not the one read.
-func outcomeOf(read []Entry, idx Index) Outcome {
+// outcomeOf compares the entries and the killed sessions read with the index fn
+// left. It judges by those, not the change log: an fn that removes a name and
+// claims it again leaves an entry under the name that is not the one read.
+func outcomeOf(read []Entry, killed []Killed, idx Index) Outcome {
 	var o Outcome
 	for _, was := range read {
 		switch {
+		case idx.keepsKilled(was):
 		case idx.indexOf(was.Name) < 0:
 			o.Removed = append(o.Removed, was)
 		case idx.fresh[was.Name]:
 			o.Replaced = append(o.Replaced, was)
+		}
+	}
+	for _, was := range killed {
+		switch {
+		case idx.fresh[was.Entry.Name]:
+			o.Replaced = append(o.Replaced, was.Entry)
+		case idx.indexOf(was.Entry.Name) < 0 && idx.killedAt(was.Entry.Name) < 0:
+			o.Removed = append(o.Removed, was.Entry)
 		}
 	}
 	return o
@@ -122,7 +133,7 @@ func update(dir, via string, fn func(*Index) error) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	read := slices.Clone(idx.sessions)
+	read, killed := slices.Clone(idx.sessions), idx.Killed()
 	if err := fn(&idx); err != nil {
 		return Outcome{}, err
 	}
@@ -149,7 +160,7 @@ func update(dir, via string, fn func(*Index) error) (Outcome, error) {
 	for _, c := range idx.changes {
 		logger.Log(context.Background(), c.level, c.op, c.attrs(via)...)
 	}
-	return outcomeOf(read, idx), nil
+	return outcomeOf(read, killed, idx), nil
 }
 
 func (c change) attrs(via string) []any {

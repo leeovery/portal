@@ -310,7 +310,7 @@ func sessionsPickingRemoteRefusedFixture() *Fixture {
 func sessionsSnoozeSeveralFixture() *Fixture {
 	fx := pickedAsking("sessions-snooze-several", 'z', "worker shutdown breaks jobs", "move secrets out of the cluster", "upgrade the engine", "dev server", "tidy the shell setup", "pick the icons")
 	fx.frame = Size{}
-	fx.snoozeEnds = map[string]agents.Work{
+	fx.ends = map[string]agents.Work{
 		"worker shutdown breaks jobs": agents.AtWork,
 		"dev server":                  agents.Runs(foreground.Job{Name: "npm"}),
 		"tidy the shell setup":        agents.Runs(foreground.Job{Name: "terraform-provider-docs", Suspended: true}),
@@ -319,8 +319,11 @@ func sessionsSnoozeSeveralFixture() *Fixture {
 	return fx
 }
 
+// The question k asks of several where one of them is at work.
 func sessionsKillSeveralFixture() *Fixture {
-	return pickedAsking("sessions-kill-several", 'k', "new look for settings", "reading list", "cost alert overnight")
+	fx := pickedAsking("sessions-kill-several", 'k', "new look for settings", "reading list", "cost alert overnight")
+	fx.ends = map[string]agents.Work{"new look for settings": agents.AtWork}
+	return fx
 }
 
 // Every session picked, more than a phone has the rows for: the names scrolled part of
@@ -332,16 +335,8 @@ func sessionsKillSeveralLongFixture() *Fixture {
 	}
 	fx := pickedAsking("sessions-kill-several-long", 'k', names...)
 	fx.frame = phoneSize
+	fx.ends = map[string]agents.Work{"tidy the shell setup": agents.AtWork}
 	fx.captureKeys = append(fx.captureKeys, arrowDown(), arrowDown(), arrowDown())
-	return fx
-}
-
-// The same, answered with one of the sessions awake since it was asked: it asks again,
-// saying so, though that one is out of view.
-func sessionsKillSeveralWokenFixture() *Fixture {
-	fx := sessionsKillSeveralLongFixture()
-	fx.name, fx.wakesBeforeLastKey = "sessions-kill-several-woken", []string{"weather widget"}
-	fx.captureKeys = append(fx.captureKeys, keyRune('y'))
 	return fx
 }
 
@@ -421,7 +416,7 @@ func sessionsFoundPhoneFixture() *Fixture {
 func sessionsFoundLastKilledFixture() *Fixture {
 	fx := sessionsFindingFixture()
 	fx.name, fx.landsEveryRead = "sessions-found-last-killed", true
-	fx.captureKeys = slices.Concat(finding("duplicate"), []tea.KeyPressMsg{{Code: tea.KeyTab}}, keysTyping("ky"))
+	fx.captureKeys = slices.Concat(finding("duplicate"), []tea.KeyPressMsg{{Code: tea.KeyTab}}, keysTyping("k"))
 	return fx
 }
 

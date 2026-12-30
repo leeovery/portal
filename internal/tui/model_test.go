@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/themetest"
 	"github.com/leeovery/portal/internal/tui"
@@ -522,9 +523,18 @@ type mockSessionKiller struct {
 	err        error
 }
 
-func (m *mockSessionKiller) KillSession(name string, _ bool) error {
-	m.killedName = name
+func (m *mockSessionKiller) KillSession(s tui.Session, _ bool) error {
+	m.killedName = s.Name
 	return m.err
+}
+
+func (m *mockSessionKiller) DeleteKilled(tui.Session) error { return m.err }
+
+// atRest has every session at rest, for a kill to ask nothing of.
+type atRest struct{ tui.SessionSnoozer }
+
+func (atRest) Work(sessions ...tui.Session) []agents.Work {
+	return slices.Repeat([]agents.Work{agents.NotAtWork}, len(sessions))
 }
 
 type mockProjectStore struct {
@@ -746,22 +756,21 @@ func TestKillSession(t *testing.T) {
 		}
 	})
 
-	t.Run("y in confirmation mode triggers kill and refresh", func(t *testing.T) {
+	t.Run("k at rest triggers kill and refresh", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha", Attached: false},
 			{Name: "bravo", Attached: false},
 		}
 		killer := &mockSessionKiller{}
 		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
+		m := tui.New(lister, tui.WithKiller(killer), tui.WithSessionSnoozer(atRest{}))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 
 		if cmd == nil {
-			t.Fatal("expected command from kill confirmation, got nil")
+			t.Fatal("expected command from the kill, got nil")
 		}
 
 		lister.sessions = sessions[1:]
@@ -775,32 +784,6 @@ func TestKillSession(t *testing.T) {
 		}
 	})
 
-	t.Run("Esc in confirmation mode cancels", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-		view := model.View().Content
-		if strings.Contains(view, "Kill session?") {
-			t.Errorf("kill-confirm modal should be cleared after Esc, got:\n%s", view)
-		}
-		if !strings.Contains(view, "alpha") {
-			t.Errorf("session 'alpha' should still be in list after cancel, got:\n%s", view)
-		}
-		if killer.killedName != "" {
-			t.Errorf("kill should not have been called, but got %q", killer.killedName)
-		}
-	})
-
 	t.Run("session list refreshes after kill", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha", Attached: false},
@@ -811,12 +794,11 @@ func TestKillSession(t *testing.T) {
 		}
 		killer := &mockSessionKiller{}
 		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
+		m := tui.New(lister, tui.WithKiller(killer), tui.WithSessionSnoozer(atRest{}))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 
 		lister.sessions = remainingSessions
 
@@ -824,12 +806,8 @@ func TestKillSession(t *testing.T) {
 
 		model, _ = model.Update(msg)
 
-		view := model.View().Content
-		if strings.Contains(view, "alpha") {
-			t.Errorf("killed session 'alpha' should not appear in refreshed list, got:\n%s", view)
-		}
-		if !strings.Contains(view, "bravo") {
-			t.Errorf("remaining session 'bravo' should appear in list, got:\n%s", view)
+		if items := model.(tui.Model).SessionListItems(); len(items) != 1 || items[0].(tui.SessionItem).Session.Name != "bravo" {
+			t.Errorf("the refreshed list has %v, want bravo alone", items)
 		}
 	})
 
@@ -843,14 +821,13 @@ func TestKillSession(t *testing.T) {
 		}
 		killer := &mockSessionKiller{}
 		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
+		m := tui.New(lister, tui.WithKiller(killer), tui.WithSessionSnoozer(atRest{}))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 
 		lister.sessions = remainingSessions
 
@@ -877,12 +854,11 @@ func TestKillSession(t *testing.T) {
 		}
 		killer := &mockSessionKiller{}
 		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
+		m := tui.New(lister, tui.WithKiller(killer), tui.WithSessionSnoozer(atRest{}))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 
 		lister.sessions = []tui.Session{}
 
@@ -895,53 +871,10 @@ func TestKillSession(t *testing.T) {
 		}
 	})
 
-	t.Run("other keys ignored during kill modal", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-
-		ignoredKeys := []tea.KeyPressMsg{
-			{Code: 'q', Text: "q"},
-			{Code: 'k', Text: "k"},
-			{Code: 'r', Text: "r"},
-			{Code: 'p', Text: "p"},
-			{Code: 'x', Text: "x"},
-			{Code: tea.KeyDown},
-			{Code: tea.KeyUp},
-			{Code: tea.KeyEnter},
-		}
-		for _, k := range ignoredKeys {
-			var cmd tea.Cmd
-			model, cmd = model.Update(k)
-			if cmd != nil {
-				msg := cmd()
-				if _, ok := msg.(tui.SessionsMsg); ok {
-					t.Errorf("key %v should be ignored during kill modal but produced SessionsMsg", k)
-				}
-			}
-		}
-
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Errorf("modal should still show after ignored keys, got:\n%s", view)
-		}
-		if killer.killedName != "" {
-			t.Errorf("no kill should have occurred, but got %q", killer.killedName)
-		}
-	})
-
 	t.Run("k on empty list is no-op", func(t *testing.T) {
 		killer := &mockSessionKiller{}
 		lister := &mockSessionLister{sessions: []tui.Session{}}
-		m := tui.New(lister, tui.WithKiller(killer))
+		m := tui.New(lister, tui.WithKiller(killer), tui.WithSessionSnoozer(atRest{}))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
 

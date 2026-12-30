@@ -165,7 +165,7 @@ func (m Model) burstAllConfirmed(msg spawnCompleteMsg) bool {
 func (m Model) openBurstTrigger() (tea.Model, tea.Cmd) {
 	trigger, external := m.burstTrigger, m.burstExternal
 	(&m).resetBurstState()
-	if row := m.rowOf(trigger); m.asleep(row) {
+	if row := m.rowOf(trigger); m.bringsBack(row) {
 		(&m).applyBurstSelectionMutation(external)
 		return m.bringBack(row)
 	}

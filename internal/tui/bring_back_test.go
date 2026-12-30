@@ -2,12 +2,15 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // restorerStub brings back whatever it is asked to, or fails with err,
@@ -94,11 +97,11 @@ func TestOpen_BringsBackAnAsleepSession(t *testing.T) {
 		m, _ := bringBackModel(t, asleepRows, &restorerStub{})
 
 		m, cmd := pressKeys(m, keyEnter)
-		m, _ = pressKeys(m, press('k'))
+		m, _ = pressKeys(m, press('?'))
 		m, next := landBringBack(t, m, cmd)
 
-		if m.Selected() != "" || quits(next) || m.modal != modalKillConfirm {
-			t.Errorf("selected %q, quits %v, modal %v; want the kill prompt left open", m.Selected(), quits(next), m.modal)
+		if m.Selected() != "" || quits(next) || m.modal != modalHelp {
+			t.Errorf("selected %q, quits %v, modal %v; want the help left open", m.Selected(), quits(next), m.modal)
 		}
 	})
 
@@ -193,16 +196,56 @@ func TestBurst_AnAsleepTriggerIsBroughtBackOnceTheOthersOpened(t *testing.T) {
 	})
 }
 
-func TestKillPrompt_AnAsleepSessionIsDeleted(t *testing.T) {
-	m, _ := bringBackModel(t, asleepRows, &restorerStub{})
-
-	asleep, _ := pressKeys(m, press('k'))
-	if view := drawn(asleep); !strings.Contains(view, "Reading notes") || !strings.Contains(view, "Deletes the session. Can't be undone.") {
-		t.Errorf("the prompt reads\n%s\nwant it to say the session is deleted", view)
+// One killed comes back as its user opens its own row, and by nothing that opens a session
+// by its name.
+func TestOnlyItsRowBringsBackAKilledSession(t *testing.T) {
+	killed := []Session{{Name: "alpha"}, {Name: "bravo", Killed: testNow.Add(-time.Hour)}}
+	on := func(t *testing.T) (Model, *restorerStub) {
+		m, _ := killPicker(t, prefs.ModeAll, killed, &snoozerStub{}, "alpha")
+		return m, m.sessionRestorer.(*restorerStub)
 	}
-
-	running, _ := pressKeys(m, keyDown, press('k'))
-	if view := drawn(running); !strings.Contains(view, "Ends the session. Can't be undone.") {
-		t.Errorf("the prompt reads\n%s\nwant a running session ended", view)
+	run := func(cmd tea.Cmd) {
+		if cmd != nil {
+			_ = opened(cmd)
+		}
 	}
+	for _, form := range []int{120, 73} {
+		t.Run(fmt.Sprintf("enter on its row does, at %d cells, the preview open", form), func(t *testing.T) {
+			m, restorer := on(t)
+			m = openKilled(t, resizedTo(t, m, form, 40))
+			m.highlight(lineID{lineKilledSession, "bravo"})
+			m, _ = pressKeys(m, keySpace)
+			_, cmd := pressKeys(m, keyEnter)
+			if run(cmd); !slices.Equal(restorer.asked, killed[1:]) {
+				t.Errorf("brought back %+v, want bravo, as it was killed", restorer.asked)
+			}
+		})
+	}
+	for name, asks := range map[string]SessionAsk{"kill": {Session: "bravo", Kill: true}, "snooze": {Session: "bravo"}} {
+		t.Run("going back in from the "+name+" prompt doesn't", func(t *testing.T) {
+			m, restorer := on(t)
+			m = deliver(t, m, SessionsMsg{Sessions: []Session{{Name: "alpha"}, {Name: "bravo"}}})
+			m.sessionSnoozer = &snoozerStub{working: []string{"bravo"}}
+			m, _ = m.askEnd(asks.way(), Session{Name: "bravo"}, asks)
+			m = deliver(t, m, SessionsMsg{Sessions: killed})
+			m, cmd := pressKeys(stood(m), keyEsc)
+			if len(restorer.asked) != 0 || m.Selected() != "bravo" || !quits(cmd) {
+				t.Errorf("brought back %+v, selected %q; want it left, and gone as any that has ended is", restorer.asked, m.Selected())
+			}
+		})
+	}
+	t.Run("nor does the last of a burst", func(t *testing.T) {
+		m, restorer := on(t)
+		m.burstTrigger = "bravo"
+		if m, _ := m.openBurstTrigger(); len(restorer.asked) != 0 || m.(Model).Selected() != "bravo" {
+			t.Errorf("brought back %+v, selected %q", restorer.asked, m.(Model).Selected())
+		}
+	})
+	t.Run("nor a search", func(t *testing.T) {
+		m, restorer := on(t)
+		m.searchDecide = func() (Session, error) { return killed[1], nil }
+		if msg := m.searchDecisionCmd()(); msg != (searchDecisionMsg{}) || len(restorer.asked) != 0 {
+			t.Errorf("it decided on %+v, bringing back %+v", msg, restorer.asked)
+		}
+	})
 }

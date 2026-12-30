@@ -14,6 +14,16 @@ func JudgeByBoot(r *Restorer, booted time.Time) {
 	r.bootTime = func() time.Time { return booted }
 }
 
+// OnJudging runs judging as r takes up its rule, which it does once over a listing and
+// once more over each entry it is about to make, read again just before.
+func OnJudging(r *Restorer, judging func()) {
+	rule := r.claimRule
+	r.claimRule = func(dir string) sessionindex.Rule {
+		judging()
+		return rule(dir)
+	}
+}
+
 // InBoot has r take id for the current boot's, empty for a kernel that keeps
 // none.
 func InBoot(r *Restorer, id string) { r.bootID = func() string { return id } }

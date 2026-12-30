@@ -261,7 +261,7 @@ func TestATapAsAToldFailureGoesOpensWhatTheUserSaw(t *testing.T) {
 func TestAPickerTellsWhatTheOneBeforeItLeftUntold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := ticked(t, Build(Deps{
-			Lister: fakeLister{}, AskedKiller: &killerStub{}, KillAsk: "alpha",
+			Lister: fakeLister{}, Killer: &killerStub{}, SessionAsk: SessionAsk{Session: "alpha", Kill: true},
 			Failures: []error{errors.New("One."), errors.New("Two.")},
 		}))
 		p.send(tea.WindowSizeMsg{Width: 108, Height: 44})
@@ -270,7 +270,8 @@ func TestAPickerTellsWhatTheOneBeforeItLeftUntold(t *testing.T) {
 		if p.modal != modalKillConfirm || p.owed() != 2 {
 			t.Fatalf("under modal %v, %d are left to tell, want both under the kill prompt", p.modal, p.owed())
 		}
-		p.press(press('d'))
+		p.press(keyY)
+		p.after(2 * flashAutoClearDuration)
 		for _, want := range []string{"One.", "Two."} {
 			if got := bandText(p.Model); !strings.Contains(got, want) {
 				t.Errorf("the band says %q, want %q", got, want)

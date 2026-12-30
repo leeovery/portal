@@ -84,7 +84,7 @@ func (r sessionRows) draw(l sessionList) []string {
 		line := lines[i]
 		row := r.row(l.width, line.item >= 0 && line.item == l.cursor)
 		switch line.lineKind {
-		case lineGroup, lineState:
+		case lineGroup, lineState, lineKilled:
 			row.heading(items[line.item].(HeadingItem))
 		case lineHidden:
 			row.hiddenGroups(l.hidden)
@@ -92,6 +92,9 @@ func (r sessionRows) draw(l sessionList) []string {
 			item := items[line.item].(SessionItem)
 			row.box(item.Session.Name)
 			row.session(item, l.places(), r.lookOf(item.Session, l.byState()))
+		case lineKilledSession:
+			item := items[line.item].(SessionItem)
+			row.session(item, groupAndProject, r.lookOf(item.Session, true))
 		}
 		if i == v.note {
 			row.below(v.below)
@@ -321,6 +324,9 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	}
 	name, detail := look.name, look.detail
 	age, ageEnd := inkedText{detail, ageLabel(s, r.now)}, r.width-dotCells
+	if s.killed() && !r.saysLeft() {
+		age.text = strings.TrimSuffix(age.text, leftWord)
+	}
 	if isSelected(r.gone, s.Name) {
 		ageEnd = r.width - edgeCells
 		look.mark = inkedText{bold(stateDestructive), flashWarningGlyph}
@@ -371,6 +377,12 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	if s.Attached && !s.NotAnswering && ageEnd == r.width-dotCells {
 		r.endBy(r.width, terminalDot(r.colourless))
 	}
+}
+
+// saysLeft is whether the rows of those killed say that what they end in is left, which
+// all of them do or none: wherever the name keeps enough beside the longest.
+func (r *rowCells) saysLeft() bool {
+	return r.width-dotCells-leftCells-cellGap-nameColumn >= leastCutName
 }
 
 // saysUnanswered is whether a row with no column for a state says word, that its session
@@ -487,7 +499,7 @@ func (h HeadingItem) arrow() string {
 // apart, and named anywhere else, as it is spelled.
 func (h HeadingItem) name() inkedText {
 	switch {
-	case h.id.kind == lineState:
+	case h.id.kind != lineGroup:
 		look := h.state.look()
 		return inkedText{look.headingInk, look.heading}
 	case h.Group == "":

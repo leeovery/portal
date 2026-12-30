@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -16,13 +15,13 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
-	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
 )
 
 // keptCreated is the creation whose scrollback stageKept writes.
@@ -121,50 +120,38 @@ func assertKept(t *testing.T, dir string, store *hooks.Store, name string, want 
 	}
 }
 
-func TestKill_Forgets(t *testing.T) {
-	t.Run("it forgets the killed session: its flags, scrollback and hook go, a neighbour's stay", func(t *testing.T) {
-		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"}, backend.Session{Name: "api-x7Kd9a-2"})
-		dir := stageKill(t, fake, "api-x7Kd9a", "api-x7Kd9a-2")
-		stageKept(t, dir, "api-x7Kd9a", "api-x7Kd9a-2")
-		store, _ := stageHooks(t, "api-x7Kd9a", "api-x7Kd9a-2")
+// A kill leaves everything for its user to open the session again with, but the
+// flag of a restore that ended with it.
+func TestKill_ForgetsNothingItsUserCouldComeBackTo(t *testing.T) {
+	kept := []string{"scrollback", "screen", "hook"}
+	bothSaved := []string{"api-x7Kd9a", "api-x7Kd9a-2"}
+	for name, running := range map[string][]backend.Session{
+		"a running session": {made("api-x7Kd9a"), made("api-x7Kd9a-2")},
+		"an asleep one":     {made("api-x7Kd9a-2")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := stageKill(t, backendtest.New(running...), bothSaved...)
+			stageKept(t, dir, bothSaved...)
+			store, _ := stageHooks(t, bothSaved...)
+			sink := logtest.Install(t)
 
-		if _, stderr, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
-			t.Fatalf("kill: %v\nstderr: %s", err, stderr)
-		}
+			if _, stderr, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
+				t.Fatalf("kill: %v\nstderr: %s", err, stderr)
+			}
 
-		assertKept(t, dir, store, "api-x7Kd9a", nil)
-		assertKept(t, dir, store, "api-x7Kd9a-2", everythingKept)
-	})
+			assertKept(t, dir, store, "api-x7Kd9a", kept)
+			assertKept(t, dir, store, "api-x7Kd9a-2", everythingKept)
+			if e := assertKeptKilled(t, dir, "api-x7Kd9a"); e.ScrollbackFile != keptScrollback(t, "api-x7Kd9a") || e.ScreenFile != keptScreen(t, "api-x7Kd9a") {
+				t.Errorf("kept as %+v, want its files named", e)
+			}
+			if forgot := sink.Records().Matching("sessions", "forget"); len(forgot) != 0 {
+				t.Errorf("logged %v, want nothing forgotten", forgot)
+			}
+		})
+	}
 
-	t.Run("it forgets a session that ended on its own as it drops its entry", func(t *testing.T) {
-		dir := stageKill(t, backendtest.New(), "api-x7Kd9a")
-		stageKept(t, dir, "api-x7Kd9a")
-		store, _ := stageHooks(t, "api-x7Kd9a")
-
-		_, _, _ = runRootCmd(t, "kill", "api-x7Kd9a")
-
-		assertIndexed(t, dir, "api-x7Kd9a", false)
-		assertKept(t, dir, store, "api-x7Kd9a", nil)
-	})
-
-	t.Run("it forgets the flags and hook of a session the index holds no entry for, keeping a scrollback and a screen no entry names", func(t *testing.T) {
-		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
-		dir := stageKill(t, fake)
-		stageKept(t, dir, "api-x7Kd9a")
-		store, _ := stageHooks(t, "api-x7Kd9a")
-		sink := logtest.Install(t)
-
-		if _, stderr, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
-			t.Fatalf("kill: %v\nstderr: %s", err, stderr)
-		}
-
-		assertKept(t, dir, store, "api-x7Kd9a", []string{"scrollback", "screen"})
-		r := sink.Records().Matching("sessions", "forget").Only(t, "forget record")
-		logtest.AssertRecord(t, r, logtest.RecordWant{Level: slog.LevelInfo, Msg: "forget", Component: "sessions", Op: "forget", Via: "cli"})
-	})
-
-	t.Run("a kill the backend refuses forgets nothing", func(t *testing.T) {
-		fake := backendtest.New(backend.Session{Name: "wedged-Lp4s"})
+	t.Run("a kill that isn't known to have landed forgets nothing", func(t *testing.T) {
+		fake := backendtest.New(made("wedged-Lp4s"))
 		fake.StopAnswering("wedged-Lp4s")
 		dir := stageKill(t, fake, "wedged-Lp4s")
 		stageKept(t, dir, "wedged-Lp4s")
@@ -176,52 +163,24 @@ func TestKill_Forgets(t *testing.T) {
 
 		assertKept(t, dir, store, "wedged-Lp4s", everythingKept)
 	})
+}
 
-	for name, indexed := range map[string]bool{"an entry": true, "no entry": false} {
-		t.Run("a kill whose index write fails, of a session with "+name+", forgets nothing", func(t *testing.T) {
-			fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
-			dir := stageKill(t, fake)
-			if indexed {
-				storedLabel(t, dir, "api-x7Kd9a", "api work")
-			}
-			stageKept(t, dir, "api-x7Kd9a")
-			store, _ := stageHooks(t, "api-x7Kd9a")
-			commitlock.HoldForTest(t, dir)
-			commitlock.SetTimeoutForTest(t, 30*time.Millisecond)
-
-			_, _, err := runRootCmd(t, "kill", "api-x7Kd9a")
-
-			if err == nil || !strings.HasPrefix(err.Error(), "killed api-x7Kd9a, but could not remove it from the session index: ") {
-				t.Fatalf("kill = %v, want the index failure reported", err)
-			}
-			assertKept(t, dir, store, "api-x7Kd9a", everythingKept)
-		})
+// A new session under a killed one's name has none of what that one kept.
+func TestClaim_ForgetsTheSessionKilledUnderItsName(t *testing.T) {
+	dir := stageKill(t, backendtest.New(), "api-x7Kd9a")
+	stageKept(t, dir, "api-x7Kd9a")
+	store, _ := stageHooks(t, "api-x7Kd9a")
+	if _, _, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
+		t.Fatal(err)
 	}
 
-	// The order is commit.lock, then the hooks lock: the index write has landed
-	// before the hook's removal waits on the hooks lock, so a wait past its
-	// bound costs only the hook.
-	t.Run("a hooks lock held past its bound costs the hook, never the kill or its index write", func(t *testing.T) {
-		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
-		dir := stageKill(t, fake, "api-x7Kd9a")
-		stageKept(t, dir, "api-x7Kd9a")
-		store, hooksPath := stageHooks(t, "api-x7Kd9a")
-		release := hookstest.HoldHooksSidecar(t, hooksPath)
-		hooks.SetLockTimeoutForTest(t, 30*time.Millisecond)
-		sink := logtest.Install(t)
+	later := claimed{Name: "api-x7Kd9a", Dir: "/work/api", Created: joinCreated, PID: 4242}
+	if err := claimSession("tui", acceptName, later, nil, nil); err != nil {
+		t.Fatalf("claimSession: %v", err)
+	}
 
-		if _, _, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
-			t.Fatalf("kill = %v, want it to succeed", err)
-		}
-
-		assertIndexed(t, dir, "api-x7Kd9a", false)
-		release()
-		assertKept(t, dir, store, "api-x7Kd9a", []string{"hook"})
-		r := sink.Records().Matching("sessions", "forget").AtExactLevel(slog.LevelWarn).Only(t, "the kept hook's warning")
-		if got := r.AttrString(t, "detail"); got != "kept its resume hook" {
-			t.Errorf("detail = %q, want the hook named", got)
-		}
-	})
+	assertNotKilled(t, dir, "api-x7Kd9a")
+	assertKept(t, dir, store, "api-x7Kd9a", nil)
 }
 
 func TestRename_ForgetsAnEarlierCreation(t *testing.T) {
@@ -529,15 +488,16 @@ func TestUpdateSessionIndex_Forgets(t *testing.T) {
 	})
 
 	t.Run("hooks.json that can't be found keeps every hook, warns, and the rest still go", func(t *testing.T) {
-		dir := seedSessionsJSON(t, `{"version": 2, "sessions": [{"name": "api-x7Kd9a"}]}`)
+		dir := seedSessionsJSON(t, `{"version": 2, "sessions": [{"name": "api-x7Kd9a", "created_at": "2026-10-28T09:00:00Z"}]}`)
 		stageKept(t, dir, "api-x7Kd9a")
 		t.Setenv("PORTAL_HOOKS_FILE", "")
 		t.Setenv("XDG_CONFIG_HOME", "")
 		t.Setenv("HOME", "")
 		sink := logtest.Install(t)
 
-		if _, err := forgetSession("api-x7Kd9a", "cli"); err != nil {
-			t.Fatalf("forgetSession: %v", err)
+		later := claimed{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}
+		if err := claimSession("cli", acceptName, later, nil, nil); err != nil {
+			t.Fatalf("claimSession: %v", err)
 		}
 
 		r := sink.Records().Matching("sessions", "forget").AtExactLevel(slog.LevelWarn).Only(t, "the kept hook's warning")
@@ -553,20 +513,33 @@ func TestUpdateSessionIndex_Forgets(t *testing.T) {
 // A write whose rename lands has landed, whatever the directory sync after it
 // answers: what went with a dropped entry goes too.
 func TestIndexWrite_LandsThoughTheDirectorySyncFails(t *testing.T) {
-	t.Run("a kill succeeds, its entry goes, and everything kept beside it is forgotten", func(t *testing.T) {
-		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
-		dir := stageKill(t, fake, "api-x7Kd9a")
-		stageKept(t, dir, "api-x7Kd9a")
-		store, _ := stageHooks(t, "api-x7Kd9a")
+	t.Run("a kill succeeds, and is kept", func(t *testing.T) {
+		dir := stageKill(t, backendtest.New(made("api-x7Kd9a")), "api-x7Kd9a")
 		fileutil.FailDirSyncForTest(t, syscall.EIO)
 
 		if _, stderr, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
 			t.Fatalf("kill = %v, want it to succeed\nstderr: %s", err, stderr)
 		}
 
-		if idx := readIndex(t, dir); idx.Len() != 0 {
-			t.Errorf("index = %+v, want it empty", idx.Entries())
+		assertKeptKilled(t, dir, "api-x7Kd9a")
+	})
+
+	t.Run("a delete of a killed session forgets it", func(t *testing.T) {
+		dir := stageKill(t, backendtest.New(), "api-x7Kd9a")
+		stageKept(t, dir, "api-x7Kd9a")
+		store, _ := stageHooks(t, "api-x7Kd9a")
+		if _, _, err := runRootCmd(t, "kill", "api-x7Kd9a"); err != nil {
+			t.Fatal(err)
 		}
+		idx := readIndex(t, dir)
+		k, _ := idx.LookupKilled("api-x7Kd9a")
+		fileutil.FailDirSyncForTest(t, syscall.EIO)
+
+		if err := (pickerKiller{ctx: t.Context(), b: backendtest.New()}).DeleteKilled(killedSession(k)); err != nil {
+			t.Fatalf("DeleteKilled = %v, want it to succeed", err)
+		}
+
+		assertNotKilled(t, dir, "api-x7Kd9a")
 		assertKept(t, dir, store, "api-x7Kd9a", nil)
 	})
 
@@ -640,9 +613,9 @@ func TestForget_RunsUnderTheCommitLock(t *testing.T) {
 }
 
 // The kill in hook set's gap: a hook set claims the live session's entry, and
-// before its hook lands a kill removes the entry and forgets what it keeps.
-// Were the hook written after the claim's unlock, the kill would find no hook
-// to forget, and the hook would then land on a dead name.
+// before its hook lands a kill moves the entry to the killed. Were the hook
+// written after the claim's unlock, the killed session could be deleted in
+// between, and the hook would then land on a dead name.
 func TestHookSet_WritesItsHookUnderTheClaimsLock(t *testing.T) {
 	fake, dir := stageRename(t)
 	store, _ := stageHooks(t)
@@ -663,7 +636,9 @@ func TestHookSet_WritesItsHookUnderTheClaimsLock(t *testing.T) {
 	}()
 	<-paused
 	killed := make(chan error, 1)
-	go func() { killed <- killSession(context.Background(), fake, currentSessionName, "cli") }()
+	go func() {
+		killed <- killSession(context.Background(), fake, tui.Session{Name: currentSessionName}, "cli", nil)
+	}()
 	select {
 	case err := <-killed:
 		t.Errorf("kill returned %v while hook set was writing its hook, want it held at the commit lock", err)
@@ -678,10 +653,48 @@ func TestHookSet_WritesItsHookUnderTheClaimsLock(t *testing.T) {
 	if err := <-killed; err != nil {
 		t.Fatalf("kill: %v", err)
 	}
-	if got := hookKeys(t, store); len(got) != 0 {
-		t.Errorf("hooks = %v, want the killed session's forgotten", got)
+	if got := hookKeys(t, store); !slices.Equal(got, []string{currentSessionName}) {
+		t.Errorf("hooks = %v, want the one it was killed with", got)
 	}
-	assertIndexed(t, dir, currentSessionName, false)
+	assertKeptKilled(t, dir, currentSessionName)
+}
+
+// A dying agent's own hook runs as its session is killed, and after.
+func TestHookSet_OfAKilledSessionIsRefused(t *testing.T) {
+	fake, dir := stageRename(t)
+	store, _ := stageHooks(t)
+	// The session answered the hook a moment before its kill.
+	answered := &answersOnce{Fake: fake, then: func() {
+		if err := killSession(context.Background(), fake, tui.Session{Name: currentSessionName}, "cli", nil); err != nil {
+			t.Fatal(err)
+		}
+	}}
+
+	err := setResumeHook(context.Background(), answered, currentSessionName, hooks.Registration{Command: "make serve"})
+
+	if !errors.Is(err, sessionindex.ErrKilled) {
+		t.Errorf("hook set = %v, want ErrKilled", err)
+	}
+	if got := hookKeys(t, store); len(got) != 0 {
+		t.Errorf("hooks = %v, want none stored", got)
+	}
+	assertKeptKilled(t, dir, currentSessionName)
+}
+
+// answersOnce is the Fake, whose first answer of a session has then run before it
+// is given.
+type answersOnce struct {
+	*backendtest.Fake
+	then func()
+}
+
+func (a *answersOnce) Session(ctx context.Context, name string) (backend.Session, error) {
+	s, err := a.Fake.Session(ctx, name)
+	if then := a.then; then != nil {
+		a.then = nil
+		then()
+	}
+	return s, err
 }
 
 // A hook set over an earlier creation's entry replaces it, and the forgetting

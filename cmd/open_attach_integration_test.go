@@ -23,7 +23,6 @@ import (
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/portaltest"
 	"github.com/leeovery/portal/internal/runnertoken"
-	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
@@ -45,6 +44,7 @@ const (
 	altD      = "\x1bd"
 	altShiftD = "\x1bD"
 	altQ      = "\x1bq"
+	altShiftQ = "\x1bQ"
 )
 
 // portalWorld is a zmx directory and a state directory of a test's own, and
@@ -334,7 +334,7 @@ func (p *portalTerm) echoes(t *testing.T, a, b int) {
 func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 	binary := buildPortalBinary(t)
 
-	t.Run("detach returns to the picker, a pick attaches again, and the kill key's y removes the session", func(t *testing.T) {
+	t.Run("detach returns to the picker, a pick attaches again, and the kill key ends the session", func(t *testing.T) {
 		p, name := openOnTerminal(t, binary)
 		p.echoes(t, 6, 7)
 
@@ -354,30 +354,13 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 
 		mark = p.mark()
 		p.typeIn(t, altQ)
-		p.awaitClients(t, name, 0)
-		p.awaitAfter(t, mark, killPrompt)
-		if !p.alive(t, name) {
-			t.Fatal("the session ended on the kill key, before its prompt was answered")
-		}
-
-		mark = p.mark()
-		p.typeIn(t, "y")
 		p.awaitAfter(t, mark, pickerMark)
 		if !p.ends(t, name) {
-			t.Fatal("the session outlived y")
+			t.Fatal("the session outlived the kill key")
 		}
-		// Kill ends the session before it removes the entry, so the entry
-		// can outlive the session by a moment.
-		var idx sessionindex.Index
-		if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
-			var err error
-			if idx, err = sessionindex.Read(p.stateDir); err != nil {
-				t.Fatalf("read index: %v", err)
-			}
-			_, ok := idx.Lookup(name)
-			return !ok
-		}) {
-			t.Errorf("index = %+v, want the killed session's entry gone", idx.Entries())
+		p.awaitAfter(t, mark, "Killed "+name+".")
+		if shown := p.shownSince(mark); strings.Contains(shown, killPrompt) {
+			t.Errorf("it asked about a shell at its prompt:\n%s", shown)
 		}
 
 		p.typeIn(t, "q")
@@ -386,17 +369,22 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		}
 	})
 
-	t.Run("the kill key's Esc keeps the session and goes back into it", func(t *testing.T) {
+	t.Run("asked about a program running, Esc keeps the session and goes back into it", func(t *testing.T) {
 		p, name := openOnTerminal(t, binary)
 		p.echoes(t, 6, 7)
-
 		mark := p.mark()
+		p.typeIn(t, "printf 'began %s.\\n' now; sleep 300\r")
+		p.awaitAfter(t, mark, "began now.")
+
+		mark = p.mark()
 		p.typeIn(t, altQ)
 		p.awaitClients(t, name, 0)
-		p.awaitAfter(t, mark, killPrompt)
+		p.awaitAfter(t, mark, "sleep is running. Killing ends it.")
 
+		time.Sleep(pickerRest) // The prompt takes no key at first.
 		p.typeIn(t, "\x1b")
 		p.awaitClients(t, name, 1)
+		p.typeIn(t, "\x03")
 		p.echoes(t, 7, 7)
 
 		p.typeIn(t, altShiftD)
@@ -418,6 +406,25 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		}
 		if !p.alive(t, name) {
 			t.Error("the session ended on a detach to the shell")
+		}
+	})
+
+	t.Run("the kill key to the shell ends the session, says where it went and exits 0, with no picker up", func(t *testing.T) {
+		p, name := openOnTerminal(t, binary)
+		p.echoes(t, 6, 7)
+		mark := p.mark()
+
+		p.typeIn(t, altShiftQ)
+
+		if code := p.exitCode(t); code != 0 {
+			t.Errorf("exit code = %d, want 0", code)
+		}
+		if p.alive(t, name) {
+			t.Error("the session outlived the kill key")
+		}
+		p.awaitAfter(t, mark, "Killed "+name+". It's under Killed for a week.")
+		if shown := p.shownSince(mark); strings.Contains(shown, pickerMark) {
+			t.Errorf("a picker came up:\n%s", shown)
 		}
 	})
 

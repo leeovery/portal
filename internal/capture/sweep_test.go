@@ -41,6 +41,7 @@ var sweptFully = map[string]string{
 	"sessions-by-group":          "the list by group",
 	"sessions-most-recent":       "the list by most recent",
 	"sessions-one-group":         "one group alone",
+	"sessions-killed-open":       "the list with what is killed open",
 	"sessions-few":               "a list that fits",
 	"sessions-search-results":    "a session search",
 	"sessions-no-matches":        "a filter nothing matches, beside the preview",

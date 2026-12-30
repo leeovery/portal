@@ -119,8 +119,9 @@ func newWorld(t *testing.T) *world {
 			w.points.reach(asFindingWorkDir)
 			return workDir, nil
 		},
-		Lock: func(context.Context, string) (func(), error) { return func() {}, nil },
-		Now:  func() time.Time { return w.clock },
+		Lock:   func(context.Context, string) (func(), error) { return func() {}, nil },
+		Forget: func(dropped ...sessionindex.Entry) { state.Forget(w.dir, w.hooks, "tui", dropped...) },
+		Now:    func() time.Time { return w.clock },
 	}
 	return w
 }
@@ -192,9 +193,31 @@ func (w *world) mustSnooze() {
 	}
 }
 
+func (w *world) must(err error) {
+	w.t.Helper()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) kill() error { return snooze.New(w.cfg).Kill(w.t.Context(), work) }
+
+func (w *world) mustKill() {
+	w.t.Helper()
+	if err := w.kill(); err != nil {
+		w.t.Fatalf("Kill: %v", err)
+	}
+}
+
 // dieAt runs a snooze whose process dies as it reaches s: nothing after that
 // runs, nor anything it had deferred.
 func (w *world) dieAt(s step) {
+	w.t.Helper()
+	w.dieIn(w.snooze, s)
+}
+
+// dieIn is dieAt of a snooze or a kill.
+func (w *world) dieIn(act func() error, s step) {
 	w.t.Helper()
 	died, over := make(chan struct{}), make(chan struct{})
 	w.at(s, func() {
@@ -203,7 +226,7 @@ func (w *world) dieAt(s step) {
 		runtime.Goexit()
 	})
 	var process sync.WaitGroup
-	process.Go(func() { _ = w.snooze() })
+	process.Go(func() { _ = act() })
 	w.t.Cleanup(func() {
 		close(over)
 		process.Wait()
@@ -276,10 +299,24 @@ func (w *world) entry() (sessionindex.Entry, bool) {
 	return idx.Lookup(work)
 }
 
+func (w *world) killed() (sessionindex.Killed, bool) {
+	w.t.Helper()
+	idx, err := sessionindex.Read(w.dir)
+	if err != nil {
+		w.t.Fatalf("read sessions.json: %v", err)
+	}
+	return idx.LookupKilled(work)
+}
+
 func (w *world) transcript() string {
 	w.t.Helper()
-	e, held := w.entry()
-	if !held || e.ScrollbackFile == "" {
+	e, _ := w.entry()
+	return w.transcriptOf(e)
+}
+
+func (w *world) transcriptOf(e sessionindex.Entry) string {
+	w.t.Helper()
+	if e.ScrollbackFile == "" {
 		return ""
 	}
 	data, err := os.ReadFile(filepath.Join(w.dir, filepath.FromSlash(e.ScrollbackFile)))
@@ -358,6 +395,32 @@ func (w *world) assertAsleep(wantTranscript string) {
 	}
 	if got := w.resumeCommand(); got != resume {
 		w.t.Errorf("resume command = %q, want %q", got, resume)
+	}
+}
+
+// assertKilled holds the session killed: gone from the entries, so nothing that
+// goes through those can bring it back, and kept with all it goes back to, its
+// transcript wantTranscript.
+func (w *world) assertKilled(wantTranscript string) {
+	w.t.Helper()
+	if e, held := w.entry(); held || w.running() {
+		w.t.Errorf("entry = %+v (%v), running = %v; want neither of a killed session", e, held, w.running())
+	}
+	k, held := w.killed()
+	if !held {
+		w.t.Fatal("sessions.json keeps nothing of the killed session")
+	}
+	if k.Entry.Label != "api work" || k.At.IsZero() || k.At.After(w.clock) {
+		w.t.Errorf("killed = %+v, want it labelled as it was, and when", k)
+	}
+	if got := w.transcriptOf(k.Entry); got != wantTranscript {
+		w.t.Errorf("transcript = %q, want %q", got, wantTranscript)
+	}
+	if got := w.resumeCommand(); got != resume {
+		w.t.Errorf("resume command = %q, want %q", got, resume)
+	}
+	if w.flagged() || state.Hydrating.Raised(w.dir, work) {
+		w.t.Error("a flag of its is up, want both lowered")
 	}
 }
 

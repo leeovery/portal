@@ -45,13 +45,16 @@ type startPoint struct {
 	away error
 }
 
-// LookFor looks at the folders of the saved session named name, ahead of a
-// BringBack of it: call it before taking the bootstrap.lock BringBack runs
-// under.
+// LookFor looks at the folders of the saved session named name, killed or not,
+// ahead of a BringBack or a BringBackKilled of it: call it before taking the
+// bootstrap.lock either runs under.
 func (r *Restorer) LookFor(ctx context.Context, name string) {
 	r.look(ctx, func(idx sessionindex.Index) ([]sessionindex.Entry, error) {
 		if e, ok := idx.Lookup(name); ok {
 			return []sessionindex.Entry{e}, nil
+		}
+		if k, ok := idx.LookupKilled(name); ok {
+			return []sessionindex.Entry{k.Entry}, nil
 		}
 		return nil, nil
 	})

@@ -16,8 +16,10 @@ type arrangement struct {
 	// into is the heading each session folded away is under, by the session's own line.
 	into map[lineID]lineID
 	// all is every session in the order given, with no headings, which a filter looks
-	// through: those folded away and those of hidden groups among them.
+	// through: those folded away and those of hidden groups among them, but none killed.
 	all []SessionItem
+	// killed is every one that is, the last first.
+	killed []SessionItem
 	// hidden are the groups left off the list, by name, and alone the one it shows
 	// in place of all of them.
 	hidden []string
@@ -25,7 +27,8 @@ type arrangement struct {
 }
 
 // arrange puts rows in the order given, folded as folds has it, less the groups
-// hidden, or those of the group alone where there is one.
+// hidden, or those of the group alone where there is one. Those killed stand under a
+// heading of their own after them all, whatever group they are of, but for that one alone.
 func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidden []string, alone groupAlone) arrangement {
 	a := arrangement{order: order, into: map[lineID]lineID{}, hidden: hidden, alone: alone}
 	off := func(row SessionItem) bool {
@@ -34,7 +37,8 @@ func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidde
 		}
 		return a.hides(row)
 	}
-	a.all = slices.SortedFunc(slices.Values(rows), comparing(order))
+	killed := func(row SessionItem) bool { return row.Session.killed() }
+	a.all = slices.DeleteFunc(slices.SortedFunc(slices.Values(rows), comparing(order)), killed)
 	shown := slices.DeleteFunc(slices.Clone(a.all), off)
 	switch order {
 	case prefs.ModeByGroup:
@@ -44,8 +48,16 @@ func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidde
 	default:
 		a.items = sessionItems(shown)
 	}
+	if !alone.on {
+		a.killed = slices.SortedFunc(slices.Values(rows), byKilled)
+		a.killed = slices.DeleteFunc(a.killed, func(row SessionItem) bool { return !killed(row) })
+		a.putUnderHeadings(a.killed, killedHeading, folds)
+	}
 	return a
 }
+
+// empty is whether there is no session in it at all, whether or not the list shows it.
+func (a arrangement) empty() bool { return len(a.all) == 0 && len(a.killed) == 0 }
 
 // comparing is how two sessions stand in order. Under a heading they stand by name, as
 // with none, so one is where somebody looks for it whatever becomes of its state.

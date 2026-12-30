@@ -35,6 +35,7 @@ type Index struct {
 	SavedAt time.Time
 
 	sessions []Entry
+	killed   killedRecords
 	stop     Stop
 	// changes are the mutations made through Index's methods since it was
 	// read, logged by Update once its write lands.
@@ -50,7 +51,8 @@ type Index struct {
 	unknown string
 }
 
-// Entries returns a copy of every entry, in the order the index holds them.
+// Entries returns a copy of every entry, in the order the index holds them. A
+// killed session has none (Killed).
 func (idx *Index) Entries() []Entry { return slices.Clone(idx.sessions) }
 
 // Len is how many entries the index holds.
@@ -95,10 +97,11 @@ type Entry struct {
 // binary records.
 type (
 	indexFields struct {
-		Version  int       `json:"version"`
-		SavedAt  time.Time `json:"saved_at"`
-		Stop     Stop      `json:"stop,omitzero"`
-		Sessions []Entry   `json:"sessions"`
+		Version  int           `json:"version"`
+		SavedAt  time.Time     `json:"saved_at"`
+		Stop     Stop          `json:"stop,omitzero"`
+		Sessions []Entry       `json:"sessions"`
+		Killed   killedRecords `json:"killed,omitzero"`
 	}
 	entryFields Entry
 )
@@ -109,7 +112,9 @@ var (
 )
 
 func (idx Index) MarshalJSON() ([]byte, error) {
-	return marshalWithUnknown(indexFields{Version: idx.Version, SavedAt: idx.SavedAt, Stop: idx.stop, Sessions: idx.sessions}, idx.unknown)
+	return marshalWithUnknown(indexFields{
+		Version: idx.Version, SavedAt: idx.SavedAt, Stop: idx.stop, Sessions: idx.sessions, Killed: idx.killed,
+	}, idx.unknown)
 }
 
 func (idx *Index) UnmarshalJSON(data []byte) error {
@@ -118,7 +123,10 @@ func (idx *Index) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*idx = Index{Version: fields.Version, SavedAt: fields.SavedAt, stop: fields.Stop, sessions: fields.Sessions, unknown: unknown}
+	*idx = Index{
+		Version: fields.Version, SavedAt: fields.SavedAt,
+		stop: fields.Stop, sessions: fields.Sessions, killed: fields.Killed, unknown: unknown,
+	}
 	return nil
 }
 

@@ -210,7 +210,7 @@ func TestATapWhereAnOrderWasDrawnDoesNothing(t *testing.T) {
 			m.burstPending, m.burstTotal = true, 3
 			return m
 		}},
-		"a session still to be asked of": {120, func(_ *testing.T, m Model) Model { m.killAsk = "hero"; return m }},
+		"a session still to be asked of": {120, func(_ *testing.T, m Model) Model { m.sessionAsk = SessionAsk{Session: "hero", Kill: true}; return m }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, kept := inOrder(t, prefs.ModeByState, tt.w)

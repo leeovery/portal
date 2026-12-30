@@ -89,12 +89,12 @@ func TestKeypadEnter_ActsAsReturn(t *testing.T) {
 	})
 
 	t.Run("on the kill key's prompt it does nothing, as Return does", func(t *testing.T) {
-		m, killers := killAskModel(t, "bravo-d4e5f6", killAskSessions)
+		m, killer := killAskModel(t, "bravo-d4e5f6", killAskSessions)
 
 		m, cmd := pressKeys(m, keypadEnter)
 
-		if m.modal != modalKillConfirm || m.Selected() != "" || cmd != nil || killers.asked.killedName != "" {
-			t.Errorf("modal %v, selected %q, cmd %v, killed %q; want the key ignored", m.modal, m.Selected(), cmd != nil, killers.asked.killedName)
+		if m.modal != modalKillConfirm || m.Selected() != "" || cmd != nil || killer.killedName != "" {
+			t.Errorf("modal %v, selected %q, cmd %v, killed %q; want the key ignored", m.modal, m.Selected(), cmd != nil, killer.killedName)
 		}
 	})
 }

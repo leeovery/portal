@@ -453,7 +453,7 @@ func TestNotSnoozed_Words(t *testing.T) {
 		"a session that may have ended":   {fmt.Errorf("%w: %w", snooze.ErrUntold, backend.ErrTimeout), "Couldn't snooze api work: it isn't answering. Portal couldn't tell whether it's still running."},
 		"a kill never confirmed":          {fmt.Errorf("%w: %w", snooze.ErrUnconfirmed, backend.ErrTimeout), "api work hasn't ended yet, and may still go to sleep."},
 		"a session being opened":          {fmt.Errorf("%w: timed out", errBeingOpened), "Couldn't snooze api work: another terminal is opening it." + running},
-		"a session being snoozed already": {fmt.Errorf("%w: timed out", errBeingSnoozed), "api work is being snoozed already."},
+		"a session being ended already":   {fmt.Errorf("%w: timed out", errBeingEnded), "api work is being snoozed or killed already."},
 		"a mark that couldn't be made":    {fmt.Errorf("%w: disk full", snooze.ErrUnmarked), "api work has ended, but Portal couldn't record it as asleep: disk full."},
 		"a session not saved":             {snooze.ErrUnsaved, "Couldn't snooze api work: Portal hasn't saved it yet." + running},
 		"anything else":                   {errors.New("disk full"), "Couldn't snooze api work: disk full." + running},
@@ -497,7 +497,7 @@ func TestPickerSnoozer_OneWaitingOnAnotherSaysSo(t *testing.T) {
 
 		err := second.Snooze(s, false)
 
-		if want := "api work is being snoozed already."; err == nil || err.Error() != want {
+		if want := "api work is being snoozed or killed already."; err == nil || err.Error() != want {
 			t.Errorf("the second = %v, want %q", err, want)
 		}
 		if err := <-firstEnd; err != nil {
@@ -606,8 +606,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{Session: "blog-c3d4"}}) || !slices.Equal(picker.kills, []string{""}) || !slices.Equal(picker.failed, []string{""}) {
-			t.Errorf("the picker opened to snooze %v, kill %q, telling %q; want one snooze of the session switched to", picker.snoozes, picker.kills, picker.failed)
+		if !slices.Equal(picker.asks, []tui.SessionAsk{{Session: "blog-c3d4"}}) || !slices.Equal(picker.failed, []string{""}) {
+			t.Errorf("the picker was asked for %v, telling %q; want one snooze of the session switched to", picker.asks, picker.failed)
 		}
 		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
 			t.Errorf("Kill calls = %+v, want none before the picker's", kills)
@@ -623,8 +623,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{}}) {
-			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.snoozes)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.asks, []tui.SessionAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.asks)
 		}
 	})
 
@@ -646,7 +646,7 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
 
-		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{snooze: tui.SnoozeAsk{Session: "api-x7Kd9a"}}); err != nil {
+		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{ask: tui.SessionAsk{Session: "api-x7Kd9a"}}); err != nil {
 			t.Fatalf("reopenPicker: %v", err)
 		}
 
@@ -764,8 +764,8 @@ func TestAttach_SnoozeToShellKey(t *testing.T) {
 		if err := openSession(contextCommand(), name); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{}}) {
-			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.snoozes)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.asks, []tui.SessionAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.asks)
 		}
 	})
 
@@ -871,7 +871,7 @@ func TestAttach_BringsBackASessionSnoozedAsItWasOpened(t *testing.T) {
 
 	t.Run("one killed meanwhile is no session found", func(t *testing.T) {
 		rec, brought := stage(t, func(fake *backendtest.Fake) error {
-			return killSession(context.Background(), fake, name, "cli")
+			return killSession(context.Background(), fake, tui.Session{Name: name}, "cli", nil)
 		}, nil)
 
 		err := runOpen(name)

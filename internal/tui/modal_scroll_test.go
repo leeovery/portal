@@ -164,7 +164,7 @@ func TestEveryModalDrawsItsBorderWithinThePage(t *testing.T) {
 		"edit": func(w, h int) Model { return pressed(t, editOpenAt(t, w, h), tab()) },
 		"kill": func(w, h int) Model {
 			m := resizedTo(t, New(fakeLister{}), w, h)
-			m.activePage, m.modal, m.pendingKill = PageSessions, modalKillConfirm, Session{Name: "kiln-relay"}
+			m.activePage, m.modal, m.endPrompt = PageSessions, modalKillConfirm, endPrompt{way: killing, session: Session{Name: "kiln-relay"}}
 			return m
 		},
 		"rename": func(w, h int) Model {

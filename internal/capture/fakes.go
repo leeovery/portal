@@ -58,12 +58,13 @@ type fakeLister struct {
 	sessions []tui.Session
 }
 
-func (f *fakeLister) asleep() []string {
+// notRunning are the sessions asleep or killed, which have no History.
+func (f *fakeLister) notRunning() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var names []string
 	for _, s := range f.sessions {
-		if s.Asleep {
+		if s.Asleep || !s.Killed.IsZero() {
 			names = append(names, s.Name)
 		}
 	}
@@ -196,11 +197,18 @@ func (f *fakeStopKeeper) TellStop() {
 	f.stop.Untold = false
 }
 
-// fakeKiller has the list without each session it kills from then on.
+// fakeKiller lists each session it kills as killed from then on, and none it deletes.
 type fakeKiller struct{ lister *fakeLister }
 
-func (f fakeKiller) KillSession(name string, _ bool) error {
-	f.lister.remove(name)
+func (f fakeKiller) KillSession(s tui.Session, _ bool) error {
+	f.lister.change(s.Name, func(s *tui.Session) {
+		s.Killed, s.Asleep, s.Attached, s.Doing = fixtureNow, false, false, agents.Doing{}
+	})
+	return nil
+}
+
+func (f fakeKiller) DeleteKilled(s tui.Session) error {
+	f.lister.remove(s.Name)
 	return nil
 }
 

@@ -105,7 +105,7 @@ func (m *Model) rebuildSessionList() {
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups(), m.alone), m.cursorHeld())
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds.with(killedLine, !m.killedOpen), m.hiddenGroups(), m.alone), m.cursorHeld())
 	m.applySessionListSize()
 }
 
@@ -184,6 +184,12 @@ func (m Model) readListing() SessionsMsg {
 func (m Model) chosenSession() (SessionItem, bool) {
 	si, ok := m.chosenItem().(SessionItem)
 	return si, ok
+}
+
+// chosenFor is chosenSession where key, one for a session, is of any use on it.
+func (m Model) chosenFor(key string) (SessionItem, bool) {
+	si, ok := m.chosenSession()
+	return si, ok && si.Session.takes(key)
 }
 
 func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -378,7 +384,7 @@ func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	return m.openSession(si.Session.Name)
+	return m.openRow(si.Session)
 }
 
 // With a modal open the page chrome is not composed at all: only the centred
@@ -386,12 +392,10 @@ func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {
 func (m Model) viewSessionList() string {
 	width, height, th := m.contentWidth(), m.contentHeight(), m.themeState.active
 	switch m.modal {
-	case modalKillConfirm:
-		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, m.killWoken, width, height, th, m.colourless)
+	case modalSnooze, modalKillConfirm, modalDelete:
+		return m.viewEndPrompt()
 	case modalSignpost:
 		return renderSignpostOnClearedCanvas(m.signpost, m.asOf, m.signpostNote(), width, height, th, m.colourless)
-	case modalSnooze:
-		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalKillSeveral, modalSnoozeSeveral:
 		return m.viewSeveral()
 	case modalRename:

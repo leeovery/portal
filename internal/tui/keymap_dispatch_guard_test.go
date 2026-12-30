@@ -196,7 +196,7 @@ func TestPickingDescriptorDispatchParity(t *testing.T) {
 		}},
 		"k": {press: keyK, honour: func(t *testing.T) bool {
 			m, _ := pressKeys(several(t), keyK)
-			return m.modal == modalKillSeveral
+			return len(m.acts) == 2
 		}},
 	}
 

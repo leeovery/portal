@@ -74,7 +74,16 @@ type lineID struct {
 
 type lineIDer interface{ lineID() lineID }
 
-func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name} }
+// line is s's own. One killed since has another: what the user meant for a session that
+// was there does nothing to what is kept of it.
+func (s Session) line() lineID {
+	if s.killed() {
+		return lineID{lineKilledSession, s.Name}
+	}
+	return lineID{lineSession, s.Name}
+}
+
+func (i SessionItem) lineID() lineID { return i.Session.line() }
 func (i HeadingItem) lineID() lineID { return i.id }
 
 // renamed is id, the heading of the group n names being that group's under its new name.
@@ -201,10 +210,8 @@ func (l *sessionList) selectFirst() {
 	l.Select(max(slices.IndexFunc(l.VisibleItems(), isSessionItem), 0))
 }
 
-func isSessionItem(item list.Item) bool {
-	_, ok := item.(SessionItem)
-	return ok
-}
+// isSessionItem is whether item is a session's, and no killed one's.
+func isSessionItem(item list.Item) bool { return idOf(item).kind == lineSession }
 
 func (l *sessionList) setSize(width, height int) {
 	l.width, l.height = width, height
@@ -246,7 +253,8 @@ func (l sessionList) find(id lineID) int {
 // relist gives the list its sessions arranged again. Rows that were in view stay
 // where they were on screen, as far as they can, and hold keeps the cursor on
 // what it was on, or, once that has gone, on the nearest after it still there, a
-// session's row for a session, else the last. In another order one on a heading that
+// session's row for a session, else the last, and never on what is killed for what wasn't
+// while there is anything else. In another order one on a heading that
 // isn't there goes to the first session, as it does without hold, or from an empty list,
 // where no one has chosen a row.
 func (l *sessionList) relist(next arrangement, hold bool) {
@@ -284,25 +292,38 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 			return
 		}
 	}
-	l.Select(len(l.VisibleItems()) - 1)
+	l.Select(l.lastFor(held[0]) - 1)
+}
+
+// lastFor is how many of the items there are for a cursor that was on id to end on.
+func (l sessionList) lastFor(id lineID) int {
+	items := l.VisibleItems()
+	if at := indexOf(killedLine, items); at >= 0 && !id.kind.killed() {
+		return max(at, 1)
+	}
+	return len(items)
 }
 
 // fromCursor is what the cursor stays with, and what it goes to in turn once that has
-// gone: for a session, the sessions after it before any heading there.
+// gone: for a session, the others like it after it before anything else there.
 func (l sessionList) fromCursor() []lineID {
 	items := l.VisibleItems()
-	var ids, sessions []lineID
+	var ids, alike []lineID
 	if l.away != (lineID{}) {
 		ids = append(ids, l.away)
 	}
 	for _, item := range items[clampInt(l.cursor, 0, len(items)):] {
-		ids = append(ids, idOf(item))
-		if isSessionItem(item) {
-			sessions = append(sessions, idOf(item))
+		id := idOf(item)
+		if len(ids) > 0 && id.kind.killed() && !ids[0].kind.killed() {
+			break
+		}
+		ids = append(ids, id)
+		if id.kind == ids[0].kind {
+			alike = append(alike, id)
 		}
 	}
-	if len(ids) > 0 && ids[0].kind == lineSession && l.away == (lineID{}) {
-		return slices.Concat(sessions, ids)
+	if len(ids) > 0 && ids[0].kind.session() && l.away == (lineID{}) {
+		return slices.Concat(alike, ids)
 	}
 	return ids
 }

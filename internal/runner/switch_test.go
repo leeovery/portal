@@ -230,6 +230,17 @@ func TestRun_Unsure(t *testing.T) {
 		})
 	}
 
+	t.Run("a kill to the shell Confirm refuses asks for none either, refused in a kill's words", func(t *testing.T) {
+		h := unsure(t, confirming(new(atomic.Int32), errors.New("another client leads the session")))
+
+		h.term.typeIn(t, keyKillToShell)
+		out, err := h.finish(t)
+
+		if want := "kill refused: " + runner.ErrUnconfirmed.Error(); err != nil || out.AsksKill() || !out.Picker() || out.Err == nil || out.Err.Error() != want {
+			t.Errorf("Run = %+v, %v; want %q, and the picker to show it", out, err, want)
+		}
+	})
+
 	t.Run("with no Confirm, nothing confirms a kill", func(t *testing.T) {
 		h := unsure(t)
 

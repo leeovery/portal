@@ -104,7 +104,11 @@ func (m Model) foldHeading(h HeadingItem) Model {
 }
 
 func (m *Model) setFolded(heading lineID, folded bool) {
-	m.changeFolds(func(all folds) folds { return all.with(heading, folded) })
+	if heading == killedLine {
+		m.killedOpen = !folded // For this picker alone: the next opens with it shut.
+	} else {
+		m.changeFolds(func(all folds) folds { return all.with(heading, folded) })
+	}
 	m.rebuildSessionList()
 }
 
@@ -166,13 +170,15 @@ func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// groupOf is the group item is of, empty for none.
+// groupOf is the group item is of, empty for none, as of a session killed.
 func groupOf(item any) string {
 	switch item := item.(type) {
 	case HeadingItem:
 		return item.Group
 	case SessionItem:
-		return item.Place.Group
+		if !item.Session.killed() {
+			return item.Place.Group
+		}
 	}
 	return ""
 }

@@ -238,7 +238,7 @@ func TestAnArrowInACardsRestEndsNone(t *testing.T) {
 func TestASessionsActionThatFailsUnderACardIsSaidThere(t *testing.T) {
 	refused := errors.New("s01 isn't answering")
 	for name, asked := range map[string][]tea.KeyPressMsg{
-		"a kill":   {press('k'), press('y')},
+		"a kill":   {press('k')},
 		"a snooze": {press('z')},
 		"a rename": {press('r'), press('2'), keyEnter},
 	} {

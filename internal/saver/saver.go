@@ -76,9 +76,10 @@ type Config struct {
 	Now func() time.Time
 }
 
-// Saver runs the saver's polls. Between them it remembers, for its own run
-// alone, when each entry went missing and what each session's scrollback held
-// when last saved. It is not safe for concurrent use.
+// Saver runs the saver's polls, and deletes killed sessions whose time is up.
+// Between them it remembers, for its own run alone, when each entry went missing,
+// what each session's scrollback held when last saved, and which killed sessions
+// it last found past their time. It is not safe for concurrent use.
 type Saver struct {
 	backend    backend.Backend
 	dir        string
@@ -88,6 +89,9 @@ type Saver struct {
 	drops      *drops
 	leavers    *leavers
 	scrollback *scrollback
+	// past is when each killed session the last look found past its time was
+	// killed, by its name.
+	past map[string]time.Time
 }
 
 // New returns a Saver over cfg that remembers nothing yet, so its first poll
@@ -107,7 +111,7 @@ func New(cfg Config) *Saver {
 		drops:      newDrops(),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
-	s.leavers = newLeavers(cfg.Hooks, cfg.Owners, s.entries)
+	s.leavers = newLeavers(cfg.Hooks, cfg.Owners, s.endedByUser)
 	return s
 }
 
@@ -141,17 +145,27 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	return s.commit(ctx, l, began, captures)
 }
 
-// entries is the index's entries by session, as a poll's captures begin or once
-// it has found programs gone: none when it can't be read, which fails the poll's
-// commit. Nothing is decided by it but which sessions a snooze withholds from
-// the captures, which programs one ended, and whether an entry gone by the
-// commit was there to go.
+// entries is the index's entries by session, as a poll's captures begin: none
+// when it can't be read, which fails the poll's commit. Nothing is decided by it
+// but which sessions a snooze withholds from the captures, and whether an entry
+// gone by the commit was there to go.
 func (s *Saver) entries() map[string]sessionindex.Entry {
 	idx, err := sessionindex.Read(s.dir)
 	if err != nil {
 		return nil
 	}
 	return bySession(idx.Entries())
+}
+
+// endedByUser is which sessions a snooze or a kill has ended, or is about to, as
+// the index says now: none when it can't be read.
+func (s *Saver) endedByUser() func(session string) bool {
+	idx, _ := sessionindex.Read(s.dir)
+	return func(session string) bool {
+		e, _ := idx.Lookup(session)
+		_, killed := idx.LookupKilled(session)
+		return killed || e.Snoozed()
+	}
 }
 
 func bySession(entries []sessionindex.Entry) map[string]sessionindex.Entry {

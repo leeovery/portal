@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/commitlock"
+	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 	"golang.org/x/sys/unix"
@@ -46,17 +47,10 @@ func (p *portalTerm) outlives(t *testing.T, name string) {
 	}
 }
 
-func (w *bootWorld) requireForgotten(t *testing.T, name string) {
-	t.Helper()
-	if e, held := w.entry(name); held {
-		t.Errorf("%s is saved still: %+v\n--- portal.log ---\n%s", name, e, w.log())
-	}
-}
-
-// A window closed as the picker kills a session never leaves that between the session
-// and its entry, which would bring it back, nor leaves Portal running.
+// A window closed as the picker kills a session never leaves the kill half done, nor
+// Portal running.
 func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
-	const help, asleep = "?", "kept-saved"
+	const help = "?"
 	w := newBootWorld(t)
 	w.keepEnded() // So that no saver takes an entry away.
 	w.portal(t, "list")
@@ -66,9 +60,9 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		p := w.terminal(t, "open")
 		p.awaitAfter(t, 0, name)
 		lock := commitlock.HoldForTest(t, w.dir.StateDir)
-		p.typeIn(t, "ky")
-		if !p.ends(t, name) {
-			t.Fatalf("%s runs still; the terminal shows:\n%s", name, p.shownSince(0))
+		p.typeIn(t, "k")
+		if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return state.Snoozing.Raised(w.dir.StateDir, name) }) {
+			t.Fatalf("the kill of %s never began; the terminal shows:\n%s", name, p.shownSince(0))
 		}
 
 		p.closeWindow(t, help)
@@ -78,11 +72,13 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		if code := p.exitCode(t); code != 0 {
 			t.Errorf("Portal exited %d", code)
 		}
-		w.requireForgotten(t, name)
+		w.assertGone(t, name)
+		w.killed(t, name)
 	})
 
-	// killAsleep has a picker kill a session asleep, which waits for what it returns.
-	killAsleep := func(t *testing.T) (p *portalTerm, release func()) {
+	// killAsleep has a picker kill the session name, asleep, which waits for what it
+	// returns.
+	killAsleep := func(t *testing.T, asleep string) (p *portalTerm, release func()) {
 		t.Helper()
 		w.save(t, asleep)
 		p = w.terminal(t, "open")
@@ -93,18 +89,16 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		}
 		t.Cleanup(release)
 		p.find(t, asleep)
-		p.typeIn(t, "k")
-		p.awaitAfter(t, 0, killPrompt)
-		answered := p.mark()
-		p.typeIn(t, "y")
-		// The prompt stood over a cleared list, so its row comes back with the kill begun.
-		p.awaitAfter(t, answered, asleep)
+		asked := p.mark()
+		p.typeIn(t, "kz") // The second says the first is under way.
+		p.awaitAfter(t, asked, asleep+" is being killed.")
 		return p, release
 	}
 
 	t.Run("sees one through that an attach since has run beside", func(t *testing.T) {
+		const asleep = "kept-saved"
 		name := w.open(t)
-		p, release := killAsleep(t)
+		p, release := killAsleep(t, asleep)
 		p.find(t, name)
 		p.typeIn(t, "\r")
 		p.awaitClients(t, name, 1)
@@ -121,11 +115,11 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		if code := p.exitCode(t); code != 128+int(syscall.SIGHUP) {
 			t.Errorf("Portal exited %d, want as its attach was hung up on", code)
 		}
-		w.requireForgotten(t, asleep)
+		w.killed(t, asleep)
 	})
 
 	t.Run("and waits no longer than it may take", func(t *testing.T) {
-		p, _ := killAsleep(t)
+		p, _ := killAsleep(t, "held-saved")
 
 		p.closeWindow(t, help)
 		closed := time.Now()

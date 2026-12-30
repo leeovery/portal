@@ -22,7 +22,7 @@ func (l *rowActionLister) ListSessions() ([]Session, error) { return l.sessions,
 // rowActionModel is a picker showing sessions, with killer and labeller wired.
 func rowActionModel(t *testing.T, lister *rowActionLister, killer SessionKiller, labeller SessionLabeller) Model {
 	t.Helper()
-	m := New(lister, WithKiller(killer), WithLabeller(labeller))
+	m := New(lister, WithKiller(killer), WithSessionSnoozer(&snoozerStub{}), WithLabeller(labeller))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	updated, _ = updated.Update(SessionsMsg{Sessions: lister.sessions})
 	m = updated.(Model)
@@ -96,7 +96,7 @@ func TestRowActions_FailuresAreSaidAndKeepThePickerOpen(t *testing.T) {
 		killer := &killerStub{err: errors.New("No session found: alpha")}
 		m := rowActionModel(t, lister, killer, &recordingLabeller{})
 
-		m, cmd := pressKeys(m, press('k'), press('y'))
+		m, cmd := pressKeys(m, press('k'))
 		lister.sessions = []Session{{Name: "bravo"}}
 		m, next := land(t, m, cmd)
 
@@ -108,7 +108,7 @@ func TestRowActions_FailuresAreSaidAndKeepThePickerOpen(t *testing.T) {
 		killer := &killerStub{err: errors.New("session alpha is not answering; the kill may still land")}
 		m := rowActionModel(t, lister, killer, &recordingLabeller{})
 
-		m, cmd := pressKeys(m, press('k'), press('y'))
+		m, cmd := pressKeys(m, press('k'))
 		lister.err = errors.New("zmx: listing timed out")
 		m, next := land(t, m, cmd)
 
@@ -131,7 +131,7 @@ func TestRowActions_FailuresAreSaidAndKeepThePickerOpen(t *testing.T) {
 		killer := &killerStub{}
 		m := rowActionModel(t, lister, killer, &recordingLabeller{})
 
-		m, cmd := pressKeys(m, press('k'), press('y'))
+		m, cmd := pressKeys(m, press('k'))
 		lister.err = errors.New("zmx: listing timed out")
 		m, next := land(t, m, cmd)
 
@@ -177,7 +177,7 @@ func TestRowActions_SucceedingActionsRefreshTheRows(t *testing.T) {
 		lister := &rowActionLister{sessions: []Session{{Name: "alpha"}, {Name: "bravo"}}}
 		m := rowActionModel(t, lister, &killerStub{}, &recordingLabeller{})
 
-		m, cmd := pressKeys(m, press('k'), press('y'))
+		m, cmd := pressKeys(m, press('k'))
 		lister.sessions = []Session{{Name: "bravo"}}
 		m, _ = land(t, m, cmd)
 
@@ -238,6 +238,8 @@ func TestRowActions_ModalsShowTheLabel(t *testing.T) {
 		killer := &killerStub{}
 		m := rowActionModel(t, &rowActionLister{sessions: sessions}, killer, &recordingLabeller{})
 
+		m.sessionSnoozer = &snoozerStub{working: []string{"alpha-Hq7wNe"}}
+
 		m, _ = pressKeys(m, press('k'))
 
 		view := ansi.Strip(m.View().Content)
@@ -245,7 +247,7 @@ func TestRowActions_ModalsShowTheLabel(t *testing.T) {
 			t.Errorf("want the kill modal naming its target by the label alone:\n%s", view)
 		}
 
-		_, cmd := pressKeys(m, press('y'))
+		_, cmd := pressKeys(stood(m), press('y'))
 		cmd()
 		if killer.killedName != "alpha-Hq7wNe" {
 			t.Errorf("killed %q, want the session's name", killer.killedName)
@@ -268,11 +270,13 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		killer := &killerStub{err: errors.New("session wedged-Lp4s is not answering; the kill may still land")}
 		m := rowActionModel(t, &rowActionLister{sessions: sessions}, killer, &recordingLabeller{})
 
+		m.sessionSnoozer = &snoozerStub{untold: []string{"wedged-Lp4s"}}
+
 		m, _ = pressKeys(m, press('k'))
 		if m.modal != modalKillConfirm {
 			t.Fatalf("modal = %v, want the kill confirmation", m.modal)
 		}
-		m, cmd := pressKeys(m, press('y'))
+		m, cmd := pressKeys(stood(m), press('y'))
 		m, next := land(t, m, cmd)
 
 		if killer.killedName != "wedged-Lp4s" {

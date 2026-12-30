@@ -193,6 +193,28 @@ func TestPicker_PreviewsAnAsleepSessionsTranscript(t *testing.T) {
 	}
 }
 
+// What was saved of a killed session is all there is of it.
+func TestIndexTranscripts_ReadsAKilledSessions(t *testing.T) {
+	const name = "api-x7Kd9a"
+	file := transcriptFile(t, name)
+	dir := seedIndex(t, sessionindex.Entry{Name: name, CreatedAt: transcriptCreated, PID: 4242, ScrollbackFile: file})
+	writeTranscript(t, dir, file, "$ make")
+	saved := indexTranscripts{dir: dir}
+	asleep, err := saved.Stamp(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	killEntry(t, name)
+
+	if got, err := saved.Transcript(name); err != nil || string(got) != "$ make" {
+		t.Errorf("Transcript = %q, %v; want what was saved", got, err)
+	}
+	if got, err := saved.Stamp(name); err != nil || got != asleep {
+		t.Errorf("Stamp = %q, %v; want %q, the save being the same", got, err, asleep)
+	}
+}
+
 // A save is told from the one before it without either being read.
 func TestIndexTranscripts_StampNamesASave(t *testing.T) {
 	const name = "api-x7Kd9a"

@@ -211,7 +211,7 @@ func (m Model) openPreviewed() (tea.Model, tea.Cmd) {
 	default:
 		m = m.closeSignpost()
 	}
-	return m.openSession(shown.Session.Name)
+	return m.openRow(shown.Session)
 }
 
 // closeWatch goes back from the watch of a signpost's session to the screen, the

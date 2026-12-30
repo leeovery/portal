@@ -107,7 +107,7 @@ A hook set with `--resume-mode lazy` waits whatever `config.json` says. `xctl do
 
 **Hooks are keyed by the session's name**, which never changes. Renaming a session sets its [label](sessions.md#labels) and leaves the name alone, so it keeps its hook.
 
-**A hook goes with its session.** Killing the session, or the session ending for good, removes it. A hook left behind is stale once its key names neither a session zmx lists, answering or not, nor one Portal has saved in `sessions.json`. The save daemon removes stale hooks once an hour, and `xctl doctor --fix` removes them at once.
+**A hook goes with its session.** The session ending for good removes it. A session you kill keeps its hook for the week Portal keeps the session, and runs it if you [open it again](commands.md#xctl-kill). A hook left behind is stale once its key names neither a session zmx lists, answering or not, nor one Portal has saved in `sessions.json`, killed ones included. The save daemon removes stale hooks once an hour, and `xctl doctor --fix` removes them at once.
 
 Both leave every hook alone:
 

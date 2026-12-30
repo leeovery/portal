@@ -78,15 +78,13 @@ func TestPickerActsOnAnAsleepSessionAgainstZmx(t *testing.T) {
 	})
 }
 
-func TestPickerDiscardsAnAsleepSessionAgainstZmx(t *testing.T) {
+func TestPickerKillsAnAsleepSessionAgainstZmx(t *testing.T) {
 	w, name, mark := asleepWorld(t)
 	p := w.terminal(t, "open")
 	p.awaitAfter(t, 0, "asleep")
 
 	at := p.mark()
 	p.typeIn(t, "k")
-	p.awaitAfter(t, at, "Deletes the session. Can't be undone.")
-	p.typeIn(t, "y")
 
 	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
 		_, held := w.entry(name)
@@ -98,12 +96,11 @@ func TestPickerDiscardsAnAsleepSessionAgainstZmx(t *testing.T) {
 	if got := w.portal(t, "list", "--short"); got != "" {
 		t.Errorf("portal list = %q, want nothing left", got)
 	}
-	// The hook goes just after the entry.
-	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return !strings.Contains(hooksBody(t, w), name) }) {
-		t.Errorf("hooks.json = %s, want %s's hook gone with it", hooksBody(t, w), name)
+	if e := w.killed(t, name); e.ScrollbackFile == "" || !strings.Contains(hooksBody(t, w), name) {
+		t.Errorf("killed %+v, hooks.json %s; want what it is opened again with", e, hooksBody(t, w))
 	}
 	if _, err := os.Stat(mark); err == nil {
-		t.Error("the resume command of a discarded session ran")
+		t.Error("the resume command of a killed session ran")
 	}
 }
 

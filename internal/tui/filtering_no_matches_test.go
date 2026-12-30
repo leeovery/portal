@@ -166,9 +166,9 @@ func TestNoMatches_QueryWhittledToEmptyExitsState(t *testing.T) {
 
 // takesTheMatch is each way a filter whose keys are the list's loses its last match.
 var takesTheMatch = map[string]func(p *runningPicker){
-	"a kill": func(p *runningPicker) { p.press(killKeys...) },
+	"a kill": func(p *runningPicker) { p.press(keyKill) },
 	"a snooze": func(p *runningPicker) {
-		p.sessionSnoozer = &snoozerStub{ended: func(name string) { _ = p.KillSession(name, false) }}
+		p.sessionSnoozer = &snoozerStub{ended: func(name string) { _ = p.KillSession(Session{Name: name}, false) }}
 		p.press(keyRune('z'))
 	},
 	"a rename":           func(p *runningPicker) { p.press(keyRune('r'), keyBackspace, keyEnter) },
