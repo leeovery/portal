@@ -278,14 +278,14 @@ func TestThemePanelOpen_EnumerationDiscardedOnClose(t *testing.T) {
 	themePanelRowFor(t, m, "sunset")
 }
 
-// The staged prefs file puts a different answer on disk at the path the config
+// The staged config file puts a different answer on disk at the path the config
 // layer resolves to, so a re-read wired on by any route changes what this records.
-func TestThemePanelOpen_UsesConstructionTimePrefsSnapshot(t *testing.T) {
-	prefsFile := filepath.Join(t.TempDir(), "prefs.json")
-	if err := os.WriteFile(prefsFile, []byte(`{"theme":"nord"}`), 0o644); err != nil {
-		t.Fatalf("write prefs: %v", err)
+func TestThemePanelOpen_UsesConstructionTimeConfigSnapshot(t *testing.T) {
+	configFile := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configFile, []byte(`{"theme":"nord"}`), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
 	}
-	t.Setenv("PORTAL_PREFS_FILE", prefsFile)
+	t.Setenv("PORTAL_CONFIG_FILE", configFile)
 
 	construction := theme.RawKeys{Light: theme.DefaultLightSlug, Dark: "nord"}
 	enumerator := newOpenThemeSource(themeOpenTestUnion())
@@ -294,8 +294,8 @@ func TestThemePanelOpen_UsesConstructionTimePrefsSnapshot(t *testing.T) {
 	m = pressThemeKey(t, m)
 	m = closeThemePanelForTest(t, m)
 
-	if err := os.WriteFile(prefsFile, []byte(`{"theme":"tokyo-night-day"}`), 0o644); err != nil {
-		t.Fatalf("rewrite prefs: %v", err)
+	if err := os.WriteFile(configFile, []byte(`{"theme":"tokyo-night-day"}`), 0o644); err != nil {
+		t.Fatalf("rewrite config: %v", err)
 	}
 	m = pressThemeKey(t, m)
 

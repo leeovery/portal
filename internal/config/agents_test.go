@@ -1,4 +1,4 @@
-package prefs_test
+package config_test
 
 import (
 	"encoding/json"
@@ -9,13 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
+	"github.com/leeovery/portal/internal/jsonfile"
+	"github.com/leeovery/portal/internal/resumemode"
 	"github.com/leeovery/portal/internal/themetest"
 )
 
-func loadAgents(t *testing.T, agents string) ([]prefs.Agent, []string) {
+func loadAgents(t *testing.T, agents string) ([]config.Agent, []string) {
 	t.Helper()
-	got, leftOut, err := prefs.NewStore(writePrefsFile(t, `{"theme":"nord","agents":`+agents+`}`)).LoadAgents()
+	got, leftOut, err := config.NewStore(writeConfigFile(t, `{"theme":"nord","agents":`+agents+`}`)).LoadAgents()
 	if err != nil {
 		t.Fatalf("LoadAgents of %s: %v", agents, err)
 	}
@@ -24,7 +26,7 @@ func loadAgents(t *testing.T, agents string) ([]prefs.Agent, []string) {
 
 func TestLoadAgentsKeepsWhatIsListedInItsOrder(t *testing.T) {
 	got, leftOut := loadAgents(t, `[{"name":"scribe","run":"scribe --name \"$(portal current)\""},{"run":" mason ","name":" Mason ","colour":"red"},{"name":"scribe","run":"s2"}]`)
-	want := []prefs.Agent{{Name: "scribe", Run: `scribe --name "$(portal current)"`}, {Name: " Mason ", Run: " mason "}, {Name: "scribe", Run: "s2"}}
+	want := []config.Agent{{Name: "scribe", Run: `scribe --name "$(portal current)"`}, {Name: " Mason ", Run: " mason "}, {Name: "scribe", Run: "s2"}}
 	if !slices.Equal(got, want) || leftOut != nil {
 		t.Errorf("LoadAgents = %q, left out %q, want %q", got, leftOut, want)
 	}
@@ -61,7 +63,7 @@ func TestLoadAgentsLeavesOutWhatCannotBeUsed(t *testing.T) {
 		`7`:                                         "entry 2 is not an object, so it is left out",
 	} {
 		got, leftOut := loadAgents(t, `[{"name":"a","run":"a"},`+entry+`,{"name":"b","run":"b"}]`)
-		if want := []prefs.Agent{{Name: "a", Run: "a"}, {Name: "b", Run: "b"}}; !slices.Equal(got, want) || !slices.Equal(leftOut, []string{why}) {
+		if want := []config.Agent{{Name: "a", Run: "a"}, {Name: "b", Run: "b"}}; !slices.Equal(got, want) || !slices.Equal(leftOut, []string{why}) {
 			t.Errorf("with %s LoadAgents = %q, left out %q, want %q and %q", entry, got, leftOut, want, why)
 		}
 	}
@@ -80,7 +82,7 @@ func TestLoadAgentsReadsWhatIsWrittenWhole(t *testing.T) {
 		`say \"\u0041\"`:    `say "A"`,
 	} {
 		got, leftOut := loadAgents(t, `[{"name":"`+written+`","run":"`+written+`"}]`)
-		if !slices.Equal(got, []prefs.Agent{{Name: want, Run: want}}) || leftOut != nil {
+		if !slices.Equal(got, []config.Agent{{Name: want, Run: want}}) || leftOut != nil {
 			t.Errorf("%q: LoadAgents = %q, left out %q, want %q", written, got, leftOut, want)
 		}
 	}
@@ -97,30 +99,30 @@ func TestLoadAgentsOfNoList(t *testing.T) {
 			t.Errorf("agents %s: LoadAgents = %q, left out %q, want none and nothing said", value, got, leftOut)
 		}
 	}
-	if got, leftOut, err := prefs.NewStore(writePrefsFile(t, `{"theme":"nord"}`)).LoadAgents(); got != nil || leftOut != nil || err != nil {
+	if got, leftOut, err := config.NewStore(writeConfigFile(t, `{"theme":"nord"}`)).LoadAgents(); got != nil || leftOut != nil || err != nil {
 		t.Errorf("with no agents set LoadAgents = %q, %q, %v", got, leftOut, err)
 	}
 }
 
 func TestLoadAgentsOfAFileThatCannotBeRead(t *testing.T) {
 	for content, want := range map[string]error{
-		`{"agents":[{"name":"a","run":"hush`:   prefs.ErrInvalidJSON,
-		`{"agents":[{"name":"a","run":hush}]}`: prefs.ErrInvalidJSON,
-		`["hush"]`:                             prefs.ErrNotObject,
-		`4711`:                                 prefs.ErrNotObject,
+		`{"agents":[{"name":"a","run":"hush`:   jsonfile.ErrInvalidJSON,
+		`{"agents":[{"name":"a","run":hush}]}`: jsonfile.ErrInvalidJSON,
+		`["hush"]`:                             jsonfile.ErrNotObject,
+		`4711`:                                 jsonfile.ErrNotObject,
 	} {
-		got, leftOut, err := prefs.NewStore(writePrefsFile(t, content)).LoadAgents()
+		got, leftOut, err := config.NewStore(writeConfigFile(t, content)).LoadAgents()
 		if !errors.Is(err, want) || got != nil || leftOut != nil {
 			t.Errorf("%s: LoadAgents = %q, %q, %v, want an error wrapping %q", content, got, leftOut, err, want)
-		} else if said := err.Error(); !strings.HasSuffix(said, "prefs.json is "+want.Error()) {
+		} else if said := err.Error(); !strings.HasSuffix(said, "config.json is "+want.Error()) {
 			t.Errorf("%s: the error says %q, want which it is and no more", content, said)
 		}
 	}
-	path := writePrefsFile(t, `{"agents":[]}`)
+	path := writeConfigFile(t, `{"agents":[]}`)
 	if err := themetest.DenyRead(t, path); err == nil {
-		t.Skip("prefs.json stayed readable at mode 0000 (running as root?)")
+		t.Skip("config.json stayed readable at mode 0000 (running as root?)")
 	}
-	if _, _, err := prefs.NewStore(path).LoadAgents(); err == nil {
+	if _, _, err := config.NewStore(path).LoadAgents(); err == nil {
 		t.Error("LoadAgents of an unreadable file gave no error")
 	}
 }
@@ -132,20 +134,15 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 		`[{"run":"a <&> b","name":"second","colour":2.50},{"name":"first"},7,null]`,
 		`{"not":"a list"}`, `"text"`, `12.0`, `true`, `[]`,
 	}
-	writes := map[string]func(*prefs.Store) error{
-		"the order":    func(s *prefs.Store) error { return s.Save(prefs.ModeByState) },
-		"the theme":    func(s *prefs.Store) error { return s.SaveTheme("nord-wave") },
-		"a theme slot": func(s *prefs.Store) error { return s.SaveThemeSlot("nord", prefs.SlotDark) },
-		"the preview":  func(s *prefs.Store) error { return s.SavePreviewOpen(true) },
-		"what's folded": func(s *prefs.Store) error {
-			return s.ChangeFolds(func(prefs.Folds) prefs.Folds { return prefs.Folds{Folded: []string{"harbour"}} })
-		},
+	writes := map[string]func(*config.Store) error{
+		"the theme":    func(s *config.Store) error { return s.SaveTheme("nord-wave") },
+		"a theme slot": func(s *config.Store) error { return s.SaveThemeSlot("nord", config.SlotDark) },
 	}
 	for _, value := range values {
-		content := `{"session_list_mode":"by-group","theme":"nord","keys":{"kill":"alt+x"},"agents":` + value + `}`
-		store := prefs.NewStore(writePrefsFile(t, content))
-		if mode, err := store.Load(); mode != prefs.ModeByGroup || err != nil {
-			t.Errorf("agents %s: Load = %v, %v, want by group", value, mode, err)
+		content := `{"resume_mode":"eager","theme":"nord","keys":{"kill":"alt+x"},"agents":` + value + `}`
+		store := config.NewStore(writeConfigFile(t, content))
+		if mode, err := store.LoadResumeMode(); mode != resumemode.Eager || err != nil {
+			t.Errorf("agents %s: LoadResumeMode = %v, %v, want eager", value, mode, err)
 		}
 		if theme, err := store.LoadThemeKeys(); theme.Theme != "nord" || err != nil {
 			t.Errorf("agents %s: LoadThemeKeys = %+v, %v, want nord", value, theme, err)
@@ -154,8 +151,8 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 			t.Errorf("agents %s: LoadKeys = %s, %v", value, keys, err)
 		}
 		for name, write := range writes {
-			path := writePrefsFile(t, content)
-			if err := write(prefs.NewStore(path)); err != nil {
+			path := writeConfigFile(t, content)
+			if err := write(config.NewStore(path)); err != nil {
 				t.Errorf("agents %s: a write of %s: %v", value, name, err)
 			}
 			if got := rawValue(t, path, "agents"); got != value {
@@ -166,13 +163,13 @@ func TestNoAgentsValueCostsAnotherSettingNorIsLostToOne(t *testing.T) {
 }
 
 func TestAWrongTypedSettingCostsNoAgents(t *testing.T) {
-	got, _, err := prefs.NewStore(writePrefsFile(t, `{"theme":42,"agents":[{"name":"a","run":"a"}]}`)).LoadAgents()
-	if want := []prefs.Agent{{Name: "a", Run: "a"}}; err != nil || !reflect.DeepEqual(got, want) {
+	got, _, err := config.NewStore(writeConfigFile(t, `{"theme":42,"agents":[{"name":"a","run":"a"}]}`)).LoadAgents()
+	if want := []config.Agent{{Name: "a", Run: "a"}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadAgents = %q, %v, want %q", got, err, want)
 	}
 }
 
-// rawValue is what the prefs.json at path has under key, but for its whitespace.
+// rawValue is what the config.json at path has under key, but for its whitespace.
 func rawValue(t *testing.T, path, key string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -181,7 +178,7 @@ func rawValue(t *testing.T, path, key string) string {
 	}
 	var f map[string]json.RawMessage
 	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatalf("prefs.json is not valid JSON: %v\n%s", err, data)
+		t.Fatalf("config.json is not valid JSON: %v\n%s", err, data)
 	}
 	return compacted(t, f[key])
 }

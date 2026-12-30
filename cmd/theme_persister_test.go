@@ -7,31 +7,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/theme"
 )
 
-func prefsStoreForTest(t *testing.T) *prefs.Store {
+func configStoreForTest(t *testing.T) *config.Store {
 	t.Helper()
-	store, err := loadPrefsStore()
+	store, err := loadConfigStore()
 	if err != nil {
-		t.Fatalf("resolve the prefs store: %v", err)
+		t.Fatalf("resolve the config store: %v", err)
 	}
 	return store
 }
 
 func TestThemePersister_CommitTheme(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-group","theme_light":"`+theme.DefaultLightSlug+`","theme_dark":"`+theme.DefaultDarkSlug+`"}`)
-	persister := newThemePersister(prefsStoreForTest(t))
+	path := setConfigFile(t, `{"resume_mode":"eager","theme_light":"`+theme.DefaultLightSlug+`","theme_dark":"`+theme.DefaultDarkSlug+`"}`)
+	persister := newThemePersister(configStoreForTest(t))
 
 	if err := persister.CommitTheme(nordSlug); err != nil {
 		t.Fatalf("CommitTheme(%s): %v", nordSlug, err)
 	}
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{
-		SessionListMode: "by-group",
-		Theme:           nordSlug,
+	assertConfigOnDisk(t, path, configOnDisk{
+		ResumeMode: "eager",
+		Theme:      nordSlug,
 	})
 }
 
@@ -39,52 +39,52 @@ func TestThemePersister_CommitThemeSlot(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		member theme.Member
-		want   prefsOnDisk
+		want   configOnDisk
 	}{
-		{"dark", theme.MemberDark, prefsOnDisk{ThemeLight: theme.DefaultLightSlug, ThemeDark: nordSlug}},
-		{"light", theme.MemberLight, prefsOnDisk{ThemeLight: nordSlug, ThemeDark: theme.DefaultDarkSlug}},
+		{"dark", theme.MemberDark, configOnDisk{ThemeLight: theme.DefaultLightSlug, ThemeDark: nordSlug}},
+		{"light", theme.MemberLight, configOnDisk{ThemeLight: nordSlug, ThemeDark: theme.DefaultDarkSlug}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seeded := `{"theme":"` + theme.DefaultDarkSlug + `","theme_light":"` + theme.DefaultLightSlug + `","theme_dark":"` + theme.DefaultDarkSlug + `"}`
-			path := setPrefsFile(t, seeded)
-			persister := newThemePersister(prefsStoreForTest(t))
+			path := setConfigFile(t, seeded)
+			persister := newThemePersister(configStoreForTest(t))
 
 			if err := persister.CommitThemeSlot(nordSlug, tc.member); err != nil {
 				t.Fatalf("CommitThemeSlot(%s, %v): %v", nordSlug, tc.member, err)
 			}
 
-			assertPrefsOnDisk(t, path, tc.want)
+			assertConfigOnDisk(t, path, tc.want)
 		})
 	}
 }
 
-func TestThemePersister_MemberToPrefsSlot(t *testing.T) {
+func TestThemePersister_MemberToConfigSlot(t *testing.T) {
 	for _, tc := range []struct {
 		member theme.Member
-		want   prefs.ThemeSlot
+		want   config.ThemeSlot
 	}{
-		{theme.MemberLight, prefs.SlotLight},
-		{theme.MemberDark, prefs.SlotDark},
+		{theme.MemberLight, config.SlotLight},
+		{theme.MemberDark, config.SlotDark},
 	} {
-		if got := prefsSlotFor(tc.member); got != tc.want {
-			t.Errorf("prefsSlotFor(%v) = %v, want %v", tc.member, got, tc.want)
+		if got := configSlotFor(tc.member); got != tc.want {
+			t.Errorf("configSlotFor(%v) = %v, want %v", tc.member, got, tc.want)
 		}
 	}
 }
 
 // What the decoder stopped at may be of what an agent runs, so the log leaves it out.
 func TestThemePersister_FailedCommitLogsAndReturns(t *testing.T) {
-	const malformed = `{"session_list_mode":"by-group","agents":[{"name":"scribe","run":hush}]}`
-	path := setPrefsFile(t, malformed)
-	persister := newThemePersister(prefsStoreForTest(t))
+	const malformed = `{"resume_mode":"eager","agents":[{"name":"scribe","run":hush}]}`
+	path := setConfigFile(t, malformed)
+	persister := newThemePersister(configStoreForTest(t))
 	sink := logtest.Install(t)
 
 	err := persister.CommitTheme(nordSlug)
 
 	if err == nil {
-		t.Fatal("CommitTheme returned nil over a malformed prefs.json; a failed commit must report the failure as its return VALUE, not only as a log line")
+		t.Fatal("CommitTheme returned nil over a malformed config.json; a failed commit must report the failure as its return VALUE, not only as a log line")
 	}
-	assertPrefsUnchanged(t, path, []byte(malformed))
+	assertConfigUnchanged(t, path, []byte(malformed))
 
 	rec := sink.Records().Only(t, "log record")
 	if rec.Level != slog.LevelWarn {
@@ -93,7 +93,7 @@ func TestThemePersister_FailedCommitLogsAndReturns(t *testing.T) {
 	if want := "commit failed"; rec.Msg != want {
 		t.Errorf("message = %q, want %q verbatim from the event catalogue", rec.Msg, want)
 	}
-	want := "prefs: " + path + " is not valid JSON"
+	want := "config: " + path + " is not valid JSON"
 	if got := rec.AttrString(t, "reason"); got != want {
 		t.Errorf("reason = %q, want %q, and nothing the decoder says", got, want)
 	}
@@ -130,12 +130,12 @@ func TestThemePersister_CommitFailedAttrs(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			setPrefsFile(t, `{"theme":"nord",`)
-			persister := newThemePersister(prefsStoreForTest(t))
+			setConfigFile(t, `{"theme":"nord",`)
+			persister := newThemePersister(configStoreForTest(t))
 			sink := logtest.Install(t)
 
 			if err := tc.commit(persister); err == nil {
-				t.Fatal("the commit succeeded over a malformed prefs.json; there is no failure to describe")
+				t.Fatal("the commit succeeded over a malformed config.json; there is no failure to describe")
 			}
 
 			rec := sink.Records().Only(t, "log record")
@@ -180,8 +180,8 @@ func TestThemePersister_CommitFailedAttrs(t *testing.T) {
 
 // The failing commit at the end is the sink's positive control.
 func TestThemePersister_SuccessIsSilent(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-group"}`)
-	persister := newThemePersister(prefsStoreForTest(t))
+	path := setConfigFile(t, `{"resume_mode":"eager"}`)
+	persister := newThemePersister(configStoreForTest(t))
 	sink := logtest.Install(t)
 
 	if err := persister.CommitTheme(nordSlug); err != nil {
@@ -195,7 +195,7 @@ func TestThemePersister_SuccessIsSilent(t *testing.T) {
 		t.Errorf("two successful commits emitted %d record(s): %v, want none", len(records), sink.Lines())
 	}
 
-	makePrefsDirUnwritable(t, path)
+	makeConfigDirUnwritable(t, path)
 	if err := persister.CommitTheme(nordSlug); err == nil {
 		t.Fatal("the control commit succeeded over an unwritable directory; the silence above is unproven")
 	}
@@ -205,21 +205,21 @@ func TestThemePersister_SuccessIsSilent(t *testing.T) {
 }
 
 func TestThemePersister_PerInstanceLastWriteWins(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-group"}`)
-	first := newThemePersister(prefsStoreForTest(t))
-	second := newThemePersister(prefsStoreForTest(t))
+	path := setConfigFile(t, `{"resume_mode":"eager"}`)
+	first := newThemePersister(configStoreForTest(t))
+	second := newThemePersister(configStoreForTest(t))
 
 	if err := first.CommitTheme(nordSlug); err != nil {
 		t.Fatalf("first instance CommitTheme: %v", err)
 	}
-	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-group", Theme: nordSlug})
+	assertConfigOnDisk(t, path, configOnDisk{ResumeMode: "eager", Theme: nordSlug})
 
 	if err := second.CommitThemeSlot(theme.DefaultLightSlug, theme.MemberLight); err != nil {
 		t.Fatalf("second instance CommitThemeSlot: %v", err)
 	}
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{
-		SessionListMode: "by-group",
-		ThemeLight:      theme.DefaultLightSlug,
+	assertConfigOnDisk(t, path, configOnDisk{
+		ResumeMode: "eager",
+		ThemeLight: theme.DefaultLightSlug,
 	})
 }

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -154,7 +154,7 @@ func newSessionColourlessFixture() *Fixture {
 // The card with one agent listed, named for nothing there is, as every tool here is.
 func newSessionAgentFixture() *Fixture {
 	fx := newSessionFixture()
-	fx.name, fx.agents = "new-session-agent", []prefs.Agent{{Name: "scribe", Run: "scribe"}}
+	fx.name, fx.agents = "new-session-agent", []config.Agent{{Name: "scribe", Run: "scribe"}}
 	return fx
 }
 
@@ -173,7 +173,7 @@ func newSessionAgentColourlessFixture() *Fixture {
 func newSessionAgentsFixture() *Fixture {
 	fx := newSessionAgentFixture()
 	fx.name = "new-session-agents"
-	fx.agents = append(fx.agents, prefs.Agent{Name: "scribe, planning first", Run: "scribe --plan"}, prefs.Agent{Name: "mason", Run: "mason"})
+	fx.agents = append(fx.agents, config.Agent{Name: "scribe, planning first", Run: "scribe --plan"}, config.Agent{Name: "mason", Run: "mason"})
 	return fx
 }
 

@@ -81,6 +81,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("PORTAL_PROJECTS_FILE", "/nonexistent/portal-test-must-isolate-projects.json")
 	os.Setenv("PORTAL_ALIASES_FILE", "/nonexistent/portal-test-must-isolate-aliases")
 	os.Setenv("PORTAL_THEMES_DIR", "/nonexistent/portal-test-must-isolate-themes")
+	os.Setenv("PORTAL_CONFIG_FILE", "/nonexistent/portal-test-must-isolate-config.json")
 	os.Setenv("PORTAL_PREFS_FILE", "/nonexistent/portal-test-must-isolate-prefs.json")
 	os.Setenv("PORTAL_TERMINALS_FILE", "/nonexistent/portal-test-must-isolate-terminals.json")
 	// ZMX_SESSION would turn an attach into a switch of a live session, and

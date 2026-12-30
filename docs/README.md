@@ -7,7 +7,7 @@ The user's guide, a page for each subject:
 - [Resume hooks](resume.md): the command a session runs as it comes back, and keeping an agent's conversation
 - [How it works](how-it-works.md): what Portal does with zmx, how it saves your sessions and hears your agents, and what comes back after a restart
 - [Commands](commands.md): every command, flag and exit status, and having your agent run Portal
-- [Configuration](configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy
+- [Configuration](configuration.md): the config files and their paths, your settings in `config.json`, the attach keys, logging and privacy
 - [Themes](theming.md): choosing one, writing your own, and the light and dark pair
 - [Custom terminals](custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
 - [Coming from an older version](upgrading.md): what changed since 1.1.5, and the tmux version

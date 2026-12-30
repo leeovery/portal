@@ -182,9 +182,9 @@ It reads not evaluable when doctor can't work out where `projects.json` is.
 - a binding falls back to its default;
 - an action has no key, since you set its default for another;
 - `keys` names an action Portal doesn't have, which it ignores;
-- `keys` isn't an object, or `prefs.json` isn't valid JSON or a JSON object, so every key keeps its default.
+- `keys` isn't an object, or `config.json` isn't valid JSON or a JSON object, so every key keeps its default.
 
-It reads not evaluable when `prefs.json` can't be read. It never fails.
+It reads not evaluable when `config.json` can't be read. It never fails.
 
 ### Agents
 
@@ -192,9 +192,9 @@ It reads not evaluable when `prefs.json` can't be read. It never fails.
 
 - you have listed none;
 - an entry can't be used, saying which, by its place in the list, and why;
-- `agents` isn't a list, or `prefs.json` isn't valid JSON or a JSON object, so there are none to start.
+- `agents` isn't a list, or `config.json` isn't valid JSON or a JSON object, so there are none to start.
 
-It reads not evaluable when `prefs.json` can't be read. It never fails.
+It reads not evaluable when `config.json` can't be read. It never fails.
 
 ### Lines that inform
 
@@ -204,11 +204,11 @@ These state rather than judge, and none of them fails:
 - **`reported states`:** how many of your running sessions have an [agent that says what it is doing](how-it-works.md#hearing-agents), out of all those running. A session with a plain shell isn't counted; see [A mark is wrong or missing](#a-mark-is-wrong-or-missing). It reads not evaluable, saying why, when the `state's zmx dir` line fails, or when doctor can't list the sessions or read `agents.json`.
 - **`resume commands`:** how many [resume hooks](resume.md) are stored, stale ones among them. It reads not evaluable when `hooks.json` can't be read or doesn't parse.
 - **`host terminal`:** the detected terminal's name and whether Portal supports it, or `unsupported` with why: a remote session, or a terminal Portal can't tell. On an unsupported terminal the picker's banner names its bundle id, the key to copy into [`terminals.json`](custom-terminals.md). It is left out when doctor can't bind the zmx dir.
-- **`resume mode`:** when a resume hook that names no mode of its own runs, `lazy` or `eager`. It is `lazy` unless `prefs.json` says otherwise; see [Lazy or eager](resume.md#lazy-or-eager).
+- **`resume mode`:** when a resume hook that names no mode of its own runs, `lazy` or `eager`. It is `lazy` unless `config.json` says otherwise; see [Lazy or eager](resume.md#lazy-or-eager).
 
 ### Theme advisories
 
-After the checks, a `⚠` line names each theme file Portal can't use, and why. One names a themes directory it can't read, or a theme in `prefs.json` that it can't find or use. Advisories are counted on the last line, apart from the checks. [Themes](theming.md) has the rules they name.
+After the checks, a `⚠` line names each theme file Portal can't use, and why. One names a themes directory it can't read, or a theme in `config.json` that it can't find or use. Advisories are counted on the last line, apart from the checks. [Themes](theming.md) has the rules they name.
 
 ## `doctor --fix`
 

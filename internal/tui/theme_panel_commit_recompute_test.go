@@ -149,7 +149,7 @@ func TestPanelRecompute_VirginInstallBadgeCollapse(t *testing.T) {
 	requireBadgeText(t, m, 1, 0, 0)
 }
 
-// prefs.json on disk is seeded to name a slug this instance has never held, so
+// config.json on disk is seeded to name a slug this instance has never held, so
 // a re-read — of the file or of the persister's merged bytes — shows up as a row.
 func TestPanelRecompute_ReadsNothing(t *testing.T) {
 	t.Run("no directory read", func(t *testing.T) {
@@ -166,20 +166,20 @@ func TestPanelRecompute_ReadsNothing(t *testing.T) {
 		requireCommitted(t, persister, "sunset")
 		requireRowLabels(t, m, "gitlab-dark-grey", "horizon", "nord", "nord-wave", "sunset", theme.DefaultDarkSlug, theme.DefaultLightSlug)
 		if enumerator.opens != 1 {
-			t.Errorf("the commit ran %d enumerations in total, want the single one the open performed — enumeration is pinned to panel OPEN, and a commit changes prefs rather than the directory", enumerator.opens)
+			t.Errorf("the commit ran %d enumerations in total, want the single one the open performed — enumeration is pinned to panel OPEN, and a commit changes config.json rather than the directory", enumerator.opens)
 		}
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Errorf("the themes directory exists again after the commit (err %v); nothing on this path touches it", err)
 		}
 	})
 
-	t.Run("no prefs read", func(t *testing.T) {
+	t.Run("no config read", func(t *testing.T) {
 		const onDisk = `{"theme":"sunset","theme_light":"phantom","theme_dark":"sunset"}`
-		prefsFile := filepath.Join(t.TempDir(), "prefs.json")
-		if err := os.WriteFile(prefsFile, []byte(onDisk), 0o644); err != nil {
-			t.Fatalf("write prefs: %v", err)
+		configFile := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(configFile, []byte(onDisk), 0o644); err != nil {
+			t.Fatalf("write config: %v", err)
 		}
-		t.Setenv("PORTAL_PREFS_FILE", prefsFile)
+		t.Setenv("PORTAL_CONFIG_FILE", configFile)
 		dir := t.TempDir()
 		themetest.Write(t, dir, "sunset.theme", themetest.MonochromeLines("#101010"))
 		keys := theme.RawKeys{Theme: "sunset", Light: "ghost", Dark: "sunset"}
@@ -188,12 +188,12 @@ func TestPanelRecompute_ReadsNothing(t *testing.T) {
 		m = commitSlotForTest(t, m, keys.Dark, theme.MemberDark)
 
 		requireRowLabels(t, m, "ghost", "gitlab-dark-grey", "horizon", "nord", "nord-wave", "sunset", theme.DefaultDarkSlug, theme.DefaultLightSlug)
-		after, err := os.ReadFile(prefsFile)
+		after, err := os.ReadFile(configFile)
 		if err != nil {
-			t.Fatalf("read back prefs: %v", err)
+			t.Fatalf("read back config: %v", err)
 		}
 		if string(after) != onDisk {
-			t.Errorf("prefs.json =\n%s\nwant it byte-identical:\n%s", after, onDisk)
+			t.Errorf("config.json =\n%s\nwant it byte-identical:\n%s", after, onDisk)
 		}
 	})
 }

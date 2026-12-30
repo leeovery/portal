@@ -25,7 +25,7 @@ func committableThemeSlug(l list.Model) (string, bool) {
 }
 
 // A nil persister is inert, not failed — the write is never reached, so no
-// closure dereferences it. The mirror applies prefs' rule to the keys in hand
+// closure dereferences it. The mirror applies config's rule to the keys in hand
 // rather than re-reading — the persister's read-modify-write holds other
 // instances' writes. On error nothing moves, so the `●` cannot move.
 func (m *Model) commit(write func() error, mirror func(theme.RawKeys) theme.RawKeys) error {

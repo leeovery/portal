@@ -48,7 +48,7 @@ func withoutCheck(results []checkResult, name string) []checkResult {
 	return slices.DeleteFunc(slices.Clone(results), func(r checkResult) bool { return r.name == name })
 }
 
-// doctorResumeModeLine runs doctor over a healthy install whose prefs store is
+// doctorResumeModeLine runs doctor over a healthy install whose config store is
 // resolved by doctor itself, and returns the rendered resume-mode line.
 func doctorResumeModeLine(t *testing.T, deps *DoctorDeps) string {
 	t.Helper()
@@ -72,7 +72,7 @@ func TestDoctorResumeMode(t *testing.T) {
 			{stored: "lazy", want: "lazy"},
 		} {
 			t.Run(tc.stored, func(t *testing.T) {
-				setPrefsFile(t, `{"resume_mode":"`+tc.stored+`"}`)
+				setConfigFile(t, `{"resume_mode":"`+tc.stored+`"}`)
 				if got, want := doctorResumeModeLine(t, healthyDoctorDeps(t)), resumeModeLine(tc.want); got != want {
 					t.Errorf("resume-mode line = %q; want %q", got, want)
 				}
@@ -81,26 +81,26 @@ func TestDoctorResumeMode(t *testing.T) {
 	})
 
 	t.Run("it renders the shipped default when the key is absent", func(t *testing.T) {
-		setPrefsFile(t, `{"session_list_mode":"by-group"}`)
+		setConfigFile(t, `{"theme":"nord"}`)
 		if got, want := doctorResumeModeLine(t, healthyDoctorDeps(t)), resumeModeLine(defaultDetail); got != want {
 			t.Errorf("resume-mode line = %q; want %q", got, want)
 		}
 	})
 
-	t.Run("it renders the shipped default for an unreadable or corrupt prefs.json", func(t *testing.T) {
+	t.Run("it renders the shipped default for an unreadable or corrupt config.json", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
 			stage func(t *testing.T)
 		}{
-			{name: "absent file", stage: func(t *testing.T) { setPrefsFile(t, "") }},
+			{name: "absent file", stage: func(t *testing.T) { setConfigFile(t, "") }},
 			{name: "unreadable file", stage: func(t *testing.T) {
-				path := setPrefsFile(t, `{"resume_mode":"eager"}`)
+				path := setConfigFile(t, `{"resume_mode":"eager"}`)
 				if err := themetest.DenyRead(t, path); err == nil {
-					t.Skip("prefs.json stayed readable at mode 0000 (running as root?)")
+					t.Skip("config.json stayed readable at mode 0000 (running as root?)")
 				}
 			}},
-			{name: "corrupt file", stage: func(t *testing.T) { setPrefsFile(t, `{"resume_mode":"eager"`) }},
-			{name: "unrecognised value", stage: func(t *testing.T) { setPrefsFile(t, `{"resume_mode":"Eager"}`) }},
+			{name: "corrupt file", stage: func(t *testing.T) { setConfigFile(t, `{"resume_mode":"eager"`) }},
+			{name: "unrecognised value", stage: func(t *testing.T) { setConfigFile(t, `{"resume_mode":"Eager"}`) }},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				tc.stage(t)
@@ -111,7 +111,7 @@ func TestDoctorResumeMode(t *testing.T) {
 		}
 	})
 
-	t.Run("it renders the shipped default when the prefs store could not be resolved", func(t *testing.T) {
+	t.Run("it renders the shipped default when the config store could not be resolved", func(t *testing.T) {
 		got := checkResumeMode(nil)
 		want := checkResult{name: resumeModeCheckName, status: checkInfo, detail: defaultDetail}
 		if got != want {
@@ -119,9 +119,9 @@ func TestDoctorResumeMode(t *testing.T) {
 		}
 	})
 
-	t.Run("it leaves prefs.json as it was", func(t *testing.T) {
-		const body = `{"session_list_mode":"by-group","resume_mode":"eager"}`
-		path := setPrefsFile(t, body)
+	t.Run("it leaves config.json as it was", func(t *testing.T) {
+		const body = `{"theme":"nord","resume_mode":"eager"}`
+		path := setConfigFile(t, body)
 
 		if got, want := doctorResumeModeLine(t, healthyDoctorDeps(t)), resumeModeLine("eager"); got != want {
 			t.Errorf("resume-mode line = %q; want %q", got, want)
@@ -129,29 +129,29 @@ func TestDoctorResumeMode(t *testing.T) {
 
 		after, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatalf("read prefs.json after doctor: %v", err)
+			t.Fatalf("read config.json after doctor: %v", err)
 		}
 		if !bytes.Equal(after, []byte(body)) {
-			t.Errorf("prefs.json changed across a doctor run:\n before %s\n after  %s", body, after)
+			t.Errorf("config.json changed across a doctor run:\n before %s\n after  %s", body, after)
 		}
 	})
 
-	t.Run("it writes no prefs.json when there is none", func(t *testing.T) {
-		path := setPrefsFile(t, "")
+	t.Run("it writes no config.json when there is none", func(t *testing.T) {
+		path := setConfigFile(t, "")
 
 		doctorResumeModeLine(t, healthyDoctorDeps(t))
 
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("os.Stat(%s) = %v; doctor must never create prefs.json", path, err)
+			t.Errorf("os.Stat(%s) = %v; doctor must never create config.json", path, err)
 		}
 		if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 0 {
-			t.Errorf("prefs dir holds %v (err %v) after doctor; want nothing written", entries, err)
+			t.Errorf("config dir holds %v (err %v) after doctor; want nothing written", entries, err)
 		}
 	})
 
 	t.Run("it moves neither the exit code nor the summary counts", func(t *testing.T) {
 		summaryFor := func(stored string) string {
-			setPrefsFile(t, `{"resume_mode":"`+stored+`"}`)
+			setConfigFile(t, `{"resume_mode":"`+stored+`"}`)
 			outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
 			if err != nil {
 				t.Fatalf("Execute err = %v; want nil with resume mode %s", err, stored)
@@ -165,7 +165,7 @@ func TestDoctorResumeMode(t *testing.T) {
 			}
 		}
 
-		setPrefsFile(t, `{"resume_mode":"eager"}`)
+		setConfigFile(t, `{"resume_mode":"eager"}`)
 		results := runDoctorDiagnosis(t.Context(), resolveDepsFor(t, healthyDoctorDeps(t)))
 		catalog := withoutCheck(results, resumeModeCheckName)
 		if len(catalog) != len(results)-1 {
@@ -182,7 +182,7 @@ func TestDoctorResumeMode(t *testing.T) {
 	})
 
 	t.Run("it ignores a registration's own mode", func(t *testing.T) {
-		setPrefsFile(t, `{"resume_mode":"lazy"}`)
+		setConfigFile(t, `{"resume_mode":"lazy"}`)
 		deps := healthyDoctorDeps(t)
 		deps.ListSessions = backendtest.New(backend.Session{Name: hookstest.LiveSeedA}).List
 		seed := `{"` + hookstest.LiveSeedA + `": {"on-resume": {"command": "echo hi", "resume": "eager"}}}`
@@ -195,7 +195,7 @@ func TestDoctorResumeMode(t *testing.T) {
 	})
 
 	t.Run("it trails the host-terminal line at the end of the catalog", func(t *testing.T) {
-		setPrefsFile(t, `{"resume_mode":"eager"}`)
+		setConfigFile(t, `{"resume_mode":"eager"}`)
 		outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
 		if err != nil {
 			t.Fatalf("Execute err = %v; want nil", err)
@@ -212,7 +212,7 @@ func TestDoctorResumeMode(t *testing.T) {
 }
 
 // resolveDepsFor fills the seams a test left unset the way a doctor run does,
-// so a direct diagnosis reads the prefs by the same route.
+// so a direct diagnosis reads the config by the same route.
 func resolveDepsFor(t *testing.T, deps *DoctorDeps) *DoctorDeps {
 	t.Helper()
 	isolateTerminalsFile(t)

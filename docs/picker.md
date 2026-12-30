@@ -198,7 +198,7 @@ Type to narrow the list. A project's name and aliases are matched as [finding a 
 
 ### Starting an agent
 
-List your agents in [`prefs.json`](configuration.md#agents), and the card starts them too. `Ctrl+Enter` starts your agent in the highlighted folder. If you've listed several, it opens a list of them, the first highlighted:
+List your agents in [`config.json`](configuration.md#agents), and the card starts them too. `Ctrl+Enter` starts your agent in the highlighted folder. If you've listed several, it opens a list of them, the first highlighted:
 
 | Key | Action |
 |---|---|

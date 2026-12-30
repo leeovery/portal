@@ -38,9 +38,10 @@ func TestCapturetool_NoThemePersister(t *testing.T) {
 	}
 }
 
-func TestCapturetool_WritesNoPrefsFile(t *testing.T) {
+func TestCapturetool_WritesNoConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(dir, "config.json"))
 	t.Setenv("PORTAL_PREFS_FILE", filepath.Join(dir, "prefs.json"))
 
 	m, err := resolveModel("sessions-few", themetest.Builtin(t, defaultThemeSlug), false)

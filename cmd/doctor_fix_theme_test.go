@@ -125,7 +125,7 @@ func TestDoctorFix_SuffixInBothSummaries(t *testing.T) {
 
 func TestDoctorFix_AdvisoryOnlyExitsZero(t *testing.T) {
 	requireDropInSlug(t, "gone")
-	setPrefsFile(t, `{"theme":"gone"}`)
+	setConfigFile(t, `{"theme":"gone"}`)
 
 	deps := healthyDoctorDeps(t)
 	deps.ThemesDir = themesDirWith(t, map[string][]byte{
@@ -149,7 +149,7 @@ func TestDoctorFix_AdvisoryOnlyExitsZero(t *testing.T) {
 		"  11 checks passed · 3 advisories")
 }
 
-func fixThemeFixture(t *testing.T) (root, prefsPath string) {
+func fixThemeFixture(t *testing.T) (root, configPath string) {
 	t.Helper()
 
 	requireBuiltinSlug(t, "nord")
@@ -164,23 +164,23 @@ func fixThemeFixture(t *testing.T) (root, prefsPath string) {
 	})
 	t.Setenv("PORTAL_THEMES_DIR", themesDir)
 
-	prefsPath = filepath.Join(root, "prefs.json")
-	if err := os.WriteFile(prefsPath, []byte(`{"session_list_mode":"by-group"}`), 0o600); err != nil {
-		t.Fatalf("seed prefs.json: %v", err)
+	configPath = filepath.Join(root, "config.json")
+	if err := os.WriteFile(configPath, []byte(`{"resume_mode":"eager"}`), 0o600); err != nil {
+		t.Fatalf("seed config.json: %v", err)
 	}
-	t.Setenv("PORTAL_PREFS_FILE", prefsPath)
-	return root, prefsPath
+	t.Setenv("PORTAL_CONFIG_FILE", configPath)
+	return root, configPath
 }
 
 func TestDoctorFix_ThemeStateUntouched(t *testing.T) {
-	root, prefsPath := fixThemeFixture(t)
+	root, configPath := fixThemeFixture(t)
 	before := treeFingerprint(t, root)
 	if len(before) < 3 {
 		t.Fatalf("snapshot of the config root holds %d entries: %v", len(before), slices.Sorted(maps.Keys(before)))
 	}
-	prefsBefore, err := os.ReadFile(prefsPath)
+	configBefore, err := os.ReadFile(configPath)
 	if err != nil {
-		t.Fatalf("read prefs.json: %v", err)
+		t.Fatalf("read config.json: %v", err)
 	}
 
 	outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t), "--fix")
@@ -193,12 +193,12 @@ func TestDoctorFix_ThemeStateUntouched(t *testing.T) {
 
 	assertTreeUnchanged(t, root, before, "--fix changed the theme config tree")
 
-	prefsAfter, err := os.ReadFile(prefsPath)
+	configAfter, err := os.ReadFile(configPath)
 	if err != nil {
-		t.Fatalf("re-read prefs.json: %v", err)
+		t.Fatalf("re-read config.json: %v", err)
 	}
-	if !bytes.Equal(prefsBefore, prefsAfter) {
-		t.Errorf("--fix rewrote prefs.json\nbefore: %s\nafter:  %s", prefsBefore, prefsAfter)
+	if !bytes.Equal(configBefore, configAfter) {
+		t.Errorf("--fix rewrote config.json\nbefore: %s\nafter:  %s", configBefore, configAfter)
 	}
 
 	t.Run("it creates no themes directory when there is none", func(t *testing.T) {
@@ -282,7 +282,7 @@ func TestDoctorFix_ScanReRunForSecondPass(t *testing.T) {
 func TestDoctorFix_EmitsNoThemeRecords(t *testing.T) {
 	requireDropInSlug(t, "gone")
 	requireBuiltinSlug(t, "nord")
-	setPrefsFile(t, `{"theme":"gone"}`)
+	setConfigFile(t, `{"theme":"gone"}`)
 	deps := healthyDoctorDeps(t)
 	deps.ThemesDir = themesDirWith(t, map[string][]byte{
 		"a-missing.theme": sourceMissingTokens(t, "text.primary"),
@@ -313,7 +313,7 @@ func TestDoctorFix_RemainsBootstrapExempt(t *testing.T) {
 		withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})
 
 		requireDropInSlug(t, "gone")
-		setPrefsFile(t, `{"theme":"gone"}`)
+		setConfigFile(t, `{"theme":"gone"}`)
 		deps := healthyDoctorDeps(t)
 		deps.ThemesDir = themesDirWith(t, map[string][]byte{
 			"a-missing.theme": sourceMissingTokens(t, "text.primary"),

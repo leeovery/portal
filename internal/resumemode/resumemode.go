@@ -2,7 +2,7 @@
 // registration resolves against: the two on-disk spellings, the recogniser
 // that admits those words and nothing else, the shipped install-wide default
 // and the resolution of a registration's mode against the install's. It
-// depends on the standard library alone, so the hooks store and the prefs
+// depends on the standard library alone, so the hooks store and the config
 // store can each reach the vocabulary without an edge between them.
 package resumemode
 

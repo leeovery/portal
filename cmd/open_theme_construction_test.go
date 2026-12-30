@@ -10,8 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 	"github.com/leeovery/portal/internal/tui"
@@ -32,7 +32,7 @@ const nordSlug = "nord"
 func themeNominationForTest(t *testing.T) theme.Nomination {
 	t.Helper()
 
-	keys, _ := prefsStoreForTest(t).LoadThemeKeys()
+	keys, _ := configStoreForTest(t).LoadThemeKeys()
 	resolution, _, err := themeResolution(keys, newThemeLoader())
 	if err != nil {
 		t.Fatalf("resolve the persisted theme setting: %v", err)
@@ -54,7 +54,7 @@ func assertPaintedCanvas(t *testing.T, m tui.Model, want color.Color) {
 }
 
 func TestConstruction_PersistedConstantSkipsTheGate(t *testing.T) {
-	setPrefsFile(t, `{"theme":"`+nordSlug+`"}`)
+	setConfigFile(t, `{"theme":"`+nordSlug+`"}`)
 	nord := themetest.Builtin(t, nordSlug)
 
 	nomination := themeNominationForTest(t)
@@ -70,7 +70,7 @@ func TestConstruction_PersistedConstantSkipsTheGate(t *testing.T) {
 // `theme_dark` alone is deliberate: an unset `theme_light` is not a partial pair
 // but a slot holding the shipped default, which resolves to a real palette.
 func TestConstruction_PersistedPairSelectsByGate(t *testing.T) {
-	setPrefsFile(t, `{"theme_dark":"`+nordSlug+`"}`)
+	setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 	nord := themetest.Builtin(t, nordSlug)
 	day := themetest.Builtin(t, theme.DefaultLightSlug)
 
@@ -112,7 +112,7 @@ func TestConstruction_PersistedPairSelectsByGate(t *testing.T) {
 // The reply is still consumed — restore.go needs the original background for
 // the exit-time set-back — but the selection must not flip with it.
 func TestConstruction_LateReplyNeverReThemes(t *testing.T) {
-	setPrefsFile(t, `{"theme_dark":"`+nordSlug+`"}`)
+	setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 	nord := themetest.Builtin(t, nordSlug)
 
 	resolved := resolveByTimeout(t, modelForNomination(themeNominationForTest(t)))
@@ -130,7 +130,7 @@ func TestConstruction_LateReplyNeverReThemes(t *testing.T) {
 // `theme: fallback applied` WARN — one `loaded` line and no warning is what
 // "the slots are never read" looks like from the log.
 func TestConstruction_ConstantWinsOverStaleSlots(t *testing.T) {
-	setPrefsFile(t, `{"theme":"`+nordSlug+`","theme_light":"../evil","theme_dark":"no-such-theme"}`)
+	setConfigFile(t, `{"theme":"`+nordSlug+`","theme_light":"../evil","theme_dark":"no-such-theme"}`)
 	nord := themetest.Builtin(t, nordSlug)
 	sink := logtest.Install(t)
 
@@ -145,8 +145,8 @@ func TestConstruction_ConstantWinsOverStaleSlots(t *testing.T) {
 // fixing the theme file would no longer restore the theme, the name having
 // already been overwritten.
 func TestConstruction_UnloadableNominationFallsBackWithoutWriting(t *testing.T) {
-	const content = `{"session_list_mode":"by-group","theme":"no-such-theme"}`
-	setPrefsFile(t, content)
+	const content = `{"resume_mode":"eager","theme":"no-such-theme"}`
+	setConfigFile(t, content)
 	sink := logtest.Install(t)
 
 	nomination := themeNominationForTest(t)
@@ -157,18 +157,18 @@ func TestConstruction_UnloadableNominationFallsBackWithoutWriting(t *testing.T) 
 		"INFO loaded slug="+theme.DefaultDarkSlug,
 	)
 
-	after, err := os.ReadFile(os.Getenv("PORTAL_PREFS_FILE"))
+	after, err := os.ReadFile(os.Getenv("PORTAL_CONFIG_FILE"))
 	if err != nil {
-		t.Fatalf("read prefs file back: %v", err)
+		t.Fatalf("read config file back: %v", err)
 	}
 	if string(after) != content {
-		t.Errorf("prefs.json changed:\n got %s\nwant %s\n(falling back never overwrites the persisted name)", after, content)
+		t.Errorf("config.json changed:\n got %s\nwant %s\n(falling back never overwrites the persisted name)", after, content)
 	}
 }
 
 func TestConstruction_EmitsLoadedPerNomination(t *testing.T) {
 	t.Run("a constant emits one line carrying no slot", func(t *testing.T) {
-		setPrefsFile(t, `{"theme":"`+nordSlug+`"}`)
+		setConfigFile(t, `{"theme":"`+nordSlug+`"}`)
 		sink := logtest.Install(t)
 
 		themeNominationForTest(t)
@@ -177,7 +177,7 @@ func TestConstruction_EmitsLoadedPerNomination(t *testing.T) {
 	})
 
 	t.Run("a pair emits one line per slot, light then dark", func(t *testing.T) {
-		setPrefsFile(t, `{"theme_dark":"`+nordSlug+`"}`)
+		setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 		sink := logtest.Install(t)
 
 		themeNominationForTest(t)
@@ -207,7 +207,7 @@ func TestConstruction_ReadBudget(t *testing.T) {
 	})
 
 	t.Run("a built-in constant reads the directory zero times", func(t *testing.T) {
-		setPrefsFile(t, `{"theme":"`+nordSlug+`"}`)
+		setConfigFile(t, `{"theme":"`+nordSlug+`"}`)
 		sink := logtest.Install(t)
 
 		nomination := themeNominationForTest(t)
@@ -217,7 +217,7 @@ func TestConstruction_ReadBudget(t *testing.T) {
 	})
 
 	t.Run("a drop-in constant reads exactly its own file", func(t *testing.T) {
-		setPrefsFile(t, `{"theme":"drop-alone"}`)
+		setConfigFile(t, `{"theme":"drop-alone"}`)
 		sink := logtest.Install(t)
 
 		nomination := themeNominationForTest(t)
@@ -227,7 +227,7 @@ func TestConstruction_ReadBudget(t *testing.T) {
 	})
 
 	t.Run("a drop-in pair reads exactly two files", func(t *testing.T) {
-		setPrefsFile(t, `{"theme_light":"drop-light","theme_dark":"drop-dark"}`)
+		setConfigFile(t, `{"theme_light":"drop-light","theme_dark":"drop-dark"}`)
 		sink := logtest.Install(t)
 
 		nomination := themeNominationForTest(t)
@@ -245,18 +245,18 @@ func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
 	shippedLight := themetest.Builtin(t, theme.DefaultLightSlug)
 	shippedDark := themetest.Builtin(t, theme.DefaultDarkSlug)
 
-	t.Run("a prefs store that could not be built opens on the shipped pair", func(t *testing.T) {
+	t.Run("a config store that could not be built opens on the shipped pair", func(t *testing.T) {
 		// Zero keys are the picker's own degradation, no store to read any from.
-		resolution, _, err := themeResolution(prefs.ThemeKeys{}, newThemeLoader())
+		resolution, _, err := themeResolution(config.ThemeKeys{}, newThemeLoader())
 		if err != nil {
-			t.Fatalf("a prefs load that failed must not fail construction: %v", err)
+			t.Fatalf("a config load that failed must not fail construction: %v", err)
 		}
 
 		assertPair(t, resolution.Nomination, shippedLight, shippedDark)
 	})
 
 	t.Run("a themes directory that cannot be resolved opens on the shipped pair", func(t *testing.T) {
-		setPrefsFile(t, "")
+		setConfigFile(t, "")
 		unresolvableThemesDir(t)
 
 		nomination := themeNominationForTest(t)
@@ -265,7 +265,7 @@ func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
 	})
 
 	t.Run("a drop-in nomination falls back when there is no directory to look in", func(t *testing.T) {
-		setPrefsFile(t, `{"theme":"a-drop-in"}`)
+		setConfigFile(t, `{"theme":"a-drop-in"}`)
 		unresolvableThemesDir(t)
 		sink := logtest.Install(t)
 
@@ -283,7 +283,7 @@ func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
 // something to persist against. Real content on the first frame is the
 // observable difference between a skipped gate and a pending one.
 func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
-	setPrefsFile(t, `{"theme_dark":"`+nordSlug+`"}`)
+	setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 	sink := logtest.Install(t)
 
 	nomination := themeNominationForTest(t)
@@ -310,7 +310,7 @@ func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
 // from the wrong member would emit a set-back in one case and swallow a real one
 // in the other.
 func TestConstruction_StartupCanvasHexFromSelectedMember(t *testing.T) {
-	setPrefsFile(t, `{"theme_dark":"`+nordSlug+`"}`)
+	setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 	nomination := themeNominationForTest(t)
 	nord := themetest.Builtin(t, nordSlug)
 	day := themetest.Builtin(t, theme.DefaultLightSlug)
@@ -341,7 +341,7 @@ func TestConstruction_StartupCanvasHexFromSelectedMember(t *testing.T) {
 }
 
 func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
-	setPrefsFile(t, `{"theme":"no-such-theme"}`)
+	setConfigFile(t, `{"theme":"no-such-theme"}`)
 
 	withOpenDeps(t, OpenDeps{ThemeLoader: brokenBuiltinLoader(theme.DefaultDarkSlug)})
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})

@@ -8,14 +8,14 @@ import (
 	"github.com/leeovery/portal/internal/hookstest"
 )
 
-// stageRegistrations points hook store and prefs at files of the test's own
-// holding hooks and prefs, verbatim.
-func stageRegistrations(t *testing.T, hooks, prefs string) {
+// stageRegistrations points the hook store and config at files of the test's own
+// holding hooks and config, verbatim.
+func stageRegistrations(t *testing.T, hooks, config string) {
 	t.Helper()
 	dir := t.TempDir()
 	for name, file := range map[string]struct{ env, body string }{
-		"hooks.json": {"PORTAL_HOOKS_FILE", hooks},
-		"prefs.json": {"PORTAL_PREFS_FILE", prefs},
+		"hooks.json":  {"PORTAL_HOOKS_FILE", hooks},
+		"config.json": {"PORTAL_CONFIG_FILE", config},
 	} {
 		path := filepath.Join(dir, name)
 		t.Setenv(file.env, path)
@@ -38,17 +38,17 @@ func TestEagerSessions(t *testing.T) {
 		"other": {"on-start": {"command": "agent", "resume": "eager"}}
 	}`
 	for _, tc := range []struct {
-		name  string
-		prefs string
-		want  map[string]bool
+		name   string
+		config string
+		want   map[string]bool
 	}{
-		{"with no prefs only a command set eager comes back", "", map[string]bool{"eager": true}},
+		{"with no config only a command set eager comes back", "", map[string]bool{"eager": true}},
 		{"a lazy install is the same", `{"resume_mode": "lazy"}`, map[string]bool{"eager": true}},
 		{"an eager install brings back every command not set lazy", `{"resume_mode": "eager"}`, map[string]bool{"plain": true, "unset": true, "eager": true}},
-		{"prefs that can't be read are the shipped default, lazy", `{`, map[string]bool{"eager": true}},
+		{"a config that can't be read are the shipped default, lazy", `{`, map[string]bool{"eager": true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stageRegistrations(t, registrations, tc.prefs)
+			stageRegistrations(t, registrations, tc.config)
 
 			eager, err := eagerSessions()
 			if err != nil {

@@ -68,7 +68,7 @@ func persistedRowSlugs(themesDir string, keys theme.RawKeys) []string {
 func persistedAdvisorySlugs(t *testing.T, themesDir string, keys theme.RawKeys) []string {
 	t.Helper()
 
-	deps := persistedThemeDeps(t, prefsJSONForKeys(t, keys), themesDir)
+	deps := persistedThemeDeps(t, configJSONForKeys(t, keys), themesDir)
 
 	var slugs []string
 	for _, a := range persistedAdvisoriesUnder(t, deps, theme.NewSilentLoader()) {
@@ -79,8 +79,8 @@ func persistedAdvisorySlugs(t *testing.T, themesDir string, keys theme.RawKeys) 
 }
 
 // An unset key is absent from the file rather than present-and-empty — the
-// shape prefs itself writes.
-func prefsJSONForKeys(t *testing.T, keys theme.RawKeys) string {
+// shape config itself writes.
+func configJSONForKeys(t *testing.T, keys theme.RawKeys) string {
 	t.Helper()
 
 	fields := map[string]string{}
@@ -93,7 +93,7 @@ func prefsJSONForKeys(t *testing.T, keys theme.RawKeys) string {
 			fields[field.name] = field.value
 		}
 	}
-	return prefsJSONWith(t, fields)
+	return configJSONWith(t, fields)
 }
 
 func TestThemeKeysInForce_TableIsNotVacuous(t *testing.T) {

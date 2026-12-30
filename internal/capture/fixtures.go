@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -88,8 +89,8 @@ type Fixture struct {
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
-	// agents are those prefs.json lists, for the new-session card to start.
-	agents      []prefs.Agent
+	// agents are those config.json lists, for the new-session card to start.
+	agents      []config.Agent
 	history     string
 	historyFile string
 	// transcripts are what was saved for a session, by its name, which an

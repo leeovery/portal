@@ -21,11 +21,11 @@ const (
 	persistedThemeSlotFormat     = " (%s)"
 )
 
-// slug and fromPrefs are the dedup identity the assembly keys on.
+// slug and fromConfig are the dedup identity the assembly keys on.
 type themeAdvisory struct {
-	line      string
-	slug      string
-	fromPrefs bool
+	line       string
+	slug       string
+	fromConfig bool
 }
 
 // collectThemeAdvisories must be called freshly beside each report render —
@@ -72,24 +72,24 @@ func assembleThemeAdvisories(scanned, persisted []themeAdvisory) []themeAdvisory
 func persistedSlugs(persisted []themeAdvisory) []string {
 	slugs := make([]string, 0, len(persisted))
 	for _, a := range persisted {
-		if a.fromPrefs && a.slug != "" {
+		if a.fromConfig && a.slug != "" {
 			slugs = append(slugs, a.slug)
 		}
 	}
 	return slugs
 }
 
-// The store read's error is discarded on purpose: a degenerate prefs.json yields
+// The store read's error is discarded on purpose: a degenerate config.json yields
 // zero keys and so zero lines — a diagnosis must not fail because one of the
 // files it reads is the broken one. Resolution goes by name, never through
 // ResolveNomination, which substitutes fallbacks (hiding the failure being
 // reported) and can raise the broken-built-in fatal.
 func persistedThemeAdvisories(deps *DoctorDeps, loader theme.Loader, enumeration theme.Enumeration) []themeAdvisory {
-	if deps.PrefsStore == nil {
+	if deps.ConfigStore == nil {
 		return []themeAdvisory{}
 	}
 
-	keys, _ := deps.PrefsStore.LoadThemeKeys()
+	keys, _ := deps.ConfigStore.LoadThemeKeys()
 	raw := themeRawKeys(keys)
 
 	nominations := persistedThemeNominations(raw)
@@ -144,9 +144,9 @@ func persistedThemeAdvisory(loader theme.Loader, enumeration theme.Enumeration, 
 		line += " — " + detail
 	}
 	return themeAdvisory{
-		line:      line,
-		slug:      nomination.slug,
-		fromPrefs: true,
+		line:       line,
+		slug:       nomination.slug,
+		fromConfig: true,
 	}, true
 }
 
@@ -185,21 +185,21 @@ func themeFileAdvisory(entry theme.Entry) (themeAdvisory, bool) {
 	switch entry.Rejection.Reason {
 	case theme.ReasonMissingTokens, theme.ReasonBadColour, theme.ReasonBadSyntax, theme.ReasonUnreadable:
 		return themeAdvisory{
-			line:      fmt.Sprintf(themeFileAdvisoryFormat, entry.Slug, entry.Rejection.Reason, rejectionDetail(entry.Rejection)),
-			slug:      entry.Slug,
-			fromPrefs: false,
+			line:       fmt.Sprintf(themeFileAdvisoryFormat, entry.Slug, entry.Rejection.Reason, rejectionDetail(entry.Rejection)),
+			slug:       entry.Slug,
+			fromConfig: false,
 		}, true
 	case theme.ReasonBadName:
 		return themeAdvisory{
-			line:      badNameAdvisoryLine(entry),
-			slug:      "",
-			fromPrefs: false,
+			line:       badNameAdvisoryLine(entry),
+			slug:       "",
+			fromConfig: false,
 		}, true
 	case theme.ReasonReservedName:
 		return themeAdvisory{
-			line:      fmt.Sprintf(reservedNameAdvisoryFormat, entry.Filename, entry.Slug, entry.Slug),
-			slug:      entry.Slug,
-			fromPrefs: false,
+			line:       fmt.Sprintf(reservedNameAdvisoryFormat, entry.Filename, entry.Slug, entry.Slug),
+			slug:       entry.Slug,
+			fromConfig: false,
 		}, true
 	default:
 		// `not found` belongs to the persisted producer: it applies to a slug

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -16,7 +16,7 @@ type quietCreator struct{}
 func (quietCreator) CreateFromDir(string, []string) (string, error) { return "made", nil }
 
 // walkAgents are the agents a walk may have, two of one name.
-var walkAgents = []prefs.Agent{{Name: "scribe", Run: "scribe"}, {Name: "mason", Run: "mason"}, {Name: "scribe", Run: "scribe --plan"}}
+var walkAgents = []config.Agent{{Name: "scribe", Run: "scribe"}, {Name: "mason", Run: "mason"}, {Name: "scribe", Run: "scribe --plan"}}
 
 // agentHand is what the user may be aiming at on the card that asks which agent, for the
 // folder dir.
@@ -272,7 +272,7 @@ func (w *walk) inNewSession() {
 	case n < 18:
 		dir := w.cards.acts(w.hand.now)
 		w.keyed(keyEnter, 0)
-		w.startsIn(dir, prefs.Agent{})
+		w.startsIn(dir, config.Agent{})
 	default:
 		if w.asksAgent(was) {
 			return
@@ -324,7 +324,7 @@ func (w *walk) asksAgent(was folders) bool {
 	if dir == "" || len(agents) == 1 {
 		w.keyed(key, 0)
 		if dir == "" {
-			agents = []prefs.Agent{{}}
+			agents = []config.Agent{{}}
 		} else {
 			w.tally["agents started"]++
 		}
@@ -398,7 +398,7 @@ func (w *walk) probeAgents() {
 
 // startsIn is Enter having asked for a session in dir, none for nowhere, running agent.
 // It starts, and is on the list once it has, though the user turns back.
-func (w *walk) startsIn(dir string, agent prefs.Agent) {
+func (w *walk) startsIn(dir string, agent config.Agent) {
 	if got := w.newSession.start; got.dir != dir || got.agent != agent {
 		w.failf("%q starts in %q, want %q in %q", got.agent.Name, got.dir, agent.Name, dir)
 	}

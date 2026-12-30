@@ -72,7 +72,7 @@ func TestThemeSourceReturnsTheFinishedUnion(t *testing.T) {
 	}
 }
 
-// All three keys at once, which a hand-edited prefs.json may legally carry.
+// All three keys at once, which a hand-edited config.json may legally carry.
 func TestThemeSourceResolvesFromTheRawKeys(t *testing.T) {
 	var source tui.ThemeSource = theme.DirThemeSource{
 		Loader: theme.NewSilentLoader(),

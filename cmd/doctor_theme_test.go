@@ -203,8 +203,8 @@ func TestThemeAdvisories_UnusableDirectoryLine(t *testing.T) {
 			if got.slug != "" {
 				t.Errorf("directory advisory slug = %q; the line is about a path, not a theme", got.slug)
 			}
-			if got.fromPrefs {
-				t.Error("directory advisory fromPrefs = true; the line comes from the directory, not from prefs.json")
+			if got.fromConfig {
+				t.Error("directory advisory fromConfig = true; the line comes from the directory, not from config.json")
 			}
 		})
 	}
@@ -324,8 +324,8 @@ func TestThemeAdvisories_FileLinesCarryTheirSlug(t *testing.T) {
 		if a.slug != wantSlugs[i] {
 			t.Errorf("advisory[%d].slug = %q; want %q", i, a.slug, wantSlugs[i])
 		}
-		if a.fromPrefs {
-			t.Errorf("advisory[%d].fromPrefs = true; a file line never comes from prefs.json", i)
+		if a.fromConfig {
+			t.Errorf("advisory[%d].fromConfig = true; a file line never comes from config.json", i)
 		}
 		if !strings.Contains(a.line, wantSlugs[i]) {
 			t.Errorf("advisory[%d].line = %q; want it to name the slug %q", i, a.line, wantSlugs[i])
@@ -381,11 +381,11 @@ func TestThemeAdvisories_ScanIsReadOnly(t *testing.T) {
 		"notes.txt":       []byte("not a theme file\n"),
 	}
 	dir := themesDirIn(t, root, files)
-	prefsPath := filepath.Join(root, "prefs.json")
-	if err := os.WriteFile(prefsPath, []byte(`{"session_list_mode":"by-group"}`), 0o600); err != nil {
-		t.Fatalf("seed prefs.json: %v", err)
+	configPath := filepath.Join(root, "config.json")
+	if err := os.WriteFile(configPath, []byte(`{"resume_mode":"eager"}`), 0o600); err != nil {
+		t.Fatalf("seed config.json: %v", err)
 	}
-	t.Setenv("PORTAL_PREFS_FILE", prefsPath)
+	t.Setenv("PORTAL_CONFIG_FILE", configPath)
 
 	before := treeFingerprint(t, root)
 	if len(before) < len(files) {
@@ -398,21 +398,21 @@ func TestThemeAdvisories_ScanIsReadOnly(t *testing.T) {
 
 	assertTreeUnchanged(t, root, before, "the config tree changed")
 
-	// Through a real store, never themeAdvisoriesFor's nil one: a nil PrefsStore
-	// returns before any prefs code runs, so the assertion would hold however the
+	// Through a real store, never themeAdvisoriesFor's nil one: a nil ConfigStore
+	// returns before any config code runs, so the assertion would hold however the
 	// read behaved.
-	t.Run("it creates no prefs.json when there is none", func(t *testing.T) {
-		absent := filepath.Join(t.TempDir(), "prefs.json")
-		t.Setenv("PORTAL_PREFS_FILE", absent)
+	t.Run("it creates no config.json when there is none", func(t *testing.T) {
+		absent := filepath.Join(t.TempDir(), "config.json")
+		t.Setenv("PORTAL_CONFIG_FILE", absent)
 
-		store, err := loadPrefsStore()
+		store, err := loadConfigStore()
 		if err != nil {
-			t.Fatalf("loadPrefsStore: %v", err)
+			t.Fatalf("loadConfigStore: %v", err)
 		}
-		themeAdvisoryUnion(&DoctorDeps{ThemesDir: dir, PrefsStore: store})
+		themeAdvisoryUnion(&DoctorDeps{ThemesDir: dir, ConfigStore: store})
 
 		if _, err := os.Stat(absent); !os.IsNotExist(err) {
-			t.Errorf("os.Stat(%s) = %v; the scan must never create prefs.json", absent, err)
+			t.Errorf("os.Stat(%s) = %v; the scan must never create config.json", absent, err)
 		}
 	})
 }
@@ -578,8 +578,8 @@ func TestThemeAdvisories_ReservedNameFrame(t *testing.T) {
 	if got.slug != "nord" {
 		t.Errorf("advisory slug = %q; want %q — a reserved-name entry has a valid slug, and it is what collided", got.slug, "nord")
 	}
-	if got.fromPrefs {
-		t.Error("advisory fromPrefs = true; a file line never comes from prefs.json")
+	if got.fromConfig {
+		t.Error("advisory fromConfig = true; a file line never comes from config.json")
 	}
 }
 
@@ -640,8 +640,8 @@ func TestThemeAdvisories_BadNameCarriesNoSlug(t *testing.T) {
 			if got.slug != "" {
 				t.Errorf("advisory slug = %q; a `bad name` file yields no slug at all, and the union must never dedup a persisted slug against one", got.slug)
 			}
-			if got.fromPrefs {
-				t.Error("advisory fromPrefs = true; a file line never comes from prefs.json")
+			if got.fromConfig {
+				t.Error("advisory fromConfig = true; a file line never comes from config.json")
 			}
 		})
 	}

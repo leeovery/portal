@@ -1,4 +1,3 @@
-// White-box: the write path's contract is the unexported mutate seam.
 package prefs
 
 import (
@@ -7,12 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// Deliberately duplicates theme_keys_test.go's helper: that file is package
-// prefs_test and cannot share with this one.
 func seedPrefsFile(t *testing.T, content string) string {
 	t.Helper()
 
@@ -209,34 +207,37 @@ func TestSave_AbortsOnReadError(t *testing.T) {
 }
 
 func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
-	t.Run("a wrong-typed session_list_mode still preserves theme", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":5,"theme":"nord"}`)
-		store := NewStore(path)
+	path := seedPrefsFile(t, `{"session_list_mode":5,"folds":7,"preview_open":"yes","made_up_key":[1]}`)
+	store := NewStore(path)
 
-		if err := store.Save(ModeByGroup); err != nil {
-			t.Fatalf("unexpected Save error: %v", err)
-		}
+	if err := store.Save(ModeByGroup); err != nil {
+		t.Fatalf("unexpected Save error: %v", err)
+	}
 
-		decoded := decodeWritten(t, path)
-		assertWrittenValue(t, decoded, "session_list_mode", "by-group")
-		assertWrittenValue(t, decoded, "theme", "nord")
-	})
+	if got, want := string(readRaw(t, path)), `{"session_list_mode":"by-group","folds":7,"preview_open":"yes","made_up_key":[1]}`; got != want {
+		t.Errorf("prefs.json = %s, want %s", got, want)
+	}
+}
 
-	t.Run("the offending field is normalised to its zero value, siblings survive", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":5,"theme_dark":"nord"}`)
-		store := NewStore(path)
-
-		if err := store.Save(ModeMostRecent); err != nil {
-			t.Fatalf("unexpected Save error: %v", err)
-		}
-
-		decoded := decodeWritten(t, path)
-		assertWrittenValue(t, decoded, "session_list_mode", "most-recent")
-		assertWrittenValue(t, decoded, "theme_dark", "nord")
-		if value, ok := decoded["theme"]; ok {
-			t.Errorf("written JSON carries theme = %v, want the wrong-typed value normalised away", value)
-		}
-	})
+// What is saved beside a wrong-typed order has to be read back, since the save leaves
+// the order as it is.
+func TestAWrongTypedOrderCostsNothingBesideIt(t *testing.T) {
+	store := NewStore(seedPrefsFile(t, `{"session_list_mode":5}`))
+	if err := store.ChangeFolds(func(Folds) Folds { return Folds{Folded: []string{"harbour"}} }); err != nil {
+		t.Fatalf("ChangeFolds: %v", err)
+	}
+	if err := store.SavePreviewOpen(true); err != nil {
+		t.Fatalf("SavePreviewOpen: %v", err)
+	}
+	if got, err := store.LoadFolds(); err != nil || !slices.Equal(got.Folded, []string{"harbour"}) {
+		t.Errorf("LoadFolds = %+v, %v, want harbour folded", got, err)
+	}
+	if open, err := store.LoadPreviewOpen(); err != nil || !open {
+		t.Errorf("LoadPreviewOpen = %v, %v, want open", open, err)
+	}
+	if mode, err := store.Load(); err != nil || mode != ModeAll {
+		t.Errorf("Load = %v, %v, want all", mode, err)
+	}
 }
 
 func TestSave_UnrecognisedValueIsNotUnusable(t *testing.T) {
@@ -245,7 +246,6 @@ func TestSave_UnrecognisedValueIsNotUnusable(t *testing.T) {
 		content string
 	}{
 		{name: "an unrecognised session_list_mode", content: `{"session_list_mode":"sideways"}`},
-		{name: "an unrecognised theme slug", content: `{"theme":"../evil"}`},
 		{name: "a key the struct does not declare", content: `{"session_list_mode":"by-state","made_up_key":"whatever"}`},
 	}
 
@@ -263,70 +263,61 @@ func TestSave_UnrecognisedValueIsNotUnusable(t *testing.T) {
 	}
 }
 
-// Reachable: the first theme commit creates the file and encodes a mode
-// nobody has chosen.
-func TestWrite_OmitsAnUnsetSessionListMode(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "prefs.json")
-
-	if err := NewStore(path).SaveTheme("nord"); err != nil {
-		t.Fatalf("unexpected SaveTheme error: %v", err)
+// What another version of Portal keeps, and a setting left from when they were here, is
+// nothing to this one, and no save of its own costs it.
+func TestEverySaveKeepsWhatItDoesNotKnow(t *testing.T) {
+	const others = `"made_up_key": { "nested": [1, 2.50] },
+	"theme":"nord", "keys": {"kill":"alt+<&>"}`
+	for name, save := range map[string]func(*Store) error{
+		"the order":   func(s *Store) error { return s.Save(ModeMostRecent) },
+		"the preview": func(s *Store) error { return s.SavePreviewOpen(true) },
+		"what's folded": func(s *Store) error {
+			return s.ChangeFolds(func(Folds) Folds { return Folds{States: []string{"asleep"}} })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := seedPrefsFile(t, "{\n\t"+others+"\n}\n")
+			if err := save(NewStore(path)); err != nil {
+				t.Fatalf("save: %v", err)
+			}
+			if got := string(readRaw(t, path)); !strings.HasPrefix(got, "{\n\t"+others+",") || len(decodeWritten(t, path)) != 4 {
+				t.Errorf("prefs.json = %s, want one member after %s", got, others)
+			}
+		})
 	}
-
-	decoded := decodeWritten(t, path)
-	assertWrittenValue(t, decoded, "theme", "nord")
-	if value, ok := decoded["session_list_mode"]; ok {
-		t.Errorf("written JSON carries session_list_mode = %#v, want the key absent — it was never set", value)
-	}
-
-	// An order marshals as its name, never the empty string omitempty swallows.
-	if err := NewStore(path).Save(ModeByState); err != nil {
-		t.Fatalf("unexpected Save error: %v", err)
-	}
-	assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-state")
 }
 
-func TestMutate_DecliningMutatorWritesNothing(t *testing.T) {
-	decline := func(*prefsFile) bool { return false }
+// Deleting prefs.json costs nothing but where things were left, whenever it goes.
+func TestADeletedPrefsFileIsEveryDefault(t *testing.T) {
+	path := seedPrefsFile(t, `{"session_list_mode":"by-group","folds":{"folded":["harbour"]},"preview_open":true}`)
+	store := NewStore(path)
+	if mode, err := store.Load(); err != nil || mode != ModeByGroup {
+		t.Fatalf("Load = %v, %v, want by group", mode, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 
-	t.Run("a present file is left byte-identical", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord"}`)
-		before := readRaw(t, path)
-		store := NewStore(path)
+	mode, modeErr := store.Load()
+	folds, foldsErr := store.LoadFolds()
+	open, openErr := store.LoadPreviewOpen()
+	if err := errors.Join(modeErr, foldsErr, openErr); err != nil {
+		t.Fatalf("loads of a deleted file: %v", err)
+	}
+	if mode != ModeAll || !folds.empty() || open {
+		t.Errorf("a deleted file loads as %v, %+v, %v, want every default", mode, folds, open)
+	}
 
-		if err := store.mutate(decline); err != nil {
-			t.Fatalf("unexpected mutate error: %v", err)
-		}
-
-		assertUntouched(t, path, before)
-	})
-
-	t.Run("an absent file is not created", func(t *testing.T) {
-		dir := t.TempDir()
-		path := filepath.Join(dir, "prefs.json")
-		store := NewStore(path)
-
-		if err := store.mutate(decline); err != nil {
-			t.Fatalf("unexpected mutate error: %v", err)
-		}
-
-		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("os.Stat error = %v, want the file still absent", err)
-		}
-		assertNoTempFiles(t, dir)
-	})
-}
-
-// writerCase is a change some writer makes, none of which may lose another key.
-type writerCase struct {
-	name  string
-	write func(store *Store) error
-}
-
-func writerCases() []writerCase {
-	return []writerCase{
-		{name: "Save", write: func(s *Store) error { return s.Save(ModeMostRecent) }},
-		{name: "SaveTheme", write: func(s *Store) error { return s.SaveTheme("nord") }},
-		{name: "SaveThemeSlot light", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotLight) }},
-		{name: "SaveThemeSlot dark", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotDark) }},
+	if err := store.SavePreviewOpen(false); err != nil {
+		t.Fatalf("SavePreviewOpen(false): %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a save of a default made the file: %v", err)
+	}
+	if err := store.Save(ModeByState); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got, want := string(readRaw(t, path)), "{\n  \"session_list_mode\": \"by-state\"\n}\n"; got != want {
+		t.Errorf("prefs.json = %q, want %q", got, want)
 	}
 }

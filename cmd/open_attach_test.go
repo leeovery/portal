@@ -423,7 +423,8 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 	t.Setenv("PORTAL_ALIASES_FILE", filepath.Join(t.TempDir(), "aliases"))
 	// A pinned theme paints from the first frame, with no terminal to answer
 	// the light/dark query.
-	setPrefsFile(t, `{"theme":"nord"}`)
+	setConfigFile(t, `{"theme":"nord"}`)
+	setPrefsFile(t, "")
 	p := &realPickers{scripts: scripts}
 	withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 		n := len(p.opened)
@@ -671,7 +672,7 @@ func TestReopenPicker(t *testing.T) {
 		t.Setenv("PORTAL_ALIASES_FILE", filepath.Join(t.TempDir(), "aliases"))
 		// A pinned theme paints from the first frame, with no terminal to
 		// answer the light/dark query.
-		setPrefsFile(t, `{"theme":"nord"}`)
+		setConfigFile(t, `{"theme":"nord"}`)
 		fake := backendtest.New()
 		fake.Add(backend.Session{Name: "api-x7Kd9a"})
 		// A deferred bootstrap the first picker ran, which a reopened one
@@ -738,8 +739,8 @@ func TestAttach_KeyConfig(t *testing.T) {
 		return action, found
 	}
 
-	t.Run("the attach watches for the keys prefs.json binds", func(t *testing.T) {
-		setPrefsFile(t, `{"keys":{"detach":"alt+x"}}`)
+	t.Run("the attach watches for the keys config.json binds", func(t *testing.T) {
+		setConfigFile(t, `{"keys":{"detach":"alt+x"}}`)
 		_, rec := stageAttach(t, "api-x7Kd9a")
 
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
@@ -750,12 +751,12 @@ func TestAttach_KeyConfig(t *testing.T) {
 			t.Errorf("alt+x scans as %v, %v; want detach", action, found)
 		}
 		if _, found := scans(t, cfg, altD); found {
-			t.Error("alt+d is still bound after prefs.json moved detach to alt+x")
+			t.Error("alt+d is still bound after config.json moved detach to alt+x")
 		}
 	})
 
 	t.Run("they are read at each attach", func(t *testing.T) {
-		path := setPrefsFile(t, `{"keys":{"detach":"alt+x"}}`)
+		path := setConfigFile(t, `{"keys":{"detach":"alt+x"}}`)
 		_, rec := stageAttach(t, "api-x7Kd9a")
 		rec.answer(outcome(attachkeys.Detach))
 		picker := stagePicker(t, "api-x7Kd9a")
@@ -772,14 +773,14 @@ func TestAttach_KeyConfig(t *testing.T) {
 			t.Fatalf("attaches = %d, want 2", len(rec.runs))
 		}
 		if action, found := scans(t, rec.runs[1], altD); !found || action != attachkeys.Detach {
-			t.Errorf("the second attach scans alt+d as %v, %v; want detach, its default once prefs.json binds nothing", action, found)
+			t.Errorf("the second attach scans alt+d as %v, %v; want detach, its default once config.json binds nothing", action, found)
 		}
 	})
 
 	t.Run("each warning is logged at WARN at each attach", func(t *testing.T) {
 		sink := logtest.Install(t)
 		const keys = `{"detach":"alt+D","kil":"alt+k"}`
-		setPrefsFile(t, `{"keys":`+keys+`}`)
+		setConfigFile(t, `{"keys":`+keys+`}`)
 		_, rec := stageAttach(t, "api-x7Kd9a")
 		rec.answer(outcome(attachkeys.Detach))
 		stagePicker(t, "api-x7Kd9a")
@@ -813,7 +814,7 @@ func TestAttach_KeyConfig(t *testing.T) {
 
 	t.Run("a key configured for one action is no other's, whose default it was, and that is logged", func(t *testing.T) {
 		sink := logtest.Install(t)
-		setPrefsFile(t, `{"keys":{"detach":"alt+z"}}`)
+		setConfigFile(t, `{"keys":{"detach":"alt+z"}}`)
 		_, rec := stageAttach(t, "api-x7Kd9a")
 
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
@@ -828,9 +829,9 @@ func TestAttach_KeyConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("prefs that don't decode keep the defaults, with a WARN that quotes none of them", func(t *testing.T) {
+	t.Run("a config.json that doesn't decode keeps the defaults, with a WARN that quotes none of it", func(t *testing.T) {
 		sink := logtest.Install(t)
-		path := setPrefsFile(t, `{"keys":{"detach":"alt+x"},"agents":[{"name":"scribe","run":hush}]}`)
+		path := setConfigFile(t, `{"keys":{"detach":"alt+x"},"agents":[{"name":"scribe","run":hush}]}`)
 		_, rec := stageAttach(t, "api-x7Kd9a")
 
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
@@ -840,7 +841,7 @@ func TestAttach_KeyConfig(t *testing.T) {
 		if r.Level != slog.LevelWarn {
 			t.Errorf("level = %v, want WARN", r.Level)
 		}
-		if got, want := r.AttrString(t, "error"), "prefs: "+path+" is not valid JSON"; got != want {
+		if got, want := r.AttrString(t, "error"), "config: "+path+" is not valid JSON"; got != want {
 			t.Errorf("error = %q, want %q, and nothing the decoder says", got, want)
 		}
 		for read, want := range map[string]attachkeys.Action{altD: attachkeys.Detach, "\x1bD": attachkeys.DetachToShell, "\x1bq": attachkeys.Kill} {
@@ -852,7 +853,7 @@ func TestAttach_KeyConfig(t *testing.T) {
 
 	t.Run("keys that all parse log nothing", func(t *testing.T) {
 		sink := logtest.Install(t)
-		setPrefsFile(t, `{"keys":{"kill":["alt+q","ctrl+o"]}}`)
+		setConfigFile(t, `{"keys":{"kill":["alt+q","ctrl+o"]}}`)
 		stageAttach(t, "api-x7Kd9a")
 
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {

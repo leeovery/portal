@@ -27,7 +27,7 @@ const (
 // actions is in the order warnings and summaries name them.
 var actions = []Action{Detach, DetachToShell, Kill, Snooze, SnoozeToShell}
 
-// String is the action's name: its key in prefs.json's keys object, and its
+// String is the action's name: its key in config.json's keys object, and its
 // name in the logs.
 func (a Action) String() string {
 	switch a {

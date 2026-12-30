@@ -9,7 +9,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 )
 
 // newSession is the card that starts a session: what is typed in it, and the
@@ -37,7 +37,7 @@ type newSession struct {
 // for none. One staged waits for the bootstrap.
 type startAsked struct {
 	dir    string
-	agent  prefs.Agent
+	agent  config.Agent
 	gen    uint64
 	staged bool
 }
@@ -194,12 +194,12 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	return m.startIn(f.dir, prefs.Agent{})
+	return m.startIn(f.dir, config.Agent{})
 }
 
 // startIn starts a session in dir, running agent, or for the zero one the command the
 // picker was given, or a shell.
-func (m Model) startIn(dir string, agent prefs.Agent) (tea.Model, tea.Cmd) {
+func (m Model) startIn(dir string, agent config.Agent) (tea.Model, tea.Cmd) {
 	m.newSession.starts++
 	s := &m.newSession
 	s.start = startAsked{dir: dir, agent: agent, gen: m.newSession.starts, staged: m.bootstrapInFlight()}
@@ -216,7 +216,7 @@ func (m *Model) startAsked() tea.Cmd {
 	s := &m.newSession
 	s.start.staged = false
 	what, command, folder := "a session", m.command, oneLine(m.shortDir(s.start.dir))
-	if agent := s.start.agent; agent != (prefs.Agent{}) {
+	if agent := s.start.agent; agent != (config.Agent{}) {
 		room := m.cardPen(newSessionWidth).room() - ansi.StringWidth(fmt.Sprintf(startingNote, "", folder))
 		what, command = cutCells(agent.Name, max(room, leastStartName), "…"), []string{agent.Run}
 	}

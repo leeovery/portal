@@ -14,7 +14,7 @@ import (
 
 var commitEnter = tea.KeyPressMsg{Code: tea.KeyEnter}
 
-var errThemeCommitFailed = errors.New("prefs.json: no such file or directory")
+var errThemeCommitFailed = errors.New("config.json: no such file or directory")
 
 func commitPanelProjects() []project.Project {
 	return []project.Project{{Path: "/p/one", Name: "one"}, {Path: "/p/two", Name: "two"}}

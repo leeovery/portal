@@ -16,26 +16,26 @@ import (
 	"github.com/leeovery/portal/internal/themetest"
 )
 
-func prefsJSONWith(t *testing.T, keys map[string]string) string {
+func configJSONWith(t *testing.T, keys map[string]string) string {
 	t.Helper()
 
 	data, err := json.Marshal(keys)
 	if err != nil {
-		t.Fatalf("marshal prefs fixture %v: %v", keys, err)
+		t.Fatalf("marshal config fixture %v: %v", keys, err)
 	}
 	return string(data)
 }
 
-// An empty content leaves the prefs file absent.
+// An empty content leaves the config file absent.
 func persistedThemeDeps(t *testing.T, content, themesDir string) *DoctorDeps {
 	t.Helper()
 
-	setPrefsFile(t, content)
-	store, err := loadPrefsStore()
+	setConfigFile(t, content)
+	store, err := loadConfigStore()
 	if err != nil {
-		t.Fatalf("loadPrefsStore: %v", err)
+		t.Fatalf("loadConfigStore: %v", err)
 	}
-	return &DoctorDeps{PrefsStore: store, ThemesDir: themesDir}
+	return &DoctorDeps{ConfigStore: store, ThemesDir: themesDir}
 }
 
 func persistedAdvisoriesFor(t *testing.T, content, themesDir string) []themeAdvisory {
@@ -84,8 +84,8 @@ func TestPersistedThemeAdvisory_ConstantOmitsSlot(t *testing.T) {
 	if got.slug != "nord-lee" {
 		t.Errorf("advisory slug = %q; want %q — the advisory union dedups on it", got.slug, "nord-lee")
 	}
-	if !got.fromPrefs {
-		t.Error("advisory fromPrefs = false; this line comes from prefs.json and outranks a file line for the same slug")
+	if !got.fromConfig {
+		t.Error("advisory fromConfig = false; this line comes from config.json and outranks a file line for the same slug")
 	}
 }
 
@@ -111,8 +111,8 @@ func TestPersistedThemeAdvisory_SlotRendersLightOrDark(t *testing.T) {
 			if got.line != tc.want {
 				t.Errorf("advisory line = %q; want %q", got.line, tc.want)
 			}
-			if !got.fromPrefs {
-				t.Error("advisory fromPrefs = false; this line comes from prefs.json")
+			if !got.fromConfig {
+				t.Error("advisory fromConfig = false; this line comes from config.json")
 			}
 		})
 	}
@@ -167,9 +167,9 @@ func TestPersistedThemeAdvisory_ConstantWinsOverSlots(t *testing.T) {
 
 func TestPersistedThemeAdvisory_VirginInstallIsSilent(t *testing.T) {
 	cases := []struct{ name, content string }{
-		{name: "an absent prefs.json", content: ""},
+		{name: "an absent config.json", content: ""},
 		{name: "an empty object", content: `{}`},
-		{name: "no theme keys at all", content: `{"session_list_mode":"by-group"}`},
+		{name: "no theme keys at all", content: `{"resume_mode":"eager"}`},
 	}
 
 	for _, tc := range cases {
@@ -248,7 +248,7 @@ func TestPersistedThemeAdvisory_CharsetFailureIsBadName(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			content := prefsJSONWith(t, map[string]string{"theme": tc.value})
+			content := configJSONWith(t, map[string]string{"theme": tc.value})
 
 			got := requireOneAdvisory(t, persistedAdvisoriesFor(t, content, t.TempDir()))
 			want := "⚠ theme " + tc.value + " does not resolve: bad name"
@@ -357,7 +357,7 @@ func TestPersistedThemeAdvisory_ControlStrippedUntruncated(t *testing.T) {
 	requireDropInSlug(t, stripped)
 	raw := "\x1b[31m" + stripped + "\n\t"
 
-	content := prefsJSONWith(t, map[string]string{"theme": raw})
+	content := configJSONWith(t, map[string]string{"theme": raw})
 
 	got := requireOneAdvisory(t, persistedAdvisoriesFor(t, content, t.TempDir()))
 	want := "⚠ theme " + stripped + " does not resolve: not found"
@@ -390,13 +390,13 @@ func TestPersistedThemeAdvisory_ControlOnlyValueIsUnset(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			requireNoAdvisories(t, persistedAdvisoriesFor(t, prefsJSONWith(t, tc.keys), t.TempDir()))
+			requireNoAdvisories(t, persistedAdvisoriesFor(t, configJSONWith(t, tc.keys), t.TempDir()))
 		})
 	}
 
 	t.Run("a control-only constant leaves the slots in force", func(t *testing.T) {
 		requireDropInSlug(t, "solar")
-		content := prefsJSONWith(t, map[string]string{"theme": controlOnly, "theme_dark": "solar"})
+		content := configJSONWith(t, map[string]string{"theme": controlOnly, "theme_dark": "solar"})
 
 		got := requireOneAdvisory(t, persistedAdvisoriesFor(t, content, t.TempDir()))
 		if want := "⚠ theme solar (dark) does not resolve: not found"; got.line != want {
@@ -443,7 +443,7 @@ func TestPersistedThemeSlotLabel_ReadsTheSlotsOwnName(t *testing.T) {
 	})
 }
 
-func TestPersistedThemeAdvisory_TolerantOnDegeneratePrefs(t *testing.T) {
+func TestPersistedThemeAdvisory_TolerantOnDegenerateConfig(t *testing.T) {
 	cases := []struct{ name, content string }{
 		{name: "an absent file", content: ""},
 		{name: "an empty file", content: " "},
@@ -462,9 +462,9 @@ func TestPersistedThemeAdvisory_TolerantOnDegeneratePrefs(t *testing.T) {
 
 	t.Run("an unreadable file", func(t *testing.T) {
 		deps := persistedThemeDeps(t, `{"theme":"nord-lee"}`, t.TempDir())
-		path, err := prefsFilePath()
+		path, err := configFilePath()
 		if err != nil {
-			t.Fatalf("prefsFilePath: %v", err)
+			t.Fatalf("configFilePath: %v", err)
 		}
 		_ = themetest.DenyRead(t, path)
 
@@ -476,11 +476,11 @@ func TestPersistedThemeAdvisory_TolerantOnDegeneratePrefs(t *testing.T) {
 	})
 
 	t.Run("a corrupt file never aborts the diagnosis", func(t *testing.T) {
-		setPrefsFile(t, `{"theme":`)
+		setConfigFile(t, `{"theme":`)
 
 		outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
 		if err != nil {
-			t.Fatalf("Execute err = %v; a corrupt prefs.json must never abort the diagnosis", err)
+			t.Fatalf("Execute err = %v; a corrupt config.json must never abort the diagnosis", err)
 		}
 		// Six, not seven: the key-config line reports the corrupt file as info.
 		if out := outBuf.String(); !strings.HasSuffix(out, "\n  10 checks passed\n") {
@@ -489,11 +489,11 @@ func TestPersistedThemeAdvisory_TolerantOnDegeneratePrefs(t *testing.T) {
 	})
 }
 
-func TestPersistedThemeAdvisory_LeavesThePrefsAsTheyWere(t *testing.T) {
+func TestPersistedThemeAdvisory_LeavesTheConfigAsItWas(t *testing.T) {
 	t.Run("the persisted theme is still reported", func(t *testing.T) {
 		requireDropInSlug(t, "nord-lee")
 		const seeded = `{"theme":"nord-lee"}`
-		path := setPrefsFile(t, seeded)
+		path := setConfigFile(t, seeded)
 
 		outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
 		if err != nil {
@@ -510,10 +510,10 @@ func TestPersistedThemeAdvisory_LeavesThePrefsAsTheyWere(t *testing.T) {
 
 		after, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatalf("read back prefs.json: %v", err)
+			t.Fatalf("read back config.json: %v", err)
 		}
 		if string(after) != seeded {
-			t.Errorf("prefs.json = %s; want it byte-identical: %s", after, seeded)
+			t.Errorf("config.json = %s; want it byte-identical: %s", after, seeded)
 		}
 	})
 }
@@ -638,7 +638,7 @@ func TestPersistedThemeAdvisory_EmitsNoThemeRecords(t *testing.T) {
 	t.Run("a full doctor run writes nothing", func(t *testing.T) {
 		dir := unusableDir(t)
 		t.Setenv("PORTAL_THEMES_DIR", dir)
-		setPrefsFile(t, `{"theme":"nord-lee"}`)
+		setConfigFile(t, `{"theme":"nord-lee"}`)
 
 		sink := logtest.Install(t)
 

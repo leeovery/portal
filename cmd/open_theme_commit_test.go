@@ -69,7 +69,7 @@ func themeRoundTripDeps(t *testing.T) tui.Deps {
 
 	logtest.Install(t)
 
-	store := prefsStoreForTest(t)
+	store := configStoreForTest(t)
 	saved, err := store.LoadThemeKeys()
 	if err != nil {
 		t.Fatalf("read the theme keys: %v", err)
@@ -143,7 +143,7 @@ func assertBadgesMatchPersistedKeys(t *testing.T, m tui.Model) {
 	want := badgesForPersistedKeys(t)
 	got := panelBadgesOnFrame(t, m)
 	if !maps.Equal(got, want) {
-		t.Errorf("the panel marks %v, want %v — the badges and prefs.json disagree about what is set\n%s",
+		t.Errorf("the panel marks %v, want %v — the badges and config.json disagree about what is set\n%s",
 			got, want, ansi.Strip(m.View().Content))
 	}
 }
@@ -151,7 +151,7 @@ func assertBadgesMatchPersistedKeys(t *testing.T, m tui.Model) {
 func badgesForPersistedKeys(t *testing.T) map[string]string {
 	t.Helper()
 
-	keys, err := prefsStoreForTest(t).LoadThemeKeys()
+	keys, err := configStoreForTest(t).LoadThemeKeys()
 	if err != nil {
 		t.Fatalf("read the theme keys back off disk: %v", err)
 	}
@@ -164,7 +164,7 @@ func badgesForPersistedKeys(t *testing.T) map[string]string {
 	for slug, badge := range theme.Badges(resolution.Slots) {
 		marker, ok := roundTripBadgeCopy[badge]
 		if !ok {
-			t.Fatalf("prefs.json's keys derive badge %d for %q, which the panel has no copy for", badge, slug)
+			t.Fatalf("config.json's keys derive badge %d for %q, which the panel has no copy for", badge, slug)
 		}
 		badges[slug] = marker
 	}
@@ -223,9 +223,9 @@ func roundTripUnionSlugs() []string {
 
 // The cursor is arrowed away from the row the panel opened on, so "the cursor's
 // slug" and "the persisted slug" are distinguishable strings.
-func TestThemePanelCommit_EnterRoundTripsAConstantToPrefs(t *testing.T) {
+func TestThemePanelCommit_EnterRoundTripsAConstantToConfig(t *testing.T) {
 	seedRoundTripThemes(t)
-	path := setPrefsFile(t, `{"session_list_mode":"by-group","theme_dark":"`+roundTripStandingSlug+`"}`)
+	path := setConfigFile(t, `{"resume_mode":"eager","theme_dark":"`+roundTripStandingSlug+`"}`)
 
 	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
@@ -234,7 +234,7 @@ func TestThemePanelCommit_EnterRoundTripsAConstantToPrefs(t *testing.T) {
 
 	m = update(t, m, themePanelConstantKey)
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-group", Theme: roundTripChosenSlug})
+	assertConfigOnDisk(t, path, configOnDisk{ResumeMode: "eager", Theme: roundTripChosenSlug})
 	assertBadgesMatchPersistedKeys(t, m)
 
 	nomination := themeNominationForTest(t)
@@ -244,9 +244,9 @@ func TestThemePanelCommit_EnterRoundTripsAConstantToPrefs(t *testing.T) {
 	assertCanvasValue(t, nomination.Constant(), roundTripChosenCanvas)
 }
 
-func TestThemePanelCommit_DarkKeyOverAConstantRoundTripsThePairToPrefs(t *testing.T) {
+func TestThemePanelCommit_DarkKeyOverAConstantRoundTripsThePairToConfig(t *testing.T) {
 	seedRoundTripThemes(t)
-	path := setPrefsFile(t, `{"theme":"`+roundTripStandingSlug+`"}`)
+	path := setConfigFile(t, `{"theme":"`+roundTripStandingSlug+`"}`)
 
 	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
@@ -255,7 +255,7 @@ func TestThemePanelCommit_DarkKeyOverAConstantRoundTripsThePairToPrefs(t *testin
 
 	m = update(t, m, themePanelDarkSlotKey)
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{ThemeDark: roundTripChosenSlug})
+	assertConfigOnDisk(t, path, configOnDisk{ThemeDark: roundTripChosenSlug})
 	assertBadgesMatchPersistedKeys(t, m)
 
 	nomination := themeNominationForTest(t)
@@ -269,9 +269,9 @@ func TestThemePanelCommit_DarkKeyOverAConstantRoundTripsThePairToPrefs(t *testin
 // A constant's clear is not visible on the frame it happens on — under a
 // constant the slots are unread — so the sequence is a constant over a pair and
 // then a slot over that constant, asserted after each.
-func TestThemePanelCommit_ConsecutiveCommitsStayBoundToPrefs(t *testing.T) {
+func TestThemePanelCommit_ConsecutiveCommitsStayBoundToConfig(t *testing.T) {
 	seedRoundTripThemes(t)
-	path := setPrefsFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
+	path := setConfigFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
 
 	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
@@ -279,19 +279,19 @@ func TestThemePanelCommit_ConsecutiveCommitsStayBoundToPrefs(t *testing.T) {
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
 
 	m = update(t, m, themePanelConstantKey)
-	assertPrefsOnDisk(t, path, prefsOnDisk{Theme: roundTripChosenSlug})
+	assertConfigOnDisk(t, path, configOnDisk{Theme: roundTripChosenSlug})
 	assertBadgesMatchPersistedKeys(t, m)
 
 	m = update(t, m, themePanelDarkSlotKey)
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{ThemeDark: roundTripChosenSlug})
+	assertConfigOnDisk(t, path, configOnDisk{ThemeDark: roundTripChosenSlug})
 	assertBadgesMatchPersistedKeys(t, m)
 }
 
 // The setting is already adaptive, so the keypress commits outright.
-func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToPrefs(t *testing.T) {
+func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToConfig(t *testing.T) {
 	seedRoundTripThemes(t)
-	path := setPrefsFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
+	path := setConfigFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
 
 	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
@@ -302,7 +302,7 @@ func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToPrefs(t *testing.T) {
 
 	m = update(t, m, themePanelDarkSlotKey)
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{ThemeLight: roundTripStandingSlug, ThemeDark: roundTripChosenSlug})
+	assertConfigOnDisk(t, path, configOnDisk{ThemeLight: roundTripStandingSlug, ThemeDark: roundTripChosenSlug})
 	assertBadgesMatchPersistedKeys(t, m)
 
 	nomination := themeNominationForTest(t)
@@ -313,10 +313,10 @@ func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToPrefs(t *testing.T) {
 	assertCanvasValue(t, nomination.Select(theme.MemberDark), roundTripChosenCanvas)
 }
 
-func TestThemePanelCommit_NoPrefsStoreWritesNothing(t *testing.T) {
+func TestThemePanelCommit_NoConfigStoreWritesNothing(t *testing.T) {
 	seedRoundTripThemes(t)
-	const seeded = `{"session_list_mode":"by-group","theme_dark":"` + roundTripStandingSlug + `"}`
-	path := setPrefsFile(t, seeded)
+	const seeded = `{"resume_mode":"eager","theme_dark":"` + roundTripStandingSlug + `"}`
+	path := setConfigFile(t, seeded)
 
 	deps := themeRoundTripDeps(t)
 	deps.ThemePersister = nil
@@ -329,7 +329,7 @@ func TestThemePanelCommit_NoPrefsStoreWritesNothing(t *testing.T) {
 	m = update(t, m, themePanelConstantKey)
 	m = update(t, m, themePanelDarkSlotKey)
 
-	assertPrefsUnchanged(t, path, []byte(seeded))
+	assertConfigUnchanged(t, path, []byte(seeded))
 	if view := m.View().Content; !strings.Contains(view, themePanelHeaderCopy) {
 		t.Errorf("a commit over the unwired seam closed the panel:\n%s", view)
 	}

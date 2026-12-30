@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers where Portal keeps its files and what each holds. It also covers the settings in `prefs.json`, logging, and what the saved state means for your privacy.
+This page covers where Portal keeps its files and what each holds. It also covers your settings in `config.json`, logging, and what the saved state means for your privacy.
 
 - [Where Portal keeps its files](#where-portal-keeps-its-files)
 - [The files](#the-files)
@@ -19,7 +19,8 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 | [`aliases`](#aliases) | Path aliases | `PORTAL_ALIASES_FILE` |
 | [`projects.json`](#projectsjson) | Remembered project directories | `PORTAL_PROJECTS_FILE` |
 | [`hooks.json`](#hooksjson) | Per-session resume hooks | `PORTAL_HOOKS_FILE` |
-| [`prefs.json`](#prefsjson) | UI preferences, the resume mode, the attach keys and your agents | `PORTAL_PREFS_FILE` |
+| [`config.json`](#configjson) | Your settings: the theme, the resume mode, the attach keys and your agents | `PORTAL_CONFIG_FILE` |
+| [`prefs.json`](#prefsjson) | How you left the picker: its order, its folds and the preview | `PORTAL_PREFS_FILE` |
 | [`terminals.json`](#terminalsjson) | How to open a window in your terminal | `PORTAL_TERMINALS_FILE` |
 | [`themes/`](#themes) | Drop-in theme files | `PORTAL_THEMES_DIR` |
 | [`state/`](#state) | Saved sessions and scrollback, and Portal's log | `PORTAL_STATE_DIR` |
@@ -53,19 +54,30 @@ Per-session [resume hooks](resume.md): session name → event → registration.
 - An object can also name the agent a command belongs to, by its processes. [`hook set --from-hook`](resume.md#an-agents-conversations) writes that, so Portal can drop the command once you leave the agent.
 - **`hooks.json.lock`** appears beside it on the first change, empty, and stays. Portal locks it so two writers can't overwrite each other.
 
+### `config.json`
+
+Your settings, for you to write. A setting you leave out keeps its default, and so does every one while there is no file:
+
+| Key | What it holds |
+|---|---|
+| `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
+| `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
+| `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
+| `agents` | the agents the new-session card starts; see [Agents](#agents) |
+
+It is yours to keep in your dotfiles. Portal writes to it for one thing, the theme you choose in the [theme picker](theming.md#choosing-a-theme). That changes the theme's lines and leaves the rest of the file exactly as you wrote it. If the file isn't valid JSON, Portal leaves it alone and says it couldn't save the theme.
+
 ### `prefs.json`
 
-Your settings, and what the picker remembers between one opening and the next:
+How you left the picker, which Portal writes as you use it, so that it opens the same way next time:
 
 | Key | What it holds |
 |---|---|
 | `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `all`, `by-state`, `by-group` or `most-recent`. Anything else reads as `all` |
 | `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
 | `folds` | the [headings](picker.md#headings) you have folded: `folded` for groups and `states` for states |
-| `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
-| `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
-| `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
-| `agents` | the agents the new-session card starts; see [Agents](#agents) |
+
+You can delete it whenever you like. The picker goes back to listing every session by name, with nothing folded and the preview closed, and none of your settings is lost. A setting written here isn't read: it goes in [`config.json`](#configjson).
 
 ### `terminals.json`
 
@@ -100,7 +112,7 @@ See [Privacy](#privacy) for what the saved state can hold.
 
 ## Rebinding the attach keys
 
-Set `keys` in `prefs.json` to rebind the keys Portal watches while you're attached. The actions are `detach`, `detach_to_shell`, `kill`, `snooze` and `snooze_to_shell`, and [Keys in a session](sessions.md#keys-in-a-session) has their default keys. Each takes one key or a list. An empty list turns an action off, and one you leave out keeps its default:
+Set `keys` in `config.json` to rebind the keys Portal watches while you're attached. The actions are `detach`, `detach_to_shell`, `kill`, `snooze` and `snooze_to_shell`, and [Keys in a session](sessions.md#keys-in-a-session) has their default keys. Each takes one key or a list. An empty list turns an action off, and one you leave out keeps its default:
 
 ```json
 "keys": {
@@ -128,7 +140,7 @@ A key you set beats another action's default. Set `detach` to `alt+z`, and `alt+
 
 ## Agents
 
-Set `agents` in `prefs.json` to [start an agent](picker.md#starting-an-agent) from the new-session card, in the order you want them listed:
+Set `agents` in `config.json` to [start an agent](picker.md#starting-an-agent) from the new-session card, in the order you want them listed:
 
 ```json
 "agents": [
@@ -148,7 +160,7 @@ Every colour Portal draws comes from the active theme, painted onto its own canv
 
 - Six themes ship: `tokyo-night`, `tokyo-night-day`, `nord`, `nord-wave`, `gitlab-dark-grey`, and `horizon`.
 - By default Portal picks a light or dark one by asking your terminal what colour its background is, falling back to dark if the terminal doesn't answer.
-- Press `t` in the picker to choose a theme, or set `"theme": "<slug>"` in `prefs.json` to have one whatever the terminal looks like.
+- Press `t` in the picker to choose a theme, or set `"theme": "<slug>"` in `config.json` to have one whatever the terminal looks like.
 - Your own themes are `.theme` files dropped into the themes directory.
 - Setting `NO_COLOR` to any non-empty value disables the canvas and renders on your terminal's native colours. With no colour to theme, `t` is unavailable there.
 

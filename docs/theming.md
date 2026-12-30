@@ -28,7 +28,7 @@ as you reach it.
 | `l` | Use it when the terminal is light |
 | `Esc` | Close, back to the theme you've set |
 
-It saves your choice in [`prefs.json`](configuration.md). You can edit that by hand too,
+It saves your choice in [`config.json`](configuration.md#configjson). You can edit that by hand too,
 and the change counts from the next launch. Under `NO_COLOR` Portal draws in the
 terminal's own colours, and `t` isn't available.
 
@@ -82,7 +82,7 @@ the picker is open, and Portal follows at the next launch. With one theme set, n
 
 ### Going back to the shipped pair
 
-Delete the theme keys from `prefs.json`, since the theme picker can only set one or the
+Delete the theme keys from `config.json`, since the theme picker can only set one or the
 other. With the keys gone you follow whatever pair Portal ships, now or later.
 
 ## The built-in themes

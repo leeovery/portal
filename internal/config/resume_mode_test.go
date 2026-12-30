@@ -1,6 +1,6 @@
 // White-box: the seeding and written-file helpers the rest of the write-path
 // suites share are unexported.
-package prefs
+package config
 
 import (
 	"encoding/json"
@@ -21,12 +21,12 @@ func TestLoadResumeMode_ReadsThePersistedKey(t *testing.T) {
 		}{
 			{name: "eager", content: `{"resume_mode":"eager"}`, want: resumemode.Eager},
 			{name: "lazy", content: `{"resume_mode":"lazy"}`, want: resumemode.Lazy},
-			{name: "eager beside the other keys", content: `{"session_list_mode":"by-group","theme":"nord","resume_mode":"eager"}`, want: resumemode.Eager},
+			{name: "eager beside the other keys", content: `{"keys":{"kill":"alt+x"},"theme":"nord","resume_mode":"eager"}`, want: resumemode.Eager},
 		}
 
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
-				got, err := NewStore(seedPrefsFile(t, c.content)).LoadResumeMode()
+				got, err := NewStore(seedConfigFile(t, c.content)).LoadResumeMode()
 				if err != nil {
 					t.Fatalf("unexpected LoadResumeMode error: %v", err)
 				}
@@ -44,7 +44,7 @@ func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
 			name    string
 			content string
 		}{
-			{name: "the key is missing", content: `{"session_list_mode":"by-group"}`},
+			{name: "the key is missing", content: `{"theme":"nord"}`},
 			{name: "an empty object", content: `{}`},
 			{name: "an empty value", content: `{"resume_mode":""}`},
 			{name: "wrong case", content: `{"resume_mode":"LAZY"}`},
@@ -59,7 +59,7 @@ func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
 
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
-				got, err := NewStore(seedPrefsFile(t, c.content)).LoadResumeMode()
+				got, err := NewStore(seedConfigFile(t, c.content)).LoadResumeMode()
 				if err != nil {
 					t.Fatalf("unexpected LoadResumeMode error: %v", err)
 				}
@@ -70,10 +70,10 @@ func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
 		}
 	})
 
-	t.Run("it answers lazy for an absent prefs.json and for a corrupt one", func(t *testing.T) {
-		for _, c := range undecodablePrefsCases() {
+	t.Run("it answers lazy for an absent config.json and for a corrupt one", func(t *testing.T) {
+		for _, c := range undecodableConfigCases() {
 			t.Run(c.name, func(t *testing.T) {
-				got, err := NewStore(seedPrefsFile(t, c.content)).LoadResumeMode()
+				got, err := NewStore(seedConfigFile(t, c.content)).LoadResumeMode()
 				if err != nil {
 					t.Fatalf("unexpected LoadResumeMode error: %v — a corrupt file is absorbed, not reported", err)
 				}
@@ -96,8 +96,8 @@ func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
 		}
 	})
 
-	t.Run("it answers lazy for a prefs.json that cannot be read at all", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"resume_mode":"eager"}`)
+	t.Run("it answers lazy for a config.json that cannot be read at all", func(t *testing.T) {
+		path := seedConfigFile(t, `{"resume_mode":"eager"}`)
 		_ = themetest.DenyRead(t, path)
 
 		got, err := NewStore(path).LoadResumeMode()
@@ -112,15 +112,7 @@ func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
 
 func TestLoadResumeMode_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
 	t.Run("it keeps the rest of the record when resume_mode is wrong-typed", func(t *testing.T) {
-		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"by-group","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night","resume_mode":7}`))
-
-		mode, err := store.Load()
-		if err != nil {
-			t.Fatalf("unexpected Load error: %v", err)
-		}
-		if mode != ModeByGroup {
-			t.Errorf("mode = %v, want ModeByGroup — the record was zeroed by resume_mode", mode)
-		}
+		store := NewStore(seedConfigFile(t, `{"theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night","resume_mode":7}`))
 
 		keys, err := store.LoadThemeKeys()
 		if err != nil {
@@ -133,60 +125,31 @@ func TestLoadResumeMode_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
 	})
 }
 
-func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
-	t.Run("it preserves a hand-set resume_mode across a grouping-mode toggle", func(t *testing.T) {
-		// The unrecognised value is the load-bearing case: the key is preserved
-		// verbatim, never normalised through the recogniser.
-		for _, seeded := range []string{"eager", "lazy", "off"} {
-			t.Run(seeded, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"by-state","resume_mode":"`+seeded+`"}`)
-
-				if err := NewStore(path).Save(ModeByGroup); err != nil {
-					t.Fatalf("unexpected Save error: %v", err)
-				}
-
-				decoded := decodeWritten(t, path)
-				assertWrittenValue(t, decoded, "session_list_mode", "by-group")
-				assertWrittenValue(t, decoded, "resume_mode", seeded)
-			})
-		}
-	})
-
-	t.Run("it drops a wrong-typed resume_mode and keeps its neighbours", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord","resume_mode":7}`)
-
-		if err := NewStore(path).Save(ModeByGroup); err != nil {
-			t.Fatalf("unexpected Save error: %v", err)
-		}
-
-		decoded := decodeWritten(t, path)
-		assertWrittenValue(t, decoded, "session_list_mode", "by-group")
-		assertWrittenValue(t, decoded, "theme", "nord")
-		assertKeysAbsent(t, decoded, "resume_mode")
-	})
-
-	t.Run("it preserves a hand-set resume_mode across a theme commit", func(t *testing.T) {
+func TestResumeMode_SurvivesEveryWriter(t *testing.T) {
+	t.Run("it leaves resume_mode as it was written across a theme commit", func(t *testing.T) {
 		for _, c := range themeSaverCases() {
-			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"by-state","resume_mode":"eager"}`)
+			for _, written := range []string{`"eager"`, `"lazy"`, `"off"`, `7`} {
+				t.Run(c.name+" "+written, func(t *testing.T) {
+					path := seedConfigFile(t, `{"resume_mode":`+written+`,"theme":"gruvbox"}`)
 
-				if err := c.save(NewStore(path), "nord"); err != nil {
-					t.Fatalf("unexpected save error: %v", err)
-				}
+					if err := c.save(NewStore(path), "nord"); err != nil {
+						t.Fatalf("unexpected save error: %v", err)
+					}
 
-				decoded := decodeWritten(t, path)
-				assertWrittenValue(t, decoded, c.writtenKey, "nord")
-				assertWrittenValue(t, decoded, "resume_mode", "eager")
-			})
+					if got, want := string(readRaw(t, path)), `{"resume_mode":`+written+`,"`+c.writtenKey+`":"nord"}`; got != want {
+						t.Errorf("config.json = %s, want %s", got, want)
+					}
+				})
+			}
 		}
 	})
 
 	t.Run("it omits resume_mode from a file that never set it", func(t *testing.T) {
-		for _, c := range writerCases() {
+		for _, c := range themeSaverCases() {
 			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
+				path := seedConfigFile(t, `{"theme":"gruvbox"}`)
 
-				if err := c.write(NewStore(path)); err != nil {
+				if err := c.save(NewStore(path), "nord"); err != nil {
 					t.Fatalf("unexpected write error: %v", err)
 				}
 
@@ -197,7 +160,7 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 
 	// The field's own decoder absorbs any JSON value; a malformed file must
 	// still abort the write rather than merge over it.
-	t.Run("it still aborts a write on a malformed prefs.json", func(t *testing.T) {
+	t.Run("it still aborts a write on a malformed config.json", func(t *testing.T) {
 		cases := []struct {
 			name    string
 			content string
@@ -209,12 +172,12 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, c.content)
+				path := seedConfigFile(t, c.content)
 				before := readRaw(t, path)
 
-				err := NewStore(path).Save(ModeByGroup)
+				err := NewStore(path).SaveTheme("nord")
 				if err == nil {
-					t.Fatalf("Save returned nil, want an abort error")
+					t.Fatalf("SaveTheme returned nil, want an abort error")
 				}
 				if _, ok := errors.AsType[*json.SyntaxError](err); !ok {
 					t.Errorf("error = %v (%T), want the decoder's *json.SyntaxError", err, err)

@@ -13,8 +13,8 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/hooks"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/saverhost"
 	"github.com/leeovery/portal/internal/spawn"
@@ -68,8 +68,8 @@ func TestResolveDoctorDepsMergeConvention(t *testing.T) {
 		if deps.Saver == nil {
 			t.Error("Saver = nil; an unset seam must fall through to its production default")
 		}
-		if deps.HookStore == nil || deps.ProjectStore == nil || deps.PrefsStore == nil {
-			t.Errorf("HookStore = %v, ProjectStore = %v, PrefsStore = %v; an unset store must be loaded", deps.HookStore, deps.ProjectStore, deps.PrefsStore)
+		if deps.HookStore == nil || deps.ProjectStore == nil || deps.ConfigStore == nil {
+			t.Errorf("HookStore = %v, ProjectStore = %v, ConfigStore = %v; an unset store must be loaded", deps.HookStore, deps.ProjectStore, deps.ConfigStore)
 		}
 		if deps.Version != Version() {
 			t.Errorf("Version = %q; want this binary's %q", deps.Version, Version())
@@ -121,7 +121,7 @@ func doctorSeamCases() []seamCase {
 	sentinelNames := backendtest.New()
 	sentinelHookStore := hooks.NewStore("/sentinel/hooks.json")
 	sentinelProjectStore := project.NewStore("/sentinel/projects.json")
-	sentinelPrefsStore := prefs.NewStore("/sentinel/prefs.json")
+	sentinelConfigStore := config.NewStore("/sentinel/config.json")
 	sentinelDetector := fakeTerminalDetector{id: spawn.NewIdentity("com.sentinel.term", "Sentinel")}
 	sentinelSaver := &saverAnswers{present: true, pid: 77}
 
@@ -215,11 +215,11 @@ func doctorSeamCases() []seamCase {
 			},
 		},
 		{
-			field:  "PrefsStore",
-			inject: func(t *testing.T) { withDoctorDeps(t, DoctorDeps{PrefsStore: sentinelPrefsStore}) },
+			field:  "ConfigStore",
+			inject: func(t *testing.T) { withDoctorDeps(t, DoctorDeps{ConfigStore: sentinelConfigStore}) },
 			assert: func(t *testing.T) {
-				if got := resolveDoctorDeps().PrefsStore; got != sentinelPrefsStore {
-					t.Errorf("PrefsStore = %p; want the injected store %p", got, sentinelPrefsStore)
+				if got := resolveDoctorDeps().ConfigStore; got != sentinelConfigStore {
+					t.Errorf("ConfigStore = %p; want the injected store %p", got, sentinelConfigStore)
 				}
 			},
 		},

@@ -347,7 +347,7 @@ xctl hook list
 | | `--key <key>` | The hook key of the entry to remove, taken verbatim; defaults to the current session's name |
 
 - **`hook set`** must be run from inside a session, which keeps one command: setting another replaces it.
-- **Leave `--resume-mode` out** and the hook follows `resume_mode` in [`prefs.json`](configuration.md#prefsjson). It says nothing of the mode an earlier hook had, so give the mode again with each new command to keep it.
+- **Leave `--resume-mode` out** and the hook follows `resume_mode` in [`config.json`](configuration.md#configjson). It says nothing of the mode an earlier hook had, so give the mode again with each new command to keep it.
 - **`hook set --from-hook`** keeps a program's own resume command, and removes it once you leave that program; see [An agent's conversations](resume.md#an-agents-conversations).
 - **`hook rm`** removes the current session's hook. `--key` names another session's, asleep or gone ones among them, and works outside a session. It exits 1 when there was none to remove, so a script can tell.
 - **`hook list`** prints one hook to a line, tab-separated: the session's name, the event, the command, the session's label, and the mode. The label is empty for a session that isn't running, and the mode for a hook that names none.

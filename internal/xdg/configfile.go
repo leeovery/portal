@@ -42,6 +42,7 @@ var (
 	ProjectsFile  = ConfigFileID{EnvVar: "PORTAL_PROJECTS_FILE", Filename: "projects.json"}
 	AliasesFile   = ConfigFileID{EnvVar: "PORTAL_ALIASES_FILE", Filename: "aliases"}
 	HooksFile     = ConfigFileID{EnvVar: "PORTAL_HOOKS_FILE", Filename: "hooks.json"}
+	ConfigFile    = ConfigFileID{EnvVar: "PORTAL_CONFIG_FILE", Filename: "config.json"}
 	PrefsFile     = ConfigFileID{EnvVar: "PORTAL_PREFS_FILE", Filename: "prefs.json"}
 	TerminalsFile = ConfigFileID{EnvVar: "PORTAL_TERMINALS_FILE", Filename: "terminals.json"}
 )

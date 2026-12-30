@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -89,15 +89,15 @@ func TestBuild_NilThemePersisterIsTolerated(t *testing.T) {
 }
 
 // Boxed through `any` because a direct `var _ ThemePersister =
-// (*prefs.Store)(nil)` cannot express a negative — it would fail to compile.
-func TestPrefsStore_DoesNotSatisfyThemePersister(t *testing.T) {
-	var store any = (*prefs.Store)(nil)
+// (*config.Store)(nil)` cannot express a negative — it would fail to compile.
+func TestConfigStore_DoesNotSatisfyThemePersister(t *testing.T) {
+	var store any = (*config.Store)(nil)
 
 	if _, satisfied := store.(ThemePersister); satisfied {
-		t.Error("*prefs.Store satisfies ThemePersister; the seam's method names must differ from the store's savers so the logging site cannot be bypassed")
+		t.Error("*config.Store satisfies ThemePersister; the seam's method names must differ from the store's savers so the logging site cannot be bypassed")
 	}
-	if _, satisfied := store.(ModePersister); !satisfied {
-		t.Error("*prefs.Store no longer satisfies ModePersister; the negative assertion above is vacuous without this control")
+	if _, satisfied := store.(interface{ SaveTheme(slug string) error }); !satisfied {
+		t.Error("*config.Store no longer saves a theme; the negative assertion above is vacuous without this control")
 	}
 }
 

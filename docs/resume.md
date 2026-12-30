@@ -95,9 +95,9 @@ A hook resolves to one of two modes:
 | Set it | For |
 |---|---|
 | `xctl hook set --resume-mode eager`, with the command | That hook alone |
-| `"resume_mode": "eager"` in [`prefs.json`](configuration.md#prefsjson) | Every hook that names no mode of its own |
+| `"resume_mode": "eager"` in [`config.json`](configuration.md#configjson) | Every hook that names no mode of its own |
 
-A hook set with `--resume-mode lazy` waits whatever `prefs.json` says. `xctl doctor` shows the mode in use.
+A hook set with `--resume-mode lazy` waits whatever `config.json` says. `xctl doctor` shows the mode in use.
 
 - **A session you snoozed stays asleep,** however eager its hook, until you open it.
 - **A session with no hook** always stays asleep until you open it.

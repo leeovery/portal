@@ -39,6 +39,7 @@ func wantFileIdentities() []fileIdentity {
 		{name: "ProjectsFile", id: xdg.ProjectsFile, envVar: "PORTAL_PROJECTS_FILE", filename: "projects.json"},
 		{name: "AliasesFile", id: xdg.AliasesFile, envVar: "PORTAL_ALIASES_FILE", filename: "aliases"},
 		{name: "HooksFile", id: xdg.HooksFile, envVar: "PORTAL_HOOKS_FILE", filename: "hooks.json"},
+		{name: "ConfigFile", id: xdg.ConfigFile, envVar: "PORTAL_CONFIG_FILE", filename: "config.json"},
 		{name: "PrefsFile", id: xdg.PrefsFile, envVar: "PORTAL_PREFS_FILE", filename: "prefs.json"},
 		{name: "TerminalsFile", id: xdg.TerminalsFile, envVar: "PORTAL_TERMINALS_FILE", filename: "terminals.json"},
 	}

@@ -214,7 +214,7 @@ On terminals that send keys the older way, without the newer keyboard encoding:
 
 ### Portal over ssh from a Portal session
 
-These keys act on the local session: your own Portal catches them before ssh sees them. Nothing is lost, since a detach only detaches, `Alt+Q` only asks, and a snoozed session comes back as you open it. To drive the Portal on the other machine, bind other keys in its `prefs.json`, and yours passes them through.
+These keys act on the local session: your own Portal catches them before ssh sees them. Nothing is lost, since a detach only detaches, `Alt+Q` only asks, and a snoozed session comes back as you open it. To drive the Portal on the other machine, bind other keys in its `config.json`, and yours passes them through.
 
 ## One terminal at a time
 

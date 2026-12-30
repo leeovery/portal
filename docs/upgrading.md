@@ -1,11 +1,33 @@
 # Coming from an older version
 
+- [From 2.5.0 or earlier](#from-250-or-earlier)
 - [From 1.1.5](#from-115)
 - [From the tmux version](#from-the-tmux-version)
 
+## From 2.5.0 or earlier
+
+Your settings have a file of their own now, [`config.json`](configuration.md#configjson), and Portal no longer reads them from [`prefs.json`](configuration.md#prefsjson). Nothing moves them for you. Until you do, Portal has its default attach keys and resume mode, and no agents to start, and its theme goes back to the default until you move it or choose it again with `t`.
+
+Make `~/.config/portal/config.json`, and move into it whichever of these your `prefs.json` has: `theme`, `theme_light`, `theme_dark`, `resume_mode`, `keys` and `agents`. Each is written as it was:
+
+```json
+{
+  "theme": "nord",
+  "resume_mode": "eager",
+  "keys": {
+    "detach": ["alt+d", "ctrl+o"]
+  },
+  "agents": [
+    { "name": "claude", "run": "claude --name \"$(portal current)\"" }
+  ]
+}
+```
+
+`prefs.json` keeps only how you left the picker, so if you had it in your dotfiles, `config.json` is the one to keep there now.
+
 ## From 1.1.5
 
-Your running sessions, labels, aliases, themes and resume hooks all carry on.
+Your running sessions, labels, aliases, theme files and resume hooks all carry on. Your settings don't, until you [move them to `config.json`](#from-250-or-earlier).
 
 **Before you upgrade,** answer any session still waiting on the old resume panel. This version doesn't know the panel, so one left waiting can end as you open it, and not come back.
 

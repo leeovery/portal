@@ -27,7 +27,7 @@ func TestOpenExecPath_DoesNoThemeWork(t *testing.T) {
 			"themeResolution":  true,
 			"buildThemeLoader": true,
 			"newThemeLoader":   true,
-			// A pure prefs→theme key conversion: it reads no directory and
+			// A pure config→theme key conversion: it reads no directory and
 			// loads nothing, so it does no theme work to keep off the exec path.
 			"themeRawKeys": true,
 			// newThemeSource is deliberately absent: these names are matched in
@@ -55,7 +55,7 @@ func TestOpenExecPath_DoesNoThemeWork(t *testing.T) {
 		_ = themetest.DenyDir(t, useThemesDir(t))
 		// A drop-in slug: a built-in would resolve out of the embedded set and
 		// never touch the poison.
-		setPrefsFile(t, `{"theme":"a-drop-in"}`)
+		setConfigFile(t, `{"theme":"a-drop-in"}`)
 
 		loud := logtest.Install(t)
 		themeNominationForTest(t)
