@@ -66,7 +66,7 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		p := w.terminal(t, "open")
 		p.awaitAfter(t, 0, name)
 		lock := commitlock.HoldForTest(t, w.dir.StateDir)
-		p.typeIn(t, "ky")
+		p.typeIn(t, "k")
 		if !p.ends(t, name) {
 			t.Fatalf("%s runs still; the terminal shows:\n%s", name, p.shownSince(0))
 		}
@@ -93,12 +93,9 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		}
 		t.Cleanup(release)
 		p.find(t, asleep)
-		p.typeIn(t, "k")
-		p.awaitAfter(t, 0, killPrompt)
-		answered := p.mark()
-		p.typeIn(t, "y")
-		// The prompt stood over a cleared list, so its row comes back with the kill begun.
-		p.awaitAfter(t, answered, asleep)
+		asked := p.mark()
+		p.typeIn(t, "kk") // The second says the first is under way.
+		p.awaitAfter(t, asked, asleep+" is being killed.")
 		return p, release
 	}
 

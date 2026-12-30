@@ -90,7 +90,7 @@ func renameModalWasRow(oldName string, room int, th theme.Theme, colourless bool
 }
 
 func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
-	si, ok := m.chosenSession()
+	si, ok := m.chosenFor(renameKey)
 	if !ok {
 		return m, nil
 	}

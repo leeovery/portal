@@ -18,7 +18,7 @@ type Deps struct {
 	Lister SessionLister
 
 	Killer SessionKiller
-	// Restorer brings an asleep session back as it is opened. Nil opens one as
+	// Restorer brings a session back as it is opened, asleep or killed. Nil opens one as
 	// a running session is.
 	Restorer SessionRestorer
 	Labeller SessionLabeller
@@ -33,7 +33,7 @@ type Deps struct {
 	ProjectEditor ProjectEditor
 	AliasEditor   AliasEditor
 	History       HistoryReader
-	// Transcripts reads what was saved for an asleep session, which its preview
+	// Transcripts reads what was saved for a session asleep or killed, which its preview
 	// shows. Nil leaves it nothing to preview.
 	Transcripts TranscriptReader
 	// PreviewRefresh is how long an open preview shows a body before it reads
@@ -91,19 +91,13 @@ type Deps struct {
 	// Left is the session this terminal has just left: the picker opens with the
 	// highlight on it, where the list has it.
 	Left string
-	// KillAsk is the session the kill key asked to kill from inside it: the
-	// picker opens on its kill prompt once its row is listed, whose Esc
-	// attaches it again. Keys typed before then are dropped.
-	KillAsk string
-	// AskedKiller kills on y at the prompt KillAsk opens; without one, no
-	// prompt opens.
+	// SessionAsk is what a key asked for from inside a session: the picker snoozes or
+	// kills it, as z and k do, once its row is listed. Keys typed before then are dropped.
+	SessionAsk SessionAsk
+	// AskedKiller kills what SessionAsk asks to; without one, that kills nothing.
 	AskedKiller SessionKiller
 	// Snoozer puts sessions to sleep; without one, none can be.
 	Snoozer SessionSnoozer
-	// SnoozeAsk is what a snooze key asked for from inside a session: the picker
-	// snoozes it, as z does, once its row is listed. Keys typed before then are
-	// dropped.
-	SnoozeAsk SnoozeAsk
 	// Signpost is the session that left this terminal with nobody here asking it to:
 	// the picker opens on the screen that says where it is once its row is listed,
 	// whose Enter opens it here. Keys typed before then are dropped.
@@ -270,8 +264,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithFailures(deps.Failures))
 	opts = append(opts, WithLeft(deps.Left))
 	opts = append(opts, WithUnfinished(deps.Unfinished))
-	opts = append(opts, WithKillAsk(deps.KillAsk))
-	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
+	opts = append(opts, WithSessionAsk(deps.SessionAsk))
 	opts = append(opts, WithSignpost(deps.Signpost))
 	opts = append(opts, WithSessionReader(deps.SessionReader))
 	opts = append(opts, WithSignpostWatch(deps.SignpostReader, deps.SignpostEvery))

@@ -24,7 +24,8 @@ type SessionItem struct {
 func (SessionItem) FilterValue() string { return "" }
 
 // HeadingItem is a heading, which the sessions under it can be folded away into: a
-// group's when the list goes by group, a state's when it goes by state.
+// group's when the list goes by group, a state's when it goes by state, and that of those
+// killed whichever it goes by.
 type HeadingItem struct {
 	// id is the line it is, which its fold is remembered by.
 	id lineID
@@ -52,6 +53,11 @@ func stateHeading(row SessionItem) HeadingItem {
 	state := row.Session.state()
 	return HeadingItem{id: state.line(), state: state}
 }
+
+// killedLine is the line of the heading of those killed.
+var killedLine = lineID{kind: lineKilled}
+
+func killedHeading(SessionItem) HeadingItem { return HeadingItem{id: killedLine, state: stateKilled} }
 
 // holding is h with s under it too.
 func (h HeadingItem) holding(s Session) HeadingItem {

@@ -63,12 +63,9 @@ type pickerLanding struct {
 	// left is the session an attach that asked for the picker was of: the picker
 	// opens with the highlight on it.
 	left string
-	// kill is the session the kill key asked to kill from inside it: the
-	// picker opens on its kill prompt, whose Esc attaches it again.
-	kill string
-	// snooze is what a snooze key asked for from inside a session: the picker
-	// opens and does it.
-	snooze tui.SnoozeAsk
+	// ask is what a key asked for from inside a session, to snooze it or kill it: the
+	// picker opens and does it.
+	ask tui.SessionAsk
 	// signpost is the session that left this terminal: the picker opens on the
 	// screen saying where it is, whose Enter opens it here.
 	signpost tui.Signpost

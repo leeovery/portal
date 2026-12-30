@@ -8,12 +8,17 @@ import (
 )
 
 type killerStub struct {
-	killedName string
-	err        error
+	killedName, deletedName string
+	err                     error
 }
 
-func (k *killerStub) KillSession(name string, _ bool) error {
-	k.killedName = name
+func (k *killerStub) KillSession(s Session, _ bool) error {
+	k.killedName = s.Name
+	return k.err
+}
+
+func (k *killerStub) DeleteKilled(s Session) error {
+	k.deletedName = s.Name
 	return k.err
 }
 
@@ -31,11 +36,11 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 	killer := &killerStub{}
 
 	m := modelWithSeamsAndLister(t, first, historyFor(t, "hi", first), lister)
-	m.sessionKiller = killer
+	m.sessionKiller, m.sessionSnoozer = killer, &snoozerStub{}
 
 	m.sessionList.filterTo("alpha", list.FilterApplied)
 	if m.sessionList.FilterState() != list.FilterApplied {
-		t.Fatalf("test setup invariant: expected IsFiltered()=true before kill keystrokes")
+		t.Fatalf("test setup invariant: expected IsFiltered()=true before the kill's key")
 	}
 	m.sessionList.Select(1)
 	si, ok := m.selectedSessionItem()
@@ -43,25 +48,13 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 		t.Fatalf("test setup invariant: expected cursor on %q, got ok=%v name=%q", "alphabet", ok, si.Session.Name)
 	}
 
-	updated, _ := m.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
+	updated, killCmd := m.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 	afterK, ok := updated.(Model)
 	if !ok {
 		t.Fatalf("expected Model after 'k', got %T", updated)
 	}
-	if afterK.modal != modalKillConfirm {
-		t.Fatalf("expected modalKillConfirm after 'k', got %v", afterK.modal)
-	}
-	if afterK.pendingKill.Name != "alphabet" {
-		t.Fatalf("expected pendingKillName=%q after 'k', got %q", "alphabet", afterK.pendingKill.Name)
-	}
-
-	updated2, killCmd := afterK.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-	afterY, ok := updated2.(Model)
-	if !ok {
-		t.Fatalf("expected Model after 'y', got %T", updated2)
-	}
 	if killCmd == nil {
-		t.Fatalf("expected non-nil cmd from kill confirmation, got nil")
+		t.Fatalf("expected non-nil cmd from the kill, got nil")
 	}
 
 	msg := killCmd()
@@ -76,7 +69,7 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 		t.Fatalf("unexpected listing error: %v", acted.listing.Err)
 	}
 
-	updated3, refilterCmd := afterY.Update(acted)
+	updated3, refilterCmd := afterK.Update(acted)
 	afterRefresh, ok := updated3.(Model)
 	if !ok {
 		t.Fatalf("expected Model after SessionsMsg, got %T", updated3)

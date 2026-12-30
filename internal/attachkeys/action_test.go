@@ -11,6 +11,7 @@ func TestActionString(t *testing.T) {
 		attachkeys.Detach:        "detach",
 		attachkeys.DetachToShell: "detach_to_shell",
 		attachkeys.Kill:          "kill",
+		attachkeys.KillToShell:   "kill_to_shell",
 		attachkeys.Snooze:        "snooze",
 		attachkeys.SnoozeToShell: "snooze_to_shell",
 		0:                        "Action(0)",

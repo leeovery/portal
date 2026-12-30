@@ -57,8 +57,9 @@ func (a *slowActs) do(what string) error {
 	return a.err
 }
 
-func (a *slowActs) KillSession(name string, _ bool) error { return a.do("kill " + name) }
-func (a *slowActs) SetLabel(name, label string) error     { return a.do("label " + name + " " + label) }
+func (a *slowActs) KillSession(s Session, _ bool) error { return a.do("kill " + s.Name) }
+func (a *slowActs) DeleteKilled(s Session) error        { return a.do("delete " + s.Name) }
+func (a *slowActs) SetLabel(name, label string) error   { return a.do("label " + name + " " + label) }
 
 // slowSnoozer is slowActs' snoozes, of sessions never at work.
 type slowSnoozer struct {
@@ -98,19 +99,19 @@ func TestKill_MovesTheCursorToTheNextSession(t *testing.T) {
 	t.Run("at once, as a snooze does", func(t *testing.T) {
 		acts := &slowActs{}
 		acting(t, acts, func(p *livePicker) {
-			p.press(press('k'), press('y'))
+			p.press(press('k'))
 			if got := selectedSessionName(t, p.Model); got != "bravo" || !slices.Equal(acts.begun(), []string{"kill alpha"}) || !p.says("auth notes") {
 				t.Errorf("begun %q with the cursor on %q; want alpha being killed, listed still, and the cursor on bravo:\n%s", acts.begun(), got, strings.Join(screen(p.Model), "\n"))
 			}
 			p.wait(time.Second)
-			if got := selectedSessionName(t, p.Model); got != "bravo" || p.says("auth notes") {
+			if got := selectedSessionName(t, p.Model); got != "bravo" || slices.Contains(visibleSessionNames(p.Model), "alpha") {
 				t.Errorf("the cursor is on %q once it has gone, want bravo still, and alpha listed no more:\n%s", got, strings.Join(screen(p.Model), "\n"))
 			}
 		})
 	})
 	t.Run("staying on the last, with none below", func(t *testing.T) {
 		acting(t, &slowActs{}, func(p *livePicker) {
-			p.press(keyUp, press('k'), press('y'))
+			p.press(keyUp, press('k'))
 			if got := selectedSessionName(t, p.Model); got != "charlie" {
 				t.Errorf("the cursor is on %q, want it kept rather than sent to the top", got)
 			}
@@ -498,7 +499,7 @@ func TestTheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 		acts := &slowActs{}
 		acting(t, acts, func(p *livePicker) {
 			p.press(kill...)
-			p.askedKiller, p.killAsk = acts, "alpha"
+			p.askedKiller, p.sessionAsk = acts, SessionAsk{Session: "alpha", Kill: true}
 			p.send(SessionsMsg{Sessions: actedOn()})
 			if p.modal != modalNone || !p.says("auth notes is being killed.") {
 				t.Errorf("it opened modal %v:\n%s", p.modal, strings.Join(screen(p.Model), "\n"))

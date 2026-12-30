@@ -16,7 +16,9 @@ import (
 var (
 	footerKeys        = []string{openKeyGlyph, "/", previewKeyGlyph, "s", "n", "t", "m", groupsKey, snoozeKey}
 	groupedFooterKeys = []string{openKeyGlyph, "/", previewKeyGlyph, "s", "n", "t", "m", "e", groupsKey, hideKey, snoozeKey}
-	emptyListKeys     = []string{"n", groupsKey, "t", "q"}
+	// killedFooterKeys are those on a killed session.
+	killedFooterKeys = []string{openKeyGlyph, previewKeyGlyph, killKey, "/", "s", "n", "t", groupsKey}
+	emptyListKeys    = []string{"n", groupsKey, "t", "q"}
 	// emptyGroupKeys are those that work with one group shown alone that has no
 	// session, though others do.
 	emptyGroupKeys = []string{"/", "s", "n", "t", groupsKey, "q"}
@@ -80,6 +82,8 @@ func (m Model) keysForNow() []keymapEntry {
 		return m.counted(m.workingHere(pickingKeys))
 	case m.finding():
 		return m.working(foundKeys)
+	case idOf(m.highlighted()).kind == lineKilledSession:
+		return reworded(m.working(keysNamed(m.sessionsHelpKeymap(), killedFooterKeys)), map[string]string{killKey: deleting.words().does})
 	case m.sessionListMode == prefs.ModeByGroup:
 		return reworded(m.workingHere(keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys)), map[string]string{"e": "set group"})
 	}

@@ -37,7 +37,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session |
-| `k` | Kill session, after a confirmation |
+| `k` | [Kill](#killing-a-session) the highlighted session, or delete one already killed |
 | `e` | Edit the highlighted session's project: [name, aliases, group](#editing-a-project) |
 | `n` | [Start a session](#starting-a-session) |
 | `?` | Show the keys |
@@ -90,6 +90,7 @@ The top right counts what is running and what is asleep. While a [group is hidde
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
 | `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |
 | `⏾` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
+| `✕` | Was [killed](#what-youve-killed) in the last week: opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
@@ -98,6 +99,8 @@ Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or t
 - **By state**: what needs you first. Each state has a heading: asking, waiting, working, idle, running, shell and asleep. Under it are its sessions, by name.
 - **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. Under it are its sessions, by name. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
+
+In every order, [what you've killed](#what-youve-killed) is at the foot of the list, under a heading of its own.
 
 After you leave a session, the picker opens with the highlight on it, asleep or running, or on its heading where that is folded. So `Enter` goes back in, once the list has been up for a third of a second. If its group is hidden, the session isn't in the list, and the highlight is on the first row.
 
@@ -123,7 +126,7 @@ By state and by group, a heading says how many sessions are under it. `▼` mark
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
-Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson).
+Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson), but for [`KILLED`](#what-youve-killed), which is folded each time a picker opens.
 
 ### After a restart
 
@@ -144,7 +147,7 @@ Portal remembers what you hide. With no groups at all, everything is under `NO G
 
 `/` on the list opens a box where the orders were. It is fuzzy: the letters you type can match scattered, in order and in any case, so `ptl` finds `portal`. It looks in a session's label, name, directory, group and project, together, so `fix portal` finds the session labelled `fix` in a `portal` directory.
 
-The matches are one list. Those that have what you typed whole come first: names that start with it, then names that have it, then sessions that have it anywhere else, each in name order. Those with its letters scattered come last, the best first. The letters that matched stand out. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them. The top right counts them, as `14 of 40`.
+The matches are one list. Those that have what you typed whole come first: names that start with it, then names that have it, then sessions that have it anywhere else, each in name order. Those with its letters scattered come last, the best first. The letters that matched stand out. Where a session matched by something its row doesn't show, such as its directory, that stands where its group and project would. Sleeping sessions and those of hidden groups are among them, and [killed ones](#what-youve-killed) aren't. The top right counts them, as `14 of 40`.
 
 While you type, no match is highlighted, and every key that types goes in the box, `?` included. An open preview beside the list shows the first match.
 
@@ -167,15 +170,43 @@ In [multi-select](#multi-select-and-new-windows) you can pick among the matches 
 
 It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, waiting or asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
-Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal sees it through first, as it does [a kill](#killing-a-session).
+Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal [sees it through](#quitting-straight-after) first.
 
 ## Killing a session
 
-`k` on the list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. The highlight then moves to the next session at once. Until the one killed has gone, a key on it only says that it is being killed. If a sleeping session has been opened elsewhere since you were asked, `y` kills nothing: the picker asks again, saying it has woken up. One opened after your `y`, before the kill reaches it, is left running, and the picker says so. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt).
+`k` on the list kills the highlighted session, running or asleep, at once. It goes from the list, and a line says where it went:
 
-**Quit straight after a kill, a snooze or a rename,** or close the window, and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. Open another session instead, and it goes on beside that. If it is still going when you're next in the picker, the picker says so and tells you if it fails.
+```text
+Killed duplicate invoices. It's under Killed for a week.
+```
 
-`Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
+The highlight moves to the next session. Until the one killed has gone, a key on it only says that it is being killed.
+
+It asks first only when [a snooze would](sessions.md#snoozing-a-session): when a kill would end a program or stop an agent at work, or Portal can't tell. `y` kills it, and `Esc` keeps it. The question takes no key for a third of a second, in case one was already on its way.
+
+If a sleeping session has been opened elsewhere since the list last showed it asleep, `k` leaves it running, and the picker says so. To kill several at once, [pick them](#snoozing-or-killing-several) first.
+
+### What you've killed
+
+A killed session is kept for a week, then goes for good. Until then it is under `KILLED`, the last heading in the list, which is there only while something is under it. It is folded each time a picker opens: `Enter`, `Space` or a tap opens it. The newest killed is first, and each says how long it has left, as `6d left`.
+
+| Key | On a killed session |
+|---|---|
+| `Enter` | Bring it back, and open it: its name, label, folder, scrollback and [resume hook](resume.md) are as they were |
+| `Space` | [Preview](#scrollback-preview) what was saved of it |
+| `k` | Delete it now. Nothing brings it back after that, so this always asks |
+
+The other keys for a session do nothing on one.
+
+Nothing but opening one from this heading brings it back: no restart, `x <name>` or eager resume hook. Nothing else shows it either. It isn't counted at the top right, found by `/`, `x /term` or `-f`, or shown with [one group alone](#one-group-alone). Killed sessions of a [hidden group](#by-group) are here all the same.
+
+A session that ends by itself, as when its shell exits, isn't killed, and isn't kept here. See [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt).
+
+`Alt+Q` inside a session kills it too, and `Alt+Shift+Q` kills it and goes to the shell; see [Keys in a session](sessions.md#keys-in-a-session).
+
+### Quitting straight after
+
+Quit straight after a kill, a snooze or a rename, or close the window, and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. A kill no picker was up to tell of has its line printed as Portal goes. Open another session instead, and it goes on beside that. If it is still going when you're next in the picker, the picker says so and tells you if it fails.
 
 ## Starting a session
 
@@ -372,16 +403,16 @@ The command line's [several targets](sessions.md#several-sessions-at-once) treat
 
 ### Snoozing or killing several
 
-With several picked, `z` and `k` ask once, before anything ends. The question lists the sessions by name, one to a bullet, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
+With several picked, `z` and `k` are for them all, and a question is asked once, before anything ends. It lists the sessions by name, one to a bullet, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
 
 - **`z`** always asks, even when nothing would be cut short. Beside each session it says what the snooze [would end](sessions.md#snoozing-a-session): `its agent is working`, `make is running`, or `can't tell`. It leaves out those asleep already.
-- **`k`** marks those that are asleep, whose saved copy is deleted.
+- **`k`** asks only when one of them is at work, or Portal can't tell. The question then names them all, saying which is at work and which are asleep.
 
-Either leaves out a session already on its way out, and says so when that leaves none. One that was at rest as you were asked, and has begun something by the time it is to be snoozed, is left running, and Portal says so.
+Either leaves out a session already on its way out, and says so when that leaves none. One that was at rest as you pressed the key, and has begun something by the time its turn comes, is left running, and Portal says so. So is one that was asleep as you killed it and has been opened since.
 
-A few are done at a time. Each that can't be done is named with why, and the rest go ahead. Quit meanwhile, and Portal [sees them through](#killing-a-session) for as long as it does one, and names any it hadn't begun, which it then leaves alone.
+A few are done at a time. Each that can't be done is named with why, and the rest go ahead. Quit meanwhile, and Portal [sees them through](#quitting-straight-after) for as long as it does one, and names any it hadn't begun, which it then leaves alone.
 
-With one session picked, each does what it does on the highlighted session outside the mode, asking only what it would there.
+With one session picked, each does what it does on the highlighted session outside the mode, asking only what it would there. [Killed sessions](#what-youve-killed) have no box, and can't be picked.
 
 ### Which terminals
 

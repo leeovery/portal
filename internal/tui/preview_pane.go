@@ -35,7 +35,7 @@ type previewPane struct {
 	toTop    bool
 
 	// The watch reading the session, which stop ends, nil with none: how much
-	// history it reads, whether it was begun on an asleep session, and its
+	// history it reads, whether it was begun on one asleep or killed, and its
 	// number among them all. It reads every so often, or once with every zero.
 	// settle is previewSettle, but in a test.
 	stop          context.CancelFunc
@@ -296,7 +296,7 @@ func (m *Model) followPreview() tea.Cmd {
 	}
 	s, _ := m.previewed()
 	var after time.Duration
-	if turned := s.Name != p.session; turned || p.body.saved && !s.Asleep {
+	if turned := s.Name != p.session; turned || p.body.saved && !s.notRunning() {
 		if turned && !p.fresh {
 			after = p.settle
 		}
@@ -308,13 +308,13 @@ func (m *Model) followPreview() tea.Cmd {
 	}
 	p.followFoot(m.previewRoom())
 	switch {
-	case s.Name == "", p.stop != nil && p.asleep == s.Asleep && p.watched == p.wantedRows():
+	case s.Name == "", p.stop != nil && p.asleep == s.notRunning() && p.watched == p.wantedRows():
 		return nil
-	case p.stop != nil && p.asleep == s.Asleep && !p.scrolled:
+	case p.stop != nil && p.asleep == s.notRunning() && !p.scrolled:
 		// Back at the foot, whose lines it has.
 		after = p.every
 	}
-	p.asleep = s.Asleep
+	p.asleep = s.notRunning()
 	return m.watchPreview(after)
 }
 

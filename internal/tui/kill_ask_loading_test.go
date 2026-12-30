@@ -16,7 +16,7 @@ func TestKillAsk_PostRestoreListingOpensThePromptPastTheLoadingPage(t *testing.T
 		Killer:           &killerStub{},
 		AskedKiller:      &killerStub{},
 		Theme:            theme.ConstantNomination(testDarkTheme(t)),
-		KillAsk:          "bravo-d4e5f6",
+		SessionAsk:       SessionAsk{Session: "bravo-d4e5f6", Kill: true},
 		ProgressReceiver: func() tea.Msg { return BootstrapProgressMsg{Index: 1} },
 	})
 	m = deliver(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -35,10 +35,10 @@ func TestKillAsk_PostRestoreListingOpensThePromptPastTheLoadingPage(t *testing.T
 	}
 	m = deliver(t, m, SessionsMsg{Sessions: killAskSessions, afterRestore: true})
 
-	if m.killAsk != "" || m.modal != modalKillConfirm || m.pendingKill.Name != "bravo-d4e5f6" {
-		t.Fatalf("ask pending %q, modal %v, pending kill %q; want the prompt open on the asked session", m.killAsk, m.modal, m.pendingKill.Name)
+	if m.landingPending() || m.modal != modalKillConfirm || m.endPrompt.session.Name != "bravo-d4e5f6" {
+		t.Fatalf("ask pending %v, modal %v of %q; want the prompt open on the asked session", m.landingPending(), m.modal, m.endPrompt.session.Name)
 	}
-	if m, cmd := pressKeys(m, tea.KeyPressMsg{Code: 'd', Text: "d"}); m.modal != modalNone || cmd != nil {
-		t.Errorf("d left modal %v, cmd %v; want the prompt to take the key", m.modal, cmd != nil)
+	if m, _ = pressKeys(stood(m), keyEsc); m.modal != modalNone || m.Selected() != "bravo-d4e5f6" {
+		t.Errorf("esc left modal %v, selected %q; want the prompt to take the key", m.modal, m.Selected())
 	}
 }

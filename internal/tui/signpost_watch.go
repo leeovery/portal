@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -177,19 +176,19 @@ func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
 }
 
 // reconcileSignpost holds the signpost to the listing just taken in: a session it no
-// longer lists, or lists asleep but by no snooze, has ended, and any other shows as
+// longer lists, or lists killed, or asleep but by no snooze, has ended, and any other shows as
 // listed. A listing doesn't say whether a terminal has a session it finds running, so
 // one that was snoozed is left to the watch.
 func (m *Model) reconcileSignpost() tea.Cmd {
 	if !m.signpost.follows() {
 		return nil
 	}
-	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == m.signpost.session.Name })
-	if i < 0 || m.sessions[i].Asleep && !m.sessions[i].Snoozed {
+	row, listed := m.sessionNamed(m.signpost.session.Name)
+	if !listed || row.Asleep && !row.Snoozed {
 		m.signpost.Where = Ended
 		return m.endSignposted()
 	}
-	m.signpost.takeInRow(m.sessions[i])
+	m.signpost.takeInRow(row)
 	return nil
 }
 

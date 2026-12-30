@@ -41,7 +41,7 @@ func (m Model) previewForm() previewForm {
 		return previewNowhere
 	case m.signpost.watching:
 		return previewWhole
-	case !m.preview.shown || len(m.sessionList.all) == 0:
+	case !m.preview.shown || m.sessionList.empty():
 		return previewNowhere
 	case m.roomBeside():
 		return previewBeside

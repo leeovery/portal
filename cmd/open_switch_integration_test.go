@@ -347,7 +347,8 @@ func TestPortalOpenInsideASessionSwitchesAgainstZmx(t *testing.T) {
 		p.awaitRunner(t, alpha)
 		mark := p.mark()
 		p.typeIn(t, altQ)
-		p.awaitAfter(t, mark, killPrompt)
+		p.awaitAfter(t, mark, killPrompt) // The attach inside is a program running.
+		time.Sleep(pickerRest)
 		p.typeIn(t, "y")
 
 		p.awaitAfter(t, mark, pickerMark)

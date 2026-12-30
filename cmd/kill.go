@@ -215,15 +215,18 @@ type pickerKiller struct {
 	b   backend.Backend
 }
 
-func (k pickerKiller) KillSession(name string, asleep bool) error {
-	s := recordedSession(name) // The kill takes the entry, and its label with it.
-	s.Asleep = asleep
-	err := killCalled(k.ctx, k.b, s, "tui")
+func (k pickerKiller) KillSession(s tui.Session, _ bool) error {
+	called := recordedSession(s.Name) // The kill takes the entry, and its label with it.
+	called.Asleep = s.Asleep
+	err := killCalled(k.ctx, k.b, called, "tui")
 	if _, ok := errors.AsType[discardedError](err); ok {
 		return nil
 	}
 	return err
 }
+
+// DeleteKilled has nothing to delete while no killed session is kept.
+func (pickerKiller) DeleteKilled(tui.Session) error { return nil }
 
 // askedKiller kills on y at the prompt the kill key asked for, counting the
 // session already gone as killed.

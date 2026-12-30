@@ -10,8 +10,7 @@ import (
 )
 
 func openKillModal(m *Model, name string) {
-	m.modal = modalKillConfirm
-	m.pendingKill.Name = name
+	m.modal, m.endPrompt = modalKillConfirm, endPrompt{way: killing, session: Session{Name: name}}
 }
 
 func TestModalBlankScreen_ClearsListRowsBehindModal(t *testing.T) {

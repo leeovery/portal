@@ -13,8 +13,7 @@ const (
 	Detach Action = iota + 1
 	// DetachToShell detaches from the session and exits to the shell.
 	DetachToShell
-	// Kill detaches from the session and returns to the picker, which asks
-	// whether to kill it.
+	// Kill detaches from the session and returns to the picker, which kills it.
 	Kill
 	// Snooze detaches from the session and returns to the picker, which
 	// snoozes it.
@@ -22,10 +21,12 @@ const (
 	// SnoozeToShell detaches from the session and exits to the shell, the session
 	// snoozed: through the picker only where that asks first.
 	SnoozeToShell
+	// KillToShell is SnoozeToShell, the session killed.
+	KillToShell
 )
 
 // actions is in the order warnings and summaries name them.
-var actions = []Action{Detach, DetachToShell, Kill, Snooze, SnoozeToShell}
+var actions = []Action{Detach, DetachToShell, Kill, KillToShell, Snooze, SnoozeToShell}
 
 // String is the action's name: its key in config.json's keys object, and its
 // name in the logs.
@@ -41,6 +42,8 @@ func (a Action) String() string {
 		return "snooze"
 	case SnoozeToShell:
 		return "snooze_to_shell"
+	case KillToShell:
+		return "kill_to_shell"
 	}
 	return "Action(" + strconv.Itoa(int(a)) + ")"
 }

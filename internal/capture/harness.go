@@ -2,7 +2,6 @@ package capture
 
 import (
 	"cmp"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -83,10 +82,7 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 		model, _ = model.Update(f.fatalEvent)
 	}
 	var cmd tea.Cmd
-	for i, key := range f.captureKeys {
-		if i == len(f.captureKeys)-1 && len(f.wakesBeforeLastKey) > 0 {
-			model, _ = model.Update(tui.SessionsMsg{Sessions: running(sessions, f.wakesBeforeLastKey)})
-		}
+	for _, key := range f.captureKeys {
 		model, cmd = model.Update(key)
 		if f.landsEveryRead {
 			model, cmd = landed(model, cmd), nil
@@ -96,15 +92,6 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 		model, _ = model.Update(cmd())
 	}
 	return model.(tui.Model)
-}
-
-// running are sessions with those named no longer asleep.
-func running(sessions []tui.Session, named []string) []tui.Session {
-	sessions = slices.Clone(sessions)
-	for i, s := range sessions {
-		sessions[i].Asleep = s.Asleep && !slices.Contains(named, s.Name)
-	}
-	return sessions
 }
 
 // landed is the model once everything cmd leads to has come back.

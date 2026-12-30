@@ -95,6 +95,7 @@ func TestRun_BoundKey(t *testing.T) {
 		{"detach goes to the picker", keyDetach, attachkeys.Detach, true, false, false, "detach"},
 		{"detach to shell goes to the shell", keyDetachToShell, attachkeys.DetachToShell, false, false, false, "detach_to_shell"},
 		{"kill detaches to the picker, asking for the kill", keyKill, attachkeys.Kill, true, true, false, "kill"},
+		{"kill to shell asks for the kill too", keyKillToShell, attachkeys.KillToShell, true, true, false, "kill_to_shell"},
 		{"snooze detaches to the picker, asking for the snooze", keySnooze, attachkeys.Snooze, true, false, true, "snooze"},
 		{"snooze to shell asks for the snooze too", keySnoozeToShell, attachkeys.SnoozeToShell, true, false, true, "snooze_to_shell"},
 	} {

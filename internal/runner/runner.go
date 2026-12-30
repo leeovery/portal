@@ -164,16 +164,17 @@ func (o Outcome) Picker() bool {
 	return o.Action == attachkeys.Detach || onSession(o.Action) || o.Taken
 }
 
-// AsksKill reports whether the kill key ended the attach asking for its
-// session to be killed, which the picker that follows asks the user to
-// confirm. Run itself never kills.
-func (o Outcome) AsksKill() bool {
-	return o.Action == attachkeys.Kill && o.Err == nil
-}
+// AsksKill reports whether a kill key ended the attach asking for its session
+// to be killed. Run itself never ends a session.
+func (o Outcome) AsksKill() bool { return kills(o.Action) && o.Err == nil }
 
 // AsksSnooze reports whether a snooze key ended the attach asking for its
-// session to be snoozed. Run itself never ends a session.
+// session to be snoozed.
 func (o Outcome) AsksSnooze() bool { return snoozes(o.Action) && o.Err == nil }
+
+func kills(action attachkeys.Action) bool {
+	return action == attachkeys.Kill || action == attachkeys.KillToShell
+}
 
 func snoozes(action attachkeys.Action) bool {
 	return action == attachkeys.Snooze || action == attachkeys.SnoozeToShell
@@ -182,7 +183,7 @@ func snoozes(action attachkeys.Action) bool {
 // onSession reports whether action asks something of the attach's session,
 // which Run must be sure the terminal shows.
 func onSession(action attachkeys.Action) bool {
-	return action == attachkeys.Kill || snoozes(action)
+	return kills(action) || snoozes(action)
 }
 
 // Run attaches the terminal to cfg.Session until the child ends or an action
@@ -373,8 +374,11 @@ func (a *attach) act(ctx context.Context, action attachkeys.Action) ending {
 // refuse is why action can't be asked of the session, nil once nothing leaves
 // Run unsure the terminal shows it.
 func (a *attach) refuse(ctx context.Context, action attachkeys.Action) error {
-	if snoozes(action) {
-		action = attachkeys.Snooze // Where it goes after is no part of what was refused.
+	switch { // Where it goes after is no part of what was refused.
+	case snoozes(action):
+		action = attachkeys.Snooze
+	case kills(action):
+		action = attachkeys.Kill
 	}
 	if err := a.unconfirmed(ctx); err != nil {
 		logger.Debug(action.String()+" unconfirmed", "session", a.cfg.Session, "error", err)

@@ -29,7 +29,7 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 			p.history, p.projectEditor, p.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
 			did := func() bool {
 				return p.Selected() != "" || p.modal != modalNone || previewing(p.Model) ||
-					len(snoozer.snoozed(p.Model)) != 0 || len(p.selectedSessions) != 0 || p.flashText != ""
+					len(snoozer.snoozed(p.Model)) != 0 || len(p.selectedSessions) != 0 || p.flashText != "" || len(p.acts) != 0
 			}
 
 			p.moveSessionCursor("s01")
@@ -944,8 +944,8 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 		// wait is how long the screen takes no key for, having turned by itself.
 		wait time.Duration
 	}{
-		"the kill key's prompt":   {func(m *Model) { m.killAsk = "s02" }, nil, []tea.Msg{press('d')}, false, 0},
-		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = SnoozeAsk{Session: "s02"} }, nil, []tea.Msg{press('y')}, false, 0},
+		"the kill key's prompt":   {func(m *Model) { m.sessionAsk = SessionAsk{Session: "s02", Kill: true} }, nil, []tea.Msg{press('y')}, false, 0},
+		"the snooze key's prompt": {func(m *Model) { m.sessionAsk = SessionAsk{Session: "s02"} }, nil, []tea.Msg{press('y')}, false, 0},
 		"the taken screen":        {func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, moveSettle},
 		"the taken screen, esc":   {func(m *Model) { m.signpostAsk = Signpost{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, moveSettle},
 		"the watch over the taken screen": {
@@ -987,13 +987,13 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 }
 
 // No one has seen the list under what the picker opened on, so once it closes an
-// arrow goes by the list there is.
+// kill steps off it by the list there is.
 func TestTheListUnderWhatThePickerOpenedOnWasNeverSeen(t *testing.T) {
 	sessions := workingSessions(5)
-	p := watchedListOn(t, func(m *Model) { m.killAsk, m.askedKiller = "s01", &killerStub{} }, sessions...)
+	p := watchedListOn(t, func(m *Model) { m.sessionAsk, m.askedKiller = SessionAsk{Session: "s01", Kill: true}, &killerStub{} }, sessions...)
 	p.Model = listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second)))
-	if m, _ := pressKeys(p.Model, press('d'), keyDown, keyEnter); m.Selected() != "new" {
-		t.Errorf("↓⏎ opened %q, want new, below s01", m.Selected())
+	if m, _ := pressKeys(stood(p.Model), keyY, keyEnter); m.Selected() != "new" {
+		t.Errorf("y⏎ opened %q, want new, below s01", m.Selected())
 	}
 }
 
@@ -1033,7 +1033,9 @@ func TestAnArrowPressedInARestWithNoPicture(t *testing.T) {
 			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('s'), keyTab, keyDown, keyDown, keyDown}, []tea.KeyPressMsg{keyEsc}, 0,
 		},
 		"the prompt the picker opened on, its session gone": {
-			func(m *Model) { m.killAsk, m.askedKiller = "s03", &killerStub{} }, nil, []tea.KeyPressMsg{press('d')}, 0,
+			func(m *Model) {
+				m.sessionAsk, m.sessionSnoozer = SessionAsk{Session: "s03"}, &snoozerStub{working: []string{"s03"}}
+			}, nil, []tea.KeyPressMsg{keyY}, 0,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

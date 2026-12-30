@@ -79,7 +79,7 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
 	}
-	if now.asksOfSnooze(was) || !own && now.cameUp(was) {
+	if now.asksOfWork(was) || !own && now.cameUp(was) {
 		m.deafen()
 	}
 	switch {
@@ -100,18 +100,18 @@ func (l look) signpostUp(was look) bool {
 	return l.prompt == modalSignpost && was.prompt != modalSignpost
 }
 
-// asksOfSnooze is whether a snooze prompt has come up since was, which only some
-// snoozes ask, and later than their key by as long as Work takes.
-func (l look) asksOfSnooze(was look) bool {
-	return l.prompt != was.prompt && (l.prompt == modalSnooze || l.prompt == modalSnoozeSeveral)
+// asksOfWork is whether the prompt of a snooze or a kill has come up since was, which only
+// some of them ask, and later than their key by as long as Work takes.
+func (l look) asksOfWork(was look) bool {
+	return l.prompt != was.prompt &&
+		slices.Contains([]modalState{modalSnooze, modalSnoozeSeveral, modalKillConfirm, modalKillSeveral}, l.prompt)
 }
 
 // cameUp is whether a screen whose keys mean other things came up in place of
 // was: a signpost, or the list as a preview over the whole of it went. So does one
 // whose session something else has become of, or the watch of it in its place, since
-// Enter then does something else. The kill prompt is the user's asking, the kill
-// key's among them, though it is the listing that opens that. The themes card is only
-// where it asks for a theme, since otherwise it comes up by its key.
+// Enter then does something else. The themes card is only where it asks for a theme, since
+// otherwise it comes up by its key.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
 	turned := l.signposted && was.signposted && l.where != was.where
@@ -381,7 +381,7 @@ func (m *Model) stepBy(by move, next func(p picture, from lineID) lineID) {
 		m.sessionList.page(to, by)
 		return
 	}
-	if m.highlight(to) && to.kind == lineSession {
+	if m.highlight(to) && to.kind.session() {
 		m.signpost.steppedOff = to.key != m.signpost.session.Name
 	}
 }

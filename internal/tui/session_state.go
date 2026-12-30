@@ -21,6 +21,8 @@ const (
 	stateShell
 	stateAsleep
 	stateNotAnswering
+	// stateKilled is under a heading of its own at the foot of the list, in every order.
+	stateKilled
 	stateCount
 )
 
@@ -66,6 +68,7 @@ func (s sessionState) look() stateLook {
 		stateShell:        {"$", "shell", "SHELL", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateAsleep:       {"⏾", "asleep", "ASLEEP", plain(textMuted), plain(textMuted), plain(textMuted)},
 		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", plain(textMuted), plain(textMuted), plain(textMuted)},
+		stateKilled:       {"✕", "killed", "KILLED", plain(textMuted), plain(textMuted), plain(textMuted)},
 	}[s]
 }
 
@@ -77,6 +80,8 @@ var markStates = map[agents.Mark]sessionState{
 
 func (s Session) state() sessionState {
 	switch {
+	case s.killed():
+		return stateKilled
 	case s.NotAnswering:
 		return stateNotAnswering
 	case s.Asleep:
@@ -120,9 +125,14 @@ func ageUnit(age time.Duration) (unit time.Duration, word string) {
 	}
 }
 
-// ageLabel is how long since the session came to be in its state, as of now;
-// empty when that can't be told.
-func ageLabel(s Session, now time.Time) string { return agoLabel(s.since(), now) }
+// ageLabel is how long since the session came to be in its state, as of now, or how long
+// one killed is kept yet; empty when that can't be told.
+func ageLabel(s Session, now time.Time) string {
+	if s.killed() {
+		return leftLabel(s.Killed, now)
+	}
+	return agoLabel(s.since(), now)
+}
 
 // agoLabel is how long since since, as of now, in one unit; empty where that is
 // no time.
@@ -159,15 +169,23 @@ func agoWords(since, now time.Time) string {
 func nextAge(sessions []Session, from time.Time) time.Time {
 	var next time.Time
 	for _, s := range sessions {
-		since := s.since()
-		if since.IsZero() {
-			continue
+		at := nextOlder(s.since(), from)
+		if s.killed() {
+			at = nextLeft(s.Killed, from)
 		}
-		age := max(from.Sub(since), 0)
-		unit, _ := ageUnit(age)
-		if at := since.Add((age/unit + 1) * unit); next.IsZero() || at.Before(next) {
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
 			next = at
 		}
 	}
 	return next
+}
+
+// nextOlder is when an age since since, as of from, next reads otherwise, zero for none.
+func nextOlder(since, from time.Time) time.Time {
+	if since.IsZero() {
+		return time.Time{}
+	}
+	age := max(from.Sub(since), 0)
+	unit, _ := ageUnit(age)
+	return since.Add((age/unit + 1) * unit)
 }

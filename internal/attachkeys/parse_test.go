@@ -9,7 +9,7 @@ import (
 	"github.com/leeovery/portal/internal/attachkeys"
 )
 
-const defaultsSummary = "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z"
+const defaultsSummary = "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"
 
 // parse reads a keys object and returns its bindings' summary and warnings.
 func parse(t *testing.T, raw string) (string, []attachkeys.Warning) {
@@ -55,17 +55,17 @@ func TestParse_Shape(t *testing.T) {
 		{"no keys object keeps every default", "", defaultsSummary},
 		{"a null keys object keeps every default", "null", defaultsSummary},
 		{"an empty object keeps every default", "{}", defaultsSummary},
-		{"a missing entry keeps its default", `{"kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"a value may be one key", `{"detach":"ctrl+o"}`, "detach ctrl+o; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"a value may be a list of keys", `{"detach":["alt+x","ctrl+o","alt+f5"]}`, "detach alt+x, ctrl+o, alt+f5; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"an empty list turns the action off", `{"kill":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill off; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"a key repeated in one list counts once", `{"detach":["alt+x","ALT+x"]}`, "detach alt+x; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"rebinding a default to its own action is no clash", `{"detach":"alt+d","kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"two actions may swap their defaults", `{"detach":"alt+q","kill":"alt+d"}`, "detach alt+q; detach_to_shell alt+shift+d; kill alt+d; snooze alt+z; snooze_to_shell alt+shift+z"},
-		{"snooze takes a key of its own", `{"snooze":"ctrl+o"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze ctrl+o; snooze_to_shell alt+shift+z"},
-		{"snooze turns off", `{"snooze":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze off; snooze_to_shell alt+shift+z"},
-		{"snooze_to_shell takes a key of its own", `{"snooze_to_shell":"ctrl+o"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell ctrl+o"},
-		{"an off action leaves its default free", `{"kill":[],"detach":"alt+q"}`, "detach alt+q; detach_to_shell alt+shift+d; kill off; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"a missing entry keeps its default", `{"kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"a value may be one key", `{"detach":"ctrl+o"}`, "detach ctrl+o; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"a value may be a list of keys", `{"detach":["alt+x","ctrl+o","alt+f5"]}`, "detach alt+x, ctrl+o, alt+f5; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"an empty list turns the action off", `{"kill":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill off; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"a key repeated in one list counts once", `{"detach":["alt+x","ALT+x"]}`, "detach alt+x; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"rebinding a default to its own action is no clash", `{"detach":"alt+d","kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"two actions may swap their defaults", `{"detach":"alt+q","kill":"alt+d"}`, "detach alt+q; detach_to_shell alt+shift+d; kill alt+d; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
+		{"snooze takes a key of its own", `{"snooze":"ctrl+o"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze ctrl+o; snooze_to_shell alt+shift+z"},
+		{"snooze turns off", `{"snooze":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze off; snooze_to_shell alt+shift+z"},
+		{"snooze_to_shell takes a key of its own", `{"snooze_to_shell":"ctrl+o"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell ctrl+o"},
+		{"an off action leaves its default free", `{"kill":[],"detach":"alt+q"}`, "detach alt+q; detach_to_shell alt+shift+d; kill off; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { assertClean(t, tc.raw, tc.want) })
@@ -73,7 +73,7 @@ func TestParse_Shape(t *testing.T) {
 
 	t.Run("unknown entries are ignored, each named in sorted order", func(t *testing.T) {
 		assertWarnings(t, `{"extra":{"a":[1]},"detatch":"nonsense","detach":"alt+x"}`,
-			"detach alt+x; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z",
+			"detach alt+x; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z",
 			`keys: "detatch" is not an action, so it is ignored`,
 			`keys: "extra" is not an action, so it is ignored`)
 	})
@@ -109,7 +109,7 @@ func TestParse_KeyGrammar(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := `{"kill":` + mustJSON(t, tc.key) + `}`
-			assertClean(t, raw, "detach alt+d; detach_to_shell alt+shift+d; kill "+tc.want+"; snooze alt+z; snooze_to_shell alt+shift+z")
+			assertClean(t, raw, "detach alt+d; detach_to_shell alt+shift+d; kill "+tc.want+"; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z")
 		})
 	}
 }
@@ -259,42 +259,47 @@ func TestParse_AKeyConfiguredStandsAgainstADefault(t *testing.T) {
 	}{
 		"detach's own takes kill's default": {
 			`{"detach":"alt+q"}`,
-			"detach alt+q; detach_to_shell alt+shift+d; kill off; snooze alt+z; snooze_to_shell alt+shift+z",
+			"detach alt+q; detach_to_shell alt+shift+d; kill off; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z",
 			[]string{"kill has no key: its default, alt+q, is bound to detach"},
 		},
 		"kill's own takes detach's default": {
 			`{"kill":"alt+d"}`,
-			"detach off; detach_to_shell alt+shift+d; kill alt+d; snooze alt+z; snooze_to_shell alt+shift+z",
+			"detach off; detach_to_shell alt+shift+d; kill alt+d; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z",
 			[]string{"detach has no key: its default, alt+d, is bound to kill"},
 		},
 		"kill's own takes detach_to_shell's default": {
 			`{"kill":"alt+shift+d"}`,
-			"detach alt+d; detach_to_shell off; kill alt+shift+d; snooze alt+z; snooze_to_shell alt+shift+z",
+			"detach alt+d; detach_to_shell off; kill alt+shift+d; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z",
 			[]string{"detach_to_shell has no key: its default, alt+shift+d, is bound to kill"},
 		},
 		"detach's own takes snooze's default": {
 			`{"detach":"alt+z"}`,
-			"detach alt+z; detach_to_shell alt+shift+d; kill alt+q; snooze off; snooze_to_shell alt+shift+z",
+			"detach alt+z; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze off; snooze_to_shell alt+shift+z",
 			[]string{"snooze has no key: its default, alt+z, is bound to detach"},
 		},
 		"snooze's own takes snooze_to_shell's default": {
 			`{"snooze":"alt+shift+z"}`,
-			"detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+shift+z; snooze_to_shell off",
+			"detach alt+d; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+shift+z; snooze_to_shell off",
 			[]string{"snooze_to_shell has no key: its default, alt+shift+z, is bound to snooze"},
+		},
+		"kill's own takes kill_to_shell's default": {
+			`{"kill":"alt+shift+q"}`,
+			"detach alt+d; detach_to_shell alt+shift+d; kill alt+shift+q; kill_to_shell off; snooze alt+z; snooze_to_shell alt+shift+z",
+			[]string{"kill_to_shell has no key: its default, alt+shift+q, is bound to kill"},
 		},
 		"one of a list takes it, and another another's": {
 			`{"detach":["ctrl+o","alt+z","alt+shift+z"]}`,
-			"detach ctrl+o, alt+z, alt+shift+z; detach_to_shell alt+shift+d; kill alt+q; snooze off; snooze_to_shell off",
+			"detach ctrl+o, alt+z, alt+shift+z; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze off; snooze_to_shell off",
 			[]string{"snooze has no key: its default, alt+z, is bound to detach", "snooze_to_shell has no key: its default, alt+shift+z, is bound to detach"},
 		},
 		"one that takes a default takes it from one whose own default is taken no more": {
 			`{"detach":"alt+shift+d","detach_to_shell":"alt+q"}`,
-			"detach alt+shift+d; detach_to_shell alt+q; kill off; snooze alt+z; snooze_to_shell alt+shift+z",
+			"detach alt+shift+d; detach_to_shell alt+q; kill off; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z",
 			[]string{"kill has no key: its default, alt+q, is bound to detach_to_shell"},
 		},
 		"a default that only stands in for a key refused": {
 			`{"detach":"alt+q","kill":"ctrl+i"}`,
-			"detach alt+q; detach_to_shell alt+shift+d; kill off; snooze alt+z; snooze_to_shell alt+shift+z",
+			"detach alt+q; detach_to_shell alt+shift+d; kill off; kill_to_shell alt+shift+q; snooze alt+z; snooze_to_shell alt+shift+z",
 			[]string{`kill falls back to alt+q: "ctrl+i" sends the same bytes as tab`, "kill has no key: its default, alt+q, is bound to detach"},
 		},
 	} {
@@ -330,7 +335,7 @@ func TestParse_KeysTwoActionsConfigureFallBack(t *testing.T) {
 
 	t.Run("and a default one falls back to is lost to a third that configured it", func(t *testing.T) {
 		assertWarnings(t, `{"detach":"alt+x","kill":"alt+x","snooze":"alt+d"}`,
-			"detach off; detach_to_shell alt+shift+d; kill alt+q; snooze alt+d; snooze_to_shell alt+shift+z",
+			"detach off; detach_to_shell alt+shift+d; kill alt+q; kill_to_shell alt+shift+q; snooze alt+d; snooze_to_shell alt+shift+z",
 			`detach falls back to alt+d: "alt+x" is also bound to kill`,
 			`kill falls back to alt+q: "alt+x" is also bound to detach`,
 			"detach has no key: its default, alt+d, is bound to snooze")

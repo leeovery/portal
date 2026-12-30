@@ -85,8 +85,6 @@ func TestPickerDiscardsAnAsleepSessionAgainstZmx(t *testing.T) {
 
 	at := p.mark()
 	p.typeIn(t, "k")
-	p.awaitAfter(t, at, "Deletes the session. Can't be undone.")
-	p.typeIn(t, "y")
 
 	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
 		_, held := w.entry(name)

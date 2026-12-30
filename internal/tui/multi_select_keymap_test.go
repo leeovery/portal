@@ -288,8 +288,8 @@ func TestOutOfModeRowActionsUnchanged(t *testing.T) {
 		if m.modal != modalKillConfirm {
 			t.Errorf("out of mode, k must open the kill confirm modal; modal = %v", m.modal)
 		}
-		if m.pendingKill.Name != "alpha" {
-			t.Errorf("kill target = %q, want alpha", m.pendingKill.Name)
+		if m.endPrompt.session.Name != "alpha" {
+			t.Errorf("kill target = %q, want alpha", m.endPrompt.session.Name)
 		}
 	})
 

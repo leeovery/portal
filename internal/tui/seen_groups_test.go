@@ -127,7 +127,7 @@ func (w *walk) opensGroups() {
 	switch {
 	case w.only != nil:
 		on = groupKey(*w.only)
-	case w.highlighted() != nil && idOf(w.highlighted()).kind != lineState:
+	case slices.Contains([]lineKind{lineSession, lineGroup}, idOf(w.highlighted()).kind): // None of a state, nor of what is killed.
 		on = groupKey(groupOf(w.highlighted()))
 	}
 	w.say("g")

@@ -54,11 +54,11 @@ type Fixture struct {
 	// currentSession is the session the picker is opened from inside, empty outside one.
 	currentSession string
 	// killAsk opens the picker as the kill key does from inside the session it
-	// names: on that session's kill prompt.
+	// names, killing it.
 	killAsk string
-	// snoozeEnds is what a snooze of each session it names would cut short, which it
+	// ends is what ending each session it names would cut short, which a snooze or a kill
 	// asks about first.
-	snoozeEnds map[string]agents.Work
+	ends map[string]agents.Work
 	// signpost opens the picker as an attach whose session went elsewhere does: on
 	// the screen saying where.
 	signpost           tui.Signpost
@@ -97,9 +97,6 @@ type Fixture struct {
 	// Tapes are scaffolding and do not live in the repository, so the post-load
 	// key script is declared here.
 	captureKeys []tea.KeyPressMsg
-	// wakesBeforeLastKey are sessions listed asleep that the list finds running just
-	// before the last capture key.
-	wakesBeforeLastKey []string
 	// landsLastKeyRead runs the last capture key's command and delivers what it
 	// returns, as a running program would: the preview's body arrives that way.
 	// It delivers only that command's own message, not any it leads to.
@@ -123,7 +120,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ThemeSource:   f.themeSource(th),
 		Lister:        lister,
 		Killer:        fakeKiller{lister: lister},
-		Snoozer:       fakeSnoozer{lister: lister, ends: f.snoozeEnds},
+		Snoozer:       fakeSnoozer{lister: lister, ends: f.ends},
 		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
@@ -136,7 +133,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ProjectEditor: f.projectEditor,
 		AliasEditor:   f.aliasEditor,
 		Folders:       f.folders,
-		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
+		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.notRunning()},
 		Transcripts:   f.transcriptReader(),
 		PreviewOpen:   f.previewOpen,
 		// DirRunner stays nil, so the git fallback resolves nothing and a
@@ -149,7 +146,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		InitialMode:    f.initialMode,
 		Search:         f.search,
 		CurrentSession: f.currentSession,
-		KillAsk:        f.killAsk,
+		SessionAsk:     tui.SessionAsk{Session: f.killAsk, Kill: true},
 		Signpost:       f.signpost,
 		Failures:       f.failures,
 		Command:        f.command,
@@ -269,7 +266,13 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSnoozeSeveralFixture,
 		sessionsKillSeveralFixture,
 		sessionsKillSeveralLongFixture,
-		sessionsKillSeveralWokenFixture,
+		sessionsKilledFixture,
+		sessionsKilledOpenFixture,
+		sessionsKilledAllFixture,
+		sessionsKilledNarrowFixture,
+		sessionsKilledAloneFixture,
+		sessionsKilledDeleteFixture,
+		sessionsKilledJustNowFixture,
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
@@ -509,22 +512,23 @@ func keysTyping(s string) []tea.KeyPressMsg {
 	return keys
 }
 
-// The modal opens over a labelled row, so the frame shows which of the
-// session's names the confirmation asks about.
+// The question k asks before it stops an agent at work, over a labelled row, so the
+// frame shows which of the session's names it asks about.
 func sessionsKillConfirmFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-kill-confirm"
 	fx.initialCursor = "orchard-pipeline-Hq7wNe"
+	fx.ends = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('k')}
 	return fx
 }
 
-// The prompt the kill key asks for from inside a session: k's own, offering d
-// to go to the picker beside it.
+// The same question as the kill key asks it from inside a session.
 func sessionsKillAskFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-kill-ask"
 	fx.killAsk = "orchard-pipeline-Hq7wNe"
+	fx.ends = map[string]agents.Work{fx.killAsk: agents.AtWork}
 	return fx
 }
 
@@ -534,7 +538,7 @@ func sessionsSnoozeAskFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-snooze-ask"
 	fx.initialCursor = "orchard-pipeline-Hq7wNe"
-	fx.snoozeEnds = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
+	fx.ends = map[string]agents.Work{"orchard-pipeline-Hq7wNe": agents.AtWork}
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }
@@ -572,7 +576,7 @@ func sessionsSnoozeAskUnknownFixture() *Fixture {
 func snoozeAskOfShell(name string, ends agents.Work) *Fixture {
 	fx := sessionsRunningFixture()
 	fx.name, fx.initialCursor = name, "tidy the shell setup"
-	fx.snoozeEnds = map[string]agents.Work{fx.initialCursor: ends}
+	fx.ends = map[string]agents.Work{fx.initialCursor: ends}
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
 	return fx
 }

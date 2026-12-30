@@ -13,7 +13,8 @@ import (
 
 type stubKiller struct{}
 
-func (stubKiller) KillSession(string, bool) error { return nil }
+func (stubKiller) KillSession(tui.Session, bool) error { return nil }
+func (stubKiller) DeleteKilled(tui.Session) error      { return nil }
 
 type stubLabeller struct{}
 

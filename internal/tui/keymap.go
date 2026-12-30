@@ -36,6 +36,9 @@ const (
 	snoozeKey = "z"
 	renameKey = "r"
 	killKey   = "k"
+	// editKey edits the project of the session under the cursor, and pickKey picks it.
+	editKey = "e"
+	pickKey = "m"
 )
 
 // Stays a pure static function: the blocked-key filter of `t` is applied at
@@ -57,9 +60,9 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "/", Action: "filter", HelpAction: "Filter sessions"},
 		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze session", OfSession: true},
 		{Key: renameKey, Action: "rename", HelpAction: "Rename session", OfSession: true},
-		{Key: killKey, Action: "kill", HelpAction: "Kill session", OfSession: true, Destructive: true},
-		{Key: "e", Action: "edit project", HelpAction: "Set project name, aliases, group", OfSession: true},
-		{Key: "m", Action: "multi", HelpAction: "Multi-select mode", OfSession: true},
+		{Key: killKey, Action: "kill", HelpAction: "Kill session, or delete one killed", OfSession: true, Destructive: true},
+		{Key: editKey, Action: "edit project", HelpAction: "Set project name, aliases, group", OfSession: true},
+		{Key: pickKey, Action: "multi", HelpAction: "Multi-select mode", OfSession: true},
 		{Key: "t", Action: "theme", HelpAction: "Pick themes for dark and light, or keep one fixed"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "esc", Action: "back", HelpAction: "Close the preview, clear, cancel or quit"},

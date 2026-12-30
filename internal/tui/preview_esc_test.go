@@ -217,8 +217,12 @@ func TestPreview_EscIsFirstForWhatOutranksIt(t *testing.T) {
 			func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keySlash, keyRune('i')) },
 			Model.finding,
 		},
-		"help":       {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyRune('?')) }, func(m Model) bool { return m.modal == modalHelp }},
-		"a prompt":   {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, press('k')) }, func(m Model) bool { return m.modal == modalKillConfirm }},
+		"help": {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyRune('?')) }, func(m Model) bool { return m.modal == modalHelp }},
+		"a prompt": {func(_ *testing.T, m *Model) {
+			m.sessionSnoozer = nil // With nothing to tell of its work, k asks.
+			*m, _ = pressKeys(*m, press('k'))
+			*m = stood(*m)
+		}, func(m Model) bool { return m.modal == modalKillConfirm }},
 		"a card":     {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyG) }, func(m Model) bool { return m.modal == modalGroups }},
 		"the themes": {openThemes, func(m Model) bool { return m.modal == modalThemes }},
 	} {

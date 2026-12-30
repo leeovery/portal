@@ -184,6 +184,7 @@ func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
 		begun = append(begun, underWayOf(m.acts)...)
 		failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
 		m.tellStarted(w)
+		tellLate(w, m.acts)
 		return failed, Unfinished{}
 	}
 	from := time.Now()

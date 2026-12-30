@@ -52,6 +52,7 @@ func TestTheScreenUpTurnsWithTheTerminal(t *testing.T) {
 	whole.keys(keySpace)
 	card, prompt := listWithCards(t), listWithCards(t)
 	card.keys(press('n'))
+	prompt.sessionKiller, prompt.sessionSnoozer = &killerStub{}, nil // With nothing to tell of its work, k asks.
 	prompt.keys(press('k'))
 
 	for name, up := range map[string]struct {

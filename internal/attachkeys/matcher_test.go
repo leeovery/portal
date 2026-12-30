@@ -12,6 +12,7 @@ const richKeys = `{
 	"detach": ["alt+d", "ctrl+o", "ctrl+alt+x", "alt+f1", "ctrl+f5", "ctrl+shift+f12", "alt+/"],
 	"detach_to_shell": "alt+shift+d",
 	"kill": ["alt+q", "ctrl+k"],
+	"kill_to_shell": "alt+shift+q",
 	"snooze": "alt+z",
 	"snooze_to_shell": "alt+shift+z"
 }`
@@ -128,6 +129,7 @@ const (
 	detach = attachkeys.Detach
 	toSh   = attachkeys.DetachToShell
 	kill   = attachkeys.Kill
+	killSh = attachkeys.KillToShell
 	snooze = attachkeys.Snooze
 	snzSh  = attachkeys.SnoozeToShell
 )
@@ -171,6 +173,9 @@ func TestScan_EachBindingInEachEncoding(t *testing.T) {
 
 		{"alt+q legacy, a read of its own", "\x1bq", found(kill)},
 		{"alt+q CSI-u", "\x1b[113;3u", found(kill)},
+		{"alt+shift+q legacy, a read of its own", "\x1bQ", found(killSh)},
+		{"alt+shift+q CSI-u", "\x1b[113;4u", found(killSh)},
+		{"alt+shift+q modifyOtherKeys, by its uppercase code", "\x1b[27;4;81~", found(killSh)},
 		{"alt+z legacy, a read of its own", "\x1bz", found(snooze)},
 		{"alt+z CSI-u", "\x1b[122;3u", found(snooze)},
 		{"alt+shift+z legacy, a read of its own", "\x1bZ", found(snzSh)},

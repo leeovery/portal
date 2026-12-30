@@ -14,18 +14,18 @@
 
 
 
-                          ╭──────────────────────────────────────────────────────╮
-                          │  ▲ Kill 3 sessions?                                  │
-                          ├──────────────────────────────────────────────────────┤
-                          │  • new look for settings                             │
-                          │  • reading list                                      │
-                          │  • cost alert overnight  asleep                      │
-                          │                                                      │
-                          │  Ends the sessions, and deletes those asleep. Can't  │
-                          │  be undone.                                          │
-                          ├──────────────────────────────────────────────────────┤
-                          │  y kill   esc cancel                                 │
-                          ╰──────────────────────────────────────────────────────╯
+                            ╭─────────────────────────────────────────────────╮
+                            │  ? Kill 3 sessions?                             │
+                            ├─────────────────────────────────────────────────┤
+                            │  • new look for settings  its agent is working  │
+                            │  • reading list                                 │
+                            │  • cost alert overnight   asleep                │
+                            │                                                 │
+                            │  Killing ends what's running in them.           │
+                            ├─────────────────────────────────────────────────┤
+                            │  y kill   esc cancel                            │
+                            ╰─────────────────────────────────────────────────╯
+
 
 
 

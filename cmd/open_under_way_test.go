@@ -55,7 +55,7 @@ func stageSlow(t *testing.T, fake *backendtest.Fake, takes time.Duration) {
 
 // What is asked of api, which the pickers open on.
 var (
-	killKeys   = []pickerStep{typed('k'), typed('y')}
+	killKeys   = []pickerStep{typed('k')}
 	renameKeys = []pickerStep{typed('r'), typed('!'), typedCode(tea.KeyEnter)}
 	snoozeKeys = []pickerStep{typed('z')}
 )
@@ -84,17 +84,18 @@ func assertRenamed(t *testing.T, _ *backendtest.Fake, dir string) {
 	}
 }
 
-// doneToSessions is each thing a picker does to a session, how it is told of, and the
-// keys that then open blog, the only other.
+// doneToSessions is each thing a picker does to a session, how it is told of, what is said
+// of one no picker was up to tell of, and the keys that then open blog, the only other.
 var doneToSessions = map[string]struct {
 	keys []pickerStep
 	done string
+	told string
 	is   func(t *testing.T, fake *backendtest.Fake, dir string)
 	open []pickerStep
 }{
-	"a kill":   {killKeys, "killed", assertKilled, []pickerStep{typedCode(tea.KeyEnter)}},
-	"a rename": {renameKeys, "renamed", assertRenamed, []pickerStep{typedCode(tea.KeyDown), typedCode(tea.KeyEnter)}},
-	"a snooze": {snoozeKeys, "snoozed", assertSnoozed, []pickerStep{typedCode(tea.KeyEnter)}},
+	"a kill":   {killKeys, "killed", "Killed api work. It's under Killed for a week.\n", assertKilled, []pickerStep{typedCode(tea.KeyEnter)}},
+	"a rename": {renameKeys, "renamed", "", assertRenamed, []pickerStep{typedCode(tea.KeyDown), typedCode(tea.KeyEnter)}},
+	"a snooze": {snoozeKeys, "snoozed", "", assertSnoozed, []pickerStep{typedCode(tea.KeyEnter)}},
 }
 
 func TestOpen_SeesWhatItDoesToASessionThroughAsItsPickerIsQuit(t *testing.T) {
@@ -114,11 +115,11 @@ func TestOpen_SeesWhatItDoesToASessionThroughAsItsPickerIsQuit(t *testing.T) {
 		return fake, dir, stderr.String(), took
 	}
 	for name, tt := range doneToSessions {
-		t.Run(name+", saying nothing of one that takes a moment", func(t *testing.T) {
+		t.Run(name+", saying nothing of the wait for one that takes a moment", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, dir, said, _ := quit(t, tt.keys, 100*time.Millisecond)
-				if tt.is(t, fake, dir); said != "" {
-					t.Errorf("stderr = %q, want nothing", said)
+				if tt.is(t, fake, dir); said != tt.told {
+					t.Errorf("stderr = %q, want %q", said, tt.told)
 				}
 			})
 		})
@@ -126,7 +127,7 @@ func TestOpen_SeesWhatItDoesToASessionThroughAsItsPickerIsQuit(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, dir, said, _ := quit(t, tt.keys, 4*time.Second)
 				tt.is(t, fake, dir)
-				if want := "Waiting for api work to be " + tt.done + "…\n"; said != want {
+				if want := "Waiting for api work to be " + tt.done + "…\n" + tt.told; said != want {
 					t.Errorf("stderr = %q, want %q", said, want)
 				}
 			})
@@ -204,8 +205,8 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 				a.pickers.landed = func() { next = time.Since(start) }
 				said := open(t)
 				tt.is(t, a.fake, a.dir)
-				if said != "" || a.began != 0 || a.rec.onlyRun(t).Session != "blog-c3d4" || len(a.pickers.opened) != 2 || next != attached {
-					t.Errorf("attached %q after %v, saying %q, the last of %d pickers up after %v; want blog at once, nothing said, and another picker as it is left", ranSessions(a.rec), a.began, said, len(a.pickers.opened), next)
+				if said != tt.told || a.began != 0 || a.rec.onlyRun(t).Session != "blog-c3d4" || len(a.pickers.opened) != 2 || next != attached {
+					t.Errorf("attached %q after %v, saying %q, the last of %d pickers up after %v; want blog at once, no wait told of, and another picker as it is left", ranSessions(a.rec), a.began, said, len(a.pickers.opened), next)
 				}
 			})
 		})
@@ -437,12 +438,12 @@ func TestOpen_TheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 		stageSlow(t, fake, 30*time.Second)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: func() { time.Sleep(time.Second) }})
 		opened, drawn := stageTypedPickers(t,
-			[]typing{{time.Second, "k"}, {time.Second, "y"}, {time.Second, "\r"}},
+			[]typing{{time.Second, "k"}, {time.Second, "\r"}},
 			[]typing{{10 * time.Second, "\x1b[A"}, {time.Second, "\r"}, {time.Minute, "q"}})
 
 		_, stderr, err := runRootCmd(t, "open")
 
-		if want := []time.Duration{0, 4 * time.Second}; err != nil || !slices.Equal(*opened, want) {
+		if want := []time.Duration{0, 3 * time.Second}; err != nil || !slices.Equal(*opened, want) {
 			t.Errorf("open = %v, its pickers up after %v, want %v", err, *opened, want)
 		}
 		if ran := ranSessions(rec); !slices.Equal(ran, []string{"blog-c3d4"}) || !strings.Contains(drawn(), "api work is being killed.") {
@@ -463,11 +464,11 @@ func TestOpen_TheNextPickerSaysWhyAnActFailsWithItUp(t *testing.T) {
 		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
 		rec.answer(outcome(attachkeys.Detach))
 		opened, drawn := stageTypedPickers(t,
-			[]typing{{time.Second, "k"}, {time.Second, "y"}, {time.Second, "\r"}},
+			[]typing{{time.Second, "k"}, {time.Second, "\r"}},
 			[]typing{{time.Minute, "q"}})
 		var before, after string
-		time.AfterFunc(31*time.Second, func() { before = drawn() }) // The kill was asked for 2 s in.
-		time.AfterFunc(33*time.Second, func() { after = drawn() })
+		time.AfterFunc(30*time.Second, func() { before = drawn() }) // The kill was asked for 1 s in.
+		time.AfterFunc(32*time.Second, func() { after = drawn() })
 
 		_, stderr, err := runRootCmd(t, "open")
 
@@ -495,7 +496,9 @@ func TestOpen_TellsEachFailureOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, dir, rec := stageSnoozable(t)
-				blog, _ := fake.Held("blog-c3d4")
+				blog := backend.Session{Name: "blog-c3d4", Dir: "/work/blog", Created: joinCreated, PID: 4343}
+				fake.Remove(blog.Name)
+				fake.Add(blog)
 				saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "api work", CreatedAt: joinCreated, PID: 4242}, sessionindex.Entry{Name: "blog-c3d4", Label: tt.blog, CreatedAt: blog.Created, PID: blog.PID})
 				rec.answer(outcome(attachkeys.Detach))
 				fake.Fail(backendtest.OpKill, backend.ErrTimeout)
@@ -524,7 +527,7 @@ func TestOpen_SeesWhatItDoesThroughAsItsWindowCloses(t *testing.T) {
 		t.Helper()
 		fake, dir, _ = stageSnoozable(t)
 		stageSlow(t, fake, takes)
-		stageTypedPickers(t, []typing{{time.Second, "k"}, {time.Second, "y"}})
+		stageTypedPickers(t, []typing{{time.Second, "k"}})
 		withFuncSeam(t, &catchHangups, func(c chan<- os.Signal) (stop func()) {
 			go func() {
 				time.Sleep(2500 * time.Millisecond)
@@ -558,8 +561,8 @@ func TestOpen_SeesWhatItDoesThroughAsItsWindowCloses(t *testing.T) {
 			fake, dir, _ := stage(t, 3*time.Second)
 			took := open(t)
 			assertKilled(t, fake, dir)
-			if took != 5*time.Second {
-				t.Errorf("Portal went after %v, want as the kill ends, after 5s", took)
+			if took != 4*time.Second {
+				t.Errorf("Portal went after %v, want as the kill ends, after 4s", took)
 			}
 			outlast()
 		})

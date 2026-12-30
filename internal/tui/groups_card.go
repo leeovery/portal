@@ -119,7 +119,7 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	switch item := m.highlighted(); {
 	case m.alone.on:
 		m.groups.list.at = groupKey(m.alone.name)
-	case item != nil && idOf(item).kind != lineState:
+	case idOf(item).kind == lineSession, idOf(item).kind == lineGroup:
 		m.groups.list.at = groupKey(groupOf(item))
 	}
 	m.openCard(modalGroups)

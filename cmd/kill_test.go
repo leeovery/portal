@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
 )
 
 // stageKill stages fake as the backend in a state directory of the test's own
@@ -388,7 +389,7 @@ func TestPickerKiller(t *testing.T) {
 		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"}, backend.Session{Name: "web-Qm3pLz"})
 		dir := stageKill(t, fake, "api-x7Kd9a", "web-Qm3pLz")
 
-		if err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a", false); err != nil {
+		if err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession(tui.Session{Name: "api-x7Kd9a"}, false); err != nil {
 			t.Fatalf("KillSession: %v", err)
 		}
 
@@ -408,7 +409,7 @@ func TestPickerKiller(t *testing.T) {
 		fake.StopAnswering("wedged-Lp4s")
 		dir := stageKill(t, fake, "wedged-Lp4s")
 
-		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("wedged-Lp4s", false)
+		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession(tui.Session{Name: "wedged-Lp4s"}, false)
 
 		want := "session wedged-Lp4s · work is not answering; the kill may still land"
 		if err == nil || err.Error() != want {
@@ -425,7 +426,7 @@ func TestPickerKiller(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a", false)
+		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
 
 		if err == nil || !strings.HasPrefix(err.Error(), "killed api-x7Kd9a · work, but could not remove it") {
 			t.Errorf("error = %v, want it to name api-x7Kd9a · work", err)
@@ -472,7 +473,7 @@ func TestPickerKiller_LeavesASessionWokenSinceItWasAskedOf(t *testing.T) {
 				}
 			})
 
-			err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(name, true)
+			err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(tui.Session{Name: name, Asleep: true}, false)
 
 			if err == nil || err.Error() != tt.want {
 				t.Errorf("error = %v, want %q", err, tt.want)
@@ -488,7 +489,7 @@ func TestPickerKiller_LeavesASessionWokenSinceItWasAskedOf(t *testing.T) {
 		fake := backendtest.New()
 		dir := stageKill(t, fake, name)
 		hold := stageBootstrapHold(t, name, nil)
-		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(name, true); err != nil || hold.taken != 1 || hold.keptAtRelease {
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(tui.Session{Name: name, Asleep: true}, false); err != nil || hold.taken != 1 || hold.keptAtRelease {
 			t.Errorf("KillSession = %v, hold = %+v; want it discarded under the lock", err, hold)
 		}
 		assertIndexed(t, dir, name, false)
@@ -498,7 +499,7 @@ func TestPickerKiller_LeavesASessionWokenSinceItWasAskedOf(t *testing.T) {
 		fake := backendtest.New()
 		dir := stageKill(t, fake, name)
 		stageBootstrapHold(t, name, func() { fake.Add(backend.Session{Name: name}) })
-		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(name, false); err != nil {
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession(tui.Session{Name: name}, false); err != nil {
 			t.Errorf("KillSession: %v", err)
 		}
 		if _, held := fake.Held(name); held {

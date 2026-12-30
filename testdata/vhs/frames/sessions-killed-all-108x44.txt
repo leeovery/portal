@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   all  by state  by group  most recent                     4 running · 1 asleep · 1 hidden
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ? checkout on small screens              orchard/shop                   asking                    1h
+    ← cut the start-up time                  personal/quill                 waiting                  35m
+    ⏾ dark mode                              harbour/web                    asleep                   12d
+    · pick the icons                         personal/loom                  idle                      4h
+    ⠋ shape the importer                     personal/tessera               working                   1m
+
+    1 group hidden: lumen
+
+    ▼ KILLED  3
+    ✕ duplicate invoices                     harbour/api                                         6d left
+    ✕ reading list                           personal/marlow                                     3d left
+    ✕ old exports                            personal/loom                                       3h left
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ fold · / filter · s switch view · n new · t theme · g groups                                    ? help

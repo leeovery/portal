@@ -3,6 +3,7 @@ package tui
 import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -15,8 +16,14 @@ func joinedPanel(compartments [][]string, border theme.Token, th theme.Theme, co
 	return lipgloss.JoinVertical(lipgloss.Left, rows...)
 }
 
-func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(killModalSpec(Session{Name: name}, fromInside, false), th, colourless)
+// endPromptContent is the prompt that ends s so, its agent at work.
+func endPromptContent(way endWay, s Session, th theme.Theme, colourless bool) string {
+	return renderDestructiveConfirm(endPrompt{way: way, session: s, work: agents.AtWork}.spec(120, th, colourless), th, colourless)
+}
+
+// drawnEndPrompt is that over a page width cells wide, without colour.
+func drawnEndPrompt(way endWay, s Session, width int, th theme.Theme) string {
+	return placeConfirmation(endPrompt{way: way, session: s, work: agents.AtWork}.spec(width, th, true), width, 40, th, true)
 }
 
 func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {

@@ -36,9 +36,9 @@ import (
 //     closes. Enter in a pick opens those marked, whatever is highlighted, and rested or
 //     not, and z and k on the list act on those too, but for any the key is no use on.
 //     Of one marked they ask, or don't, as of one highlighted outside a pick, and of
-//     more they always ask. Esc there goes back to the pick as it was, and y ends it.
-//     One snoozed unasked ends it too, and the keys rest from then: another z was for
-//     that one, not for what is highlighted.
+//     more z always asks, and k where any of them is at work, or may be. Esc there goes
+//     back to the pick as it was, and y ends it. Those ended unasked end it too, and the
+//     keys rest from then: another z or k was for them, not for what is highlighted.
 //     Space is one that rests, to close the preview beside the list too. They rest too as
 //     the first list is drawn of a picker that opens on the session just left, whose
 //     highlight the picker put there, unless it opens on a prompt that names it.
@@ -62,7 +62,7 @@ import (
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
-//     there is none. A snooze or a kill steps so too, down to the next session, past
+//     there is none. A snooze or a kill steps so too, down to the next session (24), past
 //     any on its way out already, whatever asked for that, and never round, but only from
 //     the session it is of: with the highlight moved off it already, it stays, as it does
 //     on a session snoozed from inside it. Where several go at once, with none left below,
@@ -94,12 +94,11 @@ import (
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
-//     session, nor the snooze prompt, of one session or of several, which not every snooze
-//     asks. Nor do the themes, come up as the picker opens with none saved for the mode
-//     the terminal is in. Nor does a kill prompt drawn again: y on one that called a
-//     session asleep kills nothing where that runs since, and has it ask again, of things
-//     as they are, saying which woke. Only time ends that. It is no rest: it neither begins nor ends
-//     one, and a tap is no key.
+//     session, nor the prompt of a snooze or a kill, of one session or of several, which
+//     not every one of them asks. The prompt that deletes a killed session does, since
+//     every such k asks. Nor do the themes, come up as the picker opens with none saved for
+//     the mode the terminal is in. Only time ends that. It is no rest: it neither begins
+//     nor ends one, and a tap is no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
@@ -153,7 +152,7 @@ import (
 //     header doesn't name the order as the finger lifts. Tab steps to the next order as s
 //     does, and Shift+Tab to the one before, as a tap on it would. With a filter applied
 //     none of the three does anything.
-//  21. A heading, of a group or of a state, is a line as any other
+//  21. A heading, of a group, of a state or of those killed, is a line as any other
 //     is: the highlight goes to it, stays with it and is judged by it. Enter on it, but
 //     in a pick, Space or a tap folds away the sessions under it, or opens it, and leaves
 //     the highlight on it. That gives the user another list, by 3. Nothing else folds one
@@ -170,6 +169,15 @@ import (
 //     they go to. No key there does anything to the list under it, though that shows, nor
 //     does a tap on what shows beside the card. They come up by themselves only before
 //     the user has done anything, so over a list nobody has seen.
+//  24. A killed session is no session but under the heading of those, the last there is in
+//     every order, which every picker opens on shut. A session killed has gone for good by
+//     22, whoever killed it: what the user meant for it does nothing to what is kept of
+//     it, on a line of its own, and one brought back has gone from that. The highlight goes
+//     to no line of theirs from any other but by the user's own arrow or tap, or once there
+//     is no other. On one of them it steps, and stays, among them alone, as 7 and 22 have
+//     it, and as Enter opens it and k asks to delete it. No other key for a session does
+//     anything there, nor is it marked by a tap, which only puts the highlight on it. What
+//     is found, and a group alone, have none of them.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
@@ -279,12 +287,12 @@ func (f frame) after(from lineID, by move, off leaving) (lineID, bool) {
 		return stops[(at+1)%n], true
 	case onward:
 		for _, id := range stops[at+1:] {
-			if id.kind == lineSession && !slices.Contains(off.going, id.key) {
+			if id.kind == from.kind && !slices.Contains(off.going, id.key) {
 				return id, true
 			}
 		}
 		for i := at - 1; i >= 0 && off.back; i-- {
-			if id := stops[i]; id.kind == lineSession && !slices.Contains(off.going, id.key) {
+			if id := stops[i]; id.kind == from.kind && !slices.Contains(off.going, id.key) {
 				return id, true
 			}
 		}
@@ -292,7 +300,7 @@ func (f frame) after(from lineID, by move, off leaving) (lineID, bool) {
 	case sessionAbove, sessionBelow:
 		way := map[move]int{sessionAbove: n - 1, sessionBelow: 1}[by]
 		for i := 1; i <= n; i++ {
-			if id := stops[(at+way*i)%n]; id.kind == lineSession {
+			if id := stops[(at+way*i)%n]; id.kind.session() {
 				return id, true
 			}
 		}
@@ -555,7 +563,7 @@ func (h *hand) stepOff(is frame, from lineID, by move, off leaving) lineID {
 		from = is.cursor
 	}
 	to := h.stepTo(is, from, by, off)
-	if (by == sessionAbove || by == sessionBelow) && to.kind != lineSession {
+	if (by == sessionAbove || by == sessionBelow) && !to.kind.session() {
 		to = is.high
 	}
 	h.kept = h.resting()

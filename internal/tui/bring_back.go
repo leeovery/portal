@@ -7,30 +7,29 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// SessionRestorer brings the asleep session s back, making it again under its
+// SessionRestorer brings the session s back, asleep or killed, making it again under its
 // name. A session found running already is no failure. Its error is the user's
 // to read.
 type SessionRestorer interface {
 	BringBack(s Session) error
 }
 
-// WithSessionRestorer has the picker bring an asleep session back through r as
-// it is opened. Without it, an asleep session opens as a running one does.
+// WithSessionRestorer has the picker bring a session back through r as it is opened,
+// asleep or killed. Without it, such a session opens as a running one does.
 func WithSessionRestorer(r SessionRestorer) Option {
 	return func(m *Model) {
 		m.sessionRestorer = r
 	}
 }
 
-// broughtBackMsg is the end of bringing back the asleep session name, which an
-// open asked for.
+// broughtBackMsg is the end of bringing back the session name, which an open asked for.
 type broughtBackMsg struct {
 	gen  uint64
 	name string
 	err  error
 }
 
-// bringBack makes the asleep session s again, off the update loop, which a
+// bringBack makes the session s again, off the update loop, which a
 // restore under way elsewhere would hold.
 func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
 	restorer := m.sessionRestorer
@@ -67,6 +66,7 @@ func (m Model) rowOf(name string) Session {
 // calledOnRow is what its row calls the session name, or its name once it has none.
 func (m Model) calledOnRow(name string) string { return cmp.Or(m.rowOf(name).DisplayName(), name) }
 
-func (m Model) asleep(s Session) bool {
-	return s.Asleep && m.sessionRestorer != nil
+// bringsBack is whether opening s is bringing it back first.
+func (m Model) bringsBack(s Session) bool {
+	return s.notRunning() && m.sessionRestorer != nil
 }

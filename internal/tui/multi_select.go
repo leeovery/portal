@@ -7,25 +7,24 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// pruneSelectionToLiveSessions unmarks each session no longer listed.
+// pruneSelectionToLiveSessions unmarks each session no longer listed, or killed.
 func (m *Model) pruneSelectionToLiveSessions() {
 	if len(m.selectedSessions) == 0 {
 		return
 	}
-	live := make(map[string]struct{}, len(m.sessions))
-	for i := range m.sessions {
-		live[m.sessions[i].Name] = struct{}{}
-	}
 	for name := range m.selectedSessions {
-		if _, ok := live[name]; !ok {
+		if _, listed := m.sessionNamed(name); !listed {
 			delete(m.selectedSessions, name)
 		}
 	}
 }
 
 // Entry or a toggle on a header row (or an empty list) marks nothing rather than
-// being special-cased.
+// being special-cased. A killed session can't be picked, nor a pick begun on one.
 func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
+	if s, on := m.chosenSession(); on && !s.Session.takes(pickKey) {
+		return m, nil
+	}
 	if !m.multiSelectMode {
 		m.multiSelectMode = true
 		m.selectedSessions = map[string]struct{}{}

@@ -34,7 +34,7 @@ var markMeanings = []struct {
 	{[]sessionState{stateWorking}, "Working"},
 	{[]sessionState{stateIdle}, "Idle"},
 	{[]sessionState{stateRunning, stateShell}, "Running a program, or at its prompt"},
-	{[]sessionState{stateAsleep}, "Asleep: opening it brings it back"},
+	{[]sessionState{stateAsleep, stateKilled}, "Asleep, or killed: opening it brings it back"},
 	{[]sessionState{stateNotAnswering}, "Not answering"},
 }
 

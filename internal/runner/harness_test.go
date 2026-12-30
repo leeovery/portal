@@ -36,12 +36,13 @@ const shortGrace = 500 * time.Millisecond
 // the runner writes in its place when zmx could not.
 const terminalReset = "\x1bc\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
 
-// Portal's keys as the fake scanner knows them: Alt+D, Alt+Shift+D, Alt+Q,
-// Alt+Z and Alt+Shift+Z in their legacy escape forms.
+// Portal's keys as the fake scanner knows them: Alt+D, Alt+Q and Alt+Z, and each with
+// Shift, in their legacy escape forms.
 const (
 	keyDetach        = "\x1bd"
 	keyDetachToShell = "\x1bD"
 	keyKill          = "\x1bq"
+	keyKillToShell   = "\x1bQ"
 	keySnooze        = "\x1bz"
 	keySnoozeToShell = "\x1bZ"
 )
@@ -51,6 +52,7 @@ var keys = scanner{
 	keyDetach:        attachkeys.Detach,
 	keyDetachToShell: attachkeys.DetachToShell,
 	keyKill:          attachkeys.Kill,
+	keyKillToShell:   attachkeys.KillToShell,
 	keySnooze:        attachkeys.Snooze,
 	keySnoozeToShell: attachkeys.SnoozeToShell,
 }

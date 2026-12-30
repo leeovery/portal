@@ -18,7 +18,7 @@
                           │  /            Filter sessions                                    │
                           │  z            Snooze session                                     │
                           │  r            Rename session                                     │
-                          │  k            Kill session                                       │
+                          │  k            Kill session, or delete one killed                 │
                           │  e            Set project name, aliases, group                   │
                           │  m            Multi-select mode                                  │
                           │  t            Pick themes for dark and light, or keep one fixed  │
@@ -31,7 +31,7 @@
                           │  ⠋            Working                                            │
                           │  ·            Idle                                               │
                           │  ›/$          Running a program, or at its prompt                │
-                          │  ⏾            Asleep: opening it brings it back                  │
+                          │  ⏾/✕          Asleep, or killed: opening it brings it back       │
                           │  !            Not answering                                      │
                           ╰──────────────────────────────────────────────────────────────────╯
 

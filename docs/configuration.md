@@ -112,13 +112,14 @@ See [Privacy](#privacy) for what the saved state can hold.
 
 ## Rebinding the attach keys
 
-Set `keys` in `config.json` to rebind the keys Portal watches while you're attached. The actions are `detach`, `detach_to_shell`, `kill`, `snooze` and `snooze_to_shell`, and [Keys in a session](sessions.md#keys-in-a-session) has their default keys. Each takes one key or a list. An empty list turns an action off, and one you leave out keeps its default:
+Set `keys` in `config.json` to rebind the keys Portal watches while you're attached. The actions are `detach`, `detach_to_shell`, `kill`, `kill_to_shell`, `snooze` and `snooze_to_shell`, and [Keys in a session](sessions.md#keys-in-a-session) has their default keys. Each takes one key or a list. An empty list turns an action off, and one you leave out keeps its default:
 
 ```json
 "keys": {
   "detach": ["alt+d", "ctrl+o"],
   "detach_to_shell": "alt+shift+d",
   "kill": [],
+  "kill_to_shell": [],
   "snooze": "alt+s",
   "snooze_to_shell": "alt+shift+s"
 }

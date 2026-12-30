@@ -44,7 +44,7 @@ const notAProject = "%s isn't a saved project, so there is nothing to edit"
 // handleEditSessionProjectKey edits the project of the session the cursor is
 // on.
 func (m Model) handleEditSessionProjectKey() (tea.Model, tea.Cmd) {
-	si, ok := m.chosenSession()
+	si, ok := m.chosenFor(editKey)
 	if !ok || m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}

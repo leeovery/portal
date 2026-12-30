@@ -122,7 +122,7 @@ func TestTheHighlightGoesWithASessionSnoozedFromInside(t *testing.T) {
 				snoozer.working = []string{leftName}
 			}
 			m := Build(Deps{
-				Left: leftName, SnoozeAsk: SnoozeAsk{Session: leftName}, Snoozer: snoozer, Restorer: &restorerStub{},
+				Left: leftName, SessionAsk: SessionAsk{Session: leftName}, Snoozer: snoozer, Restorer: &restorerStub{},
 				Lister: &rowActionLister{sessions: asleep}, ProjectStore: stubProjectStore{}, InitialMode: prefs.ModeByState,
 			})
 			next, cmd := listed(t, resizedTo(t, m, 120, 40), snoozeRows).Update(ProjectsLoadedMsg{})

@@ -26,8 +26,8 @@ var attachLogger = log.For("attach")
 // attachConnector attaches the terminal to a session through the attach
 // runner, listed in the runner registry while it is attached, taking the
 // session from every other terminal first. Each time the attach ends asking
-// for the picker, it opens the plain picker with the highlight on the session, on its kill
-// prompt when the kill key asked, snoozing it when the snooze key did, or on the
+// for the picker, it opens the plain picker with the highlight on the session, killing it
+// when a kill key asked, snoozing it when a snooze key did, or on the
 // signpost saying where it went, and attaches its pick; each time
 // a switch ends it, it attaches the session switched to; until the picker is
 // quit or an attach ends any other way. Inside a session it switches instead:
@@ -118,43 +118,45 @@ func (c attachConnector) attachOrPicker(name string, listing runnerListing) (att
 
 // next is the session to attach after the attach of name ended with out
 // other than by a switch: the picker's pick, the picker opening with the
-// highlight on name, on its kill prompt when the kill key asked, snoozing it when
-// a snooze key did, and on name's signpost when it left this terminal. It is
-// empty when Portal exits instead, with the error to exit with: as after the
-// snooze key that goes to the shell, unless the picker has to ask first. The runner
-// is unlisted meanwhile.
+// highlight on name, killing or snoozing it when a key asked to, and on name's
+// signpost when it left this terminal. It is empty when Portal exits instead, with
+// the error to exit with: as after the keys that end a session and go to the shell,
+// unless the picker has to ask first. The runner is unlisted meanwhile.
 func (c attachConnector) next(name string, out attachEnd, listing runnerListing) (string, error) {
 	listing.Close()
 	if !out.Picker() {
 		return "", exitStatus(out.ExitCode)
 	}
-	toShell := out.Action == attachkeys.SnoozeToShell
-	if toShell && out.AsksSnooze() && c.snoozesUnasked(name) {
+	ask := sessionAsk(name, out.Outcome)
+	if ask.ToShell && c.endsUnasked(ask) {
 		return "", nil
 	}
-	landing := pickerLanding{left: name, failed: out.Err}
-	if out.AsksKill() {
-		landing.kill = name
-	}
-	if out.AsksSnooze() {
-		landing.snooze = tui.SnoozeAsk{Session: name, ToShell: toShell}
-	}
-	landing.signpost = out.lost
-	return reopenPickerFunc(c.cmd, c.backend, landing)
+	return reopenPickerFunc(c.cmd, c.backend, pickerLanding{left: name, failed: out.Err, ask: ask, signpost: out.lost})
 }
 
-// snoozesUnasked snoozes name with no picker up, for Portal to see through as it
-// goes, and reports whether that left the picker nothing to ask: one gone already
-// needs no snooze, and one that isn't answering is asked about.
-func (c attachConnector) snoozesUnasked(name string) bool {
-	s, live, err := pickerLister{ctx: c.cmd.Context(), b: c.backend}.ReadSession(name)
+// sessionAsk is what a key that ended the attach of name with out asks of it, nothing
+// where none did, or the runner refused it.
+func sessionAsk(name string, out runner.Outcome) tui.SessionAsk {
+	if !out.AsksKill() && !out.AsksSnooze() {
+		return tui.SessionAsk{}
+	}
+	toShell := out.Action == attachkeys.SnoozeToShell || out.Action == attachkeys.KillToShell
+	return tui.SessionAsk{Session: name, Kill: out.AsksKill(), ToShell: toShell}
+}
+
+// endsUnasked snoozes or kills the session ask names with no picker up, for Portal to
+// see through as it goes, and reports whether that left the picker nothing to ask: one
+// gone already needs neither, and one that isn't answering is asked about.
+func (c attachConnector) endsUnasked(ask tui.SessionAsk) bool {
+	ctx := c.cmd.Context()
+	s, live, err := pickerLister{ctx: ctx, b: c.backend}.ReadSession(ask.Session)
 	if err != nil || !live {
 		return err == nil
 	}
 	untold := untoldFailuresOf(c.cmd)
-	untold.listen() // Its window closing would end the snooze halfway.
+	untold.listen() // Its window closing would end that halfway.
 	var begun bool
-	untold.rest, begun = untold.rest.Snooze(pickerSnoozer{ctx: c.cmd.Context(), b: c.backend}, s)
+	untold.rest, begun = untold.rest.End(ask, s, pickerSnoozer{ctx: ctx, b: c.backend}, askedKiller(ctx, c.backend))
 	return begun
 }
 

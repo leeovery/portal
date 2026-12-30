@@ -5,44 +5,38 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/theme"
 )
 
 // In a pick the snooze's key and the kill's act on every session picked, wherever the
 // highlight is: on one as outside a pick, and on more once one prompt for them all has
-// been answered.
+// been answered, which a snooze always asks and a kill only where one of them is at work.
 
-// several is what that prompt asks: key's act on each of sessions, whose names are
-// scrolled down by top.
+// several is what that prompt asks: to end each of sessions so, their names scrolled down
+// by top.
 type several struct {
-	key      string
+	way      endWay
 	sessions []severalOf
 	top      int
 }
 
-// severalOf is a session the prompt lists, and what a snooze of it would cut short, as
-// told of when it was asked. woken is that the prompt called it asleep before.
+// severalOf is a session the prompt lists, and what ending it would cut short, as told of
+// when it was asked.
 type severalOf struct {
 	Session
-	work  agents.Work
-	woken bool
+	work agents.Work
 }
 
 const (
-	severalKeyConfirm   = "y"
 	severalScrollKey    = "↑↓"
 	severalLabelScroll  = "scroll"
 	severalWorking      = "its agent is working"
 	severalUntold       = "can't tell"
 	severalAsleep       = "asleep"
-	snoozeSeveralEnds   = "Snoozing ends what's running in them."
+	severalEnds         = " ends what's running in them."
 	snoozeSeveralAtRest = "Open any of them to bring it back."
 	snoozeOneAtRest     = "Open it to bring it back."
-	killSeveral         = "Ends the sessions. Can't be undone."
-	killSeveralAsleep   = "Deletes the sessions. Can't be undone."
-	killSeveralMixed    = "Ends the sessions, and deletes those asleep. Can't be undone."
 )
 
 func sessionsCounted(n int) string {
@@ -63,8 +57,9 @@ func (m Model) pickedSessions() []Session {
 	return picked
 }
 
+// sessionNamed is the session called name, running or asleep.
 func (m Model) sessionNamed(name string) (Session, bool) {
-	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
+	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name && !s.killed() })
 	if i < 0 {
 		return Session{}, false
 	}
@@ -72,9 +67,9 @@ func (m Model) sessionNamed(name string) (Session, bool) {
 }
 
 // worksOn reports whether key, one for a session, is of any use on s: none on one on its
-// way out by an act that leaves it none, nor a snooze's on one asleep.
+// way out by an act that leaves it none.
 func (m Model) worksOn(key string, s Session) bool {
-	return m.ending(s.Name, key) == nil && (key != snoozeKey || !s.Asleep)
+	return m.ending(s.Name, key) == nil && s.takes(key)
 }
 
 // worksOnPicked is how many of the sessions picked key would act on now. Enter opens every
@@ -93,75 +88,53 @@ func (m Model) worksOnPicked(key string) int {
 	return useful
 }
 
-// actOnPicked does what key does to the sessions picked. A burst still to begin is
-// dropped, or its windows would open behind the prompt.
-func (m Model) actOnPicked(key string) (Model, tea.Cmd) {
+// actOnPicked ends the sessions picked so. A burst still to begin is dropped, or its
+// windows would open behind the prompt. Once that ends the pick unasked the keys rest: a
+// second press was for those picked too, not for the one highlighted.
+func (m Model) actOnPicked(way endWay) (Model, tea.Cmd) {
 	m.pendingBurstEnter = false
 	picked := m.pickedSessions()
-	switch {
-	case len(picked) == 0, key == snoozeKey && m.sessionSnoozer == nil:
+	if len(picked) == 0 || !m.endersFor(SessionAsk{}).can(way) {
 		return m, nil
-	case len(picked) == 1 && key == snoozeKey:
-		m, cmd := m.askSnooze(picked[0], SnoozeAsk{})
-		if !m.multiSelectMode {
-			m.restKeys() // A second z was for the one picked too, not for the one highlighted.
-		}
-		return m, cmd
-	case len(picked) == 1:
-		return m.askKill(picked[0])
 	}
-	return m.askSeveral(key, picked)
-}
-
-// askSeveral asks before key's act on each of picked that it is of use on.
-func (m Model) askSeveral(key string, picked []Session) (Model, tea.Cmd) {
-	left := slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.worksOn(key, s) })
-	if len(left) == 0 {
-		return m.sayNoneLeft(key)
+	var cmd tea.Cmd
+	if len(picked) == 1 {
+		m, cmd = m.askEnd(way, picked[0], SessionAsk{})
+	} else {
+		m, cmd = m.askSeveral(way, picked)
 	}
-	asked := several{key: key, sessions: make([]severalOf, len(left))}
-	for i, s := range left {
-		asked.sessions[i].Session = s
+	if !m.multiSelectMode {
+		m.restKeys()
 	}
-	m.modal = modalKillSeveral
-	if key == snoozeKey {
-		m.modal = modalSnoozeSeveral
-		for i, work := range m.sessionSnoozer.Work(left...) {
-			asked.sessions[i].work = work
-		}
-	}
-	m.several = asked
-	return m, nil
-}
-
-// askSeveralAgain asks the kill prompt's question of its sessions as they are now, saying
-// which have woken since it was first asked, with its names scrolled as they were.
-func (m Model) askSeveralAgain() (Model, tea.Cmd) {
-	was := m.several
-	var now []Session
-	woken := map[string]bool{}
-	for _, of := range was.sessions {
-		if s, listed := m.sessionNamed(of.Name); listed {
-			now = append(now, s)
-			woken[s.Name] = !s.Asleep && (of.Asleep || of.woken)
-		}
-	}
-	m, cmd := m.askSeveral(was.key, now)
-	for i, of := range m.several.sessions {
-		m.several.sessions[i].woken = woken[of.Name]
-	}
-	m.several.top = was.top
-	m.scrollSeveral(0)
-	m.deafen()
 	return m, cmd
 }
 
-func (m Model) sayNoneLeft(key string) (Model, tea.Cmd) {
-	does := killLabelConfirm
-	if key == snoozeKey {
-		does = snoozeLabel
+// askSeveral ends so each of picked that it is of use on, asking first but for a kill that
+// cuts nothing short.
+func (m Model) askSeveral(way endWay, picked []Session) (Model, tea.Cmd) {
+	key := way.words().key
+	left := slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.worksOn(key, s) })
+	if len(left) == 0 {
+		return m.sayNoneLeft(way)
 	}
-	cmd := m.setDoneFlash(notice{text: "Nothing picked is left to " + does + "."})
+	asked := several{way: way, sessions: make([]severalOf, len(left))}
+	for i, work := range m.endersFor(SessionAsk{}).workOf(left...) {
+		asked.sessions[i] = severalOf{left[i], work}
+	}
+	if way == killing && !asked.cutsShort() {
+		return m.actOnSeveral(asked)
+	}
+	m.modal, m.several = way.words().several, asked
+	return m, nil
+}
+
+// cutsShort is whether ending any of them would cut work short, or may.
+func (a several) cutsShort() bool {
+	return slices.ContainsFunc(a.sessions, func(of severalOf) bool { return of.work != agents.NotAtWork })
+}
+
+func (m Model) sayNoneLeft(way endWay) (Model, tea.Cmd) {
+	cmd := m.setDoneFlash(notice{text: "Nothing picked is left to " + way.words().does + "."})
 	return m, cmd
 }
 
@@ -170,11 +143,8 @@ func (m Model) updateSeveral(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	woken := func(of severalOf) bool { return m.wokenSince(of.Session) }
 	switch {
-	case isRuneKey(pressed, severalKeyConfirm) && m.several.key == killKey && slices.ContainsFunc(m.several.sessions, woken):
-		return m.askSeveralAgain()
-	case isRuneKey(pressed, severalKeyConfirm):
+	case isRuneKey(pressed, endKeyConfirm):
 		asked := m.several
 		return m.closeSeveral().actOnSeveral(asked)
 	case keyIsCode(pressed, tea.KeyEscape):
@@ -193,28 +163,20 @@ func (m Model) closeSeveral() Model {
 }
 
 // actOnSeveral does what was asked to each session asked of that it is still of use on:
-// any may have gone, or changed, while the prompt was up. A snooze of one is told that
-// the user was asked of what it cuts short only where the prompt said it cuts any.
+// any may have gone, or changed, while the prompt was up. Each is ended as the user saw
+// it, and as asked about only where the prompt said that cuts anything short.
 func (m Model) actOnSeveral(asked several) (Model, tea.Cmd) {
+	through, key := m.endersFor(SessionAsk{}), asked.way.words().key
 	var acts []*sessionAct
 	for _, of := range asked.sessions {
-		s, listed := m.sessionNamed(of.Name)
-		switch {
-		case !listed || !m.worksOn(asked.key, s):
-		case asked.key == snoozeKey:
-			acts = append(acts, snoozeOf(m.sessionSnoozer, of.Session, of.work != agents.NotAtWork))
-		default:
-			acts = append(acts, killOf(m.sessionKiller, of.Session))
+		if s, listed := m.sessionNamed(of.Name); listed && m.worksOn(key, s) {
+			acts = append(acts, through.act(asked.way, of.Session, of.work != agents.NotAtWork))
 		}
 	}
 	if len(acts) == 0 {
-		return m.exitMultiSelect().sayNoneLeft(asked.key)
+		return m.exitMultiSelect().sayNoneLeft(asked.way)
 	}
-	all := actedTogether{acts: acts}
-	if asked.key == snoozeKey { // A session killed says so by going, as one alone does.
-		all.said = func(done int) notice { return notice{text: "Snoozed " + sessionsCounted(done) + "."} }
-	}
-	return m.actOnAll(all)
+	return m.actOnAll(actedTogether{acts: acts, said: asked.way.severalNotice})
 }
 
 func (m *Model) scrollSeveral(by int) {
@@ -244,27 +206,20 @@ func (m Model) viewSeveral() string {
 
 // spec is the prompt in a region width cells wide, drawn as the one of one session.
 func (a several) spec(width int, th theme.Theme, colourless bool) destructiveConfirmSpec {
-	count := sessionsCounted(len(a.sessions))
-	spec := destructiveConfirmSpec{confirmKey: severalKeyConfirm, consequence: a.costs(width), changed: a.woke(width)}
-	if a.key == snoozeKey {
-		spec.header = modalTitleIn(th.AccentAttention, snoozeTitleGlyph, "Snooze "+count+"?", th, colourless)
-		spec.harmless, spec.confirmLabel = true, snoozeLabel
-	} else {
-		spec.title, spec.confirmLabel = "Kill "+count+"?", killLabelConfirm
-	}
+	spec := destructiveConfirmSpec{consequence: a.costs(width)}
 	for _, of := range a.sessions {
-		spec.listed = append(spec.listed, listedName{name: of.DisplayName(), beside: a.beside(of)})
+		spec.listed = append(spec.listed, listedName{name: of.DisplayName(), beside: of.said()})
 	}
-	return spec
+	return a.way.titled(sessionsCounted(len(a.sessions)), spec, th, colourless)
 }
 
-// beside is what is said beside of's name: what a snooze would cut short of it, or of one
-// to be killed that it is asleep.
-func (a several) beside(of severalOf) string {
+// said is what is said beside of's name: what ending it would cut short, or that it is
+// asleep.
+func (of severalOf) said() string {
 	switch work := of.work; {
-	case a.key == killKey && of.Asleep:
+	case of.Asleep:
 		return severalAsleep
-	case a.key == killKey, work == agents.NotAtWork:
+	case work == agents.NotAtWork:
 		return ""
 	case work == agents.AtWork:
 		return severalWorking
@@ -275,62 +230,17 @@ func (a several) beside(of severalOf) string {
 	}
 }
 
-// woke says which of them have woken since the prompt called them asleep, empty for none,
-// by name only where that leaves it on one row.
-func (a several) woke(width int) string {
-	var name string
-	n := 0
-	for _, of := range a.sessions {
-		if of.woken {
-			name, n = of.DisplayName(), n+1
-		}
-	}
-	named := name + " has woken up."
-	switch {
-	case n == 0:
-		return ""
-	case len(a.sessions) == 1:
-		return killOneWoken
-	case n > 1:
-		return fmt.Sprintf("%d of them have woken up.", n)
-	case ansi.StringWidth(named) > promptRoom(destructiveBodyWidth, width):
-		return "One of them has woken up."
-	}
-	return named
-}
-
 // costs is the one sentence on what the act costs them all, in a region width cells wide:
 // of one alone, its own prompt's.
 func (a several) costs(width int) string {
-	if len(a.sessions) == 1 {
-		return a.costsOne(a.sessions[0], width)
-	}
-	asleep, cuts := 0, false
-	for _, of := range a.sessions {
-		if of.Asleep {
-			asleep++
-		}
-		cuts = cuts || of.work != agents.NotAtWork
-	}
+	one := len(a.sessions) == 1
 	switch {
-	case a.key == snoozeKey && cuts:
-		return snoozeSeveralEnds
-	case a.key == snoozeKey:
-		return snoozeSeveralAtRest
-	case asleep == 0:
-		return killSeveral
-	case asleep == len(a.sessions):
-		return killSeveralAsleep
-	}
-	return killSeveralMixed
-}
-
-func (a several) costsOne(of severalOf, width int) string {
-	switch {
-	case a.key == killKey:
-		return killCosts(of.Session)
-	case of.work == agents.NotAtWork:
+	case one && a.cutsShort():
+		return a.way.costs(a.sessions[0].work, promptRoom(destructiveBodyWidth, width))
+	case one:
 		return snoozeOneAtRest
+	case a.cutsShort():
+		return a.way.words().ends + severalEnds
 	}
-	return snoozeCosts(of.work, promptRoom(destructiveBodyWidth, width))
+	return snoozeSeveralAtRest
 }

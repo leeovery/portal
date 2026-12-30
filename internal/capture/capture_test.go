@@ -20,10 +20,13 @@ func TestFakeSeamsAreInert(t *testing.T) {
 	}
 	d := fx.Deps(darkBuiltinTheme(t))
 
-	if err := d.Killer.KillSession("anything", false); err != nil {
+	if err := d.Killer.KillSession(tui.Session{Name: "anything"}, false); err != nil {
 		t.Errorf("Killer.KillSession returned %v, want nil (no-op)", err)
 	}
-	if err := d.AskedKiller.KillSession("anything", false); err != nil {
+	if err := d.Killer.DeleteKilled(tui.Session{Name: "anything"}); err != nil {
+		t.Errorf("Killer.DeleteKilled returned %v, want nil (no-op)", err)
+	}
+	if err := d.AskedKiller.KillSession(tui.Session{Name: "anything"}, false); err != nil {
 		t.Errorf("AskedKiller.KillSession returned %v, want nil (no-op)", err)
 	}
 	if err := d.Labeller.SetLabel("a", "b"); err != nil {

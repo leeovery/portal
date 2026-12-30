@@ -6,6 +6,9 @@ type lineKind int
 const (
 	lineBlank lineKind = iota
 	lineSession
+	// lineKilled is the heading of those killed, and lineKilledSession one of them.
+	lineKilled
+	lineKilledSession
 	// lineGroup is a group's heading, and lineState a state's.
 	lineGroup
 	lineState
@@ -14,7 +17,12 @@ const (
 	lineHidden
 )
 
-func (k lineKind) heading() bool { return k == lineGroup || k == lineState }
+func (k lineKind) heading() bool { return k == lineGroup || k == lineState || k == lineKilled }
+
+// session is whether a line of the kind is a session's, a killed one's among them.
+func (k lineKind) session() bool { return k == lineSession || k == lineKilledSession }
+
+func (k lineKind) killed() bool { return k == lineKilled || k == lineKilledSession }
 
 type listLine struct {
 	lineKind
@@ -28,23 +36,34 @@ type listLine struct {
 }
 
 // lines is the whole list, a line an item with a blank before each heading but the
-// first line. Every line is one row on screen.
+// first line, and what is said of the groups left off after every group. Every line is one
+// row on screen.
 func (l sessionList) lines() []listLine {
 	items := l.VisibleItems()
 	lines := make([]listLine, 0, len(items)+2*int(stateCount))
 	for i, item := range items {
 		line := listLine{item: i, id: idOf(item), count: 1}
 		line.lineKind = line.id.kind
+		if line.id == killedLine {
+			lines = l.appendHidden(lines)
+		}
 		if heading, ok := item.(HeadingItem); ok {
 			lines = appendBlank(lines)
 			line.count = heading.away()
 		}
 		lines = append(lines, line)
 	}
-	if len(l.hidden) > 0 && !l.alone.on && !l.searching() {
-		lines = append(appendBlank(lines), listLine{lineKind: lineHidden, item: -1})
+	if len(l.killed) == 0 {
+		lines = l.appendHidden(lines)
 	}
 	return lines
+}
+
+func (l sessionList) appendHidden(lines []listLine) []listLine {
+	if len(l.hidden) == 0 || l.alone.on || l.searching() {
+		return lines
+	}
+	return append(appendBlank(lines), listLine{lineKind: lineHidden, item: -1})
 }
 
 // appendBlank parts lines from what follows them, where there are any.

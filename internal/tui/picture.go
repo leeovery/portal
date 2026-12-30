@@ -151,15 +151,16 @@ func (p picture) after(from lineID, by move) lineID {
 	return p.paged(stops, at, +1)
 }
 
-// past is where a step off from, one of the sessions going, goes: the next session below
-// that isn't one, or else, where it may go back, the last above, or nowhere.
+// past is where a step off from, one of the sessions going, goes: the next below that isn't
+// one, a killed session for a killed one alone, or else, where it may go back, the last
+// above, or nowhere.
 func (p picture) past(from lineID, going []string, back bool) lineID {
 	if !p.holds(from) {
 		return lineID{}
 	}
 	stops := p.stops()
 	at := slices.Index(stops, from)
-	stays := func(id lineID) bool { return id.kind == lineSession && !slices.Contains(going, id.key) }
+	stays := func(id lineID) bool { return id.kind == from.kind && !slices.Contains(going, id.key) }
 	if i := slices.IndexFunc(stops[at:], stays); i >= 0 {
 		return stops[at+i]
 	}
@@ -175,7 +176,7 @@ func (p picture) past(from lineID, going []string, back bool) lineID {
 // past either end, that stop itself where there is no other.
 func nextSession(stops []lineID, at, delta int) lineID {
 	for i := range stops {
-		if next := stops[((at+delta*(i+1))%len(stops)+len(stops))%len(stops)]; next.kind == lineSession {
+		if next := stops[((at+delta*(i+1))%len(stops)+len(stops))%len(stops)]; next.kind.session() {
 			return next
 		}
 	}

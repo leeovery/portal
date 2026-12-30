@@ -94,11 +94,11 @@ func TestOpen_BringsBackAnAsleepSession(t *testing.T) {
 		m, _ := bringBackModel(t, asleepRows, &restorerStub{})
 
 		m, cmd := pressKeys(m, keyEnter)
-		m, _ = pressKeys(m, press('k'))
+		m, _ = pressKeys(m, press('?'))
 		m, next := landBringBack(t, m, cmd)
 
-		if m.Selected() != "" || quits(next) || m.modal != modalKillConfirm {
-			t.Errorf("selected %q, quits %v, modal %v; want the kill prompt left open", m.Selected(), quits(next), m.modal)
+		if m.Selected() != "" || quits(next) || m.modal != modalHelp {
+			t.Errorf("selected %q, quits %v, modal %v; want the help left open", m.Selected(), quits(next), m.modal)
 		}
 	})
 
@@ -191,18 +191,4 @@ func TestBurst_AnAsleepTriggerIsBroughtBackOnceTheOthersOpened(t *testing.T) {
 			t.Errorf("marked %v, want the trigger alone, for Enter to try again", m.selectedSessions)
 		}
 	})
-}
-
-func TestKillPrompt_AnAsleepSessionIsDeleted(t *testing.T) {
-	m, _ := bringBackModel(t, asleepRows, &restorerStub{})
-
-	asleep, _ := pressKeys(m, press('k'))
-	if view := drawn(asleep); !strings.Contains(view, "Reading notes") || !strings.Contains(view, "Deletes the session. Can't be undone.") {
-		t.Errorf("the prompt reads\n%s\nwant it to say the session is deleted", view)
-	}
-
-	running, _ := pressKeys(m, keyDown, press('k'))
-	if view := drawn(running); !strings.Contains(view, "Ends the session. Can't be undone.") {
-		t.Errorf("the prompt reads\n%s\nwant a running session ended", view)
-	}
 }

@@ -243,7 +243,7 @@ func TestEverySessionHasABoxOnlyWhilePicking(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, colourless %v", o.name, colourless), func(t *testing.T) {
 				m := listModel(t, o.order, 120, 60, sessions, orderedCatalog())
 				m.colourless = colourless
-				killing("ledger")(&m)
+				beingKilled("ledger")(&m)
 				m.moveSessionCursor("ledger")
 				before := listText(m)
 				boxed := func(m Model, picked ...string) {
@@ -434,7 +434,7 @@ func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
 		"found":       func(m Model) Model { m, _ = pressKeys(finding(m, "e"), keyEnter); return m },
 		"on their way out": func(m Model) Model {
 			for _, s := range m.sessions {
-				killing(s.Name)(&m)
+				beingKilled(s.Name)(&m)
 			}
 			return m
 		},

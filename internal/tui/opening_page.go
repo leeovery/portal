@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/list"
@@ -88,13 +87,12 @@ func (m *Model) applyLeft() {
 }
 
 // applyLanding does what the picker was opened to, as its list is first drawn,
-// returning what it starts: the kill key's prompt; the snooze key's snooze; or a
-// signpost.
+// returning what it starts: what a key asked for from inside a session, or a signpost.
 func (m *Model) applyLanding() tea.Cmd {
 	if !m.landingPending() || !m.sessionsLoaded || !m.listReady() {
 		return nil
 	}
-	cmd := tea.Batch(m.applyKillAsk(), m.applySnoozeAsk(), m.applySignpostAsk())
+	cmd := tea.Batch(m.applySessionAsk(), m.applySignpostAsk())
 	if m.modal != modalNone {
 		m.resting = time.Time{} // What is up names its session, and answers for it.
 	}
@@ -104,33 +102,10 @@ func (m *Model) applyLanding() tea.Cmd {
 // landingPending reports whether what the picker was opened to do is still to
 // come.
 func (m Model) landingPending() bool {
-	return m.killAsk != "" || m.snoozeAsk.Session != "" || m.signpostAsk.Session != ""
+	return m.sessionAsk.Session != "" || m.signpostAsk.Session != ""
 }
 
-// The asked session's row takes the cursor and the prompt opens. A session no
-// longer listed is gone, and nothing is asked about it; nor is anything asked
-// with nothing to kill it, or of one being killed.
-func (m *Model) applyKillAsk() (cmd tea.Cmd) {
-	name := m.killAsk
-	m.killAsk = ""
-	if m.askedKiller == nil {
-		return nil
-	}
-	s, ok := m.landingRow(name)
-	if !ok {
-		return nil
-	}
-	if a := m.ending(name, killKey); a != nil {
-		*m, cmd = m.sayEnding(a)
-		return cmd
-	}
-	m.modal = modalKillConfirm
-	m.pendingKill = s
-	m.killFromInside = true
-	return nil
-}
-
-// A signpost lands as the kill key's prompt does, holding to what the listing says of
+// A signpost lands as the prompt of what a key asked for does, holding to what the listing says of
 // its session, and one gone meanwhile shows none.
 func (m *Model) applySignpostAsk() tea.Cmd {
 	ask := m.signpostAsk
@@ -147,10 +122,10 @@ func (m *Model) applySignpostAsk() tea.Cmd {
 // the picker was opened to do to it: none for a session no longer listed, or with
 // no list up.
 func (m *Model) landingRow(name string) (Session, bool) {
-	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
-	if i < 0 || m.activePage != PageSessions {
+	s, listed := m.sessionNamed(name)
+	if !listed || m.activePage != PageSessions {
 		return Session{}, false
 	}
 	m.moveSessionCursor(name)
-	return m.sessions[i], true
+	return s, true
 }

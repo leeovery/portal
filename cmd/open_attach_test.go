@@ -16,10 +16,12 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -28,14 +30,13 @@ import (
 )
 
 // pickerScript stands in for the picker an attach's end asks for: it records
-// why the attach before each failed, and the session whose kill prompt or signpost
-// it opens on or that it opens to snooze, and answers with picks in turn, quitting once they run out.
+// why the attach before each failed, what it opens to snooze or kill, and the signpost it
+// opens on, and answers with picks in turn, quitting once they run out.
 type pickerScript struct {
-	picks   []string
-	failed  []string
-	kills   []string
-	snoozes []tui.SnoozeAsk
-	left    []string
+	picks  []string
+	failed []string
+	asks   []tui.SessionAsk
+	left   []string
 	// signposts are the signposts opened on, but for since when each session was
 	// shown, which since holds.
 	signposts []tui.Signpost
@@ -57,9 +58,8 @@ func stagePicker(t *testing.T, picks ...string) *pickerScript {
 	p := &pickerScript{picks: picks}
 	withFuncSeam(t, &reopenPickerFunc, func(_ *cobra.Command, _ backend.Backend, landing pickerLanding) (string, error) {
 		p.failed = append(p.failed, whyOf(landing.failed))
-		p.kills = append(p.kills, landing.kill)
 		p.left = append(p.left, landing.left)
-		p.snoozes = append(p.snoozes, landing.snooze)
+		p.asks = append(p.asks, landing.ask)
 		p.since = append(p.since, landing.signpost.Since)
 		landing.signpost.Since = time.Time{}
 		p.signposts = append(p.signposts, landing.signpost)
@@ -217,7 +217,7 @@ func TestAttach_PickerLoop(t *testing.T) {
 		}
 	})
 
-	t.Run("the kill key opens the picker on the kill prompt for the session, killing nothing", func(t *testing.T) {
+	t.Run("the kill key opens the picker to kill the session, killing nothing itself", func(t *testing.T) {
 		fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4")
 		rec.answer(runResult{out: runner.Outcome{Switch: "blog-c3d4"}}, outcome(attachkeys.Kill))
 		picker := stagePicker(t)
@@ -225,18 +225,18 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if want := []string{"blog-c3d4"}; !slices.Equal(picker.kills, want) {
-			t.Errorf("picker kill prompts = %q, want one on %q, the session switched to", picker.kills, want)
+		if want := []tui.SessionAsk{{Session: "blog-c3d4", Kill: true}}; !slices.Equal(picker.asks, want) {
+			t.Errorf("the picker is asked for %+v, want %+v, the session switched to", picker.asks, want)
 		}
 		if want := []string{""}; !slices.Equal(picker.failed, want) {
 			t.Errorf("the pickers open to tell %q, want nothing", picker.failed)
 		}
 		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
-			t.Errorf("Kill calls = %+v, want none before the prompt is answered", kills)
+			t.Errorf("Kill calls = %+v, want none before the picker's", kills)
 		}
 	})
 
-	t.Run("a kill the runner refused, unsure of the session, opens the picker on why, with no prompt", func(t *testing.T) {
+	t.Run("a kill the runner refused, unsure of the session, opens the picker on why, killing nothing", func(t *testing.T) {
 		_, rec := stageAttach(t, "api-x7Kd9a")
 		refused := fmt.Errorf("kill refused: %w", runner.ErrUnconfirmed)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Kill, Err: refused}})
@@ -248,8 +248,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if want := []string{refused.Error()}; !slices.Equal(picker.failed, want) {
 			t.Errorf("the pickers open to tell %q, want %q", picker.failed, want)
 		}
-		if want := []string{""}; !slices.Equal(picker.kills, want) {
-			t.Errorf("picker kill prompts = %q, want none", picker.kills)
+		if !slices.Equal(picker.asks, []tui.SessionAsk{{}}) {
+			t.Errorf("the picker is asked for %+v, want nothing", picker.asks)
 		}
 	})
 
@@ -309,7 +309,7 @@ func TestAttach_PickerLoop(t *testing.T) {
 	})
 }
 
-// y at the kill key's prompt kills as the picker's k does, but for a session
+// A kill key kills as the picker's k does, but for a session
 // already gone, which counts as killed.
 func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 	asked := func(fake *backendtest.Fake) pickerKiller {
@@ -321,7 +321,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 		fake.Add(backend.Session{Name: "api-x7Kd9a"})
 		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
 
-		if err := asked(fake).KillSession("api-x7Kd9a", false); err != nil {
+		if err := asked(fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, false); err != nil {
 			t.Fatalf("KillSession: %v", err)
 		}
 		if alive, _ := fake.Exists(context.Background(), "api-x7Kd9a"); alive {
@@ -336,7 +336,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 		isolateStateDir(t)
 		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
 
-		err := asked(fake).KillSession("api-x7Kd9a", false)
+		err := asked(fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
 		if want := "session api-x7Kd9a is not answering; the kill may still land"; err == nil || err.Error() != want {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}
@@ -345,7 +345,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 	t.Run("a session already gone counts as killed: its entry goes, and nothing flashes", func(t *testing.T) {
 		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
 
-		if err := asked(backendtest.New()).KillSession("api-x7Kd9a", false); err != nil {
+		if err := asked(backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a"}, false); err != nil {
 			t.Errorf("KillSession = %v, want nil: the key's intent is met", err)
 		}
 		assertIndexLacks(t, stateDir, "api-x7Kd9a")
@@ -354,7 +354,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 	t.Run("a gone session whose entry can't be removed says so", func(t *testing.T) {
 		blockStateDir(t)
 
-		err := asked(backendtest.New()).KillSession("api-x7Kd9a", false)
+		err := asked(backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
 		if want := "killed api-x7Kd9a, but could not remove it from the session index"; err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}
@@ -365,7 +365,7 @@ func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
 		isolateStateDir(t)
 		fake.Fail(backendtest.OpKill, &backend.HeldAsError{Held: "API-x7Kd9a"})
 
-		err := asked(fake).KillSession("api-x7Kd9a", false)
+		err := asked(fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
 		if want := "No session found: api-x7Kd9a; did you mean API-x7Kd9a?"; err == nil || err.Error() != want {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}
@@ -469,161 +469,185 @@ func frameOf(model tea.Model) string {
 	return ansi.Strip(model.(tui.Model).View().Content)
 }
 
-func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
-	const prompt = "Kill session?"
-	// blog-c3d4 lists second, so a cursor on it was put there.
-	stage := func(t *testing.T) (*backendtest.Fake, *attachRecorder, string) {
-		t.Helper()
-		fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4")
-		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"blog-c3d4"}]}`)
-		rec.answer(outcome(attachkeys.Kill))
-		return fake, rec, stateDir
+// stageKillKey is stageSnoozable with the attach of api ended by the kill key pressed, its
+// agent at work where atWork is. open runs the line that attaches it, for its stderr.
+func stageKillKey(t *testing.T, key attachkeys.Action, atWork bool) (fake *backendtest.Fake, rec *attachRecorder, open func(args ...string) string) {
+	t.Helper()
+	fake, dir, rec := stageSnoozable(t)
+	rec.answer(outcome(key))
+	if atWork {
+		stageAgents(t, dir, agents.Records{killKeyed: heardRecord(programstatus.Working, joinCreated, suspendedProgram(t))})
 	}
-
-	t.Run("the picker opens on the kill prompt for the session, offering d and Esc back into it", func(t *testing.T) {
-		fake, _, _ := stage(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typed('d'), typed('q')})
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession: %v", err)
+	return fake, rec, func(args ...string) string {
+		t.Helper()
+		_, stderr, err := runRootCmd(t, append([]string{"open"}, args...)...)
+		if err != nil {
+			t.Errorf("open = %v, want nil", err)
 		}
-		for _, want := range []string{prompt, "blog-c3d4", "y kill   d detach   esc cancel"} {
+		return stderr.String()
+	}
+}
+
+const (
+	killKeyed = "api-x7Kd9a"
+	// killPrompt titles the prompt of a kill that asks.
+	killPrompt = "Kill session?"
+)
+
+func assertHeld(t *testing.T, fake *backendtest.Fake, want bool) {
+	t.Helper()
+	if _, held := fake.Held(killKeyed); held != want {
+		t.Errorf("the session is running %v, want %v", held, want)
+	}
+}
+
+func TestAttach_KillKey(t *testing.T) {
+	runInBubble(t, "the picker opens killing it, unasked", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.Kill, false)
+		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
+		open(killKeyed)
+		if assertHeld(t, fake, false); strings.Contains(pickers.opened[0], killPrompt) || len(rec.runs) != 1 {
+			t.Errorf("after %d attaches the picker shows\n%s\nwant its list", len(rec.runs), pickers.opened[0])
+		}
+	})
+
+	runInBubble(t, "one gone already leaves the picker nothing to ask or tell", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.Kill, false)
+		rec.results[0].ended = func() { fake.Remove(killKeyed) }
+		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
+		if said := open(killKeyed); said != "" || strings.Contains(pickers.opened[0], killPrompt) || strings.Contains(pickers.opened[0], "No session found") {
+			t.Errorf("saying %q, the picker shows\n%s", said, pickers.opened[0])
+		}
+	})
+
+	// In no bubble, whose time stands still while the program at work runs.
+	t.Run("one at work is asked about there, and y kills it, the picker staying", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.Kill, true)
+		pickers := stageRealPickers(t, fake, []pickerStep{rested, typedAndLanded('y'), typed('q')})
+		open(killKeyed)
+		assertHeld(t, fake, false)
+		for _, want := range []string{killPrompt, "api work", "y kill   esc cancel"} {
 			if !strings.Contains(pickers.opened[0], want) {
 				t.Errorf("the picker shows no %q:\n%s", want, pickers.opened[0])
 			}
 		}
-	})
-
-	t.Run("y kills it as the picker kills, and the picker stays open", func(t *testing.T) {
-		fake, rec, stateDir := stage(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typedAndLanded('y'), typed('q')})
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession: %v", err)
-		}
-		if alive, _ := fake.Exists(context.Background(), "blog-c3d4"); alive {
-			t.Error("the session outlived y")
-		}
-		assertIndexLacks(t, stateDir, "blog-c3d4")
-		afterY := pickers.shown[0][0]
-		if strings.Contains(afterY, prompt) || strings.Contains(afterY, "blog-c3d4") || !strings.Contains(afterY, "api-x7Kd9a") {
-			t.Errorf("after y the picker shows, want its rows without the killed session:\n%s", afterY)
-		}
-		if want := []string{"blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
-			t.Errorf("attached %q, want only the first", ranSessions(rec))
+		if afterY := pickers.shown[0][0]; strings.Contains(afterY, killPrompt) || !strings.Contains(afterY, "blog-c3d4") || len(rec.runs) != 1 {
+			t.Errorf("after y the picker shows, want its list:\n%s", afterY)
 		}
 	})
 
-	t.Run("y on a session killed elsewhere meanwhile counts it killed, and nothing flashes", func(t *testing.T) {
-		fake, _, stateDir := stage(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typedAndLanded('y'), typed('q')})
-		pickers.landed = func() {
-			if err := fake.Kill(context.Background(), "blog-c3d4"); err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession: %v", err)
-		}
-		assertIndexLacks(t, stateDir, "blog-c3d4")
-		if afterY := pickers.shown[0][0]; strings.Contains(afterY, "No session found") || strings.Contains(afterY, prompt) {
-			t.Errorf("after y the picker shows, want its rows and no flash:\n%s", afterY)
-		}
-	})
-
-	t.Run("k's own y on it, once d has kept it and it has gone meanwhile, discards what was saved of it, and nothing flashes", func(t *testing.T) {
-		fake, _, stateDir := stage(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typed('d'), typed('k'), typedAndLanded('y'), typed('q')})
-		pickers.landed = func() {
-			if err := fake.Kill(context.Background(), "blog-c3d4"); err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession: %v", err)
-		}
-		if afterK := pickers.shown[0][1]; !strings.Contains(afterK, prompt) || strings.Contains(afterK, "detach") {
-			t.Fatalf("after d then k the picker shows, want k's own prompt:\n%s", afterK)
-		}
-		assertIndexLacks(t, stateDir, "blog-c3d4")
-		if afterY := pickers.shown[0][2]; strings.Contains(afterY, "No session found") || strings.Contains(afterY, prompt) {
-			t.Errorf("after k's y the picker shows, want its rows and no flash:\n%s", afterY)
-		}
-	})
-
-	t.Run("d keeps it and stays in the picker, the cursor on it", func(t *testing.T) {
-		fake, rec, _ := stage(t)
+	t.Run("and Esc goes back into it", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.Kill, true)
 		rec.answer(outcome(attachkeys.DetachToShell))
-		pickers := stageRealPickers(t, fake, []pickerStep{typed('d'), typedCode(tea.KeyEnter)})
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession: %v", err)
-		}
-		if afterD := pickers.shown[0][0]; strings.Contains(afterD, prompt) || !strings.Contains(afterD, "blog-c3d4") {
-			t.Errorf("after d the picker shows, want its rows, the session kept:\n%s", afterD)
-		}
-		// Enter on the list picks the row the cursor is on.
-		if want := []string{"blog-c3d4", "blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
-			t.Errorf("attached %q, want %q: the cursor on the kept session", ranSessions(rec), want)
-		}
-		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
-			t.Errorf("Kill calls = %+v, want none", kills)
+		stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEscape)})
+		open(killKeyed)
+		if assertHeld(t, fake, true); !slices.Equal(ranSessions(rec), []string{killKeyed, killKeyed}) {
+			t.Errorf("attached %q, want it again", ranSessions(rec))
 		}
 	})
 
-	t.Run("Esc keeps it and goes back into it", func(t *testing.T) {
-		fake, rec, _ := stage(t)
-		rec.answer(outcome(attachkeys.DetachToShell))
-		stageRealPickers(t, fake, []pickerStep{typedCode(tea.KeyEscape)})
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession: %v", err)
-		}
-		if want := []string{"blog-c3d4", "blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
-			t.Errorf("attached %q, want %q", ranSessions(rec), want)
-		}
-		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
-			t.Errorf("Kill calls = %+v, want none", kills)
-		}
-	})
-
-	t.Run("Esc on a session killed elsewhere meanwhile reopens the picker, worded as kill words it", func(t *testing.T) {
-		fake, rec, _ := stage(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typedCode(tea.KeyEscape)}, []pickerStep{typed('q')})
+	t.Run("Esc on one killed elsewhere meanwhile reopens the picker, worded as kill words it", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.Kill, true)
+		pickers := stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEscape)}, []pickerStep{typed('q')})
 		pickers.landed = func() {
-			if len(pickers.opened) > 1 {
-				return
-			}
-			if err := killSession(context.Background(), fake, "blog-c3d4", "cli"); err != nil {
-				t.Fatal(err)
+			if len(pickers.opened) == 1 {
+				fake.Remove(killKeyed)
+				forgetEntry(t, killKeyed)
 			}
 		}
-
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
-			t.Fatalf("openSession = %v, want the picker", err)
-		}
-		if len(pickers.opened) != 2 || !strings.Contains(pickers.opened[1], "No session found: blog-c3d4") {
-			t.Errorf("pickers shown %d, the last:\n%s\nwant a second, saying the session is gone", len(pickers.opened), pickers.opened[len(pickers.opened)-1])
-		}
-		if want := []string{"blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
-			t.Errorf("attached %q, want only the first", ranSessions(rec))
+		open(killKeyed)
+		if len(pickers.opened) != 2 || !strings.Contains(pickers.opened[1], "No session found: api") || len(rec.runs) != 1 {
+			t.Errorf("%d pickers after %d attaches, the last:\n%s\nwant a second, saying the session is gone", len(pickers.opened), len(rec.runs), pickers.opened[len(pickers.opened)-1])
 		}
 	})
 
 	t.Run("unsure of the session, the picker opens on why, with no prompt", func(t *testing.T) {
-		fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4")
-		isolateStateDir(t)
+		fake, rec, open := stageKillKey(t, attachkeys.Kill, true)
 		refused := fmt.Errorf("kill refused: %w", runner.ErrUnconfirmed)
-		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Kill, Err: refused}})
+		rec.results[0].out.Err = refused
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
+		open(killKeyed)
+		if opened := pickers.opened[0]; !strings.Contains(opened, refused.Error()) || strings.Contains(opened, killPrompt) {
+			t.Errorf("the picker shows, want %q and no prompt:\n%s", refused, opened)
+		}
+		assertHeld(t, fake, true)
+	})
+}
 
-		if err := openSession(contextCommand(), "blog-c3d4"); err != nil {
+// forgetEntry takes name out of the session index, as a kill elsewhere does.
+func forgetEntry(t *testing.T, name string) {
+	t.Helper()
+	if _, err := sessionindex.Update(os.Getenv("PORTAL_STATE_DIR"), "cli", func(idx *sessionindex.Index) error {
+		idx.Remove(name)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAttach_KillToShellKey(t *testing.T) {
+	const kept = "Killed api work. It's under Killed for a week.\n"
+
+	runInBubble(t, "the session is killed and Portal exits in its directory, saying where it went, no picker drawn", func(t *testing.T) {
+		fake, _, open := stageKillKey(t, attachkeys.KillToShell, false)
+		stageRealPickers(t, fake)
+		cwdFile, moved := filepath.Join(t.TempDir(), "cwd"), t.TempDir()
+		fake.SetWorkDir(killKeyed, moved)
+		if said := open("--cwd-file", cwdFile, killKeyed); said != kept {
+			t.Errorf("stderr = %q, want %q", said, kept)
+		}
+		assertHeld(t, fake, false)
+		if left, err := os.ReadFile(cwdFile); err != nil || string(left) != moved {
+			t.Errorf("the shell is left in %q, %v; want where its work ran, %q", left, err, moved)
+		}
+	})
+
+	runInBubble(t, "one that fails says why as Portal exits, and nothing of where it went", func(t *testing.T) {
+		fake, _, open := stageKillKey(t, attachkeys.KillToShell, false)
+		stageRealPickers(t, fake)
+		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
+		if said := open(killKeyed); !strings.Contains(said, "api work") || strings.Count(said, "\n") != 1 || strings.Contains(said, "Killed for a week") {
+			t.Errorf("stderr = %q, want why once", said)
+		}
+	})
+
+	runInBubble(t, "one gone already leaves nothing to do but go to the shell", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.KillToShell, false)
+		rec.results[0].ended = func() { fake.Remove(killKeyed) }
+		stageRealPickers(t, fake)
+		if said := open(killKeyed); said != "" {
+			t.Errorf("stderr = %q, want nothing", said)
+		}
+	})
+
+	t.Run("one at work is asked about, and y kills it and goes to the shell, saying where it went", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.KillToShell, true)
+		pickers := stageRealPickers(t, fake, []pickerStep{rested, typed('y')})
+		said := open(killKeyed)
+		if assertHeld(t, fake, false); said != kept || len(rec.runs) != 1 || !strings.Contains(pickers.opened[0], killPrompt) {
+			t.Errorf("saying %q after %d attaches, the picker\n%s\nwant the question, then the shell", said, len(rec.runs), pickers.opened[0])
+		}
+	})
+
+	t.Run("and Esc goes back into it", func(t *testing.T) {
+		fake, rec, open := stageKillKey(t, attachkeys.KillToShell, true)
+		stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEscape)})
+		open(killKeyed)
+		if assertHeld(t, fake, true); len(rec.runs) != 2 || rec.runs[1].Session != killKeyed {
+			t.Errorf("%d attaches, want it attached again", len(rec.runs))
+		}
+	})
+
+	t.Run("one the runner refused, unsure of the session, opens the picker on why, killing nothing", func(t *testing.T) {
+		_, rec := stageAttach(t, killKeyed)
+		refused := fmt.Errorf("kill refused: %w", runner.ErrUnconfirmed)
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.KillToShell, Err: refused}})
+		picker := stagePicker(t)
+		if err := openSession(contextCommand(), killKeyed); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if opened := pickers.opened[0]; !strings.Contains(opened, refused.Error()) || strings.Contains(opened, prompt) {
-			t.Errorf("the picker shows, want %q and no prompt:\n%s", refused, opened)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.asks, []tui.SessionAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, asked for %v; want why alone", picker.failed, picker.asks)
 		}
 	})
 }

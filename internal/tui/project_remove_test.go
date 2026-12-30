@@ -73,8 +73,8 @@ func TestRemoveProjectPrompt_BodyColourRoles(t *testing.T) {
 func TestRemoveProjectPrompt_ConsequenceLine(t *testing.T) {
 	content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
 
-	if removeModalContains(content, killConsequence) {
-		t.Errorf("delete consequence must NOT read as kill's, ending the session (record-only); got:\n%s", content)
+	if removeModalContains(content, deleteCosts) {
+		t.Errorf("delete consequence must NOT read as a killed session's (record-only); got:\n%s", content)
 	}
 	for _, fragment := range []string{"Removes its name and group from Portal.", "Its aliases,", "your sessions and your files stay."} {
 		if !removeModalContains(content, fragment) {

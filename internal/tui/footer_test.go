@@ -333,10 +333,11 @@ func TestFinding_TheKeysItsFootersNameWork(t *testing.T) {
 	if shown, _ := pressKeys(m, keySpaceMsg()); shown.preview.session != "bravo" || !previewing(shown) {
 		t.Errorf("␣ previews %q, want bravo", shown.preview.session)
 	}
-	for key, want := range map[rune]modalState{'r': modalRename, 'k': modalKillConfirm} {
-		if asked, _ := pressKeys(m, press(key)); asked.modal != want {
-			t.Errorf("%c opened modal %v, want %v", key, asked.modal, want)
-		}
+	if asked, _ := pressKeys(m, press('r')); asked.modal != modalRename {
+		t.Errorf("r opened modal %v, want the rename", asked.modal)
+	}
+	if killed, _ := pressKeys(m, press('k')); len(killed.acts) != 1 || killed.acts[0].session.Name != "bravo" {
+		t.Errorf("k has %d things under way, want bravo killed", len(killed.acts))
 	}
 	if cleared, cmd := pressKeys(m, keyEsc); cleared.finding() || quits(cmd) {
 		t.Error("esc left the matches up, or the picker")

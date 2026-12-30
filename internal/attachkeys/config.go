@@ -14,6 +14,7 @@ var defaultKeys = map[Action]Key{
 	Detach:        {mods: modAlt, char: 'd'},
 	DetachToShell: {mods: modAlt | modShift, char: 'd'},
 	Kill:          {mods: modAlt, char: 'q'},
+	KillToShell:   {mods: modAlt | modShift, char: 'q'},
 	Snooze:        {mods: modAlt, char: 'z'},
 	SnoozeToShell: {mods: modAlt | modShift, char: 'z'},
 }

@@ -606,8 +606,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{Session: "blog-c3d4"}}) || !slices.Equal(picker.kills, []string{""}) || !slices.Equal(picker.failed, []string{""}) {
-			t.Errorf("the picker opened to snooze %v, kill %q, telling %q; want one snooze of the session switched to", picker.snoozes, picker.kills, picker.failed)
+		if !slices.Equal(picker.asks, []tui.SessionAsk{{Session: "blog-c3d4"}}) || !slices.Equal(picker.failed, []string{""}) {
+			t.Errorf("the picker was asked for %v, telling %q; want one snooze of the session switched to", picker.asks, picker.failed)
 		}
 		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
 			t.Errorf("Kill calls = %+v, want none before the picker's", kills)
@@ -623,8 +623,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{}}) {
-			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.snoozes)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.asks, []tui.SessionAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.asks)
 		}
 	})
 
@@ -646,7 +646,7 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
 
-		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{snooze: tui.SnoozeAsk{Session: "api-x7Kd9a"}}); err != nil {
+		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{ask: tui.SessionAsk{Session: "api-x7Kd9a"}}); err != nil {
 			t.Fatalf("reopenPicker: %v", err)
 		}
 
@@ -764,8 +764,8 @@ func TestAttach_SnoozeToShellKey(t *testing.T) {
 		if err := openSession(contextCommand(), name); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{}}) {
-			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.snoozes)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.asks, []tui.SessionAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.asks)
 		}
 	})
 
