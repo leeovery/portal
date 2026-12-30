@@ -1,12 +1,11 @@
 // Package config is config.json: what the user sets. Portal writes one thing there, the
-// theme saved in the theme panel. Deliberately a leaf, as prefs is, so internal/tui can
+// theme picked in the picker. Deliberately a leaf, as prefs is, so internal/tui can
 // import it without a cycle: the standard library plus internal/fileutil,
 // internal/jsonfile, internal/printable and internal/resumemode only.
 package config
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"github.com/leeovery/portal/internal/jsonfile"
 	"github.com/leeovery/portal/internal/resumemode"
@@ -47,15 +46,6 @@ type ThemeKeys struct {
 	Light string
 	Dark  string
 }
-
-// ThemeSlot names one half of the adaptive pair; the zero value is deliberately
-// invalid so a forgotten argument cannot silently write the light slot.
-type ThemeSlot int
-
-const (
-	SlotLight ThemeSlot = iota + 1
-	SlotDark
-)
 
 // Store is config.json at one path.
 type Store struct {
@@ -112,49 +102,30 @@ func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
 	return agents, leftOut, nil
 }
 
-// LoadThemeKeys reads the raw theme slugs verbatim; every degenerate file yields none
-// with no error.
+// LoadThemeKeys reads the raw theme slugs verbatim, one of another type being none beside
+// those that are. It reads strictly, as LoadKeys does and with its errors, so that a file
+// that can't be read is never taken for one with no theme picked.
 func (s *Store) LoadThemeKeys() (ThemeKeys, error) {
-	held, err := s.file.ReadTolerant()
+	held, err := s.readUnquoted()
 	return held.themeKeys(), err
 }
 
-// SaveTheme persists slug verbatim as the constant theme, clearing the adaptive
-// slots in the same atomic write. A malformed config.json aborts the write rather
-// than being overwritten.
-func (s *Store) SaveTheme(slug string) error {
-	return s.changeTheme(func(ThemeKeys) ThemeKeys { return ThemeKeys{Theme: slug} })
-}
-
-// SaveThemeSlot writes slug into one adaptive slot and clears the constant in
-// the same write, leaving the other slot untouched; an invalid slot writes
-// nothing.
-func (s *Store) SaveThemeSlot(slug string, slot ThemeSlot) error {
-	if slot != SlotLight && slot != SlotDark {
-		return fmt.Errorf("config: invalid theme slot %d", slot)
-	}
-	return s.changeTheme(func(keys ThemeKeys) ThemeKeys {
-		keys.Theme = ""
-		if slot == SlotLight {
-			keys.Light = slug
-		} else {
-			keys.Dark = slug
-		}
-		return keys
-	})
-}
-
-// changeTheme gives all three members, so one of a type no load can take, which would
-// keep the theme saved from being read, goes with the save.
-func (s *Store) changeTheme(to func(ThemeKeys) ThemeKeys) error {
-	return s.file.Change(func(held settings) []jsonfile.Member {
-		keys := to(held.themeKeys())
+// ChangeThemes writes the themes as to makes them of those the file holds, in one write,
+// and returns them. It is given the file as read just before it is written, so a theme
+// another Portal has saved meanwhile stands but where to touches it. All three members
+// are given, so one of a type no load can take, which would keep the theme saved from
+// being read, goes with the save.
+func (s *Store) ChangeThemes(to func(ThemeKeys) ThemeKeys) (ThemeKeys, error) {
+	var keys ThemeKeys
+	err := s.file.Change(func(held settings) []jsonfile.Member {
+		keys = to(held.themeKeys())
 		return []jsonfile.Member{
 			slugMember("theme", keys.Theme),
 			slugMember("theme_light", keys.Light),
 			slugMember("theme_dark", keys.Dark),
 		}
 	})
+	return keys, err
 }
 
 func slugMember(name, slug string) jsonfile.Member {

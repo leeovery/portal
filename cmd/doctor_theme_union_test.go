@@ -44,7 +44,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 		{
 			name:   "a constant names the invalid file",
 			config: `{"theme":"nord-frost"}`,
-			want:   "⚠ theme nord-frost does not resolve: bad colour — canvas = blue",
+			want:   "⚠ theme nord-frost (fixed) does not resolve: bad colour — canvas = blue",
 		},
 	}
 
@@ -93,7 +93,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 		// Only a hand-built value can separate rank-by-field from
 		// rank-by-argument-position: the real producer always sets fromConfig.
 		file := themeAdvisory{line: "⚠ theme nord-frost: bad colour — canvas = blue", slug: "nord-frost"}
-		unranked := themeAdvisory{line: "⚠ theme nord-frost does not resolve: bad colour — canvas = blue", slug: "nord-frost"}
+		unranked := themeAdvisory{line: "⚠ theme nord-frost (fixed) does not resolve: bad colour — canvas = blue", slug: "nord-frost"}
 
 		requireAdvisoryLines(t, assembleThemeAdvisories([]themeAdvisory{file}, []themeAdvisory{unranked}), file.line, unranked.line)
 	})
@@ -102,7 +102,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 func TestThemeAdvisoryUnion_OneParseBehindBothProducers(t *testing.T) {
 	requireDropInSlug(t, "nord-frost")
 
-	const want = "⚠ theme nord-frost does not resolve: bad colour — canvas = blue"
+	const want = "⚠ theme nord-frost (fixed) does not resolve: bad colour — canvas = blue"
 
 	assemble := func(t *testing.T, dir string, disturb func(*testing.T, string)) []themeAdvisory {
 		t.Helper()
@@ -144,7 +144,7 @@ func TestThemeAdvisoryUnion_BadNameFileNeverCollides(t *testing.T) {
 	got := unionAdvisoriesFor(t, `{"theme":"nord-frost"}`, dir)
 	requireAdvisoryLines(t, got,
 		"⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens",
-		"⚠ theme nord-frost does not resolve: not found",
+		"⚠ theme nord-frost (fixed) does not resolve: not found",
 	)
 	if got[0].slug != "" {
 		t.Errorf("file advisory slug = %q; the two lines stand together because a `bad name` row carries none", got[0].slug)
@@ -156,7 +156,7 @@ func TestThemeAdvisoryUnion_BadNameFileNeverCollides(t *testing.T) {
 		// an ordinary key matching every bad-name row and the directory line.
 		directory := themeAdvisory{line: "⚠ themes directory unreadable: /themes"}
 		badName := themeAdvisory{line: "⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens"}
-		slugless := themeAdvisory{line: "⚠ theme  does not resolve: not found", fromConfig: true}
+		slugless := themeAdvisory{line: "⚠ theme  (fixed) does not resolve: not found", fromConfig: true}
 
 		requireAdvisoryLines(t, assembleThemeAdvisories([]themeAdvisory{directory, badName}, []themeAdvisory{slugless}),
 			directory.line, badName.line, slugless.line)
@@ -210,7 +210,7 @@ func TestThemeAdvisoryUnion_DirectoryLineIsNeverDeduped(t *testing.T) {
 
 	requireAdvisoryLines(t, unionAdvisoriesFor(t, `{"theme":"nord-frost"}`, dir),
 		"⚠ themes directory unreadable: "+dir,
-		"⚠ theme nord-frost does not resolve: unreadable",
+		"⚠ theme nord-frost (fixed) does not resolve: unreadable",
 	)
 }
 
@@ -382,7 +382,7 @@ func TestThemeAdvisoryUnion_CountMatchesRenderedLines(t *testing.T) {
 			files:  map[string][]byte{"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"})},
 			want: []string{
 				"⚠ theme nord-frost: bad colour — canvas = blue",
-				"⚠ theme gone does not resolve: not found",
+				"⚠ theme gone (fixed) does not resolve: not found",
 			},
 		},
 	}

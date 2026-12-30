@@ -36,11 +36,11 @@ func TestResolveSetting_ConstantIgnoresSlots(t *testing.T) {
 		t.Errorf("Setting slots = {light %q, dark %q}, want both empty — a winning `theme` leaves the slots unread", got.Light, got.Dark)
 	}
 	if want := (theme.RawKeys{Theme: "nord", Light: "solarized", Dark: "gruvbox"}); raw != want {
-		t.Errorf("RawKeys = %+v, want %+v — the stale slots are on disk and still reach the panel and doctor", raw, want)
+		t.Errorf("RawKeys = %+v, want %+v — the pair under a fixed theme is on disk and still reaches the theme picker", raw, want)
 	}
 }
 
-func TestResolveSetting_UnsetSlotsTakeShippedDefaults(t *testing.T) {
+func TestResolveSetting_UnsetSlotsTakeTheStarters(t *testing.T) {
 	tests := []struct {
 		name       string
 		light      string
@@ -51,21 +51,21 @@ func TestResolveSetting_UnsetSlotsTakeShippedDefaults(t *testing.T) {
 	}{
 		{
 			name:       "neither slot set",
-			wantLight:  theme.DefaultLightSlug,
-			wantDark:   theme.DefaultDarkSlug,
+			wantLight:  theme.StarterLightSlug,
+			wantDark:   theme.StarterDarkSlug,
 			wantRawKey: theme.RawKeys{},
 		},
 		{
 			name:       "light only",
 			light:      "nord",
 			wantLight:  "nord",
-			wantDark:   theme.DefaultDarkSlug,
+			wantDark:   theme.StarterDarkSlug,
 			wantRawKey: theme.RawKeys{Light: "nord"},
 		},
 		{
 			name:       "dark only",
 			dark:       "nord",
-			wantLight:  theme.DefaultLightSlug,
+			wantLight:  theme.StarterLightSlug,
 			wantDark:   "nord",
 			wantRawKey: theme.RawKeys{Dark: "nord"},
 		},
@@ -85,24 +85,24 @@ func TestResolveSetting_UnsetSlotsTakeShippedDefaults(t *testing.T) {
 				t.Errorf("Setting slots = {light %q, dark %q}, want {light %q, dark %q}", got.Light, got.Dark, tt.wantLight, tt.wantDark)
 			}
 			if raw != tt.wantRawKey {
-				t.Errorf("RawKeys = %+v, want %+v — a default is substituted into the Setting, never into the raw keys", raw, tt.wantRawKey)
+				t.Errorf("RawKeys = %+v, want %+v — a starter is substituted into the Setting, never into the raw keys", raw, tt.wantRawKey)
 			}
 		})
 	}
 }
 
-func TestResolveSetting_DefaultsAreTheSharedConstants(t *testing.T) {
-	if theme.DefaultLightSlug == theme.DefaultDarkSlug {
-		t.Fatalf("DefaultLightSlug and DefaultDarkSlug are both %q — a swapped substitution would be undetectable", theme.DefaultLightSlug)
+func TestResolveSetting_StartersAreTheSharedConstants(t *testing.T) {
+	if theme.StarterLightSlug == theme.StarterDarkSlug {
+		t.Fatalf("StarterLightSlug and StarterDarkSlug are both %q — a swapped substitution would be undetectable", theme.StarterLightSlug)
 	}
 
 	got, _ := theme.ResolveSetting(theme.RawKeys{})
 
-	if got.Light != theme.DefaultLightSlug {
-		t.Errorf("Light = %q, want DefaultLightSlug (%q)", got.Light, theme.DefaultLightSlug)
+	if got.Light != theme.StarterLightSlug {
+		t.Errorf("Light = %q, want StarterLightSlug (%q)", got.Light, theme.StarterLightSlug)
 	}
-	if got.Dark != theme.DefaultDarkSlug {
-		t.Errorf("Dark = %q, want DefaultDarkSlug (%q)", got.Dark, theme.DefaultDarkSlug)
+	if got.Dark != theme.StarterDarkSlug {
+		t.Errorf("Dark = %q, want StarterDarkSlug (%q)", got.Dark, theme.StarterDarkSlug)
 	}
 }
 
@@ -171,19 +171,19 @@ func TestResolveSetting_ControlOnlyValueIsUnset(t *testing.T) {
 		if got.IsConstant {
 			t.Errorf("IsConstant = true (Constant %q), want false — a value that strips to empty is unset, not a constant", got.Constant)
 		}
-		if got.Light != theme.DefaultLightSlug || got.Dark != theme.DefaultDarkSlug {
-			t.Errorf("Setting slots = {light %q, dark %q}, want the shipped pair {%q, %q}", got.Light, got.Dark, theme.DefaultLightSlug, theme.DefaultDarkSlug)
+		if got.Light != theme.StarterLightSlug || got.Dark != theme.StarterDarkSlug {
+			t.Errorf("Setting slots = {light %q, dark %q}, want the starters {%q, %q}", got.Light, got.Dark, theme.StarterLightSlug, theme.StarterDarkSlug)
 		}
 		if raw.Theme != "" {
 			t.Errorf("RawKeys.Theme = %q, want empty", raw.Theme)
 		}
 	})
 
-	t.Run("a control-only slot takes the shipped default", func(t *testing.T) {
+	t.Run("a control-only slot takes the starter", func(t *testing.T) {
 		got, raw := theme.ResolveSetting(theme.RawKeys{Light: "\n", Dark: "\x1b[0m"})
 
-		if got.Light != theme.DefaultLightSlug || got.Dark != theme.DefaultDarkSlug {
-			t.Errorf("Setting slots = {light %q, dark %q}, want the shipped pair {%q, %q}", got.Light, got.Dark, theme.DefaultLightSlug, theme.DefaultDarkSlug)
+		if got.Light != theme.StarterLightSlug || got.Dark != theme.StarterDarkSlug {
+			t.Errorf("Setting slots = {light %q, dark %q}, want the starters {%q, %q}", got.Light, got.Dark, theme.StarterLightSlug, theme.StarterDarkSlug)
 		}
 		if want := (theme.RawKeys{}); raw != want {
 			t.Errorf("RawKeys = %+v, want %+v", raw, want)
@@ -219,11 +219,11 @@ func TestResolveSetting_NoTrimOrLowercase(t *testing.T) {
 }
 
 func TestResolveSetting_ReturnsRawKeysForTheSameEvaluation(t *testing.T) {
-	t.Run("a default substituted into the setting never reaches the raw keys", func(t *testing.T) {
+	t.Run("a starter substituted into the setting never reaches the raw keys", func(t *testing.T) {
 		got, raw := theme.ResolveSetting(theme.RawKeys{Dark: "nord"})
 
-		if got.Light != theme.DefaultLightSlug {
-			t.Errorf("Light = %q, want the shipped default %q", got.Light, theme.DefaultLightSlug)
+		if got.Light != theme.StarterLightSlug {
+			t.Errorf("Light = %q, want the starter %q", got.Light, theme.StarterLightSlug)
 		}
 		if raw.Light != "" {
 			t.Errorf("RawKeys.Light = %q, want empty — the raw keys report what is PERSISTED, and nothing is", raw.Light)
@@ -302,60 +302,6 @@ func TestResolveSetting_IsPureAndDeterministic(t *testing.T) {
 	})
 }
 
-func TestSetting_Slug(t *testing.T) {
-	tests := []struct {
-		name    string
-		setting theme.Setting
-		slot    theme.Slot
-		want    string
-	}{
-		{
-			name:    "the constant slot of a constant setting",
-			setting: theme.Setting{IsConstant: true, Constant: "nord"},
-			slot:    theme.SlotConstant,
-			want:    "nord",
-		},
-		{
-			name:    "the light slot of a pair",
-			setting: theme.Setting{Light: "nord", Dark: "tokyo-night"},
-			slot:    theme.SlotLight,
-			want:    "nord",
-		},
-		{
-			name:    "the dark slot of a pair",
-			setting: theme.Setting{Light: "nord", Dark: "tokyo-night"},
-			slot:    theme.SlotDark,
-			want:    "tokyo-night",
-		},
-		{
-			name:    "an unset light slot takes the shipped default",
-			setting: theme.Setting{Dark: "nord"},
-			slot:    theme.SlotLight,
-			want:    theme.DefaultLightSlug,
-		},
-		{
-			name:    "an unset dark slot takes the shipped default",
-			setting: theme.Setting{Light: "nord"},
-			slot:    theme.SlotDark,
-			want:    theme.DefaultDarkSlug,
-		},
-		{
-			name:    "an unset constant has no default to substitute",
-			setting: theme.Setting{},
-			slot:    theme.SlotConstant,
-			want:    "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.setting.Slug(tt.slot); got != tt.want {
-				t.Errorf("Slug(%v) = %q, want %q", tt.slot, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestInForceKeys_SelectsTheKeysInForce(t *testing.T) {
 	tests := []struct {
 		name string
@@ -420,8 +366,8 @@ func TestInForceKeys_SelectsTheKeysInForce(t *testing.T) {
 
 func TestInForceKeys_UnsetSlotIsNeverInForce(t *testing.T) {
 	setting, _ := theme.ResolveSetting(theme.RawKeys{Dark: "gruv"})
-	if setting.Light != theme.DefaultLightSlug {
-		t.Fatalf("Setting.Light = %q, want the substituted default %q — the assertion below would be vacuous", setting.Light, theme.DefaultLightSlug)
+	if setting.Light != theme.StarterLightSlug {
+		t.Fatalf("Setting.Light = %q, want the substituted starter %q — the assertion below would be vacuous", setting.Light, theme.StarterLightSlug)
 	}
 
 	got := theme.InForceKeys(theme.RawKeys{Dark: "gruv"})
@@ -447,88 +393,37 @@ func TestInForceKeys_AcceptsAlreadyResolvedKeys(t *testing.T) {
 	}
 }
 
-func TestRawKeysWithConstant_HoldsOnlyTheConstant(t *testing.T) {
-	keys := theme.RawKeys{Theme: "nord-lee", Light: "solar", Dark: "gruv"}
-
-	got := keys.WithConstant("latte")
-
-	if want := (theme.RawKeys{Theme: "latte"}); got != want {
-		t.Errorf("WithConstant over %+v = %+v, want %+v — a constant clears both slots", keys, got, want)
+func TestRawKeys_ChangeOneMemberAlone(t *testing.T) {
+	keys := theme.RawKeys{Theme: "nord", Light: "solar", Dark: "gruv"}
+	for name, tt := range map[string]struct{ got, want theme.RawKeys }{
+		"fixed":         {keys.Fixed("latte"), theme.RawKeys{Theme: "latte", Light: "solar", Dark: "gruv"}},
+		"unfixed":       {keys.Unfixed(), theme.RawKeys{Light: "solar", Dark: "gruv"}},
+		"light":         {keys.With(theme.MemberLight, "latte"), theme.RawKeys{Theme: "nord", Light: "latte", Dark: "gruv"}},
+		"dark":          {keys.With(theme.MemberDark, "latte"), theme.RawKeys{Theme: "nord", Light: "solar", Dark: "latte"}},
+		"whole already": {keys.WithStarters(), keys},
+		"no light":      {theme.RawKeys{Theme: "nord", Dark: "gruv"}.WithStarters(), theme.RawKeys{Theme: "nord", Light: theme.StarterLightSlug, Dark: "gruv"}},
+		"no dark":       {theme.RawKeys{Light: "solar"}.WithStarters(), theme.RawKeys{Light: "solar", Dark: theme.StarterDarkSlug}},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("%s: %+v, want %+v", name, tt.got, tt.want)
+		}
 	}
 }
 
-func TestRawKeysWithMember_ReplacesTheNamedHalf(t *testing.T) {
-	tests := []struct {
-		name   string
-		keys   theme.RawKeys
-		member theme.Member
-		slug   string
-		want   theme.RawKeys
+func TestRawKeys_Picked(t *testing.T) {
+	for _, tt := range []struct {
+		keys        theme.RawKeys
+		light, dark bool
 	}{
-		{
-			name:   "the light half over a constant",
-			keys:   theme.RawKeys{Theme: "nord-lee"},
-			member: theme.MemberLight,
-			slug:   "solar",
-			want:   theme.RawKeys{Light: "solar"},
-		},
-		{
-			name:   "the dark half over a constant",
-			keys:   theme.RawKeys{Theme: "nord-lee"},
-			member: theme.MemberDark,
-			slug:   "gruv",
-			want:   theme.RawKeys{Dark: "gruv"},
-		},
-		{
-			name:   "the light half of a pair, the dark one carried across",
-			keys:   theme.RawKeys{Light: "solar", Dark: "gruv"},
-			member: theme.MemberLight,
-			slug:   "latte",
-			want:   theme.RawKeys{Light: "latte", Dark: "gruv"},
-		},
-		{
-			name:   "the dark half of a pair, the light one carried across",
-			keys:   theme.RawKeys{Light: "solar", Dark: "gruv"},
-			member: theme.MemberDark,
-			slug:   "latte",
-			want:   theme.RawKeys{Light: "solar", Dark: "latte"},
-		},
-		{
-			name:   "a constant beside a stale pair takes the pair and drops the constant",
-			keys:   theme.RawKeys{Theme: "nord-lee", Light: "solar", Dark: "gruv"},
-			member: theme.MemberDark,
-			slug:   "latte",
-			want:   theme.RawKeys{Light: "solar", Dark: "latte"},
-		},
-		{
-			name:   "an empty slug empties the named half",
-			keys:   theme.RawKeys{Light: "solar", Dark: "gruv"},
-			member: theme.MemberLight,
-			slug:   "",
-			want:   theme.RawKeys{Dark: "gruv"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.keys.WithMember(tt.member, tt.slug); got != tt.want {
-				t.Errorf("WithMember(%d, %q) over %+v = %+v, want %+v", tt.member, tt.slug, tt.keys, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestRawKeys_TransformationsLeaveTheReceiverAlone(t *testing.T) {
-	original := theme.RawKeys{Theme: "nord-lee", Light: "solar", Dark: "gruv"}
-
-	keys := original
-	constant, slotted := keys.WithConstant("latte"), keys.WithMember(theme.MemberLight, "latte")
-
-	if keys != original {
-		t.Errorf("the receiver is now %+v, want the original %+v — both transformations return a NEW value", keys, original)
-	}
-	if constant == original || slotted == original {
-		t.Errorf("WithConstant returned %+v and WithMember %+v over %+v; neither moved, so an untouched receiver says nothing", constant, slotted, original)
+		{theme.RawKeys{}, false, false},
+		{theme.RawKeys{Light: "solar"}, true, false},
+		{theme.RawKeys{Dark: "gruv"}, false, true},
+		{theme.RawKeys{Theme: "nord"}, true, true},
+		{theme.RawKeys{Theme: "\x1b[0m", Dark: "\n"}, false, false},
+	} {
+		if light, dark := tt.keys.Picked(theme.MemberLight), tt.keys.Picked(theme.MemberDark); light != tt.light || dark != tt.dark {
+			t.Errorf("%+v is picked for light %v and dark %v, want %v and %v", tt.keys, light, dark, tt.light, tt.dark)
+		}
 	}
 }
 
@@ -552,8 +447,8 @@ func TestNewRawKeys_ControlOnlyValueStripsToEmpty(t *testing.T) {
 	if setting.IsConstant {
 		t.Errorf("IsConstant = true (Constant %q), want false — a value that strips to empty is unset, not a constant", setting.Constant)
 	}
-	if setting.Light != theme.DefaultLightSlug || setting.Dark != theme.DefaultDarkSlug {
-		t.Errorf("Setting slots = {light %q, dark %q}, want the shipped pair {%q, %q}", setting.Light, setting.Dark, theme.DefaultLightSlug, theme.DefaultDarkSlug)
+	if setting.Light != theme.StarterLightSlug || setting.Dark != theme.StarterDarkSlug {
+		t.Errorf("Setting slots = {light %q, dark %q}, want the starters {%q, %q}", setting.Light, setting.Dark, theme.StarterLightSlug, theme.StarterDarkSlug)
 	}
 	if want := (theme.RawKeys{}); raw != want {
 		t.Errorf("RawKeys = %+v, want %+v", raw, want)

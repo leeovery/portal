@@ -103,7 +103,7 @@ func (c countingStores) exercise() {
 	_ = c.projectEditor.Rename("/x", "y", "cli")
 	_, _ = c.aliasEditor.Load()
 	_ = c.modePersister.Save(prefs.ModeByState)
-	_ = c.themePersister.CommitTheme("nord")
+	_, _ = c.themePersister.CommitThemes("nord", nil)
 	_, _ = c.history.History(context.Background(), "work", 0)
 	_, _ = c.lister.ListSessions()
 }
@@ -151,11 +151,11 @@ func (c *countingModePersister) Save(prefs.SessionListMode) error { c.calls++; r
 
 type countingThemePersister struct{ calls int }
 
-func (c *countingThemePersister) CommitTheme(string) error { c.calls++; return nil }
+func (c *countingThemePersister) Themes() (theme.RawKeys, error) { return theme.RawKeys{}, nil }
 
-func (c *countingThemePersister) CommitThemeSlot(string, theme.Member) error {
+func (c *countingThemePersister) CommitThemes(string, func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error) {
 	c.calls++
-	return nil
+	return theme.RawKeys{}, nil
 }
 
 type countingHistory struct{ calls int }

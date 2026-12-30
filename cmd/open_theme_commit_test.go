@@ -3,6 +3,7 @@ package cmd
 import (
 	"image/color"
 	"maps"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 )
 
 // Every observation is through the rendered frame or the file: internal/tui
-// holds the panel's cursor unexported, so the fixtures locate it the way the
+// holds the card's highlight unexported, so the fixtures locate it the way the
 // user does, by the canvas the previewed row paints.
 
 const (
@@ -33,23 +34,17 @@ const (
 	roundTripDropIns = 2
 
 	roundTripTermWidth  = 100
-	roundTripTermHeight = 28
-
-	// A literal because internal/tui keeps its own copy unexported; should the
-	// two disagree the parse below finds no panel rows at all and says so.
-	roundTripPanelBorder = "│"
+	roundTripTermHeight = 40 // Every theme on the card at once.
 )
 
 var (
-	themePanelOpenKey       = tea.KeyPressMsg{Code: 't', Text: "t"}
-	themePanelConstantKey   = tea.KeyPressMsg{Code: tea.KeyEnter}
-	themePanelDarkSlotKey   = tea.KeyPressMsg{Code: 'd', Text: "d"}
-	themePanelCursorUpKey   = tea.KeyPressMsg{Code: tea.KeyUp}
-	themePanelCursorDownKey = tea.KeyPressMsg{Code: tea.KeyDown}
+	themesOpenKey       = tea.KeyPressMsg{Code: 't', Text: "t"}
+	themesReturnKey     = tea.KeyPressMsg{Code: tea.KeyEnter}
+	themesCursorDownKey = tea.KeyPressMsg{Code: tea.KeyDown}
 
 	// Restated because internal/tui keeps these strings unexported.
 	roundTripBadgeCopy = map[theme.Badge]string{
-		theme.BadgeConstant: "●",
+		theme.BadgeConstant: "● fixed",
 		theme.BadgeLight:    "● light",
 		theme.BadgeDark:     "● dark",
 		theme.BadgeBoth:     "● both",
@@ -99,32 +94,28 @@ func startRoundTripPicker(t *testing.T, deps tui.Deps) tui.Model {
 	return update(t, m, darkBackgroundReply)
 }
 
-func openRoundTripPanel(t *testing.T, m tui.Model) tui.Model {
+func openRoundTripThemes(t *testing.T, m tui.Model) tui.Model {
 	t.Helper()
 
-	m = update(t, m, themePanelOpenKey)
-	if view := m.View().Content; !strings.Contains(view, themePanelHeaderCopy) {
-		t.Fatalf("the frame after `t` carries no %q header, so the commit keys would land on no panel:\n%s", themePanelHeaderCopy, view)
+	m = update(t, m, themesOpenKey)
+	if view := m.View().Content; !strings.Contains(view, themesTitle) {
+		t.Fatalf("the frame after `t` carries no %q header, so the commit keys would land on no card:\n%s", themesTitle, view)
 	}
 	return m
 }
 
 // The painted canvas is the cursor's position as seen from outside
-// internal/tui. It parks at the top first: `↓` clamps rather than wrapping, so
-// a walk from wherever the panel opened could only reach rows below it.
+// internal/tui. `↓` wraps, so a walk from wherever the card opened reaches every row.
 func arrowToPreviewedCanvas(t *testing.T, m tui.Model, canvas string) tui.Model {
 	t.Helper()
 
 	want := canvasColour(canvas)
 	rows := len(theme.BuiltinSlugs()) + roundTripDropIns
 	for range rows {
-		m = update(t, m, themePanelCursorUpKey)
-	}
-	for range rows {
 		if m.View().BackgroundColor == want {
 			return m
 		}
-		m = update(t, m, themePanelCursorDownKey)
+		m = update(t, m, themesCursorDownKey)
 	}
 	t.Fatalf("arrowing never previewed the theme whose canvas is %s, so the commit below would be about a row the cursor never reached", canvas)
 	return m
@@ -134,16 +125,13 @@ func canvasColour(canvas string) color.Color {
 	return theme.Token{Value: canvas}.Color()
 }
 
-// The badges are a projection of the keys, not the keys: a stale slot beside a
-// constant moves no badge, so a constant commit is bound by the commit that
-// follows it rather than by itself.
 func assertBadgesMatchPersistedKeys(t *testing.T, m tui.Model) {
 	t.Helper()
 
 	want := badgesForPersistedKeys(t)
-	got := panelBadgesOnFrame(t, m)
+	got := badgesOnFrame(t, m)
 	if !maps.Equal(got, want) {
-		t.Errorf("the panel marks %v, want %v — the badges and config.json disagree about what is set\n%s",
+		t.Errorf("the card marks %v, want %v — the badges and config.json disagree about what is set\n%s",
 			got, want, ansi.Strip(m.View().Content))
 	}
 }
@@ -155,165 +143,69 @@ func badgesForPersistedKeys(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatalf("read the theme keys back off disk: %v", err)
 	}
-	resolution, _, err := themeResolution(keys, newThemeLoader())
-	if err != nil {
-		t.Fatalf("resolve the persisted theme setting %+v: %v", keys, err)
-	}
-
 	badges := make(map[string]string)
-	for slug, badge := range theme.Badges(resolution.Slots) {
+	for slug, badge := range theme.Badges(themeRawKeys(keys)) {
 		marker, ok := roundTripBadgeCopy[badge]
 		if !ok {
-			t.Fatalf("config.json's keys derive badge %d for %q, which the panel has no copy for", badge, slug)
+			t.Fatalf("config.json's keys derive badge %d for %q, which the card has no copy for", badge, slug)
 		}
 		badges[slug] = marker
 	}
 	return badges
 }
 
-// Only the union's own slugs are looked up: the footer rows read `d set as
-// dark` and `l set as light`, which a scan for the badge vocabulary would match.
-// Each slug must be present, so a badged row paginated off the frame fails
-// rather than reading as an absent marker.
-func panelBadgesOnFrame(t *testing.T, m tui.Model) map[string]string {
+// badgesOnFrame is what follows each theme's name on its row, each having to have one,
+// so that a mark out of view fails rather than reads as none.
+func badgesOnFrame(t *testing.T, m tui.Model) map[string]string {
 	t.Helper()
 
 	frame := ansi.Strip(m.View().Content)
-	trailing := panelRowTrailing(t, frame)
-
 	badges := make(map[string]string)
 	for _, slug := range roundTripUnionSlugs() {
-		row, listed := trailing[slug]
-		if !listed {
+		row := regexp.MustCompile(`│ [▌ ] ` + regexp.QuoteMeta(slug) + ` +(●? ?[a-z]*) +│`).FindStringSubmatch(frame)
+		if row == nil {
 			t.Fatalf("the frame carries no %q row, so a badge on it could not be seen:\n%s", slug, frame)
 		}
-		if row != "" {
-			badges[slug] = row
+		if row[1] != "" {
+			badges[slug] = row[1]
 		}
 	}
 	return badges
-}
-
-// A list row composes as `[cursor column][label][pad][badge]`, leaving the
-// label as the key and the badge as the value.
-func panelRowTrailing(t *testing.T, frame string) map[string]string {
-	t.Helper()
-
-	trailing := make(map[string]string)
-	for line := range strings.SplitSeq(frame, "\n") {
-		_, panel, onPanel := strings.Cut(line, roundTripPanelBorder)
-		if !onPanel {
-			continue
-		}
-		fields := strings.Fields(panel)
-		if len(fields) == 0 {
-			continue
-		}
-		trailing[fields[0]] = strings.Join(fields[1:], " ")
-	}
-	if len(trailing) == 0 {
-		t.Fatalf("no panel rows parsed out of the frame; the slide-over did not render:\n%s", frame)
-	}
-	return trailing
 }
 
 func roundTripUnionSlugs() []string {
 	return append(theme.BuiltinSlugs(), roundTripStandingSlug, roundTripChosenSlug)
 }
 
-// The cursor is arrowed away from the row the panel opened on, so "the cursor's
-// slug" and "the persisted slug" are distinguishable strings.
-func TestThemePanelCommit_EnterRoundTripsAConstantToConfig(t *testing.T) {
+// Return once picks the theme highlighted, again fixes it, and again goes back to the pair,
+// config.json holding what is marked after each, and a picker opened next drawing in it.
+func TestThemesReturn_RoundTripsToConfig(t *testing.T) {
 	seedRoundTripThemes(t)
 	path := setConfigFile(t, `{"resume_mode":"eager","theme_dark":"`+roundTripStandingSlug+`"}`)
 
 	m := startRoundTripPicker(t, themeRoundTripDeps(t))
-	m = openRoundTripPanel(t, m)
+	m = openRoundTripThemes(t, m)
 	assertPaintedCanvas(t, m, canvasColour(roundTripStandingCanvas))
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
 
-	m = update(t, m, themePanelConstantKey)
+	pair := configOnDisk{ResumeMode: "eager", ThemeLight: theme.StarterLightSlug, ThemeDark: roundTripChosenSlug}
+	fixed := pair
+	fixed.Theme = roundTripChosenSlug
+	for i, want := range []configOnDisk{pair, fixed, pair} {
+		m = update(t, m, themesReturnKey)
+		assertConfigOnDisk(t, path, want)
+		assertBadgesMatchPersistedKeys(t, m)
 
-	assertConfigOnDisk(t, path, configOnDisk{ResumeMode: "eager", Theme: roundTripChosenSlug})
-	assertBadgesMatchPersistedKeys(t, m)
-
-	nomination := themeNominationForTest(t)
-	if !nomination.IsConstant() {
-		t.Fatalf("the relaunch resolved an adaptive pair; want the constant `Enter` committed")
+		nomination := themeNominationForTest(t)
+		if nomination.IsConstant() != (want.Theme != "") {
+			t.Fatalf("after %d, the relaunch resolved one theme %v", i+1, nomination.IsConstant())
+		}
+		assertCanvasValue(t, nomination.Select(theme.MemberDark), roundTripChosenCanvas)
 	}
-	assertCanvasValue(t, nomination.Constant(), roundTripChosenCanvas)
+	assertCanvasValue(t, themeNominationForTest(t).Select(theme.MemberLight), themetest.Builtin(t, theme.StarterLightSlug).Canvas.Value)
 }
 
-func TestThemePanelCommit_DarkKeyOverAConstantRoundTripsThePairToConfig(t *testing.T) {
-	seedRoundTripThemes(t)
-	path := setConfigFile(t, `{"theme":"`+roundTripStandingSlug+`"}`)
-
-	m := startRoundTripPicker(t, themeRoundTripDeps(t))
-	m = openRoundTripPanel(t, m)
-	assertPaintedCanvas(t, m, canvasColour(roundTripStandingCanvas))
-	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
-
-	m = update(t, m, themePanelDarkSlotKey)
-
-	assertConfigOnDisk(t, path, configOnDisk{ThemeDark: roundTripChosenSlug})
-	assertBadgesMatchPersistedKeys(t, m)
-
-	nomination := themeNominationForTest(t)
-	if nomination.IsConstant() {
-		t.Fatalf("the relaunch resolved a constant; want the pair `d` converted it into")
-	}
-	assertCanvasValue(t, nomination.Select(theme.MemberDark), roundTripChosenCanvas)
-	assertCanvasValue(t, nomination.Select(theme.MemberLight), themetest.Builtin(t, theme.DefaultLightSlug).Canvas.Value)
-}
-
-// A constant's clear is not visible on the frame it happens on — under a
-// constant the slots are unread — so the sequence is a constant over a pair and
-// then a slot over that constant, asserted after each.
-func TestThemePanelCommit_ConsecutiveCommitsStayBoundToConfig(t *testing.T) {
-	seedRoundTripThemes(t)
-	path := setConfigFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
-
-	m := startRoundTripPicker(t, themeRoundTripDeps(t))
-	m = openRoundTripPanel(t, m)
-	assertPaintedCanvas(t, m, themetest.Builtin(t, nordSlug).Canvas.Color())
-	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
-
-	m = update(t, m, themePanelConstantKey)
-	assertConfigOnDisk(t, path, configOnDisk{Theme: roundTripChosenSlug})
-	assertBadgesMatchPersistedKeys(t, m)
-
-	m = update(t, m, themePanelDarkSlotKey)
-
-	assertConfigOnDisk(t, path, configOnDisk{ThemeDark: roundTripChosenSlug})
-	assertBadgesMatchPersistedKeys(t, m)
-}
-
-// The setting is already adaptive, so the keypress commits outright.
-func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToConfig(t *testing.T) {
-	seedRoundTripThemes(t)
-	path := setConfigFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
-
-	m := startRoundTripPicker(t, themeRoundTripDeps(t))
-	m = openRoundTripPanel(t, m)
-	// A dark terminal renders the pair's dark member, so the panel opens on the
-	// built-in the dark slot names rather than on either drop-in.
-	assertPaintedCanvas(t, m, themetest.Builtin(t, nordSlug).Canvas.Color())
-	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
-
-	m = update(t, m, themePanelDarkSlotKey)
-
-	assertConfigOnDisk(t, path, configOnDisk{ThemeLight: roundTripStandingSlug, ThemeDark: roundTripChosenSlug})
-	assertBadgesMatchPersistedKeys(t, m)
-
-	nomination := themeNominationForTest(t)
-	if nomination.IsConstant() {
-		t.Fatalf("the relaunch resolved a constant; want the pair `d` completed")
-	}
-	assertCanvasValue(t, nomination.Select(theme.MemberLight), roundTripStandingCanvas)
-	assertCanvasValue(t, nomination.Select(theme.MemberDark), roundTripChosenCanvas)
-}
-
-func TestThemePanelCommit_NoConfigStoreWritesNothing(t *testing.T) {
+func TestThemesReturn_NoConfigStoreWritesNothing(t *testing.T) {
 	seedRoundTripThemes(t)
 	const seeded = `{"resume_mode":"eager","theme_dark":"` + roundTripStandingSlug + `"}`
 	path := setConfigFile(t, seeded)
@@ -322,15 +214,14 @@ func TestThemePanelCommit_NoConfigStoreWritesNothing(t *testing.T) {
 	deps.ThemePersister = nil
 
 	m := startRoundTripPicker(t, deps)
-	m = openRoundTripPanel(t, m)
+	m = openRoundTripThemes(t, m)
 	assertPaintedCanvas(t, m, canvasColour(roundTripStandingCanvas))
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
 
-	m = update(t, m, themePanelConstantKey)
-	m = update(t, m, themePanelDarkSlotKey)
+	m = update(t, m, themesReturnKey)
 
 	assertConfigUnchanged(t, path, []byte(seeded))
-	if view := m.View().Content; !strings.Contains(view, themePanelHeaderCopy) {
-		t.Errorf("a commit over the unwired seam closed the panel:\n%s", view)
+	if view := m.View().Content; !strings.Contains(view, themesTitle) {
+		t.Errorf("a commit over the unwired seam closed the card:\n%s", view)
 	}
 }

@@ -7,11 +7,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/capture"
+	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 	"github.com/leeovery/portal/internal/tui"
 )
 
-func TestCapturetool_NoThemePersister(t *testing.T) {
+// A fixture that asks for a theme has somewhere to save one, which saves none.
+func TestCapturetool_PersistsNothing(t *testing.T) {
 	names := capture.FixtureNames()
 	if len(names) == 0 {
 		t.Fatal("no fixtures are registered; the enumeration below would be vacuous")
@@ -29,7 +31,9 @@ func TestCapturetool_NoThemePersister(t *testing.T) {
 
 			deps := fx.Deps(themetest.Builtin(t, defaultThemeSlug))
 			if deps.ThemePersister != nil {
-				t.Errorf("fixture %s wires a ThemePersister (%#v); a commit during a capture must write nowhere", name, deps.ThemePersister)
+				if _, err := deps.ThemePersister.CommitThemes("nord", func(keys theme.RawKeys) theme.RawKeys { return keys }); err == nil {
+					t.Errorf("fixture %s saves a theme (%#v); a commit during a capture must write nowhere", name, deps.ThemePersister)
+				}
 			}
 			if deps.ModePersister != nil {
 				t.Errorf("fixture %s wires a ModePersister (%#v); an `s`-toggle during a capture must write nowhere", name, deps.ModePersister)

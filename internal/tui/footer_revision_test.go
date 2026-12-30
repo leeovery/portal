@@ -115,7 +115,7 @@ func TestFooterRevision_BlockedThemeKeyFilteredInLockstep(t *testing.T) {
 				t.Errorf("the footer of an empty list reads %q", row)
 			}
 			m.modal = modalHelp
-			if help := footerVisible(m.viewSessionList()); strings.Contains(help, "Theme picker") == colourless {
+			if help := footerVisible(m.viewSessionList()); strings.Contains(help, "Pick themes for dark and light, or keep one fixed") == colourless {
 				t.Errorf("help reads:\n%s", help)
 			}
 		})

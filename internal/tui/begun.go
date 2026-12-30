@@ -14,7 +14,6 @@ import (
 // to run: any later one follows an act that changed one of these.
 type posture struct {
 	modal       modalState
-	themePanel  bool
 	mode        prefs.SessionListMode
 	rows        int
 	preview     previewPosture
@@ -40,7 +39,6 @@ type listPosture struct {
 func (m Model) posture() posture {
 	return posture{
 		modal:       m.modal,
-		themePanel:  m.themePanel.open,
 		mode:        m.sessionListMode,
 		rows:        len(m.sessionList.VisibleItems()),
 		preview:     previewPosture{m.previewForm(), m.preview.top},

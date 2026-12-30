@@ -38,7 +38,7 @@ func requireSpins(t *testing.T, m Model, want bool) {
 func oneWorking(t *testing.T, order prefs.SessionListMode, w, h int) Model {
 	t.Helper()
 	m := listModel(t, order, w, h, oneAtWork(), orderedCatalog())
-	m.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+	m.themeState.source = themesIn(t, t.TempDir())
 	m.sessionKiller, m.projectStore, m.folders = &killerStub{}, stubProjectStore{}, &fakeFolders{}
 	m.sessionCreator, m.groupEditor = &recordingCreator{}, &groupHiderStub{}
 	m.moveSessionCursor("api")
@@ -102,7 +102,7 @@ func TestAMarkSpinsOnlyWhileItIsOnScreen(t *testing.T) {
 		"under the kill prompt":   {goes: byKeys(keyRune('k')), comes: byKeys(keyEsc)},
 		"under the new session":   {goes: byKeys(keyRune('n')), comes: byKeys(keyEsc)},
 		"under the groups":        {goes: byKeys(keyRune('g')), comes: byKeys(keyEsc)},
-		"under the themes":        {w: 28, goes: byKeys(keyRune('t')), comes: byKeys(keyEsc)},
+		"under the themes":        {w: 28, h: 16, goes: byKeys(keyRune('t')), comes: byKeys(keyEsc)},
 		"on too short a terminal": {goes: byMsg(tea.WindowSizeMsg{Width: 120, Height: 5}), comes: byMsg(tea.WindowSizeMsg{Width: 120, Height: 40})},
 		"under a signpost": {
 			goes: func(t *testing.T, m Model) Model {
@@ -166,7 +166,7 @@ func TestAPreviewsTitleSpins(t *testing.T) {
 	m.goneFlagged = markedSet("api")
 	m = byMsg(SessionsMsg{Sessions: oneAtWork()})(t, m)
 	requireSpins(t, m, true)
-	requireSpins(t, byKeys(keyRune('t'))(t, m), false) // The themes are over the title.
+	requireSpins(t, byKeys(keyRune('t'))(t, m), true) // The themes stand clear of the title.
 }
 
 var braille = regexp.MustCompile("[\u2801-\u28ff]")

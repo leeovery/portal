@@ -18,9 +18,10 @@ type picture struct {
 	// the first of them on the row top.
 	lines         []lineID
 	from, to, top int
-	// edge is the column the list ended at, and form how the preview stood by it.
-	edge int
-	form previewForm
+	// left is the column the list began at, edge the one it ended at, and form how the
+	// preview stood by it.
+	left, edge int
+	form       previewForm
 	// shown is the session a preview over the whole screen showed in the list's
 	// place, and foot the keys it named on the screen's last row, all a tap can reach
 	// of it.
@@ -42,7 +43,7 @@ type picture struct {
 }
 
 func (p picture) same(o picture) bool {
-	return p.from == o.from && p.to == o.to && p.top == o.top && p.edge == o.edge && slices.Equal(p.lines, o.lines) &&
+	return p.from == o.from && p.to == o.to && p.top == o.top && p.left == o.left && p.edge == o.edge && slices.Equal(p.lines, o.lines) &&
 		p.form == o.form && p.shown == o.shown && slices.Equal(p.foot, o.foot) && (p.form != previewWhole || p.height == o.height)
 }
 
@@ -72,7 +73,7 @@ func (p picture) on(x, y int) place {
 			}
 		}
 	}
-	if i := p.from + y - p.top; x < p.edge && i >= p.from && i < p.to {
+	if i := p.from + y - p.top; x >= p.left && x < p.edge && i >= p.from && i < p.to {
 		return place{id: p.lines[i]}
 	}
 	return place{}

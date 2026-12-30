@@ -37,9 +37,6 @@ func TestEveryFlashClearsAfterThreeSeconds(t *testing.T) {
 		"projects that can't be read again": func(t *testing.T) (tea.Model, tea.Cmd) {
 			return opened(t).Update(ProjectsLoadedMsg{Err: project.ErrMalformed})
 		},
-		"t with no room for the theme panel": func(t *testing.T) (tea.Model, tea.Cmd) {
-			return resizedTo(t, opened(t), 20, 10).Update(press('t'))
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

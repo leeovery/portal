@@ -64,21 +64,15 @@ type Fixture struct {
 	signpost           tui.Signpost
 	initialMultiSelect []string
 	initialCursor      string
-	// Independent of the `--theme` palette: the union is what the panel lists —
-	// assembled from the enumeration and these keys — and the keys are what it
-	// marks.
-	themeKeys        theme.RawKeys
-	themeUnion       theme.Union
-	themeEnumeration theme.Enumeration
-	themeSlots       []theme.SlotResolution
-	// Placement only — applies no theme. Without it a cursor-off-the-marked-row
-	// frame is unreachable in a one-shot render.
-	initialThemeCursor string
-	// State, never text: the message slot composes its own copy, so no fixture
-	// can put a paraphrase on a captured frame.
-	initialThemeCommitFailed bool
-	initialDetection         *spawn.Identity
-	initialGoneFlagged       []string
+	// themes is the themes directory as the themes card finds it, nil leaving t with
+	// nothing to open, and themeKeys what is picked.
+	themes    *theme.Enumeration
+	themeKeys theme.RawKeys
+	// terminal is the mode a picker is in that has somewhere to save a theme, so one
+	// with none picked asks for it. Nil saves none and asks for none.
+	terminal           *theme.Member
+	initialDetection   *spawn.Identity
+	initialGoneFlagged []string
 	// The in-burst Opening band as (done, total).
 	initialBurstOpening [2]int
 	// initialOpening is the session whose open is taking long.
@@ -117,13 +111,13 @@ type Fixture struct {
 }
 
 // Deps hands the palette to two seams that must agree — the constant nomination
-// and the faked ThemeSource — or the panel's open repaints the frame off
+// and the faked ThemeSource — or the themes card's open repaints the frame off
 // `--theme`.
 func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 	// The picker's own, so a session a drawing snoozes is awake in the next.
 	lister := &fakeLister{sessions: slices.Clone(f.Lister.sessions)}
 	store := f.projectStore.clone()
-	return tui.Deps{
+	deps := tui.Deps{
 		Theme:         theme.ConstantNomination(th),
 		ThemeKeys:     f.themeKeys,
 		ThemeSource:   f.themeSource(th),
@@ -163,28 +157,30 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Home:           fixtureHome,
 		NoColor:        f.noColor,
 		Capture: tui.CaptureSeeds{
-			ThemeCursor:       f.initialThemeCursor,
-			ThemeCommitFailed: f.initialThemeCommitFailed,
-			MultiSelect:       f.initialMultiSelect,
-			Cursor:            f.initialCursor,
-			Detection:         f.initialDetection,
-			GoneFlagged:       f.initialGoneFlagged,
-			BurstOpening:      f.initialBurstOpening,
-			Opening:           f.initialOpening,
-			Flash:             f.initialFlash,
-			StartupWarnings:   f.startupWarnings,
+			Terminal:        f.terminal,
+			MultiSelect:     f.initialMultiSelect,
+			Cursor:          f.initialCursor,
+			Detection:       f.initialDetection,
+			GoneFlagged:     f.initialGoneFlagged,
+			BurstOpening:    f.initialBurstOpening,
+			Opening:         f.initialOpening,
+			Flash:           f.initialFlash,
+			StartupWarnings: f.startupWarnings,
 		},
 		ProgressReceiver: loadingReceiverOrNil(f.loadingEvents, f.fatalEvent),
 	}
+	if f.terminal != nil {
+		deps.ThemePersister = refusingThemePersister{f.themeKeys}
+	}
+	return deps
 }
 
-// Nil when the fixture declares no panel — a nil source makes `t` a silent
-// no-op rather than opening a zero-row slide-over.
+// Nil when the fixture declares no themes — a nil source makes `t` a silent no-op.
 func (f *Fixture) themeSource(th theme.Theme) tui.ThemeSource {
-	if len(f.themeUnion.Rows) == 0 {
+	if f.themes == nil {
 		return nil
 	}
-	return newFakeThemeSource(th, f.themeEnumeration, f.themeUnion, f.themeSlots)
+	return fakeThemeSource{palette: th, enumeration: *f.themes}
 }
 
 // Nil rather than a reader of nothing: Build wires any non-nil one.
@@ -323,15 +319,24 @@ func fixtureBuilders() []func() *Fixture {
 		linkFolderFixture,
 		linkFolderNarrowFixture,
 		linkFolderElsewhereFixture,
-		themePanelAdaptivePairFixture,
-		themePanelConstantPreviewingFixture,
-		themePanelOpenFixture,
-		themePanelInvalidRowFixture,
-		themePanelDirUnreadableFixture,
-		themePanelNarrowFixture,
-		themePanelPaginatedFixture,
-		themePanelCommitFailedFixture,
-		themePanelMinHeightMessageFixture,
+		themesPairFixture,
+		themesPairPhoneFixture,
+		themesPairNarrowFixture,
+		themesFixedFixture,
+		themesFixedPhoneFixture,
+		themesFixedNarrowFixture,
+		themesUnusableFixture,
+		themesUnusablePhoneFixture,
+		themesUnusableNarrowFixture,
+		themesUnreadableFixture,
+		themesLongFixture,
+		themesRefusedFixture,
+		themesFirstFixture,
+		themesFirstPhoneFixture,
+		themesFirstNarrowFixture,
+		themesMissingFixture,
+		themesMissingPhoneFixture,
+		themesMissingNarrowFixture,
 		previewScreenFixture,
 		previewLongScrollbackFixture,
 		previewZmxHistoryFixture,
@@ -803,227 +808,6 @@ func sessionsNotAnsweringFixture() *Fixture {
 		projectStore: &fakeProjectStore{projects: nil},
 		initialMode:  prefs.ModeByState,
 	}
-}
-
-// Built-in and drop-in rows are deliberately indistinguishable, so one valid
-// drop-in must stand beside the built-ins; it sorts first.
-const themePanelDropInSlug = "catppuccin-latte"
-
-// A fixture declares its inputs and production assembles the list, so
-// membership, dedup and display order have one implementation. Reassemble, never
-// Open: the harness reads no directory and emits no `theme: enumerated`.
-func themePanelUnionFrom(e theme.Enumeration, keys theme.RawKeys) theme.Union {
-	return theme.Assembler{Loader: theme.NewSilentLoader()}.Reassemble(e, keys)
-}
-
-func themePanelEnumeration() theme.Enumeration {
-	return themePanelDirEnumeration(themePanelDirEntry(themePanelDropInSlug+theme.FileExtension, themePanelDropInSlug))
-}
-
-// Capture with `--theme nord` — the row under the cursor at open (capturetool
-// runs no gate, so the dark slot's theme paints). An incoherent pairing
-// renders the wrong colours with nothing on the frame to say so.
-func themePanelAdaptivePairFixture() *Fixture {
-	fx := sessionsFewFixture()
-	fx.name = "theme-panel-adaptive-pair"
-	fx.themeKeys = theme.RawKeys{Light: theme.DefaultLightSlug, Dark: "nord"}
-	fx.themeEnumeration = themePanelEnumeration()
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: theme.DefaultLightSlug, Resolved: theme.DefaultLightSlug},
-		{Slot: theme.SlotDark, Requested: "nord", Resolved: "nord"},
-	}
-	// The open already anchors this row; declared so the coherent `--theme`
-	// partner is stated in one place.
-	fx.initialThemeCursor = "nord"
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('t')}
-	return fx
-}
-
-// Capture with `--theme tokyo-night-day` — the previewed row under the seeded
-// cursor, deliberately not the marked constant: the cursor's row is what is
-// painted behind the panel.
-func themePanelConstantPreviewingFixture() *Fixture {
-	fx := sessionsFewFixture()
-	fx.name = "theme-panel-constant-previewing"
-	fx.themeKeys = theme.RawKeys{Theme: "nord"}
-	fx.themeEnumeration = themePanelEnumeration()
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	// Exactly one record with SlotConstant — a second record would render the
-	// pair's badges instead of the bare marker.
-	fx.themeSlots = []theme.SlotResolution{
-		{Slot: theme.SlotConstant, Requested: "nord", Resolved: "nord"},
-	}
-	fx.initialThemeCursor = theme.DefaultLightSlug
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('t')}
-	return fx
-}
-
-// The panel as it opens: the six built-ins alone, the constant tokyo-night marked
-// and under the cursor, so the theme the panel previews is the frames' own. Capture
-// with `--theme tokyo-night`.
-func themePanelOpenFixture() *Fixture {
-	fx := sessionsFewFixture()
-	fx.name = "theme-panel-open"
-	fx.themeKeys = theme.RawKeys{Theme: FramesThemeSlug}
-	fx.themeEnumeration = themePanelDirEnumeration()
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = []theme.SlotResolution{
-		{Slot: theme.SlotConstant, Requested: FramesThemeSlug, Resolved: FramesThemeSlug},
-	}
-	fx.initialThemeCursor = FramesThemeSlug
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('t')}
-	return fx
-}
-
-// Capture with `--theme nord`, the row the open anchors the cursor to.
-func themePanelCommitFailedFixture() *Fixture {
-	fx := themePanelAdaptivePairFixture()
-	fx.name = "theme-panel-commit-failed"
-	fx.initialThemeCommitFailed = true
-	return fx
-}
-
-// Declares the terminal that lands exactly on the panel's height floor, at the
-// minimum width: what it exercises is the floor's arithmetic — one list row and
-// one message row beneath the header, with the standing footer intact. Capture
-// with `--theme nord`.
-func themePanelMinHeightMessageFixture() *Fixture {
-	fx := themePanelCommitFailedFixture()
-	fx.name = "theme-panel-min-height-message"
-	fx.width = tui.ThemePanelMinWidthTerminal()
-	fx.height = tui.ThemePanelFloorTerminalHeight()
-	return fx
-}
-
-// Never resolved, opened or stat'ed; shared so no fixture invents a second one.
-const themesDirPath = "/home/user/.config/portal/themes"
-
-// No palette: the fake repaints every valid row onto the `--theme` value, so
-// one declared here is overwritten before it can reach a frame.
-func themePanelDirEntry(filename, slug string) theme.Entry {
-	return theme.Entry{Path: themesDirPath + "/" + filename, Filename: filename, Slug: slug}
-}
-
-// A candidate's verdict belongs to the entry the assembler reads, which is why
-// the rejection is declared here rather than on the row it produces. An empty
-// slug is the `bad name` shape, where the filename yields none.
-func themePanelRejectedEntry(filename, slug string, rejection *theme.Rejection) theme.Entry {
-	entry := themePanelDirEntry(filename, slug)
-	entry.Rejection = rejection
-	return entry
-}
-
-func themePanelDirEnumeration(entries ...theme.Entry) theme.Enumeration {
-	return theme.Enumeration{Entries: entries, DirPath: themesDirPath}
-}
-
-// Capture with `--theme tokyo-night` — the fallback the broken dark slot resolves
-// to, where the open lands the cursor. That cursor sits on a valid row
-// deliberately: the arrow skip keeps it off invalid ones, so a frame parked on a
-// rejection is a state production cannot reach.
-func themePanelInvalidRowFixture() *Fixture {
-	fx := sessionsFewFixture()
-	fx.name = "theme-panel-invalid-row"
-	// The dark slot names a broken drop-in; the light slot a loadable built-in,
-	// so one badge sits on an invalid row and one on a valid one.
-	fx.themeKeys = theme.RawKeys{Light: theme.DefaultLightSlug, Dark: themePanelBrokenSlug}
-	fx.themeEnumeration = themePanelDirEnumeration(
-		// Invalid with a reason that fits beside its label.
-		themePanelRejectedEntry("aurora-glow"+theme.FileExtension, "aurora-glow",
-			&theme.Rejection{Reason: theme.ReasonBadSyntax, Line: 12, Detail: "quoted value"}),
-		// `bad name`: no slug, so labelled and sorted by filename — long enough to
-		// fill the row, which drops its reason.
-		themePanelRejectedEntry("My Gorgeous Midnight Palette"+theme.FileExtension, "",
-			&theme.Rejection{Reason: theme.ReasonBadName, BadNameCause: theme.BadNameSlug}),
-		// Invalid and persisted: the badge takes the right edge, so the reason
-		// never renders.
-		themePanelRejectedEntry(themePanelBrokenSlug+theme.FileExtension, themePanelBrokenSlug,
-			&theme.Rejection{Reason: theme.ReasonBadColour, Line: 7, Detail: "text.primary = #12345"}),
-	)
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: theme.DefaultLightSlug, Resolved: theme.DefaultLightSlug},
-		// The nomination did not load: Resolved names the mode-matched default
-		// while Requested — what the badge table keys on — names what the user set.
-		{Slot: theme.SlotDark, Requested: themePanelBrokenSlug, Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonBadColour},
-	}
-	fx.initialThemeCursor = theme.DefaultDarkSlug
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('t')}
-	return fx
-}
-
-const themePanelBrokenSlug = "nord-frost"
-
-// The dir-unreadable warning is viewport chrome, not a list row — only
-// observable after paging past where a list row would have scrolled away,
-// hence the Ctrl+↓ and a frame height that forces a second page. Capture
-// with `--theme tokyo-night`, where the paging key lands the cursor.
-func themePanelDirUnreadableFixture() *Fixture {
-	fx := sessionsFewFixture()
-	fx.name = "theme-panel-dir-unreadable"
-	// Both slots name drop-ins the unreadable directory cannot answer for, so
-	// each contributes a persisted row and keeps its badge.
-	fx.themeKeys = theme.RawKeys{Light: themePanelUnreachableLightSlug, Dark: themePanelBrokenSlug}
-	fx.themeEnumeration = theme.Enumeration{DirUnusable: true, DirPath: themesDirPath}
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: themePanelUnreachableLightSlug, Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonUnreadable},
-		{Slot: theme.SlotDark, Requested: themePanelBrokenSlug, Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonUnreadable},
-	}
-	// A page-1 row, deliberately: the open would otherwise anchor the cursor on
-	// the dark fallback, already on page 2, and the paging key would move nothing.
-	fx.initialThemeCursor = "nord"
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('t'), keyPageDown()}
-	fx.frame.Height = themePanelDirUnreadableFrameHeight
-	return fx
-}
-
-// Short enough that the panel's list spans two pages.
-const themePanelDirUnreadableFrameHeight = 18
-
-// Sorts between the nord* rows and the tokyo-night* ones, putting one badged
-// persisted row on each page of the captured frame.
-const themePanelUnreachableLightSlug = "solarized-dusk"
-
-// Identical data to the adaptive pair; it declares the terminal that steps the
-// panel down to its minimum width, which is the whole of what it exercises —
-// every row still on one line, and the badges reserved before the narrowed
-// width can crowd them out. Capture with `--theme nord`.
-func themePanelNarrowFixture() *Fixture {
-	fx := themePanelAdaptivePairFixture()
-	fx.name = "theme-panel-narrow"
-	fx.width = tui.ThemePanelMinWidthTerminal()
-	return fx
-}
-
-// The union must overflow the panel body or the pagination dots render on no
-// frame. Capture with `--theme nord`.
-func themePanelPaginatedFixture() *Fixture {
-	fx := themePanelAdaptivePairFixture()
-	fx.name = "theme-panel-paginated"
-	fx.themeEnumeration = themePanelDirEnumeration(themePanelPaginatedEntries()...)
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	return fx
-}
-
-// Chosen for margin rather than the exact overflow threshold: the row count at
-// which the list stops paginating moves with the capture size, and a union that
-// fitted on one page would leave the dots uncovered.
-const themePanelSyntheticDropIns = 30
-
-// Named to sort after every built-in slug, keeping the badged rows on page 1.
-func themePanelSyntheticSlug(i int) string {
-	return fmt.Sprintf("vivid-%02d", i+1)
-}
-
-func themePanelPaginatedEntries() []theme.Entry {
-	entries := slices.Clone(themePanelEnumeration().Entries)
-	for i := range themePanelSyntheticDropIns {
-		slug := themePanelSyntheticSlug(i)
-		entries = append(entries, themePanelDirEntry(slug+theme.FileExtension, slug))
-	}
-	return entries
 }
 
 // The history stays generic terminal output: no fixture may reference a

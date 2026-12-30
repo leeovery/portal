@@ -1,0 +1,40 @@
+
+  P O R T A L ▌   all  by state  by group  most recent                                           12 running · 0 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+    ? lumen-sync-engine                           lumen                                                           4h
+    ? orchard-pipeline-codify        ╭────────────────────────────────────────────╮                              10m
+    ? quill-Ue9fLr                   │  Themes                                    │                              14h
+                                     ├────────────────────────────────────────────┤
+    ▼ WAITING  2                     │                                            │
+    ← lumen webhooks and watchers    │   Dark                                     │                               1h
+    ← relay-v1-api-Hq7wNe            │   catppuccin-mocha                         │                               7h
+                                     │   github-dark                              │
+    ▼ WORKING  3                     │   gitlab-dark-grey                         │
+    ⠋ atelier-web-m4TzpD             │   gruvbox-dark                             │                               2h
+    ⠋ loom-p84cXa                    │   horizon                                  │                              11h
+    ⠋ orchard-pipeline-code-based    │   nord                                     │                               3m
+                                     │   nord-wave                                │
+    ▼ IDLE  2                        │   rose-pine                                │
+    · kiln-aws-migration             │   tokyo-night                    ● fixed   │                               5h
+    · kiln-relayx-explore            │                                            │                              31m
+                                     │   Light                                    │
+    ▼ SHELL  2                       │   catppuccin-latte                         │
+    $ relayx-3RJDWA                  │   github-light                             │                               9h
+    $ tessera-proxy-Vb3kQw           │   gitlab-light                             │                               1h
+                                     │   gruvbox-light                            │
+                                     │   nord-light                               │
+                                     │   rose-pine-dawn                           │
+                                     │   tokyo-night-day                          │
+                                     │                                            │
+                                     ├────────────────────────────────────────────┤
+                                     │  ⏎ dark only   ↑↓ move   esc done          │
+                                     ╰────────────────────────────────────────────╯
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze             ? help

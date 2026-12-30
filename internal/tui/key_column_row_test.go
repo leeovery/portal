@@ -11,7 +11,6 @@ func keyColumnRowEntries() []keymapEntry {
 	scopes := [][]keymapEntry{
 		sessionsKeymap(),
 		Model{}.previewKeymap(),
-		themePanelKeymap(),
 	}
 	all := make([]keymapEntry, 0)
 	for _, scope := range scopes {
@@ -20,7 +19,7 @@ func keyColumnRowEntries() []keymapEntry {
 	return all
 }
 
-func TestKeyColumnRow_BuildsBothSurfacesRows(t *testing.T) {
+func TestKeyColumnRow_BuildsTheHelpRows(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		for _, colourless := range []bool{false, true} {
 			for _, e := range keyColumnRowEntries() {
@@ -36,17 +35,6 @@ func TestKeyColumnRow_BuildsBothSurfacesRows(t *testing.T) {
 				if got := helpModalRow(e, th, colourless); got != help {
 					t.Errorf("[%v col=%v] help row for %q is not the shared builder's row\n got: %q\nwant: %q",
 						themeLabel(th), colourless, e.Key, got, help)
-				}
-
-				panel := keyColumnRow(
-					helpKeyGlyph(e), e.Action,
-					headerStyle(th.AccentKey, th, colourless),
-					headerStyle(th.TextMuted, th, colourless),
-					themePanelFooterKeyColumnWidth, footerKeyLabelGap, th, colourless)
-				padded := headerPadRight(panel, lipgloss.Width(panel), themePanelFooterTestWidth, th, colourless)
-				if got := themePanelFooterRow(e, themePanelFooterTestWidth, th, colourless); got != padded {
-					t.Errorf("[%v col=%v] panel footer row for %q is not the shared builder's row\n got: %q\nwant: %q",
-						themeLabel(th), colourless, e.Key, got, padded)
 				}
 			}
 		}

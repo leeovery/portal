@@ -1,0 +1,54 @@
+# Catppuccin Mocha — https://github.com/catppuccin/catppuccin
+#
+# Catppuccin's darkest flavour, by its style guide: Text and Subtext to read,
+# Overlay for what is subtle, Surface for fills and frames, blue for what can
+# be pressed, green for success, yellow for warnings and red for errors. Mauve,
+# its signature, leads.
+#
+# 17 values are as published, none corrected and 2 invented, each of those with
+# its reason beside it. Ratios are WCAG, against #1E1E2E unless the note names
+# another surface.
+
+# Text ramp, bright to faint.
+# Text: 11.34.
+text.primary = #CDD6F4
+# Subtext 1: 9.26.
+text.secondary = #BAC2DE
+# Subtext 0: 7.37, and 4.80 on the selected row.
+text.tertiary = #A6ADC8
+# Overlay 2: 5.81. Overlay 1 is 4.44, under the 4.50 floor.
+text.muted = #9399B2
+# Overlay 0: 3.36.
+text.subtle = #6C7086
+# Surface 2: 2.46.
+text.faint = #585B70
+text.on-selection = #CDD6F4
+
+# Accents and states.
+# Mauve: 8.07.
+accent.primary = #CBA6F7
+# Blue.
+accent.key = #89B4FA
+# Sky.
+accent.mode = #89DCEB
+# Yellow.
+accent.attention = #F9E2AF
+# Green.
+state.positive = #A6E3A1
+# Red.
+state.destructive = #F38BA8
+
+# Surfaces, and the text drawn on the attention surface.
+# Base.
+canvas = #1E1E2E
+# Invention 1 of 2. The style guide's selection, Overlay 2 at 20-30% opacity,
+# at 25% over Base: a fill of 1.54.
+bg.selection = #3B3D4F
+# Invention 2 of 2. 6% of Yellow into Base: a fill of 1.16.
+bg.attention = #2B2A36
+# Surface 0: 1.30.
+bg.subtle = #313244
+# Surface 1: 1.80.
+border = #45475A
+# Yellow, 11.11 on the band.
+text.on-attention = #F9E2AF

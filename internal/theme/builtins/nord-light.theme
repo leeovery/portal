@@ -1,0 +1,72 @@
+# Nord Light — https://www.nordtheme.com/
+# Its canvas is that of Ghostty's scheme of the name, from
+# https://github.com/mbadolato/iTerm2-Color-Schemes
+#
+# The light half of nord, by Nord's own rules for bright designs: Polar Night
+# for text, Snow Storm for surfaces, and the same Frost and Aurora for the
+# accents. Those sixteen were picked for a dark canvas, so every accent is too
+# pale here. What's under way is nord10, where the nord built-in has nord8:
+# dark enough to read, nord8 and nord9 come out at one blue, so nord8 goes to
+# the keys, darker again.
+#
+# 7 values are as published, 5 corrected and 7 invented, each of those with its
+# reason beside it. A correction moves the published colour in Oklab lightness,
+# as little as clears the contrast its role needs, its hue kept and its chroma
+# too as far as sRGB has it. Ratios are WCAG, against #E5E9F0 unless the note
+# names another surface.
+
+# Text ramp, strongest to faintest.
+# nord0: 10.26.
+text.primary = #2E3440
+# nord1: 8.26.
+text.secondary = #3B4252
+# nord3: 6.06, and 5.02 on the selected row. nord2 is too close to nord1 to be
+# a step.
+text.tertiary = #4C566A
+# Invention 1 of 7. nord3 raised in Oklab lightness to 4.60, just over the 4.50
+# normal-text floor.
+text.muted = #5E687D
+# Invention 2 of 7. nord3 raised further, to 3.21, inside the 3.00-4.49 band.
+text.subtle = #778197
+# Invention 3 of 7. nord3 again, at 1.75: decoration alone.
+text.faint = #A7B2C9
+text.on-selection = #2E3440
+
+# Accents and states.
+# Correction 1 of 5. nord15 #B48EAD measures 1.93 on the selected row, under
+# the 3.00 floor. Lowered in Oklab lightness to 3.00, 0.112 away.
+accent.primary = #916D8A
+# Invention 4 of 7. nord8 lowered in Oklab lightness to 6.50, well past the
+# 4.50 floor. At its floor a key is too near the text.muted beside it, and the
+# bottom line reads as one grey.
+accent.key = #205867
+# Correction 2 of 5. nord10 #5E81AC measures 3.31 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.51, 0.074 away.
+accent.mode = #496B95
+# Correction 3 of 5. nord13 #EBCB8B measures 1.28 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.56, 0.335 away.
+accent.attention = #816424
+# Correction 4 of 5. nord14 #A3BE8C measures 1.39 on the selected row, under
+# the 4.50 floor. Lowered in Oklab lightness to 4.54, 0.299 away.
+state.positive = #4C6336
+# Correction 5 of 5. nord11 #BF616A measures 3.36 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.52, 0.071 away.
+state.destructive = #A74C56
+
+# Surfaces, and the text drawn on the attention surface.
+# nord5, the canvas Ghostty's scheme has too. Nord's own is nord6, a step
+# lighter.
+canvas = #E5E9F0
+# Invention 5 of 7. 40% of nord8, Nord's primary accent, into the canvas: a
+# fill of 1.21. nord4, which Ghostty's scheme marks a selection with, is 1.11
+# here, too faint to tell a row.
+bg.selection = #C0D9E3
+# Invention 6 of 7. 45% of nord13 into the canvas: a fill of 1.12.
+bg.attention = #E8DCC3
+# nord4: 1.11.
+bg.subtle = #D8DEE9
+# Invention 7 of 7. nord4 with 10% of nord3: 1.27, so that a rule stands out
+# from the fill above.
+border = #CAD0DC
+# 9.19 on the band.
+text.on-attention = #2E3440

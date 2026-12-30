@@ -3,11 +3,12 @@ package tui
 import (
 	"go/ast"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/sourceguardtest"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -15,13 +16,6 @@ import (
 func testBuiltinPair(t *testing.T) theme.Nomination {
 	t.Helper()
 	return theme.AdaptivePair(testLightTheme(t), testDarkTheme(t))
-}
-
-func memberForSlot(slot theme.Slot) theme.Member {
-	if slot == theme.SlotLight {
-		return theme.MemberLight
-	}
-	return theme.MemberDark
 }
 
 // An empty Theme renders silently through lipgloss.Color("")'s no-colour
@@ -174,23 +168,18 @@ func TestConstruction_ReadsNoThemesDirectory(t *testing.T) {
 				t.Errorf("%s calls %s (%s); TUI construction takes a LOADED nomination and must read nothing", file, call, what)
 			}
 			if strings.HasSuffix(call, ".Enumerate") {
-				t.Errorf("%s calls %s; construction enumerates nothing — the themes directory is read only by the theme panel", file, call)
+				t.Errorf("%s calls %s; construction enumerates nothing — the themes directory is read only as the themes card opens", file, call)
 			}
 		}
 	}
 }
 
-// The request marker type is unexported, so the match is by type against a
-// reference taken from tea.RequestBackgroundColor itself.
 func assertBackgroundQueryIssued(t *testing.T, m Model) {
 	t.Helper()
-	wantType := reflect.TypeOf(tea.Cmd(tea.RequestBackgroundColor)())
-	for _, msg := range initCmds(t, m.Init()) {
-		if reflect.TypeOf(msg) == wantType {
-			return
-		}
+	asked := written(initCmds(t, m.Init()))
+	if !slices.ContainsFunc(asked, func(w string) bool { return strings.Contains(w, ansi.RequestBackgroundColor) }) {
+		t.Errorf("Init issued no OSC 11 background query, only %q; restore-on-exit and the adaptive conversion both need the reply", asked)
 	}
-	t.Errorf("Init issued no OSC 11 background query (no %v produced); restore-on-exit and the adaptive conversion both need the reply", wantType)
 }
 
 func packageCalls(t *testing.T) map[string][]string {

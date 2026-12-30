@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// These are both the shipped adaptive pair and the per-slot mode-matched
-// fallbacks (an unloadable constant `theme` falls to DefaultDarkSlug). Both must
-// name a theme in the embedded set, or every fallback becomes unresolvable.
+// The starters are what Portal draws in for a mode nobody has picked a theme for, and
+// where a theme picked can't be loaded (a constant `theme` falls to StarterDarkSlug).
+// One is nobody's choice until it is saved, and is marked only then. Both must name a
+// theme in the embedded set, or every fallback becomes unresolvable.
 const (
-	DefaultDarkSlug  = "tokyo-night"
-	DefaultLightSlug = "tokyo-night-day"
+	StarterDarkSlug  = "tokyo-night"
+	StarterLightSlug = "tokyo-night-day"
 )
 
 const builtinDir = "builtins"

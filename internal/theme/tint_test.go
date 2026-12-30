@@ -14,10 +14,20 @@ import (
 // terminal of fewer rounds a theme's to the nearest it has.
 func TestWhereATintTellsTheHighlightedRow(t *testing.T) {
 	tells := map[string]struct{ in256, in16 bool }{
+		"catppuccin-latte": {true, false},
+		"catppuccin-mocha": {true, true},
+		"github-dark":      {false, true},
+		"github-light":     {false, true},
 		"gitlab-dark-grey": {true, false},
+		"gitlab-light":     {true, true},
+		"gruvbox-dark":     {true, false},
+		"gruvbox-light":    {true, true},
 		"horizon":          {true, false},
 		"nord":             {false, true},
+		"nord-light":       {false, true},
 		"nord-wave":        {true, true},
+		"rose-pine":        {true, true},
+		"rose-pine-dawn":   {false, false},
 		"tokyo-night":      {false, true},
 		"tokyo-night-day":  {false, true},
 	}
@@ -39,7 +49,7 @@ func TestWhereATintTellsTheHighlightedRow(t *testing.T) {
 }
 
 func TestAFaintTintTellsNothingInFullColour(t *testing.T) {
-	th := themetest.DefaultDark(t)
+	th := themetest.StarterDark(t)
 	th.BgSelection.Value = "#0D0E17" // 1.02 against the canvas.
 	if th.TintTells(colorprofile.TrueColor) {
 		t.Error("TintTells() = true, want false")

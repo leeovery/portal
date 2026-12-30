@@ -156,7 +156,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 		"t": {press: tea.KeyPressMsg{Code: 't', Text: "t"}, honour: func(t *testing.T) bool {
 			m := themeGuardModel(t, sessionsGuardModel(t))
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 't', Text: "t"})
-			return m.themePanel.open
+			return m.modal == modalThemes
 		}},
 	}
 
@@ -323,7 +323,7 @@ func themeGuardModel(t *testing.T, m Model) Model {
 	if m.colourless {
 		t.Fatal("the guard seed must not be colourless — that would block t and the probe would assert a refusal")
 	}
-	m.themeState.source = newEntryThemeSource(t, false)
+	m.themeState.source = themesIn(t, t.TempDir())
 	return m
 }
 
@@ -331,11 +331,11 @@ func TestKeymapDispatchGuard_ThemeKeyProbe(t *testing.T) {
 	press := tea.KeyPressMsg{Code: 't', Text: "t"}
 
 	unwired := pressSession(t, sessionsGuardModel(t), press)
-	if unwired.themePanel.open {
+	if unwired.modal == modalThemes {
 		t.Fatal("precondition: an unwired seam must leave t a silent no-op")
 	}
-	if wired := pressSession(t, themeGuardModel(t, sessionsGuardModel(t)), press); !wired.themePanel.open {
-		t.Error("t did not open the panel against a faked theme source — the guard's probe would be vacuous")
+	if wired := pressSession(t, themeGuardModel(t, sessionsGuardModel(t)), press); wired.modal != modalThemes {
+		t.Error("t did not open the card against a faked theme source — the guard's probe would be vacuous")
 	}
 }
 
@@ -349,4 +349,17 @@ func isQuitCmd(cmd tea.Cmd) bool {
 	}
 	_, ok := cmd().(tea.QuitMsg)
 	return ok
+}
+
+func TestKeymapGuard_PreviewDescriptorUnchanged(t *testing.T) {
+	want := []string{"↑↓", "⏎", "␣", "z", "⇧↑/↓", "^↑/↓", "PgUp/PgDn", "u/d", "Home/End", "esc"}
+	var got []string
+	for _, e := range (Model{}).previewKeymap() {
+		if got = append(got, e.Key); e.Destructive {
+			t.Errorf("%s is destructive", e.Key)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the preview's keys are %v, want %v", got, want)
+	}
 }

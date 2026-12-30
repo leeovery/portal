@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -18,6 +19,8 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 var (
@@ -33,6 +36,7 @@ type walk struct {
 	hand
 	sitting
 	seed     uint64
+	themeDir *countingThemeSource
 	sessions []Session
 	dirs     []string // where a session may be
 	stored   *memoryProjects
@@ -77,6 +81,8 @@ type sitting struct {
 func newWalk(t *testing.T, seed uint64) *walk {
 	w := &walk{snoozer: &snoozerStub{}, restorer: &restorerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, headers: map[string]header{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
 	w.stored = &memoryProjects{catalog: orderedCatalog()}
+	w.themeDir = themesIn(t, t.TempDir())
+	themetest.WriteWithCanvas(t, w.themeDir.Dir, "broken"+theme.FileExtension, "nonsense")
 	w.dirs = []string{acmeAPI, acmeSite, lumenApp, notes, ""}
 	if w.IntN(2) == 0 { // Each in a project, one group can hold them all.
 		w.dirs = w.dirs[:4]
@@ -94,19 +100,24 @@ func (w *walk) sits(landsOn func(*Model)) {
 	t := w.T
 	w.sitting, w.hand = sitting{saved: map[*underWay]bool{}}, hand{}
 	w.watchedPicker = watchedListOn(t, landsOn, w.sessions...)
-	w.sessionLabeller, w.themeState.source = w.hands, newOpenThemeSource(themeOpenTestUnion())
+	w.sessionLabeller, w.themeState.source = w.hands, w.themeDir
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.restorer, quietCreator{}
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
 	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = walkRound[w.IntN(len(walkRound))]
+	w.Model = inPair(t, w.Model)
 	WithAgents(walkAgents[:w.IntN(len(walkAgents)+1)])(&w.Model)
 	was := w.frame()
 	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.readProjects()))), w.width(), 14+w.IntN(26)))
 	w.hand.now = *w.watchedPicker.now
+	if !w.modeResolved() {
+		w.Model = deliver(t, w.Model, darkBg)
+		w.cameUp()
+	}
 	w.noteFold(was, w.frame())
 	switch {
-	case w.cardUp():
+	case w.cardUp() && w.modal != modalThemes:
 		w.opensOn(lineID{})
 		w.opensCard(modalNewSession)
 		w.cards.asked(w.foldersShown())
@@ -119,9 +130,9 @@ func (w *walk) sits(landsOn func(*Model)) {
 
 // landings is how many ways a walk's picker opens: on its list, on a filter that
 // matches or doesn't, on the card a command opens, with nothing typed in it or
-// something, or on each prompt, the taken one twice, since nothing else leads to a
-// watch.
-const landings = 10
+// something, on the themes, none being picked, or on each prompt, the taken one twice,
+// since nothing else leads to a watch.
+const landings = 11
 
 func (w *walk) landsOn(m *Model) {
 	switch w.seed % landings {
@@ -137,6 +148,12 @@ func (w *walk) landsOn(m *Model) {
 	case 8:
 		*m = m.WithCommand([]string{"make"}, "a")
 		w.tally["opened on the card typed in"]++
+	case 10: // The terminal says which mode it is in last of all.
+		m.themeState.nomination = testBuiltinPair(w.T)
+		m.themeState.gate = newNominationGate(m.themeState.nomination)
+		m.armAppearanceDetection()
+		m.themeState.persister, m.themeState.source = &storedThemes{path: filepath.Join(w.TempDir(), "config.json")}, w.themeDir
+		w.tally["opened on the themes"]++
 	}
 	awake := slices.IndexFunc(w.sessions, func(s Session) bool { return !s.Asleep })
 	if awake < 0 {
@@ -251,7 +268,8 @@ func (w *walk) headerOf() header {
 
 func (w *walk) readHeader() header {
 	bare := w.Model
-	bare.modal, bare.themePanel.open = modalNone, false
+	bare.modal = modalNone
+	bare.themeState.gate = appearanceGate{pinned: true}
 	y, text := headerOn(w.T, bare)
 	h := header{row: y}
 	for name := range walkOrders {
@@ -283,7 +301,7 @@ func (w *walk) markedGoing() bool {
 
 func (w *walk) readFoot() []footKey {
 	bare := w.Model // What covers the preview hides its keys, and moves none.
-	bare.modal, bare.themePanel.open = modalNone, false
+	bare.modal = modalNone
 	rows := strings.Split(ansi.Strip(bare.View().Content), "\n")
 	row := strings.TrimRight(rows[len(rows)-1], " ")
 	enter := "⏎ attach"
@@ -354,7 +372,7 @@ func (w *walk) goesUnder(is frame) {
 }
 
 func (w *walk) covered() bool {
-	return w.modal != modalNone || w.themePanel.open
+	return w.modal != modalNone
 }
 
 func (w *walk) whole() bool { return !w.covered() && w.previewForm() == previewWhole }
@@ -732,6 +750,8 @@ func (w *walk) probe() {
 	switch {
 	case !w.heard():
 		w.probeDeaf(is)
+		return
+	case w.modal == modalThemes:
 		return
 	case w.cardUp():
 		w.probeCard()
@@ -1405,7 +1425,7 @@ func (w *walk) hides() {
 	w.chooses(group+" hidden", keyH)
 }
 
-// opens puts a card, a prompt, help or the theme panel over the list.
+// opens puts a card, a prompt, help or the themes over the list.
 func (w *walk) opens() {
 	switch w.IntN(8) {
 	case 0, 1:
@@ -1437,6 +1457,32 @@ func (w *walk) puts(key tea.KeyPressMsg) {
 	}
 	w.goesUnder(is)
 	w.tally["covers"]++
+}
+
+// inThemes is a key, or a tap, on the themes, which only esc closes, and which changes
+// nothing of the list under them.
+func (w *walk) inThemes() {
+	was := w.frame()
+	key := []tea.KeyPressMsg{keyDown, keyDown, keyUp, pagesDown, keyEnter, press('d'), press('l'), press('k'), press('q'), keySlash, keySpace, keyEsc}[w.IntN(12)]
+	if key == keyEsc {
+		w.closes()
+		w.tally["themes closed"]++
+		return
+	}
+	w.say("%s on the themes", key)
+	if w.IntN(3) == 0 {
+		w.Model, _ = w.tap(w.IntN(w.termWidth), w.IntN(w.termHeight))
+	}
+	cmd := w.send(key)
+	is := w.frame()
+	if w.modal != modalThemes || cmd != nil || w.Selected() != "" || is.high != was.high || !slices.Equal(is.lines, was.lines) {
+		w.failf("%s on the themes has modal %v up, %q opened, the highlight on %v, want it still on %v", key, w.modal, w.Selected(), is.high, was.high)
+	}
+	if row, on := w.themes.highlighted(); !on || row.Selectable() && row.Theme != w.themeState.active {
+		w.failf("%s left the highlight on %q, the screen in another theme", key, row.Slug)
+	}
+	w.viewed(was, is)
+	w.tally["keys on the themes"]++
 }
 
 // closes answers what is over the list, or leaves it, for a taken session's watch
@@ -1492,6 +1538,7 @@ func (w *walk) act() {
 	w.pass([]time.Duration{0, 10, 40, 90, 140, 250, 400}[w.IntN(7)] * time.Millisecond)
 	*w.watchedPicker.now = w.hand.now
 	w.turns()
+	w.terminalTurns()
 	switch n := w.IntN(100); {
 	case n < 22:
 		w.change()
@@ -1505,6 +1552,8 @@ func (w *walk) act() {
 		w.landing = w.landing[1:]
 		land()
 	case !w.heard():
+	case w.modal == modalThemes:
+		w.inThemes()
 	case w.cardUp():
 		w.inCard()
 	case w.covered():
@@ -1598,6 +1647,7 @@ var mustCover = []string{
 	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen", "opened on the session left", "signposts turned",
 	"opened on a filter", "opened on a filter nothing matches",
+	"opened on the themes", "keys on the themes", "themes closed",
 	"opened on the card", "opened on the card typed in", "commands cancelled", "typing cleared",
 	"matches browsed", "headings folded", "headings tapped", "bands",
 	"filters cleared", "left the match", "last matches gone", "back to a match renamed",
@@ -1605,7 +1655,7 @@ var mustCover = []string{
 	"agents started", "agents asked of", "agents picked", "agents tapped", "agents left", "arrows over the agents",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
-	"marks turned",
+	"marks turned", "the terminal turned",
 	"one picked acted on", "kill prompts asked again", "several asked of", "several to kill", "several to snooze",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
@@ -1653,12 +1703,7 @@ func (w *walk) turns() {
 	}
 	was, before := w.Model, w.look()
 	cmd := w.send(spinMsg{gen: was.spinner.gen - uint64(w.IntN(2))})
-	if !reflect.DeepEqual(w.look(), before) {
-		w.failf("a mark turning made the list %+v, want it still %+v", w.look(), before)
-	}
-	if !reflect.DeepEqual(w.pictures, was.pictures) || w.lastDrawn != was.lastDrawn || w.Model.resting != was.resting || w.restBegan != was.restBegan || w.unheard != was.unheard {
-		w.failf("a mark turning left pictures, or a rest")
-	}
+	w.requireStill("a mark turning", was, before)
 	if w.asOf != was.asOf || w.watchGen != was.watchGen {
 		w.failf("a mark turning began a watch or told the ages again")
 	}
@@ -1666,6 +1711,57 @@ func (w *walk) turns() {
 		w.failf("a tick turned the marks %v, another on its way %v, spinning %v", turned, cmd != nil, was.spinner.spinning)
 	} else if turned {
 		w.tally["marks turned"]++
+	}
+}
+
+// requireStill holds what, none of the user's doing, to having changed nothing of what a
+// key or a tap means, from was, whose list was before.
+func (w *walk) requireStill(what string, was Model, before look) {
+	w.Helper()
+	if !reflect.DeepEqual(w.look(), before) {
+		w.failf("%s made the list %+v, want it still %+v", what, w.look(), before)
+	}
+	if !reflect.DeepEqual(w.pictures, was.pictures) || w.lastDrawn != was.lastDrawn || w.Model.resting != was.resting || w.restBegan != was.restBegan || w.unheard != was.unheard {
+		w.failf("%s left pictures, or a rest", what)
+	}
+	if w.begun != was.begun || w.modal != was.modal || w.opening.gen != was.opening.gen {
+		w.failf("%s was taken for the user's own", what)
+	}
+}
+
+// terminalTurns is the terminal telling of light or dark, or answering with its
+// background, whatever is up: it changes the colours and nothing else, and those not
+// while a theme is tried on.
+func (w *walk) terminalTurns() {
+	if w.IntN(8) != 0 {
+		return
+	}
+	was, before := w.Model, w.look()
+	member := was.themeState.inForceMode()
+	if w.IntN(3) == 0 {
+		w.send([]tea.Msg{saysDark, saysLight}[w.IntN(2)])
+		w.requireStill("a report of the terminal's", was, before)
+	} else {
+		member = []theme.Member{theme.MemberDark, theme.MemberLight}[w.IntN(2)]
+		if cmd := w.send(map[theme.Member]tea.Msg{theme.MemberDark: nowDark, theme.MemberLight: nowLight}[member]); cmd != nil {
+			w.failf("the terminal turning asked for something")
+		}
+		w.requireStill("the terminal turning", was, before)
+		if was.themeState.question.at.IsZero() {
+			member = was.themeState.inForceMode()
+		}
+	}
+	turned := member != was.themeState.inForceMode()
+	want := was.themeState.active
+	tried, on := was.themes.highlighted()
+	if tryingOn := was.modal == modalThemes && on && tried.Selectable(); turned && !tryingOn {
+		want = was.themeState.nomination.Select(member)
+	}
+	if w.themeState.active != want || w.themeState.inForceMode() != member {
+		w.failf("the terminal turned %v, the themes up %v, leaving a canvas of %s in %v", member, was.modal == modalThemes, w.themeState.active.Canvas.Value, w.themeState.inForceMode())
+	}
+	if turned {
+		w.tally["the terminal turned"]++
 	}
 }
 

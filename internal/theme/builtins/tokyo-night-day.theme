@@ -1,7 +1,7 @@
 # Tokyo Night Day — https://github.com/tokyo-night/tokyo-night-vscode-theme
 #
-# Portal's light built-in: the Tokyo Night palette mapped onto Portal's 19 token
-# roles. The light half is NOT a lightening of the dark built-in — it is tuned
+# The light half of tokyo-night: the Tokyo Night palette mapped onto Portal's 19
+# token roles. It is NOT a lightening of the dark half — it is tuned
 # independently against this file's own canvas #e1e2e7, a near-white Portal owns
 # rather than pure white. Every ratio quoted below is measured against that
 # canvas except where the note quoting it names the surface it was measured

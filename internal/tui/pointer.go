@@ -118,8 +118,6 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 
 	card, _ := cardOf(m.modal)
 	switch {
-	case m.themePanel.open:
-		// The panel takes the step as the arrow it stands for.
 	case card.list != nil:
 		// The card's list takes the step as the arrow it stands for.
 	case m.modal != modalNone || m.burstPending:
@@ -155,7 +153,6 @@ type wheelSurface struct {
 	modal         modalState
 	burstPending  bool
 	filterFocused bool
-	themePanel    bool
 	preview       uint64
 }
 
@@ -165,7 +162,6 @@ func (m Model) wheelSurface(onPreview bool) wheelSurface {
 		modal:         m.modal,
 		burstPending:  m.burstPending,
 		filterFocused: m.filterFocused(),
-		themePanel:    m.themePanel.open,
 	}
 	if onPreview {
 		s.preview = m.preview.turns
@@ -216,10 +212,10 @@ func (g *wheelGesture) admit(surface wheelSurface) bool {
 	return !g.lost
 }
 
-// takesTaps reports whether a tap reaches the list: the theme panel, a
-// modal and the burst input-lock each own the input.
+// takesTaps reports whether a tap reaches the list: a modal and the burst input-lock
+// each own the input.
 func (m Model) takesTaps() bool {
-	return m.activePage == PageSessions && !m.themePanel.open && m.modal == modalNone && !m.burstPending
+	return m.activePage == PageSessions && m.modal == modalNone && !m.burstPending
 }
 
 // headerRowAt is the terminal row the list's header is drawn on, and firstListRow
@@ -229,7 +225,10 @@ func (m Model) headerRowAt() int {
 	return h - m.sessionsHeight()
 }
 
-func (m Model) firstListRow() int { return m.headerRowAt() + headerRows + m.sessionBandRows }
+func (m Model) firstListRow() int { return m.headerRowAt() + m.listTop() }
+
+// listTop is the row of the page the list is drawn from.
+func (m Model) listTop() int { return headerRows + m.sessionBandRows }
 
 // orderTapped puts the list in the order tapped, as s would, and nothing where that is
 // the one in use, or the header no longer names it.

@@ -306,9 +306,10 @@ func TestOpen_WhyAnAttachFailedStaysUntilItIsRead(t *testing.T) {
 }
 
 // A terminal that ignores OSC 111 keeps Portal's colour until it is given its own
-// back, which a ctrl+c during a wait would have it never be.
-func TestOpen_PutsTheBackgroundBackBeforeItWaits(t *testing.T) {
-	setBack := ansi.SetBackgroundColor("#123456")
+// back, and one that tells of its turns goes on telling of them, which a ctrl+c during a
+// wait would leave them at.
+func TestOpen_GivesTheTerminalBackBeforeItWaits(t *testing.T) {
+	setBack := ansi.ResetModeLightDark + ansi.ResetBackgroundColor + ansi.SetBackgroundColor("#123456")
 	// open is what stdout held as the kill the picker was quit on ended.
 	open := func(t *testing.T, ended error) (then string, err error) {
 		t.Helper()
@@ -320,19 +321,10 @@ func TestOpen_PutsTheBackgroundBackBeforeItWaits(t *testing.T) {
 			answered, _ := quit.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xff}})
 			return answered, ended
 		})
-		out, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = out.Close() })
-		withFuncSeam(t, &os.Stdout, out)
+		written := stageStdout(t)
 		withBackendDeps(t, BackendDeps{Backend: endingBy{Fake: fake, before: func() {
 			time.Sleep(time.Second)
-			written, readErr := os.ReadFile(out.Name())
-			if readErr != nil {
-				t.Error(readErr)
-			}
-			then = string(written)
+			then = written()
 		}}})
 		_, _, err = runRootCmd(t, "open")
 		return then, err
@@ -352,6 +344,53 @@ func TestOpen_PutsTheBackgroundBackBeforeItWaits(t *testing.T) {
 				t.Errorf("open = %v, stdout holding %q in the wait, want %v and %q", err, then, boom, setBack)
 			}
 		})
+	})
+}
+
+// stageStdout has Portal's stdout go to a file, giving what is in it so far.
+func stageStdout(t *testing.T) (written func() string) {
+	t.Helper()
+	out, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = out.Close() })
+	withFuncSeam(t, &os.Stdout, out)
+	return func() string {
+		so, err := os.ReadFile(out.Name())
+		if err != nil {
+			t.Error(err)
+		}
+		return string(so)
+	}
+}
+
+// What a pick is handed the terminal for would be typed each turn between light and dark.
+func TestOpen_GivesTheTerminalBackBeforeItsPickHasIt(t *testing.T) {
+	pick := func(t *testing.T, inside bool, attaches func(rec *attachRecorder, now func())) {
+		t.Helper()
+		fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4")
+		isolateStateDir(t)
+		if inside {
+			fake.SetCurrent("api-x7Kd9a")
+		}
+		stageRealPickers(t, fake, []pickerStep{typedCode(tea.KeyDown), typedCode(tea.KeyEnter)})
+		written, handed := stageStdout(t), 0
+		attaches(rec, func() {
+			handed++
+			if got, want := written(), ansi.ResetModeLightDark+ansi.ResetBackgroundColor; got != want {
+				t.Errorf("stdout holds %q as the pick has the terminal, want %q", got, want)
+			}
+		})
+		if _, _, err := runRootCmd(t, "open"); err != nil || handed != 1 {
+			t.Errorf("open = %v, the terminal handed on %d times, want once", err, handed)
+		}
+	}
+	t.Run("an attach", func(t *testing.T) {
+		pick(t, false, func(rec *attachRecorder, now func()) { rec.answer(runResult{ended: now}) })
+	})
+	t.Run("an exec, from inside a session", func(t *testing.T) {
+		pick(t, true, func(rec *attachRecorder, now func()) { rec.onExec = now })
 	})
 }
 

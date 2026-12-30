@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/capture"
-	"github.com/leeovery/portal/internal/tui"
 )
 
 func TestRenderSizeFilter_SubstitutesADeclaredSize(t *testing.T) {
@@ -20,16 +19,10 @@ func TestRenderSizeFilter_SubstitutesADeclaredSize(t *testing.T) {
 		wantH   int
 	}{
 		{
-			name:    "a fixture whose frame is the panel's minimum width",
-			fixture: "theme-panel-narrow",
-			wantW:   tui.ThemePanelMinWidthTerminal(),
-			wantH:   termH,
-		},
-		{
-			name:    "a fixture whose frame is the panel's height floor",
-			fixture: "theme-panel-min-height-message",
-			wantW:   tui.ThemePanelMinWidthTerminal(),
-			wantH:   tui.ThemePanelFloorTerminalHeight(),
+			name:    "a fixture whose frame is a geometry",
+			fixture: "preview-narrow",
+			wantW:   40,
+			wantH:   30,
 		},
 		{
 			name:    "a fixture that declares no size",
@@ -61,7 +54,7 @@ func TestRenderSizeFilter_SubstitutesADeclaredSize(t *testing.T) {
 func TestRenderSizeFilter_PassesEverythingElseThrough(t *testing.T) {
 	key := tea.KeyPressMsg{Code: 't', Text: "t"}
 
-	if got := renderSizeFilter("theme-panel-narrow")(nil, key); got != tea.Msg(key) {
+	if got := renderSizeFilter("preview-narrow")(nil, key); got != tea.Msg(key) {
 		t.Errorf("the filter rewrote a keypress to %#v; it substitutes a render size and nothing else", got)
 	}
 }

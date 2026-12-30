@@ -1,0 +1,55 @@
+# Rosé Pine — https://rosepinetheme.com/
+#
+# Rosé Pine's main variant. The palette names what each colour is for: text,
+# subtle and muted to read, overlay and the highlights for surfaces, gold to
+# warn, love for errors. Rose leads. It has no green, so state.positive takes
+# leaf, the grey-green Rosé Pine's own Neovim theme
+# (https://github.com/rose-pine/neovim) adds for what is well.
+#
+# 15 values are as published, none corrected and 4 invented, each of those with
+# its reason beside it. Ratios are WCAG, against #191724 unless the note names
+# another surface.
+
+# Text ramp, bright to faint.
+# text: 13.39.
+text.primary = #E0DEF4
+# Invention 1 of 4. A third of the way from text to subtle: 10.29.
+text.secondary = #C6C3DC
+# Invention 2 of 4. Two thirds of the way: 7.58, and 4.82 on the selected row.
+text.tertiary = #AAA7C2
+# subtle: 5.48.
+text.muted = #908CAA
+# muted: 3.42.
+text.subtle = #6E6A86
+# highlight high: 2.25.
+text.faint = #524F67
+text.on-selection = #E0DEF4
+
+# Accents and states.
+# rose: 10.45.
+accent.primary = #EBBCBA
+# foam.
+accent.key = #9CCFD8
+# iris.
+accent.mode = #C4A7E7
+# gold.
+accent.attention = #F6C177
+# leaf: 7.70, and 4.90 on the selected row.
+state.positive = #95B1AC
+# love.
+state.destructive = #EB6F92
+
+# Surfaces, and the text drawn on the attention surface.
+# base.
+canvas = #191724
+# Invention 3 of 4. 22% of iris into base, where Rosé Pine's Neovim theme marks
+# a selection with 15%: a fill of 1.57.
+bg.selection = #3F374F
+# Invention 4 of 4. 7% of gold into base: a fill of 1.15.
+bg.attention = #28232A
+# overlay: 1.16.
+bg.subtle = #26233A
+# highlight med: 1.69.
+border = #403D52
+# gold, 9.39 on the band.
+text.on-attention = #F6C177

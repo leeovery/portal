@@ -33,7 +33,7 @@ Run a few agents at once and they end up scattered over windows and tabs. You go
 - **Let your agent run Portal.** Ask Claude to start another session on the failing tests while you carry on, or to snooze everything you've finished with. [Commands](docs/commands.md)
 - **Keep everything else there too.** A dev server, an editor or a plain shell comes back with its folder, its scrollback in colour and, if you give it one, the command to run. [Resume hooks](docs/resume.md)
 
-Also: [opening by path, alias or zoxide](docs/sessions.md) · [groups of projects](docs/picker.md) · [finding as you type](docs/picker.md) · [several windows at once](docs/picker.md) · [six themes, or your own](docs/theming.md)
+Also: [opening by path, alias or zoxide](docs/sessions.md) · [groups of projects](docs/picker.md) · [finding as you type](docs/picker.md) · [several windows at once](docs/picker.md) · [sixteen themes, or your own](docs/theming.md)
 
 [zmx](https://github.com/neurosnap/zmx) keeps the sessions running. Portal lists them, starts new ones in the right folder, saves them as you work and makes them again after a restart.
 
@@ -56,7 +56,7 @@ The tour: which sessions wait on you, the list by group, one group alone, and a 
 <img src="art/themes.webp" alt="The theme picker previewing each built-in theme over the sessions" width="840">
 </div>
 
-The six built-in themes: Tokyo Night, Tokyo Night Day, Nord, Nord Wave, GitLab Dark Grey and Horizon. The same screens render in light mode and under `NO_COLOR` (see [Themes](docs/theming.md)).
+The sixteen built-in themes: Tokyo Night, Nord, GitLab, Catppuccin, gruvbox, Rosé Pine and GitHub, each dark and light, with Nord Wave and Horizon. The same screens render in light mode and under `NO_COLOR` (see [Themes](docs/theming.md)).
 
 ## Install
 

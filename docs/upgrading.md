@@ -1,12 +1,17 @@
 # Coming from an older version
 
+- [From 2.6.0 or earlier](#from-260-or-earlier)
 - [From 2.5.0 or earlier](#from-250-or-earlier)
 - [From 1.1.5](#from-115)
 - [From the tmux version](#from-the-tmux-version)
 
+## From 2.6.0 or earlier
+
+Portal has ten more themes of its own, so their names are taken: `nord-light`, `gitlab-light`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `rose-pine`, `rose-pine-dawn`, `github-dark` and `github-light`. A theme file of yours by one of them is refused as a `reserved name`, and if it's the theme you have set, Portal draws its own of that name instead. To keep yours, rename the file, say to `gruvbox-dark-mine.theme`, and the name in [`config.json`](configuration.md#configjson) with it.
+
 ## From 2.5.0 or earlier
 
-Your settings have a file of their own now, [`config.json`](configuration.md#configjson), and Portal no longer reads them from [`prefs.json`](configuration.md#prefsjson). Nothing copies them for you. Until you do, Portal has its default attach keys and resume mode, and no agents to start, and its theme goes back to the default until you copy it or choose it again with `t`.
+Your settings have a file of their own now, [`config.json`](configuration.md#configjson), and Portal no longer reads them from [`prefs.json`](configuration.md#prefsjson). Nothing copies them for you. Until you do, Portal has its default attach keys and resume mode, no agents to start, and it asks you to pick your themes.
 
 Make `config.json` beside your `prefs.json`, [where Portal keeps its files](configuration.md#where-portal-keeps-its-files). If you set `PORTAL_PREFS_FILE`, set `PORTAL_CONFIG_FILE` to the new file too, or Portal looks for it in its config directory. Copy into it whichever of these your `prefs.json` has, each as it is written there: `theme`, `theme_light`, `theme_dark`, `resume_mode`, `keys` and `agents`. For example:
 

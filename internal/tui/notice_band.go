@@ -313,24 +313,9 @@ func (m Model) flashClaim() (role noticeBandRole, said notice, ok bool) {
 	return m.flashRole, notice{text: m.flashText, before: m.flashBefore, label: m.flashLabel}, true
 }
 
-// Reads the origin the flash carries and never the message text: precedence
-// keyed on wording would move a signal out of the tier on a copy edit.
-func (m Model) themeFlashClaim() (role noticeBandRole, said notice, ok bool) {
-	if m.flashOrigin != flashOriginTheme {
-		return bandWarning, notice{}, false
-	}
-	return m.flashClaim()
-}
-
-// The model holds one flashText, so the first two arms return the same claim and
-// their order changes no rendered outcome. The tier is kept rather than folded
-// away because it is granted at set time by setThemeFlash: a contender that can
-// stay live for a whole panel session belongs below it, as a failure that is still
-// to be told does.
+// passingClaim is what the band says for a while: a flash, a change waited on for a
+// group's name, or a failure that is still to be told.
 func (m Model) passingClaim() (role noticeBandRole, said notice, ok bool) {
-	if role, said, live := m.themeFlashClaim(); live {
-		return role, said, true
-	}
 	if role, said, live := m.flashClaim(); live {
 		return role, said, true
 	}

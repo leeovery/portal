@@ -58,8 +58,8 @@ func (e *EventLogger) Loaded(slug string, slot Slot) {
 	e.logger.Info(eventLoaded, themeAttrs(slug, slot)...)
 }
 
-// Enumerated reports the panel opening over the assembled union. Not
-// deduplicated — one panel open, one line — and it fires even on an absent or
+// Enumerated reports the theme picker opening over the assembled union. Not
+// deduplicated — one open, one line — and it fires even on an absent or
 // unusable themes directory.
 func (e *EventLogger) Enumerated(count, rejected int) {
 	if e == nil {
@@ -69,9 +69,9 @@ func (e *EventLogger) Enumerated(count, rejected int) {
 	e.logger.Info(eventEnumerated, "count", count, "rejected", rejected)
 }
 
-// FallbackApplied reports the mode-matched default standing in for a slot whose
+// FallbackApplied reports the mode-matched starter standing in for a slot whose
 // nomination would not load, once per slug+reason. The slug is the nomination
-// that failed, never the default that replaced it.
+// that failed, never the starter that replaced it.
 func (e *EventLogger) FallbackApplied(slug string, slot Slot, r Reason) {
 	if e == nil {
 		return

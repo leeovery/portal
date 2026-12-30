@@ -12,7 +12,7 @@ import (
 )
 
 func TestThemeFatal_TravelsExecuteUnaltered(t *testing.T) {
-	fatal := theme.BrokenBuiltinError(theme.DefaultDarkSlug)
+	fatal := theme.BrokenBuiltinError(theme.StarterDarkSlug)
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &errRunner{err: fatal}})
 
 	var fatalStream bytes.Buffer

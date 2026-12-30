@@ -1,0 +1,61 @@
+# GitHub Light — https://primer.style/product/primitives/color/
+# https://github.com/primer/primitives
+#
+# GitHub's own light theme, from Primer, its design system: the text and
+# surfaces from its neutral scale, and each accent the foreground Primer gives
+# that meaning. Blue, its accent, leads. The keys are in teal, since a second
+# blue would be taken for the first.
+#
+# 16 values are as published, 1 corrected and 2 invented, each of those with
+# its reason beside it. A correction moves the published colour in Oklab
+# lightness, as little as clears the contrast its role needs, its hue kept and
+# its chroma too as far as sRGB has it. Ratios are WCAG, against #FFFFFF unless
+# the note names another surface.
+
+# Text ramp, strongest to faintest.
+# fgColor-default: 15.80.
+text.primary = #1F2328
+# neutral 11: 10.64.
+text.secondary = #393F46
+# neutral 10: 8.70.
+text.tertiary = #454C54
+# fgColor-muted: 6.11.
+text.muted = #59636E
+# fgColor-disabled: 3.45.
+text.subtle = #818B98
+# neutral 7: 1.55.
+text.faint = #C8D1DA
+text.on-selection = #1F2328
+
+# Accents and states.
+# fgColor-accent: 5.19.
+accent.primary = #0969DA
+# display-teal-fgColor.
+accent.key = #106E75
+# fgColor-done.
+accent.mode = #8250DF
+# fgColor-attention.
+accent.attention = #9A6700
+# Correction 1 of 1. fgColor-success #1A7F37 measures 4.14 on the selected row,
+# under the 4.50 floor. Lowered in Oklab lightness to 4.50, 0.020 away.
+state.positive = #107932
+# fgColor-danger.
+state.destructive = #D1242F
+
+# Surfaces, and the text drawn on the attention surface.
+# bgColor-default.
+canvas = #FFFFFF
+# Invention 1 of 2. The blue of Primer's borderColor-accent-muted, #54AEFF, at
+# 25% over the canvas: a fill of 1.23. bgColor-accent-muted is 1.14, too faint
+# to tell a row.
+bg.selection = #D4EBFF
+# Invention 2 of 2. Primer's bgColor-attention-muted, #FFF8C5, is 1.08 here,
+# under the 1.10 a fill needs. This is 40% of the way from it to yellow 1,
+# #FAE17D: 1.16.
+bg.attention = #FDEFA8
+# bgColor-disabled: 1.12.
+bg.subtle = #EFF2F5
+# borderColor-default: 1.43.
+border = #D1D9E0
+# 13.61 on the band.
+text.on-attention = #1F2328

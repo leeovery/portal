@@ -195,8 +195,8 @@ func TestATapWhereAnOrderWasDrawnDoesNothing(t *testing.T) {
 			m, _ = pressKeys(m, press('k'))
 			return m
 		}},
-		"the theme panel": {120, func(_ *testing.T, m Model) Model {
-			m.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+		"the themes": {120, func(t *testing.T, m Model) Model {
+			m.themeState.source = themesIn(t, t.TempDir())
 			m, _ = pressKeys(m, press('t'))
 			return m
 		}},

@@ -73,6 +73,7 @@ func newPortalWorld(t *testing.T, binary string) *portalWorld {
 		"PATH="+filepath.Dir(zmxtest.Binary(t))+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"PORTAL_PROJECTS_FILE="+filepath.Join(t.TempDir(), "projects.json"),
 		"PORTAL_PREFS_FILE="+filepath.Join(t.TempDir(), "prefs.json"),
+		themesPicked(t),
 		"SHELL=/bin/sh",
 		"TERM=xterm-256color",
 	)

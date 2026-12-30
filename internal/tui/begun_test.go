@@ -100,9 +100,9 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 			"a card opened and shut": {do: pressing(keyRune('n'), keyEsc)},
 			// From by group, with no groups to head its list.
 			"another view": {deps: Deps{InitialMode: prefs.ModeByGroup}, do: pressing(keyRune('s'))},
-			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
-				if p.press(keyRune('t')); !p.themePanel.open {
-					t.Fatal("setup: the theme panel didn't open")
+			"the themes opened": {deps: Deps{ThemeSource: themesIn(t, t.TempDir())}, do: func(t *testing.T, p *runningPicker) {
+				if p.press(keyRune('t')); p.modal != modalThemes {
+					t.Fatal("setup: the themes card didn't open")
 				}
 			}},
 			"Esc on the start-up warnings": {do: func(t *testing.T, p *runningPicker) {

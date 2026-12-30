@@ -2,19 +2,20 @@ package theme_test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
 	"github.com/leeovery/portal/internal/theme"
 )
 
-var themeIsLight = map[string]bool{
-	"gitlab-dark-grey": false,
-	"horizon":          false,
-	"nord":             false,
-	"nord-wave":        false,
-	"tokyo-night":      false,
-	"tokyo-night-day":  true,
+// isLight reports whether a theme is a light one, which is what its canvas is: one that
+// black stands out from more than white does.
+func isLight(t *testing.T, th theme.Theme) bool {
+	t.Helper()
+	return contrastRatio(t, "#000000", th.Canvas.Value) > contrastRatio(t, "#FFFFFF", th.Canvas.Value)
 }
 
 var pinnedTokenNames = []string{
@@ -24,6 +25,7 @@ var pinnedTokenNames = []string{
 	"border",
 }
 
+// lightPins are the tints of the light built-ins that palettePorts doesn't pin whole.
 var lightPins = map[string]map[string]string{
 	"tokyo-night-day": {
 		"bg.selection": "#D0C6F0",
@@ -33,30 +35,20 @@ var lightPins = map[string]map[string]string{
 	},
 }
 
-func TestThemeAppearanceTableCoversEveryEmbeddedTheme(t *testing.T) {
-	embedded := theme.BuiltinSlugs()
-	if len(embedded) == 0 {
-		t.Fatal("the embedded set is empty — the enrolment assertion would pass vacuously")
+// docs/theming.md is where a reader looks for a light theme, so its table has each
+// built-in, by the canvas it has.
+func TestTheDocsListEveryBuiltinByItsCanvas(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "theming.md"))
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	for _, slug := range embedded {
-		if _, enrolled := themeIsLight[slug]; !enrolled {
-			t.Errorf("built-in %q has no light/dark entry — enrol it in themeIsLight so the light-only pins know whether to run against it", slug)
+	for slug, th := range embeddedThemes(t) {
+		canvas := "dark"
+		if isLight(t, th) {
+			canvas = "light"
 		}
-	}
-
-	enrolled := slices.Sorted(maps.Keys(themeIsLight))
-	if !slices.Equal(enrolled, embedded) {
-		t.Errorf("the light/dark table enrols %v, want exactly the embedded set %v", enrolled, embedded)
-	}
-}
-
-func TestThemeAppearanceTableHasNoStaleEntries(t *testing.T) {
-	embedded := theme.BuiltinSlugs()
-
-	for _, slug := range slices.Sorted(maps.Keys(themeIsLight)) {
-		if !slices.Contains(embedded, slug) {
-			t.Errorf("the light/dark table enrols %q, which is not an embedded built-in (embedded: %v) — drop the stale row", slug, embedded)
+		if row := regexp.MustCompile("(?m)^\\| `" + slug + "` \\|.*\\| " + canvas + " \\|$"); !row.Match(doc) {
+			t.Errorf("no row of the table gives %s with a %s canvas", slug, canvas)
 		}
 	}
 }
@@ -66,8 +58,10 @@ func TestLightSurfaceTintsPinned(t *testing.T) {
 
 	for _, slug := range lightThemeSlugs(t) {
 		pins, ok := lightPins[slug]
-		if !ok {
-			t.Errorf("light built-in %q has no row in lightPins — its four un-derivable tints would carry no guard", slug)
+		if ported := isPalettePort(slug); ported || !ok {
+			if ported == ok {
+				t.Errorf("light built-in %q: pinned by palettePorts = %t, by lightPins = %t, want its tints pinned once", slug, ported, ok)
+			}
 			continue
 		}
 
@@ -129,13 +123,13 @@ func TestLightPins_AreExactlyFourTokens(t *testing.T) {
 func TestLightPins_SkipDarkThemes(t *testing.T) {
 	dark := darkThemeSlugs(t)
 	if len(dark) == 0 {
-		t.Fatal("no embedded theme is enrolled dark — this test would pass vacuously")
+		t.Fatal("no embedded theme is dark — this test would pass vacuously")
 	}
 
 	light := lightThemeSlugs(t)
 	for _, slug := range dark {
 		if slices.Contains(light, slug) {
-			t.Errorf("%q is enrolled dark yet appears in the light run set %v", slug, light)
+			t.Errorf("%q is dark yet appears in the light run set %v", slug, light)
 		}
 		if _, pinned := lightPins[slug]; pinned {
 			t.Errorf("dark built-in %q carries a light pin row — the eyeball pins are light-only", slug)
@@ -153,24 +147,20 @@ func TestLightPins_SkipDarkThemes(t *testing.T) {
 
 func lightThemeSlugs(t *testing.T) []string {
 	t.Helper()
-	return enrolledSlugs(t, true)
+	return slugsWhere(t, func(th theme.Theme) bool { return isLight(t, th) })
 }
 
 func darkThemeSlugs(t *testing.T) []string {
 	t.Helper()
-	return enrolledSlugs(t, false)
+	return slugsWhere(t, func(th theme.Theme) bool { return !isLight(t, th) })
 }
 
-func enrolledSlugs(t *testing.T, isLight bool) []string {
+func slugsWhere(t *testing.T, is func(theme.Theme) bool) []string {
 	t.Helper()
 
-	if len(themeIsLight) == 0 {
-		t.Fatal("the light/dark table is empty — every assertion driven by it would pass vacuously")
-	}
-
 	var slugs []string
-	for slug, light := range themeIsLight {
-		if light == isLight {
+	for slug, th := range embeddedThemes(t) {
+		if is(th) {
 			slugs = append(slugs, slug)
 		}
 	}

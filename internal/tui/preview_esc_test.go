@@ -217,10 +217,10 @@ func TestPreview_EscIsFirstForWhatOutranksIt(t *testing.T) {
 			func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keySlash, keyRune('i')) },
 			Model.finding,
 		},
-		"help":        {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyRune('?')) }, func(m Model) bool { return m.modal == modalHelp }},
-		"a prompt":    {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, press('k')) }, func(m Model) bool { return m.modal == modalKillConfirm }},
-		"a card":      {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyG) }, func(m Model) bool { return m.modal == modalGroups }},
-		"theme panel": {openThemes, func(m Model) bool { return m.themePanel.open }},
+		"help":       {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyRune('?')) }, func(m Model) bool { return m.modal == modalHelp }},
+		"a prompt":   {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, press('k')) }, func(m Model) bool { return m.modal == modalKillConfirm }},
+		"a card":     {func(_ *testing.T, m *Model) { *m, _ = pressKeys(*m, keyG) }, func(m Model) bool { return m.modal == modalGroups }},
+		"the themes": {openThemes, func(m Model) bool { return m.modal == modalThemes }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := besideStage(t)
@@ -245,8 +245,8 @@ func TestPreview_EscIsFirstForWhatOutranksIt(t *testing.T) {
 	}
 }
 
-func openThemes(_ *testing.T, m *Model) {
-	m.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+func openThemes(t *testing.T, m *Model) {
+	m.themeState.source = themesIn(t, t.TempDir())
 	*m, _ = pressKeys(*m, press('t'))
 }
 

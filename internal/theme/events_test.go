@@ -385,12 +385,12 @@ func TestEvents_LoadedOncePerNomination(t *testing.T) {
 	}{
 		{
 			name:    "a constant nominates one theme",
-			setting: theme.Setting{IsConstant: true, Constant: theme.DefaultDarkSlug},
+			setting: theme.Setting{IsConstant: true, Constant: theme.StarterDarkSlug},
 			want:    1,
 		},
 		{
 			name:    "a pair nominates two",
-			setting: theme.Setting{Light: theme.DefaultLightSlug, Dark: theme.DefaultDarkSlug},
+			setting: theme.Setting{Light: theme.StarterLightSlug, Dark: theme.StarterDarkSlug},
 			want:    2,
 		},
 	}
@@ -421,15 +421,15 @@ func TestEvents_SlotAttrOnlyUnderAPair(t *testing.T) {
 	t.Run("a constant carries no slot attr", func(t *testing.T) {
 		logger, sink := logtest.NewCaptureLogger(t)
 		loader := theme.NewLoader(theme.NewEventLogger(logger))
-		setting := theme.Setting{IsConstant: true, Constant: theme.DefaultDarkSlug}
+		setting := theme.Setting{IsConstant: true, Constant: theme.StarterDarkSlug}
 
 		if _, err := loader.ResolveNomination(setting, t.TempDir()); err != nil {
 			t.Fatalf("ResolveNomination(%+v) = %v, want the nomination loaded", setting, err)
 		}
 
 		record := sink.Records().Only(t, "log record")
-		if got := record.AttrString(t, "slug"); got != theme.DefaultDarkSlug {
-			t.Errorf("slug = %q, want %q", got, theme.DefaultDarkSlug)
+		if got := record.AttrString(t, "slug"); got != theme.StarterDarkSlug {
+			t.Errorf("slug = %q, want %q", got, theme.StarterDarkSlug)
 		}
 		if record.HasAttr("slot") {
 			t.Errorf("a constant's `loaded` carries slot=%q, want no slot attr at all", record.AttrString(t, "slot"))
@@ -439,7 +439,7 @@ func TestEvents_SlotAttrOnlyUnderAPair(t *testing.T) {
 	t.Run("a pair carries one slot each", func(t *testing.T) {
 		logger, sink := logtest.NewCaptureLogger(t)
 		loader := theme.NewLoader(theme.NewEventLogger(logger))
-		setting := theme.Setting{Light: theme.DefaultLightSlug, Dark: theme.DefaultDarkSlug}
+		setting := theme.Setting{Light: theme.StarterLightSlug, Dark: theme.StarterDarkSlug}
 
 		if _, err := loader.ResolveNomination(setting, t.TempDir()); err != nil {
 			t.Fatalf("ResolveNomination(%+v) = %v, want both nominations loaded", setting, err)
@@ -450,7 +450,7 @@ func TestEvents_SlotAttrOnlyUnderAPair(t *testing.T) {
 			t.Fatalf("emitted %d records, want one per slot (2):\n%s", len(records), sink.Body())
 		}
 		wantSlots := []string{"light", "dark"}
-		wantSlugs := []string{theme.DefaultLightSlug, theme.DefaultDarkSlug}
+		wantSlugs := []string{theme.StarterLightSlug, theme.StarterDarkSlug}
 		for i, record := range records {
 			if got := record.AttrString(t, "slot"); got != wantSlots[i] {
 				t.Errorf("record %d slot = %q, want %q", i, got, wantSlots[i])
@@ -465,7 +465,7 @@ func TestEvents_SlotAttrOnlyUnderAPair(t *testing.T) {
 func TestEvents_LoadedNamesTheFallbackSlug(t *testing.T) {
 	logger, sink := logtest.NewCaptureLogger(t)
 	loader := theme.NewLoader(theme.NewEventLogger(logger))
-	setting := theme.Setting{Light: "gone-light", Dark: theme.DefaultDarkSlug}
+	setting := theme.Setting{Light: "gone-light", Dark: theme.StarterDarkSlug}
 
 	resolution, err := loader.ResolveNomination(setting, t.TempDir())
 	if err != nil {
@@ -479,14 +479,14 @@ func TestEvents_LoadedNamesTheFallbackSlug(t *testing.T) {
 	if len(loaded) != 2 {
 		t.Fatalf("emitted %d `loaded` records, want one per slot (2):\n%s", len(loaded), sink.Body())
 	}
-	if got := loaded[0].AttrString(t, "slug"); got != theme.DefaultLightSlug {
-		t.Errorf("the light slot's `loaded` names %q, want the fallback %q — the log must say which palette is rendering", got, theme.DefaultLightSlug)
+	if got := loaded[0].AttrString(t, "slug"); got != theme.StarterLightSlug {
+		t.Errorf("the light slot's `loaded` names %q, want the fallback %q — the log must say which palette is rendering", got, theme.StarterLightSlug)
 	}
 	if got, want := loaded[0].AttrString(t, "slot"), "light"; got != want {
 		t.Errorf("the light slot's `loaded` slot = %q, want %q", got, want)
 	}
-	if got := loaded[1].AttrString(t, "slug"); got != theme.DefaultDarkSlug {
-		t.Errorf("the dark slot's `loaded` names %q, want the surviving nomination %q", got, theme.DefaultDarkSlug)
+	if got := loaded[1].AttrString(t, "slug"); got != theme.StarterDarkSlug {
+		t.Errorf("the dark slot's `loaded` names %q, want the surviving nomination %q", got, theme.StarterDarkSlug)
 	}
 }
 
@@ -495,7 +495,7 @@ func TestEvents_FallbackAppliedNamesTheFailedSlug(t *testing.T) {
 	themetest.Write(t, dir, "broken-light.theme", themetest.WithoutKey(themetest.Lines(), "bg.subtle"))
 	logger, sink := logtest.NewCaptureLogger(t)
 	loader := theme.NewLoader(theme.NewEventLogger(logger))
-	setting := theme.Setting{Light: "broken-light", Dark: theme.DefaultDarkSlug}
+	setting := theme.Setting{Light: "broken-light", Dark: theme.StarterDarkSlug}
 
 	resolution, err := loader.ResolveNomination(setting, dir)
 	if err != nil {
@@ -580,7 +580,7 @@ func TestEvents_FallbackDifferentReasonEmitsTwice(t *testing.T) {
 func TestEvents_LoadedIsNotDeduplicated(t *testing.T) {
 	logger, sink := logtest.NewCaptureLogger(t)
 	loader := theme.NewLoader(theme.NewEventLogger(logger))
-	setting := theme.Setting{IsConstant: true, Constant: theme.DefaultDarkSlug}
+	setting := theme.Setting{IsConstant: true, Constant: theme.StarterDarkSlug}
 
 	for open := range 5 {
 		if _, err := loader.ResolveNomination(setting, t.TempDir()); err != nil {
@@ -633,11 +633,11 @@ func TestEvents_AttrKeysAreInTheClosedSet(t *testing.T) {
 	logger, sink := logtest.NewCaptureLogger(t)
 	loader := theme.NewLoader(theme.NewEventLogger(logger))
 
-	pair := theme.Setting{Light: "broken-light", Dark: theme.DefaultDarkSlug}
+	pair := theme.Setting{Light: "broken-light", Dark: theme.StarterDarkSlug}
 	if _, err := loader.ResolveNomination(pair, dir); err != nil {
 		t.Fatalf("ResolveNomination(%+v) = %v, want the fallback applied", pair, err)
 	}
-	constant := theme.Setting{IsConstant: true, Constant: theme.DefaultDarkSlug}
+	constant := theme.Setting{IsConstant: true, Constant: theme.StarterDarkSlug}
 	if _, err := loader.ResolveNomination(constant, dir); err != nil {
 		t.Fatalf("ResolveNomination(%+v) = %v, want the nomination loaded", constant, err)
 	}
@@ -729,7 +729,7 @@ func resolveEverySettingState(t *testing.T, loader theme.Loader) int {
 	t.Helper()
 
 	settings := []theme.Setting{
-		{Light: theme.DefaultLightSlug, Dark: theme.DefaultDarkSlug},
+		{Light: theme.StarterLightSlug, Dark: theme.StarterDarkSlug},
 		{Light: "gone-light", Dark: "gone-dark"},
 		{IsConstant: true, Constant: "gone"},
 	}

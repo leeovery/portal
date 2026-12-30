@@ -37,7 +37,7 @@ func (l Loader) resolveNamed(slug string, source slugLoader) (Result, *Rejection
 }
 
 // No ReadDir here: a directory scan on the cold path would be paid by every
-// process, panel or not. The empty directory is `not found` before any join,
+// process, theme picker or not. The empty directory is `not found` before any join,
 // which would otherwise yield a path relative to the working directory. A
 // directory denying access stats perfectly well, so that state surfaces one
 // syscall later, in narrowReadFailure.
@@ -84,7 +84,7 @@ func (l Loader) narrowReadFailure(themesDir, path string, rejection *Rejection) 
 }
 
 // Reported against the directory, never the composed file path: the seam dedups
-// on path+reason, so this read and the panel's enumeration collapse into a
+// on path+reason, so this read and the theme picker's enumeration collapse into a
 // single line only while both name the directory.
 func (l Loader) reportDirectoryUnusable(themesDir string, rejection *Rejection) *Rejection {
 	l.events.DirectoryUnusable(themesDir, rejection)

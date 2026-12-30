@@ -32,6 +32,9 @@ type cardKind struct {
 	// nil where it only highlights it.
 	list   func(*Model) *cardList
 	tapped func(Model) (tea.Model, tea.Cmd)
+	// over is where the card stands over the page, which goes on showing round it: nil
+	// for one that clears it.
+	over func(Model) placedPanel
 }
 
 // cardOf is what open is as a card, false where it is no card. Every card, and
@@ -95,6 +98,15 @@ func cardOf(open modalState) (cardKind, bool) {
 		return cardKind{
 			view: Model.viewRemoval, update: Model.updateRemoval, loaded: (*Model).followRemoval,
 			clear: func(m *Model) { m.removing = removal{} },
+		}, true
+	case modalThemes:
+		// It has no note: the page's band goes on saying what fails elsewhere.
+		return cardKind{
+			view: Model.viewThemes, update: Model.updateThemes, settle: (*Model).settleThemes,
+			clear:  (*Model).clearThemes,
+			list:   func(m *Model) *cardList { return &m.themes.list },
+			tapped: Model.tapTheme,
+			over:   Model.placedThemes,
 		}, true
 	}
 	return cardKind{}, false
@@ -203,6 +215,13 @@ func (m Model) cardSaysOfProjects(own cardNote) cardNote {
 		note = cardNote{text: projectsUnread(m.projectsErr), amiss: true}
 	}
 	return note
+}
+
+// pageShows reports whether the page is drawn, with nothing over it or a card that
+// clears none of it.
+func (m Model) pageShows() bool {
+	kind, _ := cardOf(m.modal)
+	return m.modal == modalNone || kind.over != nil
 }
 
 func (m *Model) settleCard(msg tea.Msg) tea.Cmd {

@@ -40,7 +40,7 @@ func TestRowIdentity_Precedence(t *testing.T) {
 
 func TestRowIdentity_SortKeyIsTodayTheIdentity(t *testing.T) {
 	rows := []theme.Row{
-		{Slug: theme.DefaultDarkSlug, Source: theme.SourceBuiltin},
+		{Slug: theme.StarterDarkSlug, Source: theme.SourceBuiltin},
 		{Slug: "nord", Filename: "nord.theme", Source: theme.SourceFile, Rejection: &theme.Rejection{Reason: theme.ReasonReservedName}},
 		{Filename: "Nord Lee.theme", Source: theme.SourceFile, Rejection: &theme.Rejection{Reason: theme.ReasonBadName}},
 		{Persisted: "../evil", Source: theme.SourcePersisted, Rejection: &theme.Rejection{Reason: theme.ReasonBadName}},

@@ -52,36 +52,17 @@ func (m Model) blankFrame() string {
 	return strings.Join(lines, "\n")
 }
 
-// The last layer over the composed page, bar the theme slide-over, which is
-// composited on the way out so the fill never paints over a panel cell.
+// The last layer over the composed page, whatever is over that.
 func (m Model) fillCanvas(view string) string {
 	w, h := m.termDims()
 	contentW, contentH := m.pageWidth(), m.pageHeight()
-	filled := fillPaneCanvas(view, contentW, contentH, m.themeState.active, m.colourless)
-	content := m.overlayThemePanelOnContent(filled, contentW, contentH)
+	content := fillPaneCanvas(view, contentW, contentH, m.themeState.active, m.colourless)
 	// NO_COLOR: keep the layout, but every gutter cell is a plain space with no
 	// background SGR.
 	if m.colourless {
 		return insetColourless(content, w, h, contentW, contentH)
 	}
 	return insetCanvasCanvas(strings.Split(content, "\n"), w, h, contentW, canvasStyle(m.themeState.active))
-}
-
-// The position is load-bearing: after the fill, because the panel is opaque and
-// paints its own cells, so the fill's backfill and pad must not process them;
-// before the gutter inset, because the panel's right edge is the content region's,
-// not the terminal's.
-func (m Model) overlayThemePanelOnContent(content string, contentW, contentH int) string {
-	if !m.themePanel.open {
-		return content
-	}
-	// Re-stamped per frame rather than trusted from the last size-apply: a band
-	// raised or cleared by a message the panel never sees would otherwise leave
-	// the panel a row out of step with the page under it.
-	p := m.themePanel
-	p.bandRows = m.sessionBandHeight()
-	panel := renderThemePanel(p, contentH, m.themeState.active, m.colourless)
-	return overlayThemePanel(content, panel, contentW)
 }
 
 // Shared by both inset placers so coloured and colourless frames match in layout.
@@ -316,7 +297,7 @@ func canvasBgParams(c color.Color) string {
 	return probe[len("\x1b["):idx]
 }
 
-// Strips bubbles/list's trailing block-padding first. An over-width line is never
+// Strips the line's trailing blanks first. An over-width line is never
 // truncated here — horizontal overflow is handled by name truncation.
 func padLineToCanvasWidth(line string, width int, canvas lipgloss.Style) string {
 	line = strings.TrimRight(line, " ")

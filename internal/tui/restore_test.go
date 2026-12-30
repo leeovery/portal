@@ -29,7 +29,7 @@ func TestRestoreTerminalBackground_CanvasEchoGuard(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var b strings.Builder
 
-			RestoreTerminalBackground(&b, Model{originalBg: tc.originalBg, themeState: themeState{startupCanvasHex: tc.startup}})
+			restoreTerminalBackground(&b, Model{originalBg: tc.originalBg, themeState: themeState{startupCanvasHex: tc.startup}})
 
 			if got := b.String(); got != "" {
 				t.Errorf("canvas-echo original %q (startup canvas %s) must be skipped, but wrote %q",
@@ -53,7 +53,7 @@ func TestRestoreTerminalBackground_AnchoredToStartupHex(t *testing.T) {
 		m.originalBg = testDarkThemeCanvas
 
 		var b strings.Builder
-		RestoreTerminalBackground(&b, m)
+		restoreTerminalBackground(&b, m)
 
 		if got := b.String(); got != "" {
 			t.Errorf("wrote %q for an echo of the startup canvas %s; the guard must still skip it after activeTheme moved",
@@ -66,7 +66,7 @@ func TestRestoreTerminalBackground_AnchoredToStartupHex(t *testing.T) {
 		m.originalBg = testLightThemeCanvas
 
 		var b strings.Builder
-		RestoreTerminalBackground(&b, m)
+		restoreTerminalBackground(&b, m)
 
 		want := ansi.SetBackgroundColor(testLightThemeCanvas)
 		if got := b.String(); got != want {
@@ -80,11 +80,11 @@ func TestRestoreTerminalBackground_NonHexReplyStillSetsBack(t *testing.T) {
 	const rgbReply = "rgb:0b0b/0c0c/1414"
 
 	var b strings.Builder
-	RestoreTerminalBackground(&b, Model{originalBg: rgbReply, themeState: themeState{startupCanvasHex: testDarkThemeCanvas}})
+	restoreTerminalBackground(&b, Model{originalBg: rgbReply, themeState: themeState{startupCanvasHex: testDarkThemeCanvas}})
 
 	want := ansi.SetBackgroundColor(rgbReply)
 	if got := b.String(); got != want {
-		t.Errorf("RestoreTerminalBackground wrote %q for a non-hex reply, want %q", got, want)
+		t.Errorf("restoreTerminalBackground wrote %q for a non-hex reply, want %q", got, want)
 	}
 }
 
@@ -101,10 +101,10 @@ func TestNoColor_HexCapturedAndSetBackIsANoOp(t *testing.T) {
 	}
 
 	var b strings.Builder
-	RestoreTerminalBackground(&b, final)
+	restoreTerminalBackground(&b, final)
 
 	if b.Len() != 0 {
-		t.Errorf("RestoreTerminalBackground wrote %d bytes (%q) under NO_COLOR; Portal set no background, so it must set none back", b.Len(), b.String())
+		t.Errorf("restoreTerminalBackground wrote %d bytes (%q) under NO_COLOR; Portal set no background, so it must set none back", b.Len(), b.String())
 	}
 }
 

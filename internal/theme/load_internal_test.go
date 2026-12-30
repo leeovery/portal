@@ -6,9 +6,9 @@ import (
 )
 
 func TestEmbeddedParseFailureIsAnOrdinaryError(t *testing.T) {
-	source, found := BuiltinBytes(DefaultDarkSlug)
+	source, found := BuiltinBytes(StarterDarkSlug)
 	if !found {
-		t.Fatalf("BuiltinBytes(DefaultDarkSlug) reported not found — the fixtures have nothing to corrupt")
+		t.Fatalf("BuiltinBytes(StarterDarkSlug) reported not found — the fixtures have nothing to corrupt")
 	}
 
 	text := string(source)

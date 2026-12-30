@@ -32,14 +32,14 @@ func dropInTheme(t *testing.T, path string) theme.Theme {
 	return result.Theme
 }
 
-func requireDistinctDefaults(t *testing.T) {
+func requireDistinctStarters(t *testing.T) {
 	t.Helper()
 
-	if theme.DefaultLightSlug == theme.DefaultDarkSlug {
-		t.Fatalf("DefaultLightSlug and DefaultDarkSlug are both %q — a swapped fallback map would be undetectable", theme.DefaultLightSlug)
+	if theme.StarterLightSlug == theme.StarterDarkSlug {
+		t.Fatalf("StarterLightSlug and StarterDarkSlug are both %q — a swapped fallback map would be undetectable", theme.StarterLightSlug)
 	}
-	if themetest.Builtin(t, theme.DefaultLightSlug) == themetest.Builtin(t, theme.DefaultDarkSlug) {
-		t.Fatal("the two shipped defaults parse to the same palette — a swapped fallback map would be undetectable")
+	if themetest.Builtin(t, theme.StarterLightSlug) == themetest.Builtin(t, theme.StarterDarkSlug) {
+		t.Fatal("the two starters parse to the same palette — a swapped fallback map would be undetectable")
 	}
 }
 
@@ -67,7 +67,7 @@ func TestSlot_AttrName(t *testing.T) {
 }
 
 func TestResolveNomination_FallbackIsModeMatched(t *testing.T) {
-	requireDistinctDefaults(t)
+	requireDistinctStarters(t)
 
 	tests := []struct {
 		name         string
@@ -85,7 +85,7 @@ func TestResolveNomination_FallbackIsModeMatched(t *testing.T) {
 			index:        0,
 			wantSlot:     theme.SlotLight,
 			wantSlug:     "gone-light",
-			wantFallback: theme.DefaultLightSlug,
+			wantFallback: theme.StarterLightSlug,
 		},
 		{
 			name:         "a broken dark slot",
@@ -94,7 +94,7 @@ func TestResolveNomination_FallbackIsModeMatched(t *testing.T) {
 			index:        1,
 			wantSlot:     theme.SlotDark,
 			wantSlug:     "gone-dark",
-			wantFallback: theme.DefaultDarkSlug,
+			wantFallback: theme.StarterDarkSlug,
 		},
 		{
 			name:         "a broken constant",
@@ -103,7 +103,7 @@ func TestResolveNomination_FallbackIsModeMatched(t *testing.T) {
 			index:        0,
 			wantSlot:     theme.SlotConstant,
 			wantSlug:     "gone",
-			wantFallback: theme.DefaultDarkSlug,
+			wantFallback: theme.StarterDarkSlug,
 		},
 	}
 
@@ -148,10 +148,10 @@ func TestResolveNomination_StructuredOutcome(t *testing.T) {
 		{
 			Slot:      theme.SlotLight,
 			Requested: "broken-light",
-			Resolved:  theme.DefaultLightSlug,
+			Resolved:  theme.StarterLightSlug,
 			FellBack:  true,
 			Reason:    theme.ReasonMissingTokens,
-			Theme:     themetest.Builtin(t, theme.DefaultLightSlug),
+			Theme:     themetest.Builtin(t, theme.StarterLightSlug),
 		},
 		{
 			Slot:      theme.SlotDark,
@@ -287,17 +287,17 @@ func TestResolveNomination_UnresolvableFallbackErrors(t *testing.T) {
 	}{
 		{
 			name:    "a constant whose dark fallback is missing",
-			omit:    theme.DefaultDarkSlug,
+			omit:    theme.StarterDarkSlug,
 			setting: theme.Setting{IsConstant: true, Constant: "gone"},
 		},
 		{
 			name:    "a light slot whose light fallback is missing",
-			omit:    theme.DefaultLightSlug,
+			omit:    theme.StarterLightSlug,
 			setting: theme.Setting{Light: "gone-light", Dark: "nord"},
 		},
 		{
 			name:    "a dark slot whose dark fallback is missing",
-			omit:    theme.DefaultDarkSlug,
+			omit:    theme.StarterDarkSlug,
 			setting: theme.Setting{Light: "nord", Dark: "gone-dark"},
 		},
 	}
@@ -318,7 +318,7 @@ func TestResolveNomination_UnresolvableFallbackErrors(t *testing.T) {
 
 	t.Run("a corrupt fallback fails the same way as a missing one", func(t *testing.T) {
 		loader := nominationLoader()
-		loader.BuiltinSource = corruptBuiltin(theme.DefaultDarkSlug)
+		loader.BuiltinSource = corruptBuiltin(theme.StarterDarkSlug)
 		setting := theme.Setting{IsConstant: true, Constant: "gone"}
 
 		got, err := loader.ResolveNomination(setting, t.TempDir())
@@ -334,14 +334,14 @@ func TestResolveNomination_UnresolvableFallbackErrors(t *testing.T) {
 		loader := nominationLoader()
 		loader.BuiltinSource = func(slug string) ([]byte, bool) {
 			requested = append(requested, slug)
-			return withoutBuiltin(theme.DefaultDarkSlug)(slug)
+			return withoutBuiltin(theme.StarterDarkSlug)(slug)
 		}
 
 		if _, err := loader.ResolveNomination(theme.Setting{IsConstant: true, Constant: "gone"}, t.TempDir()); err == nil {
 			t.Fatal("ResolveNomination succeeded with its fallback removed — the assertion below would be vacuous")
 		}
 
-		want := []string{"gone", theme.DefaultDarkSlug}
+		want := []string{"gone", theme.StarterDarkSlug}
 		if !slices.Equal(requested, want) {
 			t.Errorf("built-ins asked for = %v, want %v — a failed fallback is fatal, never a second fallback", requested, want)
 		}
@@ -349,7 +349,7 @@ func TestResolveNomination_UnresolvableFallbackErrors(t *testing.T) {
 }
 
 func TestResolveNomination_FallbackUsesSharedConstants(t *testing.T) {
-	requireDistinctDefaults(t)
+	requireDistinctStarters(t)
 
 	t.Run("a fallen-back pair paints what a virgin install paints", func(t *testing.T) {
 		shipped, _ := theme.ResolveSetting(theme.RawKeys{})
@@ -360,16 +360,16 @@ func TestResolveNomination_FallbackUsesSharedConstants(t *testing.T) {
 		}
 		virgin, err := nominationLoader().ResolveNomination(shipped, t.TempDir())
 		if err != nil {
-			t.Fatalf("ResolveNomination(the shipped pair) = %v", err)
+			t.Fatalf("ResolveNomination(the starters) = %v", err)
 		}
 
 		for _, member := range []theme.Member{theme.MemberLight, theme.MemberDark} {
 			if fallen.Nomination.Select(member) != virgin.Nomination.Select(member) {
-				t.Errorf("Select(%v) differs between a fallen-back pair and the shipped default, want identical palettes — the degrades-to-a-constant-dark-default argument rests on them being the same values", member)
+				t.Errorf("Select(%v) differs between a fallen-back pair and the starter, want identical palettes — the degrades-to-a-constant-dark-default argument rests on them being the same values", member)
 			}
 		}
-		if got := []string{fallen.Slots[0].Resolved, fallen.Slots[1].Resolved}; !slices.Equal(got, []string{theme.DefaultLightSlug, theme.DefaultDarkSlug}) {
-			t.Errorf("fallback slugs = %v, want the shared constants %v", got, []string{theme.DefaultLightSlug, theme.DefaultDarkSlug})
+		if got := []string{fallen.Slots[0].Resolved, fallen.Slots[1].Resolved}; !slices.Equal(got, []string{theme.StarterLightSlug, theme.StarterDarkSlug}) {
+			t.Errorf("fallback slugs = %v, want the shared constants %v", got, []string{theme.StarterLightSlug, theme.StarterDarkSlug})
 		}
 	})
 
@@ -385,8 +385,8 @@ func TestResolveNomination_FallbackUsesSharedConstants(t *testing.T) {
 			if err != nil {
 				return true
 			}
-			if value == theme.DefaultDarkSlug || value == theme.DefaultLightSlug {
-				t.Errorf("%s:%d declares the literal %q — the fallback map is expressed in DefaultLightSlug/DefaultDarkSlug so it cannot drift from the shipped default", source.Path, source.Fset.Position(lit.Pos()).Line, value)
+			if value == theme.StarterDarkSlug || value == theme.StarterLightSlug {
+				t.Errorf("%s:%d declares the literal %q — the fallback map is expressed in StarterLightSlug/StarterDarkSlug so it cannot drift from the starter", source.Path, source.Fset.Position(lit.Pos()).Line, value)
 			}
 			return true
 		})
@@ -500,10 +500,10 @@ func TestResolveNomination_EveryCauseFallsBack(t *testing.T) {
 			want := []theme.SlotResolution{{
 				Slot:      theme.SlotConstant,
 				Requested: tc.slug,
-				Resolved:  theme.DefaultDarkSlug,
+				Resolved:  theme.StarterDarkSlug,
 				FellBack:  true,
 				Reason:    tc.wantReason,
-				Theme:     themetest.Builtin(t, theme.DefaultDarkSlug),
+				Theme:     themetest.Builtin(t, theme.StarterDarkSlug),
 			}}
 			if !slices.Equal(got.Slots, want) {
 				t.Errorf("Slots = %+v, want %+v", got.Slots, want)
@@ -528,7 +528,7 @@ func TestResolveNomination_EveryCauseFallsBack(t *testing.T) {
 }
 
 func TestResolveNomination_BothSlotsCanFallBack(t *testing.T) {
-	requireDistinctDefaults(t)
+	requireDistinctStarters(t)
 
 	t.Run("both slots missing", func(t *testing.T) {
 		setting := theme.Setting{Light: "gone-light", Dark: "gone-dark"}
@@ -539,14 +539,14 @@ func TestResolveNomination_BothSlotsCanFallBack(t *testing.T) {
 			t.Fatalf("ResolveNomination(%+v) = %v, want two fallbacks", setting, err)
 		}
 		want := []theme.SlotResolution{
-			{Slot: theme.SlotLight, Requested: "gone-light", Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonNotFound, Theme: themetest.Builtin(t, theme.DefaultLightSlug)},
-			{Slot: theme.SlotDark, Requested: "gone-dark", Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonNotFound, Theme: themetest.Builtin(t, theme.DefaultDarkSlug)},
+			{Slot: theme.SlotLight, Requested: "gone-light", Resolved: theme.StarterLightSlug, FellBack: true, Reason: theme.ReasonNotFound, Theme: themetest.Builtin(t, theme.StarterLightSlug)},
+			{Slot: theme.SlotDark, Requested: "gone-dark", Resolved: theme.StarterDarkSlug, FellBack: true, Reason: theme.ReasonNotFound, Theme: themetest.Builtin(t, theme.StarterDarkSlug)},
 		}
 		if !slices.Equal(got.Slots, want) {
 			t.Fatalf("Slots = %+v, want %+v", got.Slots, want)
 		}
-		if got.Nomination.Select(theme.MemberLight) != themetest.Builtin(t, theme.DefaultLightSlug) || got.Nomination.Select(theme.MemberDark) != themetest.Builtin(t, theme.DefaultDarkSlug) {
-			t.Error("the nomination does not carry the two shipped defaults — a doubly-fallen-back pair is exactly the shipped pair")
+		if got.Nomination.Select(theme.MemberLight) != themetest.Builtin(t, theme.StarterLightSlug) || got.Nomination.Select(theme.MemberDark) != themetest.Builtin(t, theme.StarterDarkSlug) {
+			t.Error("the nomination does not carry the two starters — a doubly-fallen-back pair is exactly the starters")
 		}
 	})
 
@@ -584,7 +584,7 @@ func TestResolveNomination_SurvivingSlotUnaffected(t *testing.T) {
 			wantSlot:     theme.SlotDark,
 			wantMember:   theme.MemberDark,
 			fallenSlot:   theme.SlotLight,
-			wantFallback: theme.DefaultLightSlug,
+			wantFallback: theme.StarterLightSlug,
 		},
 		{
 			name:         "a broken dark slot leaves light alone",
@@ -593,7 +593,7 @@ func TestResolveNomination_SurvivingSlotUnaffected(t *testing.T) {
 			wantSlot:     theme.SlotLight,
 			wantMember:   theme.MemberLight,
 			fallenSlot:   theme.SlotDark,
-			wantFallback: theme.DefaultDarkSlug,
+			wantFallback: theme.StarterDarkSlug,
 		},
 	}
 
@@ -603,7 +603,7 @@ func TestResolveNomination_SurvivingSlotUnaffected(t *testing.T) {
 			path := themetest.Write(t, dir, "nord-lee.theme", themetest.Lines())
 			survivorTheme := dropInTheme(t, path)
 			if survivorTheme == themetest.Builtin(t, tt.wantFallback) {
-				t.Fatal("the drop-in parses to the shipped default's palette — an untouched slot and a fallen-back one would be indistinguishable")
+				t.Fatal("the drop-in parses to the starter's palette — an untouched slot and a fallen-back one would be indistinguishable")
 			}
 
 			got, err := nominationLoader().ResolveNomination(tt.setting, dir)
@@ -647,11 +647,11 @@ func TestResolveNomination_UnsetSlotIsNotAFallback(t *testing.T) {
 			got, err := nominationLoader().ResolveNomination(setting, dir.stage(t))
 
 			if err != nil {
-				t.Fatalf("ResolveNomination(the shipped pair) = %v", err)
+				t.Fatalf("ResolveNomination(the starters) = %v", err)
 			}
 			want := []theme.SlotResolution{
-				{Slot: theme.SlotLight, Requested: theme.DefaultLightSlug, Resolved: theme.DefaultLightSlug, Theme: themetest.Builtin(t, theme.DefaultLightSlug)},
-				{Slot: theme.SlotDark, Requested: theme.DefaultDarkSlug, Resolved: theme.DefaultDarkSlug, Theme: themetest.Builtin(t, theme.DefaultDarkSlug)},
+				{Slot: theme.SlotLight, Requested: theme.StarterLightSlug, Resolved: theme.StarterLightSlug, Theme: themetest.Builtin(t, theme.StarterLightSlug)},
+				{Slot: theme.SlotDark, Requested: theme.StarterDarkSlug, Resolved: theme.StarterDarkSlug, Theme: themetest.Builtin(t, theme.StarterDarkSlug)},
 			}
 			if !slices.Equal(got.Slots, want) {
 				t.Errorf("Slots = %+v, want %+v — a virgin install produces zero fallbacks", got.Slots, want)
@@ -663,7 +663,7 @@ func TestResolveNomination_UnsetSlotIsNotAFallback(t *testing.T) {
 func TestResolveNomination_SetAndUnsetDefaultsAreIndistinguishable(t *testing.T) {
 	t.Run("the two settings resolve to identical records", func(t *testing.T) {
 		unsetSetting, _ := theme.ResolveSetting(theme.RawKeys{})
-		setSetting, _ := theme.ResolveSetting(theme.RawKeys{Light: theme.DefaultLightSlug, Dark: theme.DefaultDarkSlug})
+		setSetting, _ := theme.ResolveSetting(theme.RawKeys{Light: theme.StarterLightSlug, Dark: theme.StarterDarkSlug})
 		if unsetSetting != setSetting {
 			t.Fatalf("Setting = %+v when unset and %+v when set to the same slugs — the claim below is about resolution, not about the setting", unsetSetting, setSetting)
 		}
@@ -740,7 +740,7 @@ func TestResolveNomination_NeverOverwritesPrefs(t *testing.T) {
 		got := resolveThrough(t, path)
 
 		if len(got.Slots) != 2 {
-			t.Fatalf("Slots = %+v, want the shipped pair", got.Slots)
+			t.Fatalf("Slots = %+v, want the starters", got.Slots)
 		}
 		entries, err := os.ReadDir(configDir)
 		if err != nil {
@@ -876,10 +876,10 @@ func TestResolveNominationFrom_ResolvesAgainstTheEnumerationsEntries(t *testing.
 			if slot.Requested != "sunset" {
 				t.Errorf("Requested = %q, want the persisted slug %q — a fallback never moves the `●`", slot.Requested, "sunset")
 			}
-			if slot.Resolved != theme.DefaultDarkSlug {
-				t.Errorf("Resolved = %q, want the constant's mode-matched default %q", slot.Resolved, theme.DefaultDarkSlug)
+			if slot.Resolved != theme.StarterDarkSlug {
+				t.Errorf("Resolved = %q, want the constant's mode-matched starter %q", slot.Resolved, theme.StarterDarkSlug)
 			}
-			if slot.Theme != themetest.Builtin(t, theme.DefaultDarkSlug) {
+			if slot.Theme != themetest.Builtin(t, theme.StarterDarkSlug) {
 				t.Error("the slot carries a palette other than the fallback's")
 			}
 		})
@@ -908,7 +908,7 @@ func TestResolveNominationFrom_ConsultsTheEmbeddedSetFirst(t *testing.T) {
 
 func TestResolveNominationFrom_UnresolvableFallbackErrors(t *testing.T) {
 	loader := nominationLoader()
-	loader.BuiltinSource = withoutBuiltin(theme.DefaultDarkSlug)
+	loader.BuiltinSource = withoutBuiltin(theme.StarterDarkSlug)
 	setting := theme.Setting{IsConstant: true, Constant: "gone"}
 
 	got, err := loader.ResolveNominationFrom(theme.Enumeration{}, setting)
@@ -947,7 +947,7 @@ func TestResolveByNameFrom_MatchesResolveByName(t *testing.T) {
 	themetest.WriteWithCanvas(t, dir, "dusk.theme", "not-a-colour")
 	enumeration := enumerationOf(t, loader, dir)
 
-	builtin := theme.DefaultDarkSlug
+	builtin := theme.StarterDarkSlug
 	for _, slug := range []string{"sunset", "dusk", "gone", builtin, "Sunset"} {
 		t.Run(slug, func(t *testing.T) {
 			if slug != builtin && slices.Contains(theme.BuiltinSlugs(), slug) {

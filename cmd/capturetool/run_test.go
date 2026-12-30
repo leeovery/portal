@@ -64,9 +64,9 @@ func TestPrintsAtTheSizeGiven(t *testing.T) {
 
 // A geometry fixture is its size, so the size asked for doesn't move it.
 func TestPrintsAGeometryFixtureAtItsOwnSize(t *testing.T) {
-	out := capturing(t, "--fixture", "theme-panel-min-height-message", "--print", "--size", "120x40")
+	out := capturing(t, "--fixture", "preview-narrow", "--print", "--size", "120x40")
 
-	if lines, want := strings.Split(strings.TrimSuffix(out, "\n"), "\n"), tui.ThemePanelFloorTerminalHeight(); len(lines) != want {
+	if lines, want := strings.Split(strings.TrimSuffix(out, "\n"), "\n"), 30; len(lines) != want {
 		t.Errorf("printed %d lines, want the fixture's declared %d", len(lines), want)
 	}
 }

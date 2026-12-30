@@ -124,10 +124,12 @@ type Deps struct {
 	Home        string
 	InitialMode prefs.SessionListMode
 	Theme       theme.Nomination
-	// ThemeKeys are config.json's keys as read — post-translation, with no
-	// defaults substituted (the zero value is the shipped adaptive pair). A
-	// snapshot: re-reading config.json would import another instance's commit.
+	// ThemeKeys are config.json's keys as read, the zero value being nothing picked.
 	ThemeKeys theme.RawKeys
+	// ThemesUnread is that config.json is there and can't be read, so no theme is asked for.
+	ThemesUnread bool
+	// ThemesRefused is Model.ThemesRefused of an earlier picker of this run.
+	ThemesRefused bool
 
 	// Search nil means the picker was not reached by a search form.
 	Search *SearchForm
@@ -167,12 +169,10 @@ type CaptureSeeds struct {
 	Flash       string
 	MultiSelect []string
 	Cursor      string
-	// ThemeCursor is placement only — it applies no theme, so the palette
-	// stays the one the nomination carries.
-	ThemeCursor       string
-	ThemeCommitFailed bool
-	Detection         *spawn.Identity
-	GoneFlagged       []string
+	// Terminal is the mode the terminal is in, nil to ask it.
+	Terminal    *theme.Member
+	Detection   *spawn.Identity
+	GoneFlagged []string
 	// BurstOpening is (done, total).
 	BurstOpening [2]int
 	// Opening is the session whose open is taking long.
@@ -255,7 +255,7 @@ func Build(deps Deps) Model {
 	if deps.ThemePersister != nil {
 		opts = append(opts, WithThemePersister(deps.ThemePersister))
 	}
-	opts = append(opts, WithThemeKeys(deps.ThemeKeys))
+	opts = append(opts, WithThemeKeys(deps.ThemeKeys), WithThemesUnread(deps.ThemesUnread), WithThemesRefused(deps.ThemesRefused))
 	if deps.ThemeSource != nil {
 		opts = append(opts, WithThemeSource(deps.ThemeSource))
 	}
@@ -282,8 +282,9 @@ func Build(deps Deps) Model {
 
 	opts = append(opts, WithInitialMultiSelect(deps.Capture.MultiSelect))
 	opts = append(opts, WithInitialCursor(deps.Capture.Cursor))
-	opts = append(opts, WithInitialThemeCursor(deps.Capture.ThemeCursor))
-	opts = append(opts, WithInitialThemeCommitFailed(deps.Capture.ThemeCommitFailed))
+	if deps.Capture.Terminal != nil {
+		opts = append(opts, WithCanvasMode(*deps.Capture.Terminal))
+	}
 
 	opts = append(opts, WithInitialDetection(deps.Capture.Detection))
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))

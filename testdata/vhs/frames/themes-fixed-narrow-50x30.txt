@@ -1,0 +1,30 @@
+
+  P O R T A L ▌   by state
+  ╭────────────────────────────────────────────╮
+  │  Themes                                    │
+  ├────────────────────────────────────────────┤
+  │   Dark                                     │
+  │   catppuccin-mocha                         │
+  │   github-dark                              │
+  │   gitlab-dark-grey                         │
+  │   gruvbox-dark                             │
+  │   horizon                                  │
+  │   nord                                     │
+  │   nord-wave                                │
+  │   rose-pine                                │
+  │   tokyo-night                    ● fixed   │
+  │                                            │
+  │   Light                                    │
+  │   catppuccin-latte                         │
+  │   github-light                             │
+  │   gitlab-light                             │
+  │   gruvbox-light                            │
+  │   nord-light                               │
+  │   rose-pine-dawn                           │
+  │   tokyo-night-day                          │
+  │                                            │
+  ├────────────────────────────────────────────┤
+  │  ⏎ dark only   ↑↓ move   esc done          │
+  ╰────────────────────────────────────────────╯
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · …     ? help

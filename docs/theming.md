@@ -2,7 +2,7 @@
 
 A theme is the set of colours Portal draws in. This page covers choosing one, then making
 your own. A theme is one `.theme` file: 19 named colours, light or dark by what they are.
-Portal's own six are ordinary `.theme` files, read by the same rules as yours.
+Portal's own sixteen are ordinary `.theme` files, read by the same rules as yours.
 
 - [Choosing a theme](#choosing-a-theme)
 - [The built-in themes](#the-built-in-themes)
@@ -16,33 +16,59 @@ Portal's own six are ordinary `.theme` files, read by the same rules as yours.
 
 ## Choosing a theme
 
-Press `t` in the picker. The theme picker opens beside the list, which shows each theme
-as you reach it.
+Press `t` in the picker. The theme picker is a card over the list. The dark themes come
+first, then the light ones, and everything behind the card is drawn in each theme as you
+reach it.
+
+You have a theme for dark terminals and one for light, or one that is fixed: the same in
+any terminal. `Enter` sets the theme highlighted, and the card's last line says what it
+will do there:
+
+| The theme highlighted | `Enter` |
+|---|---|
+| A dark theme | Uses it for dark |
+| A light theme | Uses it for light |
+| The one you already use for its mode | Makes it fixed |
+| Any other, while one is fixed | Fixes that one instead |
+| The one that is fixed | Goes back to a pair: it for its own mode, and what you had for the other |
+
+The card stays open, so you can pick both. Each pick is saved at once, and marked:
+`● dark`, `● light` or `● fixed`. If you pick for one mode while the other has none, the
+other gets Portal's own, `tokyo-night` for dark or `tokyo-night-day` for light.
 
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Move up / down |
 | `Ctrl+↑` / `Ctrl+↓` | Move a page |
-| `Enter` | Use this theme always |
-| `d` | Use it when the terminal is dark |
-| `l` | Use it when the terminal is light |
-| `Esc` | Close, back to the theme you've set |
+| `Enter` | Set the theme, as above |
+| `Esc` | Close, back to what is set |
 
-It saves your choice in [`config.json`](configuration.md#configjson). You can edit that by hand too,
-and the change counts from the next launch. Under `NO_COLOR` Portal draws in the
-terminal's own colours, and `t` isn't available.
+A tap highlights a theme too. Themes of yours that Portal can't use come last, with why.
+`Enter` does nothing on one.
 
-You can have one theme, or a pair.
+Under `NO_COLOR` Portal draws in the terminal's own colours, and `t` isn't available.
 
-**One theme**, whatever the terminal looks like:
+### When it opens by itself
 
-```json
-{
-  "theme": "nord"
-}
-```
+Portal asks a new user once: the first time you open a picker, the card is up, its
+highlight on Portal's own theme for your terminal. `Enter` sets the theme highlighted, and
+`Esc` keeps Portal's own. Either way you then have a theme for dark and one for light, so it
+doesn't ask again.
 
-**A pair**, one for a light terminal and one for a dark:
+If `config.json` has a theme for one mode alone, as when you wrote it by hand, the card
+opens for the other the first time your terminal is in that mode, even as it turns with a
+picker open.
+
+It never opens while a theme is fixed, or over something you asked for, such as `x /term`
+or `x -f`. It waits for the next plain picker. If Portal can't save what you pick, it says
+so, and doesn't ask again until the next time you run `x`.
+
+### In `config.json`
+
+Your choice is in [`config.json`](configuration.md#configjson). You can edit that by hand,
+and the change counts from the next launch.
+
+A pair:
 
 ```json
 {
@@ -51,54 +77,58 @@ You can have one theme, or a pair.
 }
 ```
 
-**With nothing set you have a pair**, `tokyo-night-day` for light and `tokyo-night` for
-dark. Nothing checks that a theme set for dark is a dark one.
-
-### Setting half of the pair
-
-The half you don't set stays as Portal ships it:
+One fixed:
 
 ```json
 {
-  "theme_dark": "nord"
+  "theme": "nord"
 }
 ```
 
-That is `tokyo-night-day` for light, and `nord` for dark.
+With all three, `theme` wins, and the pair waits in the file until `theme` goes. That is
+what making a theme fixed writes, and why going back finds the pair you had.
 
-### One form or the other
-
-`Enter` clears a pair, and `d` or `l` clears a single theme, so the theme picker never
-leaves both. If you write both by hand, `theme` wins. The pair stays in the file unread,
-and counts again once `theme` goes.
+By hand you can set any theme for either mode, a light one for dark terminals too. The
+same theme for both is marked `● both`.
 
 ### How light and dark is decided
 
 Portal asks **the terminal what colour its background is**, never macOS whether it's in
 dark mode. The two often differ, as with a dark terminal on a light desktop.
 
-It asks once, as it starts, and takes no answer as dark. So change the background while
-the picker is open, and Portal follows at the next launch. With one theme set, none of this applies.
+It asks once, as it starts, and takes no answer as dark. With a theme fixed, none of
+this applies.
 
-### Going back to the shipped pair
-
-Delete the theme keys from `config.json`, since the theme picker can only set one or the
-other. With the keys gone you follow whatever pair Portal ships, now or later.
+**While the picker is open, it follows the terminal's background**, in Ghostty,
+Contour, foot and the terminals built on VTE, such as GNOME Terminal. As that turns between
+light and dark, Portal changes to the other theme of the pair, over SSH and inside a session
+too. In any other terminal, open the picker again.
 
 ## The built-in themes
 
-Portal ships six. Each goes by its slug, the name of its file without `.theme`:
+Portal ships sixteen, most in families with a dark half and a light one. Each goes by its
+slug, the name of its file without `.theme`:
 
-| Slug | Palette |
-|---|---|
-| `tokyo-night` | Tokyo Night — dark |
-| `tokyo-night-day` | Tokyo Night Day — light |
-| `nord` | Nord — dark |
-| `nord-wave` | Nord Wave — dark; Nord on a near-black canvas |
-| `gitlab-dark-grey` | GitLab Dark Grey — dark |
-| `horizon` | Horizon — dark |
+| Slug | Palette | Canvas |
+|---|---|---|
+| `tokyo-night` | Tokyo Night | dark |
+| `tokyo-night-day` | Tokyo Night Day | light |
+| `nord` | Nord | dark |
+| `nord-wave` | Nord Wave, which is Nord on a near-black canvas | dark |
+| `nord-light` | Nord Light | light |
+| `gitlab-dark-grey` | GitLab Dark Grey | dark |
+| `gitlab-light` | GitLab Light | light |
+| `catppuccin-mocha` | Catppuccin Mocha | dark |
+| `catppuccin-latte` | Catppuccin Latte | light |
+| `gruvbox-dark` | gruvbox, at medium contrast | dark |
+| `gruvbox-light` | gruvbox, at medium contrast | light |
+| `rose-pine` | Rosé Pine | dark |
+| `rose-pine-dawn` | Rosé Pine Dawn | light |
+| `github-dark` | GitHub Dark | dark |
+| `github-light` | GitHub Light | light |
+| `horizon` | Horizon | dark |
 
-These six names are taken, so a file of your own needs another. The theme picker doesn't
+These names are taken, so a file of your own needs another. The theme picker doesn't
 say which of its rows are built in.
 
 ## Starting from a built-in
@@ -138,7 +168,7 @@ A theme whose file has a name Portal won't accept never loads, whatever is in it
   capitals, and no leading hyphen (it would read as a flag everywhere a slug is
   typed). There is no length limit.
 - **The extension must be exactly lowercase `.theme`.**
-- **[The built-ins'](#the-built-in-themes) six slugs are taken.** A `nord.theme` of your
+- **[The built-ins'](#the-built-in-themes) slugs are taken.** A `nord.theme` of your
   own is rejected as `reserved name`, whatever is in it, since Portal falls back to a
   built-in when a theme fails. `xctl doctor` names the fix:
 
@@ -201,7 +231,7 @@ permissions are wrong, or it is a file. `xctl doctor` reports it:
 ⚠ themes directory unreadable: /Users/you/.config/portal/themes
 ```
 
-and the theme picker keeps a `⚠ dir unreadable` row above its list.
+and the theme picker says `⚠ dir unreadable` under its list.
 
 ## The 19 roles
 
@@ -274,12 +304,12 @@ Backgrounds, the one border role, and the text that sits on a tint.
 ## Example theme
 
 A complete theme — every key Portal requires, with a real value. Copy it and
-change the colours. These are the values of Portal's dark built-in.
+change the colours. These are the values of `tokyo-night`.
 
 ```ini
 # Tokyo Night — https://github.com/tokyo-night/tokyo-night-vscode-theme
 #
-# Portal's dark built-in, reproduced here in full as a starting point.
+# Portal's tokyo-night, reproduced here in full as a starting point.
 
 # Text ramp, bright to faint.
 text.primary = #C0CAF5
@@ -387,11 +417,15 @@ typo.
 Every palette Portal ships was ported from other people's work, and keeps its own
 name:
 
-| Theme | Source |
-|---|---|
-| `tokyo-night`, `tokyo-night-day` | Tokyo Night — https://github.com/tokyo-night/tokyo-night-vscode-theme |
-| `nord` | Nord — https://www.nordtheme.com/ |
-| `nord-wave`, `gitlab-dark-grey`, `horizon` | The terminal schemes of the same names in iTerm2-Color-Schemes — https://github.com/mbadolato/iTerm2-Color-Schemes (the set Ghostty ships) |
+| Theme | Source | Licence |
+|---|---|---|
+| `tokyo-night`, `tokyo-night-day` | Tokyo Night — https://github.com/tokyo-night/tokyo-night-vscode-theme | MIT |
+| `nord`, `nord-light` | Nord — https://www.nordtheme.com/ | MIT |
+| `nord-wave`, `gitlab-dark-grey`, `gitlab-light`, `horizon`, and the canvas of `nord-light` | The terminal schemes of the same names in iTerm2-Color-Schemes — https://github.com/mbadolato/iTerm2-Color-Schemes (the set Ghostty ships) | MIT for the collection; each scheme's own licence is its author's |
+| `catppuccin-mocha`, `catppuccin-latte` | Catppuccin — https://github.com/catppuccin/catppuccin | MIT |
+| `gruvbox-dark`, `gruvbox-light` | gruvbox — https://github.com/morhetz/gruvbox | MIT |
+| `rose-pine`, `rose-pine-dawn` | Rosé Pine — https://rosepinetheme.com/ and https://github.com/rose-pine/neovim | MIT |
+| `github-dark`, `github-light` | GitHub's Primer — https://github.com/primer/primitives | MIT |
 
 Each file carries the same credit in its header, so an exported copy travels with
 it.
@@ -399,42 +433,30 @@ it.
 Attribution lives here and in the repository, and **nowhere in the interface** —
 there is no credits screen and nothing in the theme picker.
 
-### Nord ships with two values corrected
+### What isn't as published
 
-Nord's canvas is `#2E3440`, a mid-dark. Two of the palette's own colours do not
-clear Portal's contrast floors against it, so both ship corrected:
+A palette is made for an editor or a terminal, and Portal asks more of one: every colour
+that says something has to be readable, on the canvas and mostly on the selected row too.
 
-- **`state.destructive`** — Nord's red is not legible enough on that canvas for
-  text Portal expects you to read.
-- **`state.positive`** — one green serves both the canvas and the selected row.
-  Nord's green clears the canvas, but not the selection tint.
+- **A colour that falls short is corrected**, made lighter or darker by as little as it
+  takes, its hue kept. The light themes need the most, since palettes shared between
+  dark and light are often too pale for text on white.
+- **What a palette has nothing for is invented** from its own colours: steps between its
+  greys, the selected row, the band behind a warning.
 
-Both are minimal, perceptually close to Nord's own values, and judged by eye. The
-reasoning sits as a `#` comment beside the value in the file, so
-`xctl theme export nord` prints it.
+| Theme | Corrected |
+|---|---|
+| `tokyo-night-day` | `text.tertiary`, `text.muted`, `text.subtle`, `accent.key`, `accent.mode`, `state.positive`, `state.destructive` |
+| `nord` | `state.positive`, `state.destructive` |
+| `nord-light` | every accent and state but `accent.key`, which is invented |
+| `nord-wave` | `state.destructive` |
+| `gitlab-light` | `state.positive` |
+| `catppuccin-latte` | `text.tertiary`, `text.muted`, `accent.key`, `accent.mode`, `accent.attention`, `state.positive` |
+| `gruvbox-dark` | `state.destructive` |
+| `gruvbox-light` | `text.muted`, `accent.primary`, `state.positive` |
+| `rose-pine-dawn` | `text.muted`, `text.subtle`, every accent and state but `accent.primary`, `bg.subtle` |
+| `github-light` | `state.positive` |
 
-### The light built-in ships with seven values corrected
-
-`tokyo-night-day` ships seven values corrected for contrast, most of them measured
-against its own canvas, `#e1e2e7`. Two, `text.tertiary` and `state.positive`, had
-to clear the selected row's tint, `#D0C6F0`. Each has a `#` comment beside it, so
-`xctl theme export tokyo-night-day` prints the reasons.
-
-### The terminal-scheme ports
-
-`nord-wave`, `gitlab-dark-grey` and `horizon` come from sixteen-colour terminal
-schemes: a foreground, a background and sixteen ANSI colours. Their accents carry
-over as published. A terminal scheme has no selected-row tint, no warning band, and
-too few greys for the text ramp. Those values come from the palette the scheme is
-built on, or are invented on its hues, and clear the same floors as every built-in.
-
-- **`nord-wave`** is Nord on the scheme's `#212121` canvas. The darker canvas
-  moves the surfaces one step down Nord's own dark greys. Nord's green is legible
-  on the selected row there, so it ships as published. Nord's red still
-  falls short on this canvas and ships corrected, by a smaller margin than the
-  `nord` built-in needs.
-- **`gitlab-dark-grey`** and **`horizon`** ship with no value corrected: every
-  colour taken from the scheme clears its floor as published.
-
-Each invented value carries its derivation as a `#` comment beside it, so
-`xctl theme export <slug>` prints it.
+The rest have none corrected. Each correction and invention has its reason as a `#`
+comment beside it, so `xctl theme export <slug>` prints them. `tokyo-night` alone has
+values of Portal's own, its darker canvas among them, with no comment to say which.

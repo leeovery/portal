@@ -567,12 +567,15 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	// A path that can't be resolved must not block opening the picker: degrade to a nil
-	// persister, zero keys (the shipped pair), no agents and the default order.
+	// persister, zero keys (no theme picked, and none asked for), no agents and the
+	// default order.
 	configStore, _ := loadConfigStore()
 	var savedTheme config.ThemeKeys
+	var themesUnread bool
 	var agents []config.Agent
 	if configStore != nil {
-		savedTheme, _ = configStore.LoadThemeKeys()
+		savedTheme, err = configStore.LoadThemeKeys()
+		themesUnread = err != nil
 		agents = listedAgents(configStore)
 	}
 	prefsStore, _ := loadPrefsStore()
@@ -621,6 +624,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		InitialMode:    initialMode,
 		Theme:          resolution.Nomination,
 		ThemeKeys:      themeKeys,
+		ThemesUnread:   themesUnread,
+		ThemesRefused:  untold.themesRefused,
 		ThemeSource:    newThemeSource(themeLoader),
 		CWD:            cwd,
 		Detector:       spawnSeams.Detector,
@@ -659,9 +664,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	closed := time.Now()
 	model, ok := finalModel.(tui.Model)
 	// While the screen is still ours, and before any wait, which a ctrl+c may end
-	// Portal in: terminals that ignore Bubble Tea's OSC 111 reset keep the canvas
-	// colour after Portal quits.
-	tui.RestoreTerminalBackground(os.Stdout, model)
+	// Portal in.
+	tui.RestoreTerminal(os.Stdout, model)
 	model.StopWatching()
 	model.StopBurst()
 	// Before the pick is connected, whose attach may exec over this process, and
@@ -670,6 +674,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	failed, rest := model.SeeThrough(cmd.ErrOrStderr())
 	untold.add(failed...)
 	untold.rest = rest
+	untold.themesRefused = untold.themesRefused || model.ThemesRefused()
 	stops.finish(closed)
 	if window.hasClosed() || err != nil {
 		return err

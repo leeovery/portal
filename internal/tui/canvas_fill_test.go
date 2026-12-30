@@ -19,11 +19,9 @@ const canvasFillFile = "canvas_fill.go"
 
 func TestCanvasFill_PaintsThePerCellBackgroundInOnePlace(t *testing.T) {
 	t.Run("it paints the per-cell background in one place", func(t *testing.T) {
-		// The panel paints its own rows before the composite, so it reaches the
-		// backfill without being a fill loop; nothing else may reach either helper.
 		allowed := map[string]map[string]bool{
 			"padLineToCanvasWidth":     {canvasFillFile: true},
-			"backfillCanvasBackground": {canvasFillFile: true, "theme_panel_render.go": true},
+			"backfillCanvasBackground": {canvasFillFile: true},
 		}
 		sites := map[string][]string{}
 		for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {

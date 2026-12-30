@@ -58,7 +58,7 @@ func TestBuildTUIModel_NoColorSuppressesCanvas(t *testing.T) {
 		// A constant nomination resolves the gate at construction; an adaptive pair
 		// would hold the blank frame waiting on an OSC 11 reply that never comes in
 		// a non-program test.
-		deps.Theme = theme.ConstantNomination(themetest.Builtin(t, theme.DefaultDarkSlug))
+		deps.Theme = theme.ConstantNomination(themetest.Builtin(t, theme.StarterDarkSlug))
 
 		m := buildTUIModel(deps, pickerLanding{}, nil)
 

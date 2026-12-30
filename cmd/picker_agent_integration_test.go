@@ -10,6 +10,7 @@ import (
 
 	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/xdg"
 )
 
@@ -21,7 +22,9 @@ func (w *bootWorld) offers(t *testing.T, name, dir string, agents ...config.Agen
 	for _, a := range agents {
 		listed = append(listed, map[string]string{"name": a.Name, "run": a.Run})
 	}
-	data, err := json.Marshal(map[string]any{"agents": listed})
+	data, err := json.Marshal(map[string]any{
+		"agents": listed, "theme_dark": theme.StarterDarkSlug, "theme_light": theme.StarterLightSlug,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

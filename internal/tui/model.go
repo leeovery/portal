@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/prefs"
@@ -58,10 +59,13 @@ type ModePersister interface {
 // The production implementation is cmd-owned, not *config.Store — cmd logs the
 // failure; the model logs nothing. The method names deliberately differ from the
 // store's savers so *config.Store cannot accidentally satisfy this seam. Errors
-// are returned as well as logged: the panel renders its failure state from them.
+// are returned as well as logged: the themes card renders its failure state from them.
 type ThemePersister interface {
-	CommitTheme(slug string) error
-	CommitThemeSlot(slug string, member theme.Member) error
+	// Themes is the setting as it is saved now.
+	Themes() (theme.RawKeys, error)
+	// CommitThemes saves the setting as to makes it of what is saved, which it returns.
+	// slug is the theme that is for, empty for none.
+	CommitThemes(slug string, to func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error)
 }
 
 type ProjectEditor interface {
@@ -313,9 +317,6 @@ type Model struct {
 	flashGen                uint64
 	// flashRole is how the flash is drawn: a warning, or what was done.
 	flashRole noticeBandRole
-	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
-	// setThemeFlash, so an unrelated message cannot inherit it.
-	flashOrigin flashOrigin
 	// selectedSessions is keyed on Session.Name. Lazily initialised;
 	// exitMultiSelect nils it back out.
 	multiSelectMode  bool
@@ -384,11 +385,8 @@ type Model struct {
 	// The wheel gesture under way and the surface it began on (pointer.go).
 	wheel wheelGesture
 
-	// A non-blanking overlay, unlike the modals above. While closed, the composed
-	// frame is byte-identical to a model with no panel at all.
-	themePanel themePanel
-
-	// Outlives themePanel, which is why the two are separate structs.
+	// themes is the card of the themes, and themeState what outlives it.
+	themes     themesCard
 	themeState themeState
 }
 
@@ -400,7 +398,7 @@ func New(lister SessionLister, opts ...Option) Model {
 		// Seeded before the options apply so a model constructed without Build is
 		// still themed — an empty Theme renders silently colourless. An injected
 		// nomination overwrites it in syncResolvedMode below.
-		themeState: themeState{active: defaultDarkTheme()},
+		themeState: themeState{active: starterTheme()},
 		// Resolved once, here, and overwritten by WithHome: nothing downstream
 		// reads the environment's home.
 		home:     resolver.ProcessHome(),
@@ -441,7 +439,7 @@ func NewModelWithSessions(sessions []Session) Model {
 		activePage:  PageSessions,
 		// Seeded as New does: a zero Theme renders silently colourless. The
 		// zero-value gate is already resolved, so this model paints immediately.
-		themeState: themeState{active: defaultDarkTheme()},
+		themeState: themeState{active: starterTheme()},
 	}
 	m.asOf = m.agesTime()
 	m.rebuildSessionList()
@@ -454,13 +452,13 @@ func (m Model) Init() tea.Cmd {
 	// Issued regardless of the nomination's shape — a constant skips the gate,
 	// never the query — because the exit-time background restore and the
 	// mid-session constant → adaptive conversion both need the reply in hand.
-	requestBg := tea.Cmd(tea.RequestBackgroundColor)
+	ask := tea.Raw(m.asksAtFirst())
 
 	// Races the OSC 11 query so a non-responding terminal still resolves. Nil for
 	// an already-resolved gate, which is harmless in Batch.
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
-	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
+	cmds := []tea.Cmd{ask, detectTimeout, m.pruneProjects()}
 
 	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
@@ -496,6 +494,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
+	next.askAsOpened()
 	next.dropOpenLeft(m, msg)
 	next.placePreview()
 	next.outdateSignpost(m)
@@ -546,13 +545,6 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.termWidth = wsm.Width
 		m.termHeight = wsm.Height
 		m.applySessionListSize()
-		// Sequenced after the list: a forced panel close raises a notice band, which
-		// re-syncs the layout just set. Its command must neither
-		// be swallowed nor returned here — the message still has to reach the arms
-		// below — so it is deferred onto whichever return fires.
-		if closed := (&m).resizeThemePanel(); closed != nil {
-			defer func() { cmd = tea.Batch(closed, cmd) }()
-		}
 	}
 
 	// Cross-view messages, handled regardless of the active page.
@@ -562,14 +554,32 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// offered to the gate — a late reply must still reach restore-on-exit
 		// without re-theming. The nil guard is required: BackgroundColorMsg.String()
 		// panics on a nil Color. COLORFGBG is deliberately not consulted.
+		first := m.themeState.firstBackground()
+		if !first && !m.themeState.answersAgain(msg) {
+			return m, nil
+		}
 		m.themeState.reply = terminalReplyFrom(msg)
-		if msg.Color != nil {
+		if first && msg.Color != nil {
 			m.originalBg = msg.String()
 		}
 		if m.themeState.gate.resolve(m.themeState.reply.member) {
 			m.syncResolvedMode()
+			return m, nil
 		}
-		return m, nil
+		if first {
+			return m, nil
+		}
+		cmd := m.terminalTurned(m.themeState.reply.member)
+		return m, cmd
+	case uv.DarkColorSchemeEvent:
+		cmd := m.terminalReports(theme.MemberDark)
+		return m, cmd
+	case uv.LightColorSchemeEvent:
+		cmd := m.terminalReports(theme.MemberLight)
+		return m, cmd
+	case tea.RawMsg:
+		cmd := m.questionWritten(msg)
+		return m, cmd
 	case tea.ColorProfileMsg:
 		m.themeState.profile = msg.Profile
 		m.applyCanvasMode()
@@ -736,19 +746,10 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Ahead of the slide-over and page arms: a wheel step re-enters Update as an
-	// arrow press, so it reaches whichever of them owns the keyboard.
+	// Ahead of the page arms: a wheel step re-enters Update as an arrow press, so it
+	// reaches whatever owns the keyboard.
 	if pointer, ok := msg.(tea.MouseMsg); ok {
 		return m.updatePointer(pointer)
-	}
-
-	// The open slide-over owns the keyboard, so its arm sits ahead of the page
-	// dispatch. Only key input is intercepted — resizes and refreshes must keep
-	// reaching the model beneath, which stays live and visible.
-	if m.themePanel.open {
-		if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey {
-			return m.updateThemePanel(keyMsg)
-		}
 	}
 
 	switch m.activePage {

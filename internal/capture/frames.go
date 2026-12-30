@@ -14,7 +14,7 @@ import (
 )
 
 // FramesThemeSlug is the one theme every golden frame is drawn in. A literal
-// rather than the shipped default: moving the default must not rewrite every
+// rather than the starter: moving that must not rewrite every
 // frame.
 const FramesThemeSlug = "tokyo-night"
 

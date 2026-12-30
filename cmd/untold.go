@@ -22,6 +22,9 @@ type untoldFailures struct {
 	// rest is what the run's last picker left under way as it closed: the next one's
 	// to go on with, or Portal's to see through as it goes.
 	rest tui.Unfinished
+	// themesRefused is that a theme couldn't be saved from a picker of the run, so none of
+	// its next asks for one.
+	themesRefused bool
 	// window is the one the run is in, listened to once a picker has been up in it.
 	window pickerWindow
 }

@@ -1,0 +1,58 @@
+# GitHub Dark — https://primer.style/product/primitives/color/
+# https://github.com/primer/primitives
+#
+# GitHub's own dark theme, from Primer, its design system: the text and
+# surfaces from its neutral scale, and each accent the foreground Primer gives
+# that meaning. Blue, its accent, leads. The keys are in teal, since a second
+# blue would be taken for the first.
+#
+# 17 values are as published, none corrected and 2 invented, each of those with
+# its reason beside it. Ratios are WCAG, against #0D1117 unless the note names
+# another surface.
+
+# Text ramp, bright to faint.
+# fgColor-default: 17.39.
+text.primary = #F0F6FC
+# neutral 11: 13.07.
+text.secondary = #D1D7E0
+# neutral 10: 10.03.
+text.tertiary = #B7BDC8
+# fgColor-muted: 6.50.
+text.muted = #9198A1
+# fgColor-disabled: 3.57.
+text.subtle = #656C76
+# neutral 7: 1.92.
+text.faint = #3D444D
+# fgColor-onEmphasis.
+text.on-selection = #FFFFFF
+
+# Accents and states.
+# fgColor-accent: 6.11.
+accent.primary = #4493F8
+# display-teal-fgColor.
+accent.key = #1CB0AB
+# fgColor-done.
+accent.mode = #AB7DF8
+# fgColor-attention.
+accent.attention = #D29922
+# fgColor-success.
+state.positive = #3FB950
+# fgColor-danger.
+state.destructive = #F85149
+
+# Surfaces, and the text drawn on the attention surface.
+# bgColor-default.
+canvas = #0D1117
+# Invention 1 of 2. The blue of Primer's bgColor-accent-muted, #388BFD, at 24%
+# over the canvas: a fill of 1.39. Primer has it at 10%, too faint to tell a
+# row.
+bg.selection = #172E4E
+# Invention 2 of 2. The yellow of Primer's bgColor-attention-muted, #BB8009, at
+# 13% over the canvas: a fill of 1.16.
+bg.attention = #241F15
+# bgColor-disabled: 1.27.
+bg.subtle = #212830
+# borderColor-default: 1.92.
+border = #3D444D
+# yellow 2, a step up from the attention colour: 8.42 on the band.
+text.on-attention = #E3B341

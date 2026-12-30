@@ -1,7 +1,7 @@
 package theme
 
 // Slot is what makes a fallback mode-matched: it says whether a light or a dark
-// default should replace a nomination.
+// starter should replace a nomination.
 type Slot int
 
 const (
@@ -30,10 +30,9 @@ func (s Slot) AttrName() (string, bool) {
 type SlotResolution struct {
 	Slot Slot
 
-	// Requested is the nominated slug, or the shipped default's where the slot
-	// was unset: ResolveSetting substitutes the default before resolution, so
-	// unset and set-to-the-default are one state here. RawKeys still separates
-	// them.
+	// Requested is the nominated slug, or the starter's where the slot was unset:
+	// ResolveSetting substitutes it before resolution, so unset and set to the
+	// starter are one state here. RawKeys still separates them.
 	Requested string
 
 	Resolved string
@@ -58,7 +57,7 @@ type Resolution struct {
 }
 
 // ResolveNomination loads every theme a Setting nominates, substituting the
-// mode-matched default for any slot that will not load. It writes nothing:
+// mode-matched starter for any slot that will not load. It writes nothing:
 // falling back must never overwrite the persisted name, so fixing the theme
 // file restores it on the next launch. A non-nil error is BrokenBuiltinError —
 // the fallback itself did not load — returned with a zero Resolution.
@@ -75,19 +74,8 @@ func (l Loader) ResolveNominationFrom(e Enumeration, s Setting) (Resolution, err
 	return l.resolveNomination(s, l.enumerationPass(e))
 }
 
-// ResolveSlot resolves one slot against a retained Enumeration, reading nothing,
-// and does emit `theme: loaded` — a commit is a genuine load, not a
-// re-derivation of one already reported, which is what the re-resolution passes
-// do. The slug must already have the default substituted in, or an untouched
-// slot is reported as a fallback.
-func (l Loader) ResolveSlot(e Enumeration, slot Slot, slug string) (SlotResolution, error) {
-	return l.resolveSlot(slot, slug, l.commitPass(e))
-}
-
 // resolutionPass pairs where a slug loads from with how the resolved slot is
-// reported. The two are independent: a commit resolves from a retained
-// enumeration and still reports a genuine load. The three constructors below are
-// the only pairings.
+// reported. The two constructors below are the only pairings.
 type resolutionPass struct {
 	// load is the whole by-name ladder, so the fallback resolves through the
 	// identical route the nomination did.
@@ -105,10 +93,6 @@ func (l Loader) byNamePass(themesDir string) resolutionPass {
 
 func (l Loader) enumerationPass(e Enumeration) resolutionPass {
 	return resolutionPass{load: l.enumerationLoad(e), report: l.reportFallback}
-}
-
-func (l Loader) commitPass(e Enumeration) resolutionPass {
-	return resolutionPass{load: l.enumerationLoad(e), report: l.reportSlot}
 }
 
 func (l Loader) enumerationLoad(e Enumeration) slugLoader {
@@ -176,7 +160,7 @@ func (l Loader) resolveSlot(slot Slot, slug string, pass resolutionPass) (SlotRe
 		return pass.report(SlotResolution{Slot: slot, Requested: slug, Resolved: result.Slug, Theme: result.Theme}), nil
 	}
 
-	fallbackSlug := defaultSlugFor(slot)
+	fallbackSlug := starterFor(slot)
 	fallback, fallbackRejection := pass.load(fallbackSlug)
 	if fallbackRejection != nil {
 		return SlotResolution{}, BrokenBuiltinError(fallbackSlug)
@@ -208,13 +192,13 @@ func (l Loader) reportFallback(r SlotResolution) SlotResolution {
 	return r
 }
 
-// defaultSlugFor is the slot's shipped default, mode-matched deliberately: one
-// fixed default would throw a light-terminal user with a typo in their light
+// starterFor is the slot's starter, mode-matched deliberately: one fixed theme
+// would throw a light-terminal user with a typo in their light
 // slot onto a dark palette. A constant names no mode to match, so it takes the
-// dark default.
-func defaultSlugFor(slot Slot) string {
+// dark starter.
+func starterFor(slot Slot) string {
 	if slot == SlotLight {
-		return DefaultLightSlug
+		return StarterLightSlug
 	}
-	return DefaultDarkSlug
+	return StarterDarkSlug
 }

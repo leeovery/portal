@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 // A trackpad's momentum steps arrive about this far apart.
@@ -193,66 +194,48 @@ func TestWheelMomentumAfterAModalClosesNeverReachesTheList(t *testing.T) {
 	})
 }
 
-func TestWheelMomentumAfterTheThemePanelClosesNeverReachesTheList(t *testing.T) {
-	rows := arrowValidRows(t, 4)
-	open := func(t *testing.T) (Model, *wheelClock) {
+func TestWheelMomentumNeverCrossesTheEdgeOfTheThemes(t *testing.T) {
+	closed := func(t *testing.T) (Model, *wheelClock) {
 		t.Helper()
-		m := newArrowPanelModel(t, rows, arrowSlug(0))
-		clock := stageWheelClock(&m)
-		m = swipe(t, m, clock, 2)
-		if arrowPanelIndex(m) == 0 {
-			t.Fatal("fixture: the swipe did not move the panel cursor")
+		p := themeStage{keys: theme.RawKeys{Theme: "nord"}}.card(t)
+		p.moveSessionCursor("alpha")
+		clock := stageWheelClock(&p.Model)
+		if p.Model = swipe(t, p.Model, clock, 2); p.on() == "nord" {
+			t.Fatal("setup: the swipe moved no highlight")
 		}
-		m = closeThemePanelForTest(t, m)
-		if m.themePanel.open {
-			t.Fatal("fixture: Esc did not close the theme panel")
-		}
-		requireSessionIndex(t, m, 0, "fixture: after the close")
-		return m, clock
+		p.press(keyEsc)
+		requireSessionIndex(t, p.Model, 0, "setup: after the close")
+		return p.Model, clock
 	}
 
-	t.Run("a burst at once is dropped", func(t *testing.T) {
-		m, clock := open(t)
+	t.Run("a burst as they close is dropped", func(t *testing.T) {
+		m, clock := closed(t)
 		m = swipe(t, m, clock, 10)
-		requireSessionIndex(t, m, 0, "momentum after the theme panel closed")
+		requireSessionIndex(t, m, 0, "momentum after the themes closed")
 	})
 
 	t.Run("a burst after a quiet gap moves the list", func(t *testing.T) {
-		m, clock := open(t)
+		m, clock := closed(t)
 		clock.at = clock.at.Add(wheelSettle)
 		m, _ = pointerUpdate(t, m, fingerDown)
 		requireSessionIndex(t, m, 1, "a fresh swipe after the quiet")
 	})
 
-	t.Run("a key right after the close acts at once", func(t *testing.T) {
-		m, _ := open(t)
-		m, _ = pointerUpdate(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
-		requireSessionIndex(t, m, 1, "Down right after the close")
+	t.Run("a burst as they open is dropped", func(t *testing.T) {
+		p := themeStage{keys: theme.RawKeys{Theme: "nord"}}.open(t)
+		p.moveSessionCursor("alpha")
+		clock := stageWheelClock(&p.Model)
+		p.Model = swipe(t, p.Model, clock, 1)
+		requireSessionIndex(t, p.Model, 1, "setup: the swipe on the list")
+		p.press(press('t'))
+		if p.Model = swipe(t, p.Model, clock, 10); p.on() != "nord" {
+			t.Errorf("momentum from the list moved the highlight to %q", p.on())
+		}
+		clock.at = clock.at.Add(wheelSettle)
+		if p.Model = swipe(t, p.Model, clock, 1); p.on() == "nord" {
+			t.Error("a fresh swipe after the quiet moved no highlight")
+		}
 	})
-}
-
-func TestWheelMomentumAfterThePanelOpensNeverMovesItsCursor(t *testing.T) {
-	m := newArrowPanelModel(t, arrowValidRows(t, 4), arrowSlug(0))
-	clock := stageWheelClock(&m)
-	m = closeThemePanelForTest(t, m)
-	m = swipe(t, m, clock, 1)
-	requireSessionIndex(t, m, 1, "fixture: the swipe on the list")
-
-	m = pressThemeKey(t, m)
-	if !m.themePanel.open {
-		t.Fatal("fixture: t did not open the theme panel")
-	}
-	before := arrowPanelIndex(m)
-	m = swipe(t, m, clock, 10)
-	if got := arrowPanelIndex(m); got != before {
-		t.Fatalf("momentum from the list moved the panel cursor from %d to %d", before, got)
-	}
-
-	clock.at = clock.at.Add(wheelSettle)
-	m = swipe(t, m, clock, 1)
-	if arrowPanelIndex(m) == before {
-		t.Fatal("a fresh swipe after the quiet did not move the panel cursor")
-	}
 }
 
 func requirePreviewOffset(t *testing.T, m Model, want int, why string) {

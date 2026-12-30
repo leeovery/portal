@@ -1,0 +1,66 @@
+# Catppuccin Latte — https://github.com/catppuccin/catppuccin
+#
+# Catppuccin's light flavour, by the same style guide as catppuccin-mocha, its
+# accents, states and surfaces in the same colours. The text is taken from
+# higher up the scale, which has less room between Text and Base here. Latte's
+# colours are vivid but light, and most fall short as text on Base.
+#
+# 10 values are as published, 6 corrected and 3 invented, each of those with
+# its reason beside it. A correction moves the published colour in Oklab
+# lightness, as little as clears the contrast its role needs, its hue kept and
+# its chroma too as far as sRGB has it. Ratios are WCAG, against #EFF1F5 unless
+# the note names another surface.
+
+# Text ramp, strongest to faintest.
+# Text: 7.06.
+text.primary = #4C4F69
+# Invention 1 of 3. Between Text and Subtext 1, which are one step apart: 6.34.
+text.secondary = #53566F
+# Correction 1 of 6. Subtext 1 #5C5F77 measures 4.48 on the selected row, under
+# the 4.50 floor. Lowered in Oklab lightness to 4.55, 0.004 away.
+text.tertiary = #5B5E76
+# Correction 2 of 6. Subtext 0 #6C6F85 measures 4.37 on the canvas, under the
+# 4.50 floor. Lowered in Oklab lightness to 4.50, 0.007 away.
+text.muted = #6A6D82
+# Overlay 2: 3.49.
+text.subtle = #7C7F93
+# Surface 2: 1.91.
+text.faint = #ACB0BE
+text.on-selection = #4C4F69
+
+# Accents and states.
+# Mauve: 4.79.
+accent.primary = #8839EF
+# Correction 3 of 6. Blue #1E66F5 measures 4.34 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.51, 0.009 away.
+accent.key = #1B63F2
+# Correction 4 of 6. Sky #04A5E5 measures 2.47 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.54, 0.153 away, keeping 79% of its
+# chroma, all sRGB has there.
+accent.mode = #0075A5
+# Correction 5 of 6. Yellow #DF8E1D measures 2.31 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.52, 0.172 away, keeping 80% of its
+# chroma, all sRGB has there.
+accent.attention = #9D6000
+# Correction 6 of 6. Green #40A02B measures 2.39 on the selected row, under the
+# 4.50 floor. Lowered in Oklab lightness to 4.53, 0.153 away, keeping 87% of
+# its chroma, all sRGB has there.
+state.positive = #1B6F00
+# Red: 4.80.
+state.destructive = #D20F39
+
+# Surfaces, and the text drawn on the attention surface.
+# Base.
+canvas = #EFF1F5
+# Invention 2 of 3. The style guide's selection, Overlay 2 at 20-30% opacity,
+# at 20% over Base: a fill of 1.24. Any stronger and the text on it falls
+# short.
+bg.selection = #D8DAE1
+# Invention 3 of 3. 18% of Yellow into Base: a fill of 1.16.
+bg.attention = #ECDFCE
+# Surface 0: 1.37.
+bg.subtle = #CCD0DA
+# Surface 1: 1.61.
+border = #BCC0CC
+# Text, 6.09 on the band.
+text.on-attention = #4C4F69

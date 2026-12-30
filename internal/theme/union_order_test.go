@@ -147,10 +147,6 @@ func TestRowOrder_CaseInsensitiveThenByteWise(t *testing.T) {
 }
 
 func TestRowOrder_TotalAndDeterministic(t *testing.T) {
-	if got, want := theme.BuiltinSlugs(), []string{"gitlab-dark-grey", "horizon", "nord", "nord-wave", "tokyo-night", "tokyo-night-day"}; !slices.Equal(got, want) {
-		t.Fatalf("the shipped built-ins are %v, want %v — the canonical sequence below states the WHOLE ordered union, so a new built-in belongs in it", got, want)
-	}
-
 	dir := t.TempDir()
 	themetest.Write(t, dir, "nord.theme", themetest.Lines())
 	themetest.Write(t, dir, "Bad_Name.theme", themetest.Lines())
@@ -161,7 +157,15 @@ func TestRowOrder_TotalAndDeterministic(t *testing.T) {
 
 	enumeration, union := assembler.Open(dir, keys)
 
-	want := []string{"../evil", "aa-early", "Bad_Name.theme", "ghost", "gitlab-dark-grey", "horizon", "nord", "nord.theme", "nord-wave", "tokyo-night", "tokyo-night-day", "zz-late"}
+	want := []string{
+		"../evil", "aa-early", "Bad_Name.theme",
+		"catppuccin-latte", "catppuccin-mocha",
+		"ghost",
+		"github-dark", "github-light", "gitlab-dark-grey", "gitlab-light", "gruvbox-dark", "gruvbox-light", "horizon", "nord",
+		"nord.theme",
+		"nord-light", "nord-wave", "rose-pine", "rose-pine-dawn", "tokyo-night", "tokyo-night-day",
+		"zz-late",
+	}
 	if got := rowLabels(union); !slices.Equal(got, want) {
 		t.Fatalf("union labels = %v, want %v", got, want)
 	}

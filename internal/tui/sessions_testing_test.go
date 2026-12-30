@@ -92,8 +92,9 @@ func runInBubble(t *testing.T, name string, test func(t *testing.T)) {
 // stood is m once its list, or the prompt or card over it, has stood a moment as it is.
 func stood(m Model) Model {
 	m.pictures, m.resting, m.unheard = nil, time.Time{}, time.Time{}
-	folders := &m.newSession.list
-	folders.replaced, folders.changed, folders.resting = nil, time.Time{}, time.Time{}
+	for _, l := range []*cardList{&m.newSession.list, &m.themes.list} {
+		l.replaced, l.changed, l.resting = nil, time.Time{}, time.Time{}
+	}
 	return m
 }
 

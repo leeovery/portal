@@ -68,9 +68,9 @@ func requireCommentedSource(t *testing.T, source []byte) {
 func validThemeSource(t *testing.T) []byte {
 	t.Helper()
 
-	source, found := theme.BuiltinBytes(theme.DefaultDarkSlug)
+	source, found := theme.BuiltinBytes(theme.StarterDarkSlug)
 	if !found {
-		t.Fatalf("BuiltinBytes(%q) reports not found", theme.DefaultDarkSlug)
+		t.Fatalf("BuiltinBytes(%q) reports not found", theme.StarterDarkSlug)
 	}
 	return source
 }
@@ -98,10 +98,10 @@ func TestThemeExport_IsBootstrapExempt(t *testing.T) {
 		t.Error(`bootstrapExempt["theme"] = false; want true (printing a file needs no bootstrap)`)
 	}
 
-	run := execThemeExport(t, theme.DefaultDarkSlug)
+	run := execThemeExport(t, theme.StarterDarkSlug)
 
 	if run.err != nil {
-		t.Fatalf("theme export %s returned %v (stderr: %q)", theme.DefaultDarkSlug, run.err, run.stderr)
+		t.Fatalf("theme export %s returned %v (stderr: %q)", theme.StarterDarkSlug, run.err, run.stderr)
 	}
 	if run.bootstrapCalls != 0 {
 		t.Errorf("orchestrator Run call count = %d, want 0", run.bootstrapCalls)
@@ -234,13 +234,13 @@ func TestThemeExport_BuiltinNeverReadsThemesDirectory(t *testing.T) {
 		_ = themetest.DenyDir(t, seedThemesDir(t, "nord-lee", validThemeSource(t)))
 		want := validThemeSource(t)
 
-		run := execThemeExport(t, theme.DefaultDarkSlug)
+		run := execThemeExport(t, theme.StarterDarkSlug)
 
 		if run.err != nil {
-			t.Fatalf("theme export %s returned %v — the embedded set must resolve before the themes directory", theme.DefaultDarkSlug, run.err)
+			t.Fatalf("theme export %s returned %v — the embedded set must resolve before the themes directory", theme.StarterDarkSlug, run.err)
 		}
 		if !bytes.Equal(run.stdout, want) {
-			t.Errorf("theme export %s wrote:\n%s\nwant the embedded bytes verbatim:\n%s", theme.DefaultDarkSlug, run.stdout, want)
+			t.Errorf("theme export %s wrote:\n%s\nwant the embedded bytes verbatim:\n%s", theme.StarterDarkSlug, run.stdout, want)
 		}
 	})
 
@@ -266,13 +266,13 @@ func TestThemeExport_BuiltinNeverReadsThemesDirectory(t *testing.T) {
 		}
 		want := validThemeSource(t)
 
-		run := execThemeExport(t, theme.DefaultDarkSlug)
+		run := execThemeExport(t, theme.StarterDarkSlug)
 
 		if run.err != nil {
-			t.Fatalf("theme export %s returned %v — a built-in must resolve without the themes directory being located at all", theme.DefaultDarkSlug, run.err)
+			t.Fatalf("theme export %s returned %v — a built-in must resolve without the themes directory being located at all", theme.StarterDarkSlug, run.err)
 		}
 		if !bytes.Equal(run.stdout, want) {
-			t.Errorf("theme export %s wrote:\n%s\nwant the embedded bytes verbatim:\n%s", theme.DefaultDarkSlug, run.stdout, want)
+			t.Errorf("theme export %s wrote:\n%s\nwant the embedded bytes verbatim:\n%s", theme.StarterDarkSlug, run.stdout, want)
 		}
 	})
 }
@@ -323,7 +323,7 @@ func TestThemeExport_EmitsNoThemeEvents(t *testing.T) {
 		slug string
 		seed func(*testing.T)
 	}{
-		{name: "a built-in", slug: theme.DefaultDarkSlug},
+		{name: "a built-in", slug: theme.StarterDarkSlug},
 		{
 			name: "a valid drop-in",
 			slug: "nord-lee",
@@ -411,10 +411,10 @@ func TestThemeExport_ReadsNoConfig(t *testing.T) {
 		_ = themetest.DenyRead(t, configPath)
 		t.Setenv("PORTAL_CONFIG_FILE", configPath)
 
-		run := execThemeExport(t, theme.DefaultDarkSlug)
+		run := execThemeExport(t, theme.StarterDarkSlug)
 
 		if run.err != nil {
-			t.Fatalf("theme export %s returned %v — config.json must never be read", theme.DefaultDarkSlug, run.err)
+			t.Fatalf("theme export %s returned %v — config.json must never be read", theme.StarterDarkSlug, run.err)
 		}
 
 		if err := os.Chmod(configPath, 0o600); err != nil {
@@ -466,7 +466,7 @@ func TestThemeExport_ReadsNoConfig(t *testing.T) {
 			t.Fatal("snapshot of the config root is empty — the comparison below would be vacuous")
 		}
 
-		for _, slug := range []string{theme.DefaultDarkSlug, "nord-lee", "no-such-theme"} {
+		for _, slug := range []string{theme.StarterDarkSlug, "nord-lee", "no-such-theme"} {
 			execThemeExport(t, slug)
 		}
 
@@ -870,10 +870,10 @@ func TestThemeExport_StdoutIsEmptyOnFailure(t *testing.T) {
 	}
 
 	t.Run("the success path does write to stdout", func(t *testing.T) {
-		run := execThemeExport(t, theme.DefaultDarkSlug)
+		run := execThemeExport(t, theme.StarterDarkSlug)
 
 		if run.err != nil {
-			t.Fatalf("theme export %s returned %v", theme.DefaultDarkSlug, run.err)
+			t.Fatalf("theme export %s returned %v", theme.StarterDarkSlug, run.err)
 		}
 		if len(run.stdout) == 0 {
 			t.Fatal("the success path wrote nothing — the empty-stdout assertions above would be vacuous")

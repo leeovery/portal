@@ -1,0 +1,55 @@
+# GitLab Light — https://github.com/mbadolato/iTerm2-Color-Schemes
+#
+# A sixteen-colour terminal scheme, the light half of gitlab-dark-grey. Its
+# colours were picked for a near-white, so all but one clear their floors. It
+# has one grey between its text and its canvas, and no surfaces: the rest of
+# both are invented.
+#
+# 10 values are as published, 1 corrected and 8 invented, each of those with
+# its reason beside it. A correction moves the published colour in Oklab
+# lightness, as little as clears the contrast its role needs, its hue kept and
+# its chroma too as far as sRGB has it. Ratios are WCAG, against #FAFAFF unless
+# the note names another surface.
+
+# Text ramp, strongest to faintest.
+# The scheme's foreground: 12.68.
+text.primary = #303030
+# Invention 1 of 8. A neutral step between the two greys the scheme has: 9.51.
+text.secondary = #434343
+# The scheme's cursor-text grey: 7.05.
+text.tertiary = #565656
+# Invention 2 of 8. Neutral grey at 4.76, just over the 4.50 normal-text floor.
+text.muted = #707070
+# Invention 3 of 8. Neutral grey at 3.23, inside the 3.00-4.49 band.
+text.subtle = #8C8C8C
+# Invention 4 of 8. Neutral grey at 1.81: decoration alone.
+text.faint = #BDBDBD
+text.on-selection = #303030
+
+# Accents and states.
+# The scheme's violet: 7.60.
+accent.primary = #583CAC
+accent.key = #006CD8
+accent.mode = #00798A
+# The scheme's yellow, which is an orange: 4.88.
+accent.attention = #AF551D
+# Correction 1 of 1. The scheme's green #0A7F3D measures 3.92 on the selected
+# row, under the 4.50 floor. Lowered in Oklab lightness to 4.54, 0.035 away.
+state.positive = #007436
+state.destructive = #A31700
+
+# Surfaces, and the text drawn on the attention surface.
+canvas = #FAFAFF
+# Invention 5 of 8. 28% of the scheme's own selection violet, #AD95E9, into the
+# canvas: a fill of 1.25. Whole, it is too dark for the text on it.
+bg.selection = #E4DEF9
+# Invention 6 of 8. A pale tint near the hue of the scheme's orange: a fill of
+# 1.14. Mixed into this cool canvas the orange comes out a pink-grey, which
+# reads as an error.
+bg.attention = #FBE8DB
+# Invention 7 of 8. The canvas darkened: a fill of 1.16.
+bg.subtle = #E9E9EE
+# Invention 8 of 8. The canvas darkened further: 1.39.
+border = #D6D6DE
+# 11.10 on the band.
+text.on-attention = #303030

@@ -41,7 +41,7 @@ func withCapturedOriginal(m Model, original string) Model {
 func assertNothingWritten(t *testing.T, m Model, why string) {
 	t.Helper()
 	var b strings.Builder
-	RestoreTerminalBackground(&b, m)
+	restoreTerminalBackground(&b, m)
 	if got := b.String(); got != "" {
 		t.Errorf("captured original %q (startup canvas %s, active canvas %s): wrote %q, want nothing — %s",
 			m.OriginalBackground(), m.themeState.startupCanvasHex, m.themeState.active.Canvas.Value, escSeq(got), why)
@@ -56,7 +56,7 @@ func assertSkipped(t *testing.T, m Model) {
 func assertSetBack(t *testing.T, m Model) {
 	t.Helper()
 	var b strings.Builder
-	RestoreTerminalBackground(&b, m)
+	restoreTerminalBackground(&b, m)
 	want := ansi.SetBackgroundColor(m.OriginalBackground())
 	if got := b.String(); got != want {
 		t.Errorf("captured original %q (startup canvas %s, active canvas %s): wrote %q, want %q — the comparison is anchored to the STARTUP canvas, so anything else is a genuine original and must be set back",

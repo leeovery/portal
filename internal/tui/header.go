@@ -55,15 +55,9 @@ func headerWordmarkFor(width int) string {
 	return fullWordmark
 }
 
-// The panel's rule shares the page header's lane, so it renders here too — a
-// change of glyph must move both.
-func ruleOfWidth(w int, colour theme.Token, th theme.Theme, colourless bool) string {
-	rule := strings.Repeat(headerRuleGlyph, max(w, 0))
-	return headerStyle(colour, th, colourless).Render(rule)
-}
-
 func headerSeparatorRule(width int, colour theme.Token, th theme.Theme, colourless bool) string {
-	return ruleOfWidth(headerWidthOrFallback(width), colour, th, colourless)
+	rule := strings.Repeat(headerRuleGlyph, max(headerWidthOrFallback(width), 0))
+	return headerStyle(colour, th, colourless).Render(rule)
 }
 
 func blankCanvasRow(w int, th theme.Theme, colourless bool) string {

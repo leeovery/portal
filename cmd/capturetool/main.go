@@ -40,9 +40,9 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// Read off the shipped default rather than restated, so moving that default
+// Read off the starter rather than restated, so moving that
 // moves every unflagged capture with it.
-const defaultThemeSlug = theme.DefaultDarkSlug
+const defaultThemeSlug = theme.StarterDarkSlug
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr, os.Getenv); err != nil {
@@ -84,24 +84,25 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) er
 		return printFrame(o, stdout, stderr, colourless)
 	}
 	final, err := live(o, stdout, stderr, colourless)
-	if err != nil {
-		return err
+	if err != nil && !errors.Is(err, tea.ErrProgramKilled) {
+		return err // Nothing ran.
 	}
-	// Terminals that ignore the OSC 111 reset keep the painted canvas, so set
-	// the captured original background back. The swatch paints one too, and is
-	// the surface a human runs in their own terminal at a visual gate. Here
-	// rather than in live: internal/tui's restore guard follows the writer one
-	// call out, to main's os.Stdout.
+	// The terminal is given back as Portal gives it back. Terminals that ignore the
+	// OSC 111 reset keep the painted canvas, and the swatch paints one too: it is the
+	// surface a human runs in their own terminal at a visual gate. Here rather than in
+	// live: internal/tui's restore guard follows the writer one call out, to main's
+	// os.Stdout.
 	switch fm := unwrapped(final).(type) {
-	case tui.Model:
-		tui.RestoreTerminalBackground(stdout, fm)
 	case interface {
 		OriginalBackground() string
 		PaintedCanvasHex() string
 	}:
 		tui.RestoreBackground(stdout, fm.OriginalBackground(), fm.PaintedCanvasHex())
+	default:
+		picker, _ := fm.(tui.Model) // A panic leaves none.
+		tui.RestoreTerminal(stdout, picker)
 	}
-	return nil
+	return err
 }
 
 // unwrapped is the model a program ended on as its end owes the terminal: a

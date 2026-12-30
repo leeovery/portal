@@ -1,0 +1,60 @@
+# gruvbox dark — https://github.com/morhetz/gruvbox
+#
+# gruvbox at its medium contrast, its text and surfaces rung by rung down the
+# palette's own two scales and its accents from the bright set, as gruvbox uses
+# them on dark. Yellow leads and orange asks: the other way round, gruvbox's
+# yellow beside its yellow-green would tell a session asking from one waiting
+# too faintly, above all in gruvbox-light, whose accents and states are in the
+# same colours.
+#
+# 17 values are as published, 1 corrected and 1 invented, each of those with
+# its reason beside it. A correction moves the published colour in Oklab
+# lightness, as little as clears the contrast its role needs, its hue kept and
+# its chroma too as far as sRGB has it. Ratios are WCAG, against #282828 unless
+# the note names another surface.
+
+# Text ramp, bright to faint.
+# light1, the foreground: 10.75.
+text.primary = #EBDBB2
+# light2: 8.59.
+text.secondary = #D5C4A1
+# light3: 6.77, and 5.32 on the selected row.
+text.tertiary = #BDAE93
+# light4: 5.30.
+text.muted = #A89984
+# dark4: 3.03.
+text.subtle = #7C6F64
+# dark3: 2.26.
+text.faint = #665C54
+# light0: 10.22 on the selected row.
+text.on-selection = #FBF1C7
+
+# Accents and states.
+# Bright yellow: 8.69.
+accent.primary = #FABD2F
+# Bright blue.
+accent.key = #83A598
+# Bright purple. Bright aqua is too near the green.
+accent.mode = #D3869B
+# Bright orange: 5.84.
+accent.attention = #FE8019
+# Bright green.
+state.positive = #B8BB26
+# Correction 1 of 1. Bright red #FB4934 measures 4.29 on the canvas, under the
+# 4.50 floor. Raised in Oklab lightness to 4.51, 0.013 away.
+state.destructive = #FF4F39
+
+# Surfaces, and the text drawn on the attention surface.
+# dark0.
+canvas = #282828
+# dark1, gruvbox's own cursor line: a fill of 1.27.
+bg.selection = #3C3836
+# Invention 1 of 1. 7% of bright yellow into the canvas: a fill of 1.16. A
+# terminal of 256 colours turns 8% bright olive.
+bg.attention = #373228
+# dark0 soft: 1.12.
+bg.subtle = #32302F
+# dark2: 1.67.
+border = #504945
+# light0, 11.22 on the band.
+text.on-attention = #FBF1C7

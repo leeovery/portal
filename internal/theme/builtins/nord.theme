@@ -1,13 +1,12 @@
 # Nord — https://www.nordtheme.com/
 # state.destructive and state.positive are corrected for Portal's contrast floors.
 #
-# Portal's second dark built-in, and the first genuinely external palette ported
-# onto Portal's 19 token roles. Nord is a 16-slot ANSI palette — Polar Night
-# nord0-3, Snow Storm nord4-6, Frost nord7-10, Aurora nord11-15 — and Portal's
-# vocabulary is wider than 16 at the dark end, so the port takes 13 values
-# straight from the palette, corrects two, invents three, and takes one
-# functional maximum (text.on-selection #FFFFFF, a contrast choice rather than a
-# palette claim). 13 + 2 + 3 + 1 = 19.
+# The Nord palette ported onto Portal's 19 token roles. Nord is a 16-slot ANSI
+# palette — Polar Night nord0-3, Snow Storm nord4-6, Frost nord7-10, Aurora
+# nord11-15 — and Portal's vocabulary is wider than 16 at the dark end, so the
+# port takes 13 values straight from the palette, corrects two, invents three,
+# and takes one functional maximum (text.on-selection #FFFFFF, a contrast choice
+# rather than a palette claim). 13 + 2 + 3 + 1 = 19.
 #
 # Ratios quoted below are measured against this file's own canvas #2E3440 —
 # nord0, a MID-dark rather than a near-black — except where the comment beside a

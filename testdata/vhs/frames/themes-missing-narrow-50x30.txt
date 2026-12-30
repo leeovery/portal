@@ -1,0 +1,30 @@
+
+  P O R T A L ▌   by state
+  ╭────────────────────────────────────────────╮
+  │  Themes                                    │
+  │  Your terminal is dark now. Pick a theme   │
+  │  for it.                                   │
+  ├────────────────────────────────────────────┤
+  │   Dark                                     │
+  │   catppuccin-mocha                         │
+  │   github-dark                              │
+  │   gitlab-dark-grey                         │
+  │   gruvbox-dark                             │
+  │   horizon                                  │
+  │   nord                                     │
+  │   nord-wave                                │
+  │   rose-pine                                │
+  │   tokyo-night                              │
+  │                                            │
+  │   Light                                    │
+  │   catppuccin-latte                         │
+  │   github-light                             │
+  │   gitlab-light                             │
+  │   gruvbox-light                            │
+  │   nord-light                               │
+  │   paper-lantern                  ● light   │
+  ├────────────────────────────────────────────┤
+  │  ⏎ use for dark   ↑↓ move   esc done       │
+  ╰─────────────────────────────────── ↓ more ─╯
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · …     ? help

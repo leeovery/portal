@@ -26,7 +26,7 @@ func TestForEachBuiltinTheme_RunsTheShippedPair(t *testing.T) {
 	if strings.Join(gotNames, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("subtest names = %v, want %v", gotNames, wantNames)
 	}
-	wantThemes := []theme.Theme{themetest.DefaultDark(t), themetest.DefaultLight(t)}
+	wantThemes := []theme.Theme{themetest.StarterDark(t), themetest.StarterLight(t)}
 	for i, want := range wantThemes {
 		if gotThemes[i] != want {
 			t.Errorf("%s subtest ran against %s, want the %s built-in", wantNames[i], themeLabel(gotThemes[i]), wantNames[i])

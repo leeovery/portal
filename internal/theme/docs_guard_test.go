@@ -362,9 +362,9 @@ func bodyAfterHeaderComment(src []byte) []string {
 func requireDarkBuiltinSource(t *testing.T) []byte {
 	t.Helper()
 
-	source, found := BuiltinBytes(DefaultDarkSlug)
+	source, found := BuiltinBytes(StarterDarkSlug)
 	if !found {
-		t.Fatalf("the dark built-in %q resolves to no embedded source", DefaultDarkSlug)
+		t.Fatalf("the dark built-in %q resolves to no embedded source", StarterDarkSlug)
 	}
 	return source
 }

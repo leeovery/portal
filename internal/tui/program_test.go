@@ -164,6 +164,7 @@ var terminalTraffic = regexp.MustCompile(`\x1b\[\?1049l` +
 // device attributes that end a drain of the input among them, fails the test.
 var terminalAnswers = map[string]string{
 	ansi.RequestBackgroundColor:        lightReply,
+	ansi.RequestLightDarkReport:        "\x1b[?997;2n",
 	ansi.RequestKittyKeyboard:          "\x1b[?0u",
 	ansi.RequestModeSynchronizedOutput: "\x1b[?2026;0$y",
 	ansi.RequestModeUnicodeCore:        "\x1b[?2027;0$y",
@@ -177,17 +178,7 @@ var terminalAnswers = map[string]string{
 // typed into the session, or waited for by something reading the user's keys.
 func typeAheadTerminal(t *testing.T, row, first, keys string) (tty *os.File, sent <-chan string) {
 	t.Helper()
-	user, tty, err := pty.Open()
-	if err != nil {
-		t.Fatalf("open a terminal: %v", err)
-	}
-	if err := pty.Setsize(user, &pty.Winsize{Cols: 90, Rows: 24}); err != nil {
-		t.Fatalf("size the terminal: %v", err)
-	}
-	if _, err := term.MakeRaw(tty.Fd()); err != nil {
-		t.Fatalf("make the terminal raw: %v", err)
-	}
-
+	user, tty := openTerminal(t)
 	due := make(chan string, 1)
 	closed := make(chan struct{})
 	go func() {
@@ -232,6 +223,22 @@ func typeAheadTerminal(t *testing.T, row, first, keys string) (tty *os.File, sen
 		<-closed
 	})
 	return tty, due
+}
+
+// openTerminal is a terminal of 90 by 24, raw, by its user's side and a program's.
+func openTerminal(t *testing.T) (user, tty *os.File) {
+	t.Helper()
+	user, tty, err := pty.Open()
+	if err != nil {
+		t.Fatalf("open a terminal: %v", err)
+	}
+	if err := pty.Setsize(user, &pty.Winsize{Cols: 90, Rows: 24}); err != nil {
+		t.Fatalf("size the terminal: %v", err)
+	}
+	if _, err := term.MakeRaw(tty.Fd()); err != nil {
+		t.Fatalf("make the terminal raw: %v", err)
+	}
+	return user, tty
 }
 
 // readTyped is the next n bytes typed at tty, or those that come within two

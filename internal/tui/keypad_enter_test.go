@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 // keypadEnter is the keypad's Enter as Bubble Tea reports it, under the kitty
@@ -76,13 +77,15 @@ func TestKeypadEnter_ActsAsReturn(t *testing.T) {
 		}
 	})
 
-	t.Run("in the theme panel it commits the row under the cursor", func(t *testing.T) {
-		rows := arrowValidRows(t, 4)
-		m, persister := newCommitPanelModel(t, rows, rows[0].Slug)
+	t.Run("in the themes it sets the one highlighted", func(t *testing.T) {
+		p := themeStage{keys: theme.RawKeys{Theme: "nord"}}.card(t)
+		p.to(t, "horizon")
 
-		_, _ = pressKeys(m, keypadEnter)
+		p.press(keypadEnter)
 
-		requireCommitted(t, persister, rows[0].Slug)
+		if got := p.file(t).Theme; got != "horizon" {
+			t.Errorf("saved %q, want horizon", got)
+		}
 	})
 
 	t.Run("on the kill key's prompt it does nothing, as Return does", func(t *testing.T) {
