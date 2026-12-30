@@ -78,9 +78,9 @@ func (s *Saver) settleAsleep(ctx context.Context, idx *sessionindex.Index, live 
 // its entry stays as it is, and it gets none, since no drop could ever remove
 // an entry recording no creation. Any other claim makes or replaces an entry,
 // adopts one, or repays one, on the word of a listing taken outside the lock,
-// so it waits on the session confirming that it still answers as listed: a
-// kill ends the session before it removes the entry, and a claim made between
-// the two would bring the session back.
+// so it waits on the session confirming that it still answers as listed: what
+// has ended since, or been ended, is no session to make an entry of. The claim
+// itself refuses one a kill ended.
 func (s *Saver) claimable(ctx context.Context, idx *sessionindex.Index, live backend.Session) bool {
 	e, held := idx.Lookup(live.Name)
 	switch {

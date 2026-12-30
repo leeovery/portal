@@ -26,9 +26,6 @@ func TestFakeSeamsAreInert(t *testing.T) {
 	if err := d.Killer.DeleteKilled(tui.Session{Name: "anything"}); err != nil {
 		t.Errorf("Killer.DeleteKilled returned %v, want nil (no-op)", err)
 	}
-	if err := d.AskedKiller.KillSession(tui.Session{Name: "anything"}, false); err != nil {
-		t.Errorf("AskedKiller.KillSession returned %v, want nil (no-op)", err)
-	}
 	if err := d.Labeller.SetLabel("a", "b"); err != nil {
 		t.Errorf("Labeller.SetLabel returned %v, want nil (no-op)", err)
 	}

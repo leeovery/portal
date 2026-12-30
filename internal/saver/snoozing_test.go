@@ -41,6 +41,16 @@ func (w *world) marked(s backend.Session) sessionindex.Entry {
 	return e
 }
 
+// killed moves s's entry to the killed, as its kill does once it has ended.
+func (w *world) killed(s backend.Session) {
+	w.t.Helper()
+	w.update(func(idx *sessionindex.Index) {
+		if !idx.Kill(entryOf(s), w.clock.now()) {
+			w.t.Fatalf("no entry of %s to kill", s.Name)
+		}
+	})
+}
+
 // once is run for its first call alone, those run makes included.
 func once(run func(string)) func(string) {
 	ran := false

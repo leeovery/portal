@@ -213,10 +213,8 @@ type Model struct {
 	// found not answering.
 	sessionReader SessionReader
 	opening       waitingOpen
-	// askedKiller kills what a key asked to from inside it.
-	askedKiller  SessionKiller
-	renameInput  textinput.Model
-	renameTarget Session
+	renameInput   textinput.Model
+	renameTarget  Session
 	// under is what is open beneath modal, the last opened last.
 	under []modalState
 	// newSession and edit are the cards that start a session and edit a project,

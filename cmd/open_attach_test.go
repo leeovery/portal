@@ -309,69 +309,6 @@ func TestAttach_PickerLoop(t *testing.T) {
 	})
 }
 
-// A kill key kills as the picker's k does, but for a session
-// already gone, which counts as killed.
-func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
-	asked := func(fake *backendtest.Fake) pickerKiller {
-		return askedKiller(context.Background(), fake)
-	}
-
-	t.Run("the session goes, its index entry with it", func(t *testing.T) {
-		fake := backendtest.New()
-		fake.Add(backend.Session{Name: "api-x7Kd9a"})
-		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
-
-		if err := asked(fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, false); err != nil {
-			t.Fatalf("KillSession: %v", err)
-		}
-		if alive, _ := fake.Exists(context.Background(), "api-x7Kd9a"); alive {
-			t.Error("the session outlived the kill")
-		}
-		assertIndexLacks(t, stateDir, "api-x7Kd9a")
-	})
-
-	t.Run("a refusal is worded as portal kill words it", func(t *testing.T) {
-		fake := backendtest.New()
-		fake.Add(backend.Session{Name: "api-x7Kd9a"})
-		isolateStateDir(t)
-		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
-
-		err := asked(fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
-		if want := "session api-x7Kd9a is not answering; the kill may still land"; err == nil || err.Error() != want {
-			t.Errorf("KillSession = %v, want %q", err, want)
-		}
-	})
-
-	t.Run("a session already gone counts as killed: its entry goes, and nothing flashes", func(t *testing.T) {
-		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
-
-		if err := asked(backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a"}, false); err != nil {
-			t.Errorf("KillSession = %v, want nil: the key's intent is met", err)
-		}
-		assertIndexLacks(t, stateDir, "api-x7Kd9a")
-	})
-
-	t.Run("a gone session whose entry can't be removed says so", func(t *testing.T) {
-		blockStateDir(t)
-
-		err := asked(backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
-		if want := "killed api-x7Kd9a, but could not remove it from the session index"; err == nil || !strings.HasPrefix(err.Error(), want) {
-			t.Errorf("KillSession = %v, want %q", err, want)
-		}
-	})
-
-	t.Run("a name held under another spelling is still refused", func(t *testing.T) {
-		fake := backendtest.New()
-		isolateStateDir(t)
-		fake.Fail(backendtest.OpKill, &backend.HeldAsError{Held: "API-x7Kd9a"})
-
-		err := asked(fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
-		if want := "No session found: api-x7Kd9a; did you mean API-x7Kd9a?"; err == nil || err.Error() != want {
-			t.Errorf("KillSession = %v, want %q", err, want)
-		}
-	})
-}
-
 func assertIndexLacks(t *testing.T, stateDir, name string) {
 	t.Helper()
 	idx, err := sessionindex.Read(stateDir)
@@ -550,9 +487,11 @@ func TestAttach_KillKey(t *testing.T) {
 		fake, rec, open := stageKillKey(t, attachkeys.Kill, true)
 		pickers := stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEscape)}, []pickerStep{typed('q')})
 		pickers.landed = func() {
-			if len(pickers.opened) == 1 {
-				fake.Remove(killKeyed)
-				forgetEntry(t, killKeyed)
+			if len(pickers.opened) > 1 {
+				return
+			}
+			if err := killSession(context.Background(), fake, tui.Session{Name: killKeyed}, "cli", nil); err != nil {
+				t.Fatal(err)
 			}
 		}
 		open(killKeyed)
@@ -574,25 +513,14 @@ func TestAttach_KillKey(t *testing.T) {
 	})
 }
 
-// forgetEntry takes name out of the session index, as a kill elsewhere does.
-func forgetEntry(t *testing.T, name string) {
-	t.Helper()
-	if _, err := sessionindex.Update(os.Getenv("PORTAL_STATE_DIR"), "cli", func(idx *sessionindex.Index) error {
-		idx.Remove(name)
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestAttach_KillToShellKey(t *testing.T) {
 	const kept = "Killed api work. It's under Killed for a week.\n"
 
 	runInBubble(t, "the session is killed and Portal exits in its directory, saying where it went, no picker drawn", func(t *testing.T) {
-		fake, _, open := stageKillKey(t, attachkeys.KillToShell, false)
+		fake, rec, open := stageKillKey(t, attachkeys.KillToShell, false)
 		stageRealPickers(t, fake)
 		cwdFile, moved := filepath.Join(t.TempDir(), "cwd"), t.TempDir()
-		fake.SetWorkDir(killKeyed, moved)
+		rec.results[0].ended = func() { fake.SetWorkDir(killKeyed, moved) }
 		if said := open("--cwd-file", cwdFile, killKeyed); said != kept {
 			t.Errorf("stderr = %q, want %q", said, kept)
 		}

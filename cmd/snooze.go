@@ -22,8 +22,8 @@ var (
 	// errBeingOpened is a session another terminal was still opening when a
 	// snooze stopped waiting for it.
 	errBeingOpened = errors.New("another terminal is opening it")
-	// errBeingSnoozed is one another snooze was still ending then.
-	errBeingSnoozed = errors.New("it is being snoozed already")
+	// errBeingEnded is one another snooze, or a kill, was still ending then.
+	errBeingEnded = errors.New("it is being snoozed or killed already")
 )
 
 // snoozeSession snoozes the session of b named name, for the surface via, unless
@@ -33,11 +33,11 @@ func snoozeSession(ctx context.Context, b backend.Backend, name, via string, ref
 	if err != nil {
 		return err
 	}
-	cfg, err := snoozeConfig(b, dir)
+	cfg, err := snoozeConfig(b, dir, via)
 	if err != nil {
 		return err
 	}
-	cfg.Via, cfg.Refuse = via, refuse
+	cfg.Refuse = refuse
 	return snooze.New(cfg).Snooze(ctx, name)
 }
 
@@ -61,27 +61,28 @@ func snoozeShown(ctx context.Context, b backend.Backend, s tui.Session, via stri
 	return notSnoozed(s, err)
 }
 
-// snoozeConfig is what every snooze of b's sessions works on, over the state
-// directory dir.
-func snoozeConfig(b backend.Backend, dir string) (snooze.Config, error) {
+// snoozeConfig is what every snooze and every kill of b's sessions works on, over
+// the state directory dir, for the surface via.
+func snoozeConfig(b backend.Backend, dir, via string) (snooze.Config, error) {
 	store, err := loadHookStore()
 	if err != nil {
 		return snooze.Config{}, err
 	}
 	takes, owners := runnerreg.New(dir), commandOwner()
 	return snooze.Config{
-		Backend: b, StateDir: dir, Index: sessionindex.In(dir), Hooks: store,
+		Backend: b, StateDir: dir, Index: sessionindex.In(dir), Hooks: store, Via: via,
 		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
 			return saver.CaptureLast(ctx, b, dir, live)
 		},
 		Left: owners.LeftIn(b, store), WorkDir: owners.WorkDirIn(b, store),
+		Forget: func(dropped ...sessionindex.Entry) { forgetEntries(dir, dropped, via) },
 		Lock: func(ctx context.Context, session string) (func(), error) {
 			release, err := takes.LockTake(ctx, session, snooze.LockWait)
 			switch {
 			case !errors.Is(err, fileutil.ErrLockTimedOut):
 				return release, err
 			case state.Snoozing.Raised(dir, session):
-				return nil, fmt.Errorf("%w: %w", errBeingSnoozed, err)
+				return nil, fmt.Errorf("%w: %w", errBeingEnded, err)
 			}
 			return nil, fmt.Errorf("%w: %w", errBeingOpened, err)
 		},
@@ -102,17 +103,18 @@ func notSnoozed(s tui.Session, err error) error {
 		return fmt.Errorf("%s hasn't ended yet, and may still go to sleep.", label) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUnmarked):
 		return fmt.Errorf("%s has ended, but %w.", label, err) //nolint:staticcheck // user-facing message
-	case errors.Is(err, errBeingSnoozed):
-		return fmt.Errorf("%s is being snoozed already.", label) //nolint:staticcheck // user-facing message
+	case errors.Is(err, errBeingEnded):
+		return fmt.Errorf("%s is being snoozed or killed already.", label) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUntold):
-		return fmt.Errorf("Couldn't snooze %s: %w. Portal couldn't tell whether it's still running.", label, whyNotSnoozed(err)) //nolint:staticcheck // user-facing message
+		return fmt.Errorf("Couldn't snooze %s: %w. Portal couldn't tell whether it's still running.", label, whyNotEnded(err)) //nolint:staticcheck // user-facing message
 	default:
-		return fmt.Errorf("Couldn't snooze %s: %w. It's still running.", label, whyNotSnoozed(err)) //nolint:staticcheck // user-facing message
+		return fmt.Errorf("Couldn't snooze %s: %w. It's still running.", label, whyNotEnded(err)) //nolint:staticcheck // user-facing message
 	}
 }
 
-// whyNotSnoozed is err's reason in the user's terms, where there is one.
-func whyNotSnoozed(err error) error {
+// whyNotEnded is err's reason, for a session a snooze or a kill left running, in
+// the user's terms, where there is one.
+func whyNotEnded(err error) error {
 	switch {
 	case errors.Is(err, errBeingOpened):
 		return errBeingOpened

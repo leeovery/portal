@@ -121,7 +121,6 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Lister:        lister,
 		Killer:        fakeKiller{lister: lister},
 		Snoozer:       fakeSnoozer{lister: lister, ends: f.ends},
-		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
 		Agents:        f.agents,

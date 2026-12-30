@@ -102,13 +102,7 @@ type enders struct {
 	killer  SessionKiller
 }
 
-// endersFor are those for what by asked, or a key on the list where that is nothing.
-func (m Model) endersFor(by SessionAsk) enders {
-	if by.Session != "" {
-		return enders{m.sessionSnoozer, m.askedKiller}
-	}
-	return enders{m.sessionSnoozer, m.sessionKiller}
-}
+func (m Model) enders() enders { return enders{m.sessionSnoozer, m.sessionKiller} }
 
 func (e enders) can(way endWay) bool {
 	if way == snoozing {
@@ -170,7 +164,7 @@ type endPrompt struct {
 // tell of, as of one that isn't answering. One already on its way out is left to that,
 // which is said. by is the ask from inside the session, whose cancel goes back into it.
 func (m Model) askEnd(way endWay, s Session, by SessionAsk) (Model, tea.Cmd) {
-	words, through := way.words(), m.endersFor(by)
+	words, through := way.words(), m.enders()
 	if !through.can(way) {
 		return m, nil
 	}
@@ -191,7 +185,7 @@ func (m Model) askEnd(way endWay, s Session, by SessionAsk) (Model, tea.Cmd) {
 // end does what p asks. The highlight stays on a session snoozed from inside it, for
 // Enter to go back in.
 func (m Model) end(p endPrompt, asked bool) (Model, tea.Cmd) {
-	a := m.endersFor(p.by).act(p.way, p.session, asked)
+	a := m.enders().act(p.way, p.session, asked)
 	a.keeps = p.way == snoozing && p.by.Session != ""
 	return m.actOn(a)
 }

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/runnertoken"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -27,6 +29,12 @@ func TestSignpostReader(t *testing.T) {
 	throughPortal := backend.ClientEnv{{Name: runnertoken.Var, Value: runnerToken}}
 	unseen := backend.ClientEnv{{Name: runnertoken.Var, Value: runnertoken.Unseen}}
 	shown := time.Now().Add(-time.Minute)
+	ending := func(t *testing.T) {
+		t.Helper()
+		if err := state.Snoozing.Set(os.Getenv("PORTAL_STATE_DIR"), takenSession); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	for _, tc := range []struct {
 		name  string
@@ -61,6 +69,20 @@ func TestSignpostReader(t *testing.T) {
 				Doing: agents.Doing{Mark: agents.Shell, Since: snoozedAt},
 			},
 		}},
+		{"being snoozed, its snooze yet to settle", asleep(sessionindex.AsleepBySnooze), func(_ *backendtest.Fake, runners *runnersFake) {
+			ending(t)
+			runners.onLock = func(string) {}
+		}, tui.Sighting{
+			Where: tui.Snoozed,
+			Session: tui.Session{
+				Name: takenSession, Label: "api work", Asleep: true, Snoozed: true,
+				Doing: agents.Doing{Mark: agents.Shell, Since: snoozedAt},
+			},
+		}},
+		{"being killed, marked asleep until it is known to have ended", asleep(sessionindex.AsleepBySnooze), func(_ *backendtest.Fake, runners *runnersFake) {
+			ending(t)
+			runners.onLock = func(string) { killEntry(t, takenSession) }
+		}, tui.Sighting{Where: tui.Ended}},
 		{"asleep since a stop", asleep(sessionindex.AsleepByStop), func(*backendtest.Fake, *runnersFake) {}, tui.Sighting{Where: tui.Ended}},
 		{"gone, its entry kept for the saver to drop", saved, func(*backendtest.Fake, *runnersFake) {}, tui.Sighting{Where: tui.Ended}},
 		{"gone, its entry with it", sessionindex.Entry{Name: "blog-c3d4", CreatedAt: created}, func(*backendtest.Fake, *runnersFake) {}, tui.Sighting{Where: tui.Ended}},

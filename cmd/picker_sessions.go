@@ -17,7 +17,8 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// pickerLister serves the picker its rows, each with what its session is doing.
+// pickerLister serves the picker its rows, each with what its session is doing, and
+// the killed sessions kept still.
 type pickerLister struct {
 	ctx context.Context
 	b   backend.Backend
@@ -33,7 +34,7 @@ func (l pickerLister) ListSessions() ([]tui.Session, error) {
 	shown, _ := readShownIndex()
 	sessions := shown.runningAndAsleep(l.ctx, l.b, live)
 	cmp.Or(l.terminals, &terminalWatch{b: l.b}).list(sessions)
-	return shown.doing(readAgents(), sessions), nil
+	return append(shown.doing(readAgents(), sessions), shown.killed(time.Now(), live)...), nil
 }
 
 // ReadSession reads the one session name as its row shows it, but for whether a
@@ -227,7 +228,7 @@ func (w pickerWatcher) Doing(sessions []tui.Session) []tui.Session {
 	heard := readAgents()
 	out := make([]tui.Session, len(sessions))
 	for i, s := range sessions {
-		if !s.Asleep && !s.NotAnswering {
+		if !s.Asleep && !s.NotAnswering && s.Killed.IsZero() {
 			s.Doing = runningDoing(heard, s)
 		}
 		out[i] = s

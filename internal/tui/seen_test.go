@@ -954,7 +954,7 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedListOn(t, func(m *Model) {
-				m.askedKiller, m.sessionSnoozer = &killerStub{}, &snoozerStub{working: []string{"s02"}}
+				m.sessionKiller, m.sessionSnoozer = &killerStub{}, &snoozerStub{working: []string{"s02"}}
 				m.history = newPreviewHistory(keymapParityHistory{})
 				tt.stage(m)
 			}, sessions...)
@@ -990,7 +990,7 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 // kill steps off it by the list there is.
 func TestTheListUnderWhatThePickerOpenedOnWasNeverSeen(t *testing.T) {
 	sessions := workingSessions(5)
-	p := watchedListOn(t, func(m *Model) { m.sessionAsk, m.askedKiller = SessionAsk{Session: "s01", Kill: true}, &killerStub{} }, sessions...)
+	p := watchedListOn(t, func(m *Model) { m.sessionAsk, m.sessionKiller = SessionAsk{Session: "s01", Kill: true}, &killerStub{} }, sessions...)
 	p.Model = listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second)))
 	if m, _ := pressKeys(stood(p.Model), keyY, keyEnter); m.Selected() != "new" {
 		t.Errorf("y⏎ opened %q, want new, below s01", m.Selected())

@@ -29,18 +29,20 @@ type unruledCaller struct{ pkg, fn string }
 // that kept it, and Wake takes back that it was left asleep. Anywhere else, the
 // first two would stand for a replace the rule never judged, Owe and Sleep
 // would bring back a session the saver saw end, Hydrated would let a session
-// whose helper never finished its replay be dropped as a kill, and Wake one
-// that a snooze has ended. Remove's callers are kill and the saver's drop of a
-// session that ended. Restored's is restore. Owe's are restore and the saver's
-// marking of a mass vanish, which it takes for a crash. Hydrated's is the
-// hydrate helper's claim. Sleep's is the snooze, before it ends the session.
-// Wake's are that snooze and the saver's poll, each of which has asked the
-// session.
+// whose helper never finished its replay be dropped as the user's close, and Wake
+// one that a snooze has ended. Remove's caller is the saver's drop of a session
+// that ended. Restored's is restore. Owe's are restore and the saver's marking of
+// a mass vanish, which it takes for a crash. Hydrated's is the hydrate helper's
+// claim. Sleep's is the snooze, before it ends the session. Wake's are that
+// snooze and the saver's poll, each of which has asked the session.
+//
+// Kill, Reopen and DeleteKilled are all that touch the killed: Kill puts a
+// session out of reach of everything but its user, Reopen brings one back, and
+// DeleteKilled ends it for good. Kill's caller is the kill, once the session has
+// ended. Reopen's is the restore of one its user opened. DeleteKilled's are the
+// user's own delete and the saver's, once its time is up.
 var unruledCallers = map[string][]unruledCaller{
-	"Remove": {
-		{pkg: modulePath + "/cmd", fn: "forgetSession"},
-		{pkg: modulePath + "/internal/saver", fn: "drop"},
-	},
+	"Remove":   {{pkg: modulePath + "/internal/saver", fn: "drop"}},
 	"Restored": {{pkg: modulePath + "/internal/restore"}},
 	"Owe": {
 		{pkg: modulePath + "/internal/restore"},
@@ -51,6 +53,12 @@ var unruledCallers = map[string][]unruledCaller{
 	"Wake": {
 		{pkg: modulePath + "/internal/snooze"},
 		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleAsleep"},
+	},
+	"Kill":   {{pkg: modulePath + "/internal/snooze", fn: "(*snooze).keep"}},
+	"Reopen": {{pkg: modulePath + "/internal/restore", fn: "(*run).reopen"}},
+	"DeleteKilled": {
+		{pkg: modulePath + "/cmd", fn: "(pickerKiller).DeleteKilled"},
+		{pkg: modulePath + "/internal/saver", fn: "(*Saver).DeletePast"},
 	},
 }
 
@@ -96,9 +104,9 @@ func TestUnruledCallerGuard_Rule(t *testing.T) {
 
 import "github.com/leeovery/portal/internal/sessionindex"
 
-var drop = (*sessionindex.Index).Remove
+var remove = (*sessionindex.Index).Remove
 
-func forgetSession(idx *sessionindex.Index) {
+func drop(idx *sessionindex.Index) {
 	func() { idx.Remove("a") }()
 }
 
@@ -207,13 +215,35 @@ func elsewhere(idx *sessionindex.Index) {
 	idx.Hydrated("a", at, 0)
 }
 `
+	const kills = `package fixture
+
+import "github.com/leeovery/portal/internal/sessionindex"
+
+type (
+	snooze       struct{}
+	run          struct{}
+	pickerKiller struct{}
+	Saver        struct{}
+)
+
+func (s *snooze) keep(idx *sessionindex.Index)            { idx.Kill(sessionindex.Entry{}, at) }
+func (r *run) reopen(idx *sessionindex.Index)             { idx.Reopen(sessionindex.Killed{}) }
+func (k pickerKiller) DeleteKilled(idx *sessionindex.Index) { idx.DeleteKilled("a", at) }
+func (s *Saver) DeletePast(idx *sessionindex.Index)       { idx.DeleteKilled("a", at) }
+`
+	killReaches := map[string]string{
+		"kill":   "fixture.go:12: Kill in (*snooze).keep",
+		"reopen": "fixture.go:13: Reopen in (*run).reopen",
+		"delete": "fixture.go:14: DeleteKilled in (pickerKiller).DeleteKilled",
+		"past":   "fixture.go:15: DeleteKilled in (*Saver).DeletePast",
+	}
 	const methodNamedAsAllowed = `package fixture
 
 import "github.com/leeovery/portal/internal/sessionindex"
 
-type killer struct{}
+type dropper struct{}
 
-func (killer) forgetSession(idx *sessionindex.Index) { idx.Remove("a") }
+func (dropper) drop(idx *sessionindex.Index) { idx.Remove("a") }
 `
 	const unrelated = `package fixture
 
@@ -242,14 +272,14 @@ func elsewhere(s store, r remover) {
 			pkg:  modulePath + "/internal/capture", src: reaches,
 			want: []string{
 				"fixture.go:5: Remove at package level",
-				"fixture.go:8: Remove in forgetSession",
+				"fixture.go:8: Remove in drop",
 				"fixture.go:12: Restored in elsewhere",
 				"fixture.go:13: Remove in elsewhere",
 			},
 		},
 		{
-			name: "it allows Remove from kill's forgetSession alone in cmd",
-			pkg:  modulePath + "/cmd", src: reaches,
+			name: "it allows Remove from the saver's drop alone, however another spells it",
+			pkg:  modulePath + "/internal/saver", src: reaches,
 			want: []string{
 				"fixture.go:5: Remove at package level",
 				"fixture.go:12: Restored in elsewhere",
@@ -262,16 +292,16 @@ func elsewhere(s store, r remover) {
 			want: []string{"fixture.go:12: Remove in claim"},
 		},
 		{
-			name: "it allows a method named forgetSession nothing, only the package-level func",
-			pkg:  modulePath + "/cmd", src: methodNamedAsAllowed,
-			want: []string{"fixture.go:7: Remove in (killer).forgetSession"},
+			name: "it allows a method named drop nothing, only the package-level func",
+			pkg:  modulePath + "/internal/saver", src: methodNamedAsAllowed,
+			want: []string{"fixture.go:7: Remove in (dropper).drop"},
 		},
 		{
 			name: "it allows internal/state neither",
 			pkg:  modulePath + "/internal/state", src: reaches,
 			want: []string{
 				"fixture.go:5: Remove at package level",
-				"fixture.go:8: Remove in forgetSession",
+				"fixture.go:8: Remove in drop",
 				"fixture.go:12: Restored in elsewhere",
 				"fixture.go:13: Remove in elsewhere",
 			},
@@ -281,7 +311,7 @@ func elsewhere(s store, r remover) {
 			pkg:  modulePath + "/internal/restore", src: reaches,
 			want: []string{
 				"fixture.go:5: Remove at package level",
-				"fixture.go:8: Remove in forgetSession",
+				"fixture.go:8: Remove in drop",
 				"fixture.go:13: Remove in elsewhere",
 			},
 		},
@@ -326,6 +356,26 @@ func elsewhere(s store, r remover) {
 				"fixture.go:12: Sleep in elsewhere",
 				"fixture.go:13: Wake in elsewhere",
 			},
+		},
+		{
+			name: "it allows Kill from the snooze's keep alone",
+			pkg:  modulePath + "/internal/snooze", src: kills,
+			want: []string{killReaches["reopen"], killReaches["delete"], killReaches["past"]},
+		},
+		{
+			name: "it allows Reopen from restore's alone, so nothing but an open of a killed session brings it back",
+			pkg:  modulePath + "/internal/restore", src: kills,
+			want: []string{killReaches["kill"], killReaches["delete"], killReaches["past"]},
+		},
+		{
+			name: "it allows DeleteKilled from the user's own delete alone in cmd",
+			pkg:  modulePath + "/cmd", src: kills,
+			want: []string{killReaches["kill"], killReaches["reopen"], killReaches["past"]},
+		},
+		{
+			name: "it allows DeleteKilled from the saver's look at whose time is up alone in internal/saver",
+			pkg:  modulePath + "/internal/saver", src: kills,
+			want: []string{killReaches["kill"], killReaches["reopen"], killReaches["delete"]},
 		},
 		{
 			name: "it reports a Remove promoted through an embedded index",
@@ -412,8 +462,7 @@ func unruledMethods(t harnesstest.TestingT) map[string]string {
 }
 
 // unruledReaches reports each "<file>:<line>: <method> in <func>" where pkg's
-// sources reach (*sessionindex.Index).Remove or Restored from outside the
-// callers named for it: called, taken as a value or a method expression,
+// sources reach a method of unruledCallers from outside the callers named for it: called, taken as a value or a method expression,
 // promoted through an embedded index, or reached through an interface or a
 // constraint whose method of the name has the Index method's signature. Each
 // is judged by the object an identifier uses rather than by how the source

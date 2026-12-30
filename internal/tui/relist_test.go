@@ -242,7 +242,7 @@ func TestRelist_TheOpeningCursorIsTheFirstRow(t *testing.T) {
 
 	t.Run("but a kill prompt opened on its session keeps the cursor there", func(t *testing.T) {
 		p := &runningPicker{}
-		p.Model = Build(Deps{Lister: p, AskedKiller: p, ProjectStore: p, SessionAsk: SessionAsk{Session: "alpha", Kill: true}, InitialMode: prefs.ModeByGroup, DirKey: func(dir string) string { return dir }})
+		p.Model = Build(Deps{Lister: p, Killer: p, ProjectStore: p, SessionAsk: SessionAsk{Session: "alpha", Kill: true}, InitialMode: prefs.ModeByGroup, DirKey: func(dir string) string { return dir }})
 		p.send(SessionsMsg{Sessions: []Session{{Name: "alpha", Dir: "/code/web"}, {Name: "bravo", Dir: "/code/api"}}})
 		p.send(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/code/api", Name: "api", Group: "api"}, {Path: "/code/web", Name: "web", Group: "web"}}})
 		if got := p.cursorOn(); p.modal != modalKillConfirm || got != "alpha" {

@@ -94,8 +94,6 @@ type Deps struct {
 	// SessionAsk is what a key asked for from inside a session: the picker snoozes or
 	// kills it, as z and k do, once its row is listed. Keys typed before then are dropped.
 	SessionAsk SessionAsk
-	// AskedKiller kills what SessionAsk asks to; without one, that kills nothing.
-	AskedKiller SessionKiller
 	// Snoozer puts sessions to sleep; without one, none can be.
 	Snoozer SessionSnoozer
 	// Signpost is the session that left this terminal with nobody here asking it to:
@@ -182,7 +180,6 @@ func Build(deps Deps) Model {
 	opts := []Option{
 		WithKiller(deps.Killer),
 		WithSessionRestorer(deps.Restorer),
-		WithAskedKiller(deps.AskedKiller),
 		WithSessionSnoozer(deps.Snoozer),
 		WithLabeller(deps.Labeller),
 		WithProjectStore(deps.ProjectStore),

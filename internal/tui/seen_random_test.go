@@ -166,7 +166,7 @@ func (w *walk) landsOn(m *Model) {
 	if awake < 0 {
 		return
 	}
-	m.sessionSnoozer, m.askedKiller = w.snoozes(), w.hands
+	m.sessionSnoozer, m.sessionKiller = w.snoozes(), w.hands
 	switch name := w.sessions[awake].Name; w.seed % landings {
 	case 1:
 		m.sessionAsk = SessionAsk{Session: name, Kill: true}

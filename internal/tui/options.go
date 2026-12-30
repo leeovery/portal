@@ -53,13 +53,6 @@ func WithKiller(k SessionKiller) Option {
 	}
 }
 
-// WithAskedKiller kills the session a kill key asked to kill from inside it.
-func WithAskedKiller(k SessionKiller) Option {
-	return func(m *Model) {
-		m.askedKiller = k
-	}
-}
-
 func WithLabeller(l SessionLabeller) Option {
 	return func(m *Model) {
 		m.sessionLabeller = l

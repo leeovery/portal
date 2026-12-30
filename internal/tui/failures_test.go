@@ -261,7 +261,7 @@ func TestATapAsAToldFailureGoesOpensWhatTheUserSaw(t *testing.T) {
 func TestAPickerTellsWhatTheOneBeforeItLeftUntold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := ticked(t, Build(Deps{
-			Lister: fakeLister{}, AskedKiller: &killerStub{}, SessionAsk: SessionAsk{Session: "alpha", Kill: true},
+			Lister: fakeLister{}, Killer: &killerStub{}, SessionAsk: SessionAsk{Session: "alpha", Kill: true},
 			Failures: []error{errors.New("One."), errors.New("Two.")},
 		}))
 		p.send(tea.WindowSizeMsg{Width: 108, Height: 44})

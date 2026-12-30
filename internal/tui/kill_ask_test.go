@@ -17,34 +17,29 @@ var killAskSessions = []Session{
 
 const askedKill = "bravo-d4e5f6"
 
-// askKillers are the picker's killers: k's own, and the one a kill key's ask kills
-// through.
-type askKillers struct{ k, asked *killerStub }
-
 // killAskPicker is the picker a kill key opens for ask, sized, its rows not yet listed. The
 // agents of the sessions working are at work.
-func killAskPicker(t *testing.T, ask SessionAsk, sessions []Session, working ...string) (Model, askKillers) {
+func killAskPicker(t *testing.T, ask SessionAsk, sessions []Session, working ...string) (Model, *killerStub) {
 	t.Helper()
 	ask.Kill = true
-	killers := askKillers{k: &killerStub{}, asked: &killerStub{}}
+	killer := &killerStub{}
 	m := Build(Deps{
-		Lister:      &rowActionLister{sessions: sessions},
-		Snoozer:     &snoozerStub{working: working},
-		Killer:      killers.k,
-		AskedKiller: killers.asked,
-		Theme:       theme.ConstantNomination(testDarkTheme(t)),
-		SessionAsk:  ask,
+		Lister:     &rowActionLister{sessions: sessions},
+		Snoozer:    &snoozerStub{working: working},
+		Killer:     killer,
+		Theme:      theme.ConstantNomination(testDarkTheme(t)),
+		SessionAsk: ask,
 	})
-	return resizedTo(t, m, 120, 40), killers
+	return resizedTo(t, m, 120, 40), killer
 }
 
 // killAskModel is killAskPicker for the session asked, at work, landed on sessions and the
 // projects, its prompt up for long enough to take a key.
-func killAskModel(t *testing.T, asked string, sessions []Session) (Model, askKillers) {
+func killAskModel(t *testing.T, asked string, sessions []Session) (Model, *killerStub) {
 	t.Helper()
-	m, killers := killAskPicker(t, SessionAsk{Session: asked}, sessions, asked)
+	m, killer := killAskPicker(t, SessionAsk{Session: asked}, sessions, asked)
 	m = deliver(t, m, SessionsMsg{Sessions: sessions})
-	return stood(deliver(t, m, ProjectsLoadedMsg{})), killers
+	return stood(deliver(t, m, ProjectsLoadedMsg{})), killer
 }
 
 func selectedSessionName(t *testing.T, m Model) string {
@@ -58,22 +53,22 @@ func selectedSessionName(t *testing.T, m Model) string {
 
 func TestKillAsk_Unasked(t *testing.T) {
 	t.Run("one with nothing at work is killed as its row is listed, the highlight on the next", func(t *testing.T) {
-		m, killers := killAskPicker(t, SessionAsk{Session: askedKill}, killAskSessions)
+		m, killer := killAskPicker(t, SessionAsk{Session: askedKill}, killAskSessions)
 		m = deliver(t, m, SessionsMsg{Sessions: killAskSessions})
 		done(m)
-		if m.modal != modalNone || killers.asked.killedName != askedKill || killers.k.killedName != "" {
-			t.Errorf("modal %v, killed %q through the asked killer and %q through k's; want it killed unasked", m.modal, killers.asked.killedName, killers.k.killedName)
+		if m.modal != modalNone || killer.killedName != askedKill {
+			t.Errorf("modal %v, killed %q; want it killed unasked", m.modal, killer.killedName)
 		}
 		if got := selectedSessionName(t, m); got != "charlie-g7h8i9" {
 			t.Errorf("the highlight is on %q, want the next session", got)
 		}
 	})
 	t.Run("to the shell, it is on its way and the picker quits", func(t *testing.T) {
-		m, killers := killAskPicker(t, SessionAsk{Session: askedKill, ToShell: true}, killAskSessions)
+		m, killer := killAskPicker(t, SessionAsk{Session: askedKill, ToShell: true}, killAskSessions)
 		next, cmd := m.Update(SessionsMsg{Sessions: killAskSessions})
 		m = asModel(t, next)
-		if done(m); !quits(cmd) || m.Selected() != "" || killers.asked.killedName != askedKill {
-			t.Errorf("quits %v, selected %q, killed %q", quits(cmd), m.Selected(), killers.asked.killedName)
+		if done(m); !quits(cmd) || m.Selected() != "" || killer.killedName != askedKill {
+			t.Errorf("quits %v, selected %q, killed %q", quits(cmd), m.Selected(), killer.killedName)
 		}
 	})
 }
@@ -103,7 +98,7 @@ func TestKillAsk_Opens(t *testing.T) {
 	})
 
 	t.Run("on nothing with nothing to kill the session", func(t *testing.T) {
-		m := Build(Deps{Lister: &rowActionLister{sessions: killAskSessions}, Killer: &killerStub{}, SessionAsk: SessionAsk{Session: askedKill, Kill: true}})
+		m := Build(Deps{Lister: &rowActionLister{sessions: killAskSessions}, SessionAsk: SessionAsk{Session: askedKill, Kill: true}})
 		m = deliver(t, m, SessionsMsg{Sessions: killAskSessions})
 
 		if m.modal != modalNone || m.landingPending() {
@@ -120,13 +115,13 @@ func TestKillAsk_Opens(t *testing.T) {
 
 func TestKillAsk_Keys(t *testing.T) {
 	t.Run("y kills it through the asked killer and stays in the picker, the highlight on the next", func(t *testing.T) {
-		m, killers := killAskModel(t, askedKill, killAskSessions)
+		m, killer := killAskModel(t, askedKill, killAskSessions)
 
 		m, cmd := pressKeys(m, keyY)
 		m, next := land(t, m, cmd)
 
-		if killers.asked.killedName != askedKill || killers.k.killedName != "" {
-			t.Errorf("killed %q through the asked killer, %q through k's; want the asked session through the asked killer alone", killers.asked.killedName, killers.k.killedName)
+		if killer.killedName != askedKill {
+			t.Errorf("killed %q, want the asked session", killer.killedName)
 		}
 		if m.modal != modalNone || quits(next) || m.Selected() != "" || selectedSessionName(t, m) != "charlie-g7h8i9" {
 			t.Errorf("modal %v, quits %v, selected %q, the highlight on %q; want the plain picker, open", m.modal, quits(next), m.Selected(), selectedSessionName(t, m))
@@ -134,24 +129,24 @@ func TestKillAsk_Keys(t *testing.T) {
 	})
 
 	t.Run("y of the key that goes to the shell quits then", func(t *testing.T) {
-		m, killers := killAskPicker(t, SessionAsk{Session: askedKill, ToShell: true}, killAskSessions, askedKill)
+		m, killer := killAskPicker(t, SessionAsk{Session: askedKill, ToShell: true}, killAskSessions, askedKill)
 		m = deliver(t, m, SessionsMsg{Sessions: killAskSessions})
 		if m.modal != modalKillConfirm || m.leaving {
 			t.Fatalf("modal %v, quit %v; want the question", m.modal, m.leaving)
 		}
 		m, cmd := pressKeys(stood(m), keyY)
-		if done(m); !quits(cmd) || m.Selected() != "" || killers.asked.killedName != askedKill {
-			t.Errorf("quits %v, selected %q, killed %q", quits(cmd), m.Selected(), killers.asked.killedName)
+		if done(m); !quits(cmd) || m.Selected() != "" || killer.killedName != askedKill {
+			t.Errorf("quits %v, selected %q, killed %q", quits(cmd), m.Selected(), killer.killedName)
 		}
 	})
 
 	t.Run("Esc keeps it and goes back into it", func(t *testing.T) {
-		m, killers := killAskModel(t, askedKill, killAskSessions)
+		m, killer := killAskModel(t, askedKill, killAskSessions)
 
 		m, cmd := pressKeys(m, keyEsc)
 
-		if killers.asked.killedName != "" || m.Selected() != askedKill || !quits(cmd) {
-			t.Errorf("killed %q, selected %q, quits %v; want the session picked", killers.asked.killedName, m.Selected(), quits(cmd))
+		if killer.killedName != "" || m.Selected() != askedKill || !quits(cmd) {
+			t.Errorf("killed %q, selected %q, quits %v; want the session picked", killer.killedName, m.Selected(), quits(cmd))
 		}
 	})
 
@@ -166,12 +161,12 @@ func TestKillAsk_Keys(t *testing.T) {
 
 	for _, key := range []tea.KeyPressMsg{keyEnter, press('d')} {
 		t.Run(key.String()+" does nothing", func(t *testing.T) {
-			m, killers := killAskModel(t, askedKill, killAskSessions)
+			m, killer := killAskModel(t, askedKill, killAskSessions)
 
 			m, cmd := pressKeys(m, key)
 
-			if m.modal != modalKillConfirm || m.Selected() != "" || cmd != nil || killers.asked.killedName != "" {
-				t.Errorf("modal %v, selected %q, cmd %v, killed %q; want it ignored", m.modal, m.Selected(), cmd != nil, killers.asked.killedName)
+			if m.modal != modalKillConfirm || m.Selected() != "" || cmd != nil || killer.killedName != "" {
+				t.Errorf("modal %v, selected %q, cmd %v, killed %q; want it ignored", m.modal, m.Selected(), cmd != nil, killer.killedName)
 			}
 		})
 	}

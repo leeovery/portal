@@ -316,7 +316,8 @@ func (w *bootWorld) snoozer(t *testing.T, sessions snooze.Sessions, saved func()
 		Lock: func(ctx context.Context, name string) (func(), error) {
 			return runnerreg.New(w.dir.StateDir).LockTake(ctx, name, snooze.LockWait)
 		},
-		Via: "tui",
+		Forget: func(dropped ...sessionindex.Entry) { state.Forget(w.dir.StateDir, store, "tui", dropped...) },
+		Via:    "tui",
 	})
 }
 
@@ -336,8 +337,16 @@ func (c cutShort) Kill(ctx context.Context, name string) error {
 
 // A snooze cut short after each of its steps loses nothing: the session runs on
 // or is asleep, opens as it was either way, and the user's close of it later
-// is a close.
+// is a close. A kill's steps are a snooze's, up to its last.
 func TestSnoozeCutShortLosesNothingAgainstZmx(t *testing.T) {
+	cutShortLosesNothing(t, snooze.Snoozer.Snooze)
+}
+
+func TestKillCutShortLosesNothingAgainstZmx(t *testing.T) {
+	cutShortLosesNothing(t, snooze.Snoozer.Kill)
+}
+
+func cutShortLosesNothing(t *testing.T, end func(s snooze.Snoozer, ctx context.Context, name string) error) {
 	nothing := func() {}
 	for _, tc := range []struct {
 		after                        string
@@ -353,11 +362,11 @@ func TestSnoozeCutShortLosesNothingAgainstZmx(t *testing.T) {
 			dead := make(chan struct{})
 			go func() {
 				defer close(dead)
-				_ = w.snoozer(t, cutShort{w.dir.Backend, tc.beforeKill, tc.afterKill}, tc.saved).Snooze(context.Background(), name)
+				_ = end(w.snoozer(t, cutShort{w.dir.Backend, tc.beforeKill, tc.afterKill}, tc.saved), context.Background(), name)
 			}()
 			<-dead
 			if !state.Snoozing.Raised(w.dir.StateDir, name) {
-				t.Fatal("the flag is down, so the snooze wasn't cut short")
+				t.Fatal("the flag is down, so it wasn't cut short")
 			}
 			w.awaitPolls(t, 2)
 

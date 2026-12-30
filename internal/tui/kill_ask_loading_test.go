@@ -14,7 +14,6 @@ func TestKillAsk_PostRestoreListingOpensThePromptPastTheLoadingPage(t *testing.T
 	m := Build(Deps{
 		Lister:           &rowActionLister{sessions: killAskSessions},
 		Killer:           &killerStub{},
-		AskedKiller:      &killerStub{},
 		Theme:            theme.ConstantNomination(testDarkTheme(t)),
 		SessionAsk:       SessionAsk{Session: "bravo-d4e5f6", Kill: true},
 		ProgressReceiver: func() tea.Msg { return BootstrapProgressMsg{Index: 1} },

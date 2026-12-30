@@ -99,7 +99,7 @@ func (m Model) actOnPicked(way endWay) (Model, tea.Cmd) {
 			picked[i] = m.asSeen(s)
 		}
 	}
-	if len(picked) == 0 || !m.endersFor(SessionAsk{}).can(way) {
+	if len(picked) == 0 || !m.enders().can(way) {
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -123,7 +123,7 @@ func (m Model) askSeveral(way endWay, picked []Session) (Model, tea.Cmd) {
 		return m.sayNoneLeft(way)
 	}
 	asked := several{way: way, sessions: make([]severalOf, len(left))}
-	for i, work := range m.endersFor(SessionAsk{}).workOf(left...) {
+	for i, work := range m.enders().workOf(left...) {
 		asked.sessions[i] = severalOf{left[i], work}
 	}
 	if way == killing && !asked.cutsShort() {
@@ -171,7 +171,7 @@ func (m Model) closeSeveral() Model {
 // any may have gone, or changed, while the prompt was up. Each is ended as the user saw
 // it, and as asked about only where the prompt said that cuts anything short.
 func (m Model) actOnSeveral(asked several) (Model, tea.Cmd) {
-	through, key := m.endersFor(SessionAsk{}), asked.way.words().key
+	through, key := m.enders(), asked.way.words().key
 	var acts []*sessionAct
 	for _, of := range asked.sessions {
 		if s, listed := m.sessionNamed(of.Name); listed && m.worksOn(key, s) {

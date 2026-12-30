@@ -320,13 +320,13 @@ func (w *walk) ended(way endWay, is frame, want lineID, before int, shown string
 // confirmEnd is y on the prompt over one session. One snoozed from inside it keeps the
 // highlight.
 func (w *walk) confirmEnd(is frame) {
-	before, p := len(w.acts), w.endPrompt
+	before, p, said := len(w.acts), w.endPrompt, w.flashText
 	w.say("y, to %s %v", p.way.verb(), p.session.line())
 	w.send(press('y'))
 	w.uncovers(is)
 	w.viewed(is, w.frame())
 	if p.way == deleting && !slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == p.session.Name && s.Killed.Equal(p.session.Killed) }) {
-		if w.covered() || len(w.acts) != before || w.flashText != "" || w.frame().high != is.high {
+		if w.covered() || len(w.acts) != before || w.flashText != said || w.frame().high != is.high {
 			w.failf("%s is killed no more, and y did something: %d more things under way, saying %q", p.session.Name, len(w.acts)-before, w.flashText)
 		}
 		w.tally["deletes of one brought back"]++

@@ -225,7 +225,7 @@ func TestOnlyItsRowBringsBackAKilledSession(t *testing.T) {
 		t.Run("going back in from the "+name+" prompt doesn't", func(t *testing.T) {
 			m, restorer := on(t)
 			m = deliver(t, m, SessionsMsg{Sessions: []Session{{Name: "alpha"}, {Name: "bravo"}}})
-			m.sessionSnoozer, m.askedKiller = &snoozerStub{working: []string{"bravo"}}, m.sessionKiller
+			m.sessionSnoozer = &snoozerStub{working: []string{"bravo"}}
 			m, _ = m.askEnd(asks.way(), Session{Name: "bravo"}, asks)
 			m = deliver(t, m, SessionsMsg{Sessions: killed})
 			m, cmd := pressKeys(stood(m), keyEsc)

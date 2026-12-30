@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/restore"
@@ -111,7 +113,29 @@ func asleepSession(e sessionindex.Entry) tui.Session {
 	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Project: e.Project, Cwd: e.Cwd, Asleep: true, Snoozed: e.Snoozed()}
 }
 
-// listShownSessions is the user's sessions as shown, asleep ones last. An
+// killed is the sessions a kill ended that are kept still at now, the last killed
+// first. One past its time isn't among them, though nothing has deleted it yet, nor
+// is one whose name a session of live has.
+func (s shownIndex) killed(now time.Time, live []backend.Session) []tui.Session {
+	kept := slices.DeleteFunc(s.idx.Killed(), func(k sessionindex.Killed) bool {
+		return k.Past(now) || slices.ContainsFunc(live, func(l backend.Session) bool { return l.Name == k.Entry.Name })
+	})
+	slices.SortStableFunc(kept, func(a, b sessionindex.Killed) int { return b.At.Compare(a.At) })
+	out := make([]tui.Session, 0, len(kept))
+	for _, k := range kept {
+		out = append(out, killedSession(k))
+	}
+	return out
+}
+
+// killedSession is the killed session k as the picker shows it.
+func killedSession(k sessionindex.Killed) tui.Session {
+	e := k.Entry
+	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Project: e.Project, Cwd: e.Cwd, Killed: k.At}
+}
+
+// listShownSessions is the user's sessions as shown, asleep ones last, and none of
+// the killed, which only the picker shows. An
 // index that cannot be read costs only what it records: each live session
 // still shows, by its name.
 func listShownSessions(ctx context.Context, b backend.Backend) ([]tui.Session, error) {

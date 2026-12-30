@@ -6,21 +6,31 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/runnertoken"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 )
 
 // settledIndex is the index once it says how the session name, which has ended, did. A
-// snooze marks the entry before it ends its session, so the mark is there to read, but
-// for one held up for longer than its flag lasts: the saver may have taken that mark
-// off, and the snooze puts it back only once the session has ended, before it lets go
-// of the session's take lock. So with no mark there, whoever holds the lock is waited
-// for. Of a session that ended any other way nobody does.
+// snooze marks the entry before it ends its session, so with its flag down the mark is
+// there to read, but for one held up for longer than that flag lasts: the saver may have
+// taken the mark off, and the snooze puts it back only once the session has ended, before
+// it lets go of the session's take lock. With the flag up, it may be a kill, which marks
+// the entry too, and moves it to the killed under that lock. So with no mark there, or
+// that flag up, whoever holds the lock is waited for. Of a session that ended any other
+// way nobody does.
 func settledIndex(ctx context.Context, runners runnerRegistry, name string) (shownIndex, error) {
+	dir, err := state.Dir()
+	if err != nil {
+		return shownIndex{}, err
+	}
+	// Asked before the index is read: lowered in between, it would pass off a mark
+	// read before a kill moved the entry as a snooze's.
+	ending := state.Snoozing.Raised(dir, name)
 	shown, err := readShownIndex()
 	if err != nil {
 		return shownIndex{}, err
 	}
-	if e, _ := shown.idx.Lookup(name); e.Snoozed() {
+	if e, _ := shown.idx.Lookup(name); e.Snoozed() && !ending {
 		return shown, nil
 	}
 	release, err := runners.LockTake(ctx, name, takeLockWait())

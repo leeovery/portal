@@ -1,8 +1,9 @@
 // Package restore brings back the saved sessions the backend no longer holds:
 // once a bootstrap, each whose resume command is eager, and any other as it is
-// opened, asleep until then. Each is made again under its own name, running
-// the hydrate helper, which replays the session's saved transcript and hands
-// the session to its resume command or its shell.
+// opened, asleep until then, a killed one from among those killed. Each is made
+// again under its own name, running the hydrate helper, which replays the
+// session's saved transcript and hands the session to its resume command or its
+// shell.
 package restore
 
 import (
@@ -237,8 +238,9 @@ const (
 	// AlreadyLive is a session that holds the name by now, as a bootstrap's
 	// restore made while the caller waited for the lock: attach it.
 	AlreadyLive
-	// NoLongerKept is an entry gone, or no longer one a restore would make
-	// again: the name resolves as if it had never been kept.
+	// NoLongerKept is an entry gone, as a killed session's is to any but
+	// BringBackKilled, or no longer one a restore would make again: the name
+	// resolves as if it had never been kept.
 	NoLongerKept
 )
 
@@ -255,8 +257,19 @@ const (
 // backend.ErrUnsupportedProtocol. sessions.json unread, or the sessions
 // unlisted, is a failure too: it can't judge the entry.
 func (r *Restorer) BringBack(ctx context.Context, name string) (Brought, error) {
+	return r.bringBackAs(ctx, name, &run{Restorer: r, opened: true, raised: map[string]bool{}})
+}
+
+// BringBackKilled is BringBack for a session its user opened from among the
+// killed, and the one way any of those comes back. Its entry goes back to the
+// rest first, asleep, and from there it is any asleep session, one opened from
+// there meanwhile included. One whose folder is out of reach stays killed.
+func (r *Restorer) BringBackKilled(ctx context.Context, name string) (Brought, error) {
+	return r.bringBackAs(ctx, name, &run{Restorer: r, opened: true, killed: true, raised: map[string]bool{}})
+}
+
+func (r *Restorer) bringBackAs(ctx context.Context, name string, pass *run) (Brought, error) {
 	start := time.Now()
-	pass := &run{Restorer: r, opened: true, raised: map[string]bool{}}
 	brought, err := pass.bringBack(ctx, name)
 	r.logger.Info("restore complete", "session", name, "restored", pass.res.Restored, "failed", pass.res.Failed, "anomalous", pass.anomalous, log.Took(start))
 	return brought, err
@@ -268,7 +281,7 @@ func (r *run) bringBack(ctx context.Context, name string) (Brought, error) {
 		r.logger.Warn("sessions.json unreadable", "error", err)
 		return 0, err
 	}
-	e, ok := idx.Lookup(name)
+	e, ok := r.wanted(idx, name)
 	if !ok {
 		r.logger.Debug("session skipped", "session", name, "reason", "its entry is gone")
 		return NoLongerKept, nil
@@ -286,12 +299,48 @@ func (r *run) bringBack(ctx context.Context, name string) (Brought, error) {
 		}
 		return NoLongerKept, nil
 	}
-	if err := r.restoreOne(ctx, e); err != nil {
+	there, err := r.reopen(idx, name)
+	if err == nil && !there {
+		r.logger.Debug("session skipped", "session", name, "reason", "it is killed no longer")
+		return NoLongerKept, nil
+	}
+	if err == nil {
+		err = r.restoreOne(ctx, e)
+	}
+	if err != nil {
 		r.res.Failed++
 		r.warn("restore session failed", name, "error", err)
 		return 0, err
 	}
 	return BroughtBack, nil
+}
+
+// wanted is the entry of the session name the run is to bring back: that of a
+// killed one, as it is once opened, for a run that brings those back alone.
+func (r *run) wanted(idx sessionindex.Index, name string) (sessionindex.Entry, bool) {
+	if k, killed := idx.LookupKilled(name); killed && r.killed {
+		return k.Reopened(), true
+	}
+	return idx.Lookup(name)
+}
+
+// reopen moves the session name, where idx has it killed, back to the entries,
+// to be made again from there as any asleep one is, and reports whether it is
+// there, as one that was never killed is: another can have opened a killed one,
+// or deleted it, since. One with nowhere to start yet stays killed.
+func (r *run) reopen(idx sessionindex.Index, name string) (there bool, err error) {
+	k, killed := idx.LookupKilled(name)
+	if !killed {
+		return true, nil
+	}
+	if _, err := r.startOf(k.Entry); err != nil {
+		return false, err
+	}
+	_, err = sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
+		there = idx.Reopen(k)
+		return nil
+	})
+	return there && err == nil, err
 }
 
 // run is one Restore, or one BringBack: what it did, how many warnings its
@@ -302,7 +351,9 @@ type run struct {
 	*Restorer
 	// opened has the run's sessions wait for a terminal before they start
 	// their commands, being brought back as they are opened.
-	opened    bool
+	opened bool
+	// killed has the run bring back a session its user opened from the killed.
+	killed    bool
 	res       Result
 	anomalous int
 	raised    map[string]bool

@@ -34,15 +34,6 @@ func updateSessionIndexLanding(dir, via string, fn func(*sessionindex.Index) err
 	return err
 }
 
-// forgetting is a landing that forgets the entries picked chooses from what an
-// update dropped.
-func forgetting(dir, via string, picked func(sessionindex.Outcome) []sessionindex.Entry) func(sessionindex.Outcome) error {
-	return func(outcome sessionindex.Outcome) error {
-		forgetEntries(dir, picked(outcome), via)
-		return nil
-	}
-}
-
 // claimRule is the rule each claim judges by; tests fix the boot it reads.
 var claimRule = state.ClaimRule
 

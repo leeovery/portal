@@ -99,8 +99,8 @@ func (l *leftDir) write(ctx context.Context) {
 }
 
 // dirNow is the directory the last session left's work runs in now. When the
-// read finds none, as for a session that has ended, it is the one a snooze since
-// recorded, or else the one found as its attach began.
+// read finds none, as for a session that has ended, it is the one a snooze or a kill
+// since recorded, or else the one found as its attach began.
 func (l *leftDir) dirNow(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, reportDirWait)
 	defer cancel()
@@ -108,7 +108,12 @@ func (l *leftDir) dirNow(ctx context.Context) string {
 		return dir
 	}
 	if shown, err := readShownIndex(); err == nil {
-		if e, _ := shown.idx.Lookup(l.session); e.Snoozed() && e.Cwd != "" {
+		e, _ := shown.idx.Lookup(l.session)
+		k, killed := shown.idx.LookupKilled(l.session)
+		if killed {
+			e = k.Entry
+		}
+		if (killed || e.Snoozed()) && e.Cwd != "" {
 			return e.Cwd
 		}
 	}

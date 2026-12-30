@@ -499,7 +499,7 @@ func TestTheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 		acts := &slowActs{}
 		acting(t, acts, func(p *livePicker) {
 			p.press(kill...)
-			p.askedKiller, p.sessionAsk = acts, SessionAsk{Session: "alpha", Kill: true}
+			p.sessionKiller, p.sessionAsk = acts, SessionAsk{Session: "alpha", Kill: true}
 			p.send(SessionsMsg{Sessions: actedOn()})
 			if p.modal != modalNone || !p.says("auth notes is being killed.") {
 				t.Errorf("it opened modal %v:\n%s", p.modal, strings.Join(screen(p.Model), "\n"))

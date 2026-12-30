@@ -3,20 +3,18 @@ package saver
 import (
 	"testing"
 	"time"
-
-	"github.com/leeovery/portal/internal/sessionindex"
 )
 
 // FlushAsks is how many sessions a flush asks at once.
 const FlushAsks = flushAsks
 
-// OnEntriesForPrograms has run called each time s reads the index to tell which
-// programs a snooze ended.
-func OnEntriesForPrograms(s *Saver, run func()) {
-	entries := s.leavers.entries
-	s.leavers.entries = func() map[string]sessionindex.Entry {
+// OnEndedForPrograms has run called each time s reads the index to tell which
+// programs a snooze or a kill ended.
+func OnEndedForPrograms(s *Saver, run func()) {
+	ended := s.leavers.ended
+	s.leavers.ended = func() func(string) bool {
 		run()
-		return entries()
+		return ended()
 	}
 }
 

@@ -97,6 +97,16 @@ func (p *programs) snooze(names ...string) {
 	p.end(names...)
 }
 
+// kill has a kill end the session of each of names, its program with it.
+func (p *programs) kill(names ...string) {
+	p.t.Helper()
+	for _, name := range names {
+		p.killed(p.held(name))
+		p.fake.Remove(name)
+	}
+	p.end(names...)
+}
+
 // reopen has each of names, asleep, opened again, its session not answering yet.
 func (p *programs) reopen(names ...string) {
 	p.t.Helper()
@@ -335,6 +345,34 @@ func TestPoll_KeepsTheCommandsOfProgramsThatWentAtOnce(t *testing.T) {
 		p.assertCommands("blog", "docs", "web")
 	})
 
+	t.Run("nor one left as two sessions are killed", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		p.end("api")
+		p.after(5 * time.Second)
+		p.kill("blog", "web")
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+
+		p.assertCommands("blog", "docs", "web")
+	})
+
+	t.Run("nor one left as two are killed between the poll's listing and its look at their programs", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		reads := 0
+		p.reading = func() {
+			if reads++; reads == 2*len(names)+1 {
+				p.end("api")
+				p.kill("blog", "web")
+			}
+		}
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+
+		p.assertCommands("blog", "docs", "web")
+	})
+
 	t.Run("nor one left as two are snoozed between the poll's listing and its look at their programs", func(t *testing.T) {
 		p := newPrograms(t, names...)
 		// Finding the directories reads each program twice ahead of the look.
@@ -400,7 +438,7 @@ func TestPoll_AsksNothingOfTheProgramOfASnoozedSessionAsItSleeps(t *testing.T) {
 	p.after(5 * time.Second)
 	p.asked = nil
 	reads := 0
-	saver.OnEntriesForPrograms(p.saver, func() { reads++ })
+	saver.OnEndedForPrograms(p.saver, func() { reads++ })
 
 	p.pollFor(time.Minute)
 

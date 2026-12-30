@@ -156,7 +156,7 @@ func (c attachConnector) endsUnasked(ask tui.SessionAsk) bool {
 	untold := untoldFailuresOf(c.cmd)
 	untold.listen() // Its window closing would end that halfway.
 	var begun bool
-	untold.rest, begun = untold.rest.End(ask, s, pickerSnoozer{ctx: ctx, b: c.backend}, askedKiller(ctx, c.backend))
+	untold.rest, begun = untold.rest.End(ask, s, pickerSnoozer{ctx: ctx, b: c.backend}, pickerKiller{ctx: ctx, b: c.backend})
 	return begun
 }
 
