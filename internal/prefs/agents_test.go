@@ -34,27 +34,54 @@ func TestLoadAgentsKeepsWhatIsListedInItsOrder(t *testing.T) {
 func TestLoadAgentsLeavesOutWhatCannotBeUsed(t *testing.T) {
 	const name, run = "entry 2 has no usable name, so it is left out", "entry 2 has no usable run, so it is left out"
 	for entry, why := range map[string]string{
-		`{"run":"hush"}`:                       name,
-		`{"name":"","run":"hush"}`:             name,
-		`{"name":" \t","run":"hush"}`:          name,
-		`{"name":"\u200b\u202e","run":"hush"}`: name,
-		`{"name":42,"run":"hush"}`:             name,
-		`{"name":["hush"],"run":"hush"}`:       name,
-		`{"name":1e999,"run":"hush"}`:          name,
-		`{"name":null,"run":"hush"}`:           name,
-		`null`:                                 name,
-		`{"name":"hush"}`:                      run,
-		`{"name":"hush","run":""}`:             run,
-		`{"name":"hush","run":" \n "}`:         run,
-		`{"name":"hush","run":["hush"]}`:       run,
-		`{"name":"hush","run":{"hush":1}}`:     run,
-		`"hush"`:                               "entry 2 is not an object, so it is left out",
-		`["hush"]`:                             "entry 2 is not an object, so it is left out",
-		`7`:                                    "entry 2 is not an object, so it is left out",
+		`{"run":"hush"}`:                            name,
+		`{"name":"","run":"hush"}`:                  name,
+		`{"name":" \t","run":"hush"}`:               name,
+		`{"name":"\u200b\u202e","run":"hush"}`:      name,
+		`{"name":42,"run":"hush"}`:                  name,
+		`{"name":["hush"],"run":"hush"}`:            name,
+		`{"name":1e999,"run":"hush"}`:               name,
+		`{"name":null,"run":"hush"}`:                name,
+		"{\"name\":\"hu\xffsh\",\"run\":\"hush\"}":  name,
+		`{"name":"\ud83dhush","run":"hush"}`:        name,
+		`{"name":"\u200d","run":"hush"}`:            name,
+		"{\"name\":\"hush\",\"run\":\"hush \xff\"}": run,
+		`{"name":"hush","run":"hush \ud83d"}`:       run,
+		`{"name":"hush","run":"\ude00\ud83d"}`:      run,
+		`{"name":"hush","run":"\ud83d\u0041"}`:      run,
+		`{"name":"hush","run":"\ud83d\\ude00"}`:     run,
+		`null`:                                      name,
+		`{"name":"hush"}`:                           run,
+		`{"name":"hush","run":""}`:                  run,
+		`{"name":"hush","run":" \n "}`:              run,
+		`{"name":"hush","run":["hush"]}`:            run,
+		`{"name":"hush","run":{"hush":1}}`:          run,
+		`"hush"`:                                    "entry 2 is not an object, so it is left out",
+		`["hush"]`:                                  "entry 2 is not an object, so it is left out",
+		`7`:                                         "entry 2 is not an object, so it is left out",
 	} {
 		got, leftOut := loadAgents(t, `[{"name":"a","run":"a"},`+entry+`,{"name":"b","run":"b"}]`)
 		if want := []prefs.Agent{{Name: "a", Run: "a"}, {Name: "b", Run: "b"}}; !slices.Equal(got, want) || !slices.Equal(leftOut, []string{why}) {
 			t.Errorf("with %s LoadAgents = %q, left out %q, want %q and %q", entry, got, leftOut, want, why)
+		}
+	}
+}
+
+// What is written whole is read as it is written, however it is escaped, a name of one
+// icon among it.
+func TestLoadAgentsReadsWhatIsWrittenWhole(t *testing.T) {
+	for written, want := range map[string]string{
+		"\uf415":            "\uf415",
+		`\uF415`:            "\uf415",
+		`\ud83d\uDE00 grin`: "\U0001F600 grin",
+		`a\\ud83d`:          `a\ud83d`,
+		`\ufffd`:            "\ufffd",
+		"\ufffd":            "\ufffd",
+		`say \"\u0041\"`:    `say "A"`,
+	} {
+		got, leftOut := loadAgents(t, `[{"name":"`+written+`","run":"`+written+`"}]`)
+		if !slices.Equal(got, []prefs.Agent{{Name: want, Run: want}}) || leftOut != nil {
+			t.Errorf("%q: LoadAgents = %q, left out %q, want %q", written, got, leftOut, want)
 		}
 	}
 }
@@ -76,12 +103,17 @@ func TestLoadAgentsOfNoList(t *testing.T) {
 }
 
 func TestLoadAgentsOfAFileThatCannotBeRead(t *testing.T) {
-	for content, want := range map[string]error{`{"agents":[{"name":"a","run":"hush`: prefs.ErrInvalidJSON, `["hush"]`: prefs.ErrNotObject} {
+	for content, want := range map[string]error{
+		`{"agents":[{"name":"a","run":"hush`:   prefs.ErrInvalidJSON,
+		`{"agents":[{"name":"a","run":hush}]}`: prefs.ErrInvalidJSON,
+		`["hush"]`:                             prefs.ErrNotObject,
+		`4711`:                                 prefs.ErrNotObject,
+	} {
 		got, leftOut, err := prefs.NewStore(writePrefsFile(t, content)).LoadAgents()
 		if !errors.Is(err, want) || got != nil || leftOut != nil {
 			t.Errorf("%s: LoadAgents = %q, %q, %v, want an error wrapping %q", content, got, leftOut, err, want)
-		} else if strings.Contains(err.Error(), "hush") {
-			t.Errorf("%s: the error quotes the file: %v", content, err)
+		} else if said := err.Error(); !strings.HasSuffix(said, "prefs.json is "+want.Error()) {
+			t.Errorf("%s: the error says %q, want which it is and no more", content, said)
 		}
 	}
 	path := writePrefsFile(t, `{"agents":[]}`)

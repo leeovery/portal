@@ -115,17 +115,6 @@ func TestTheAgentKeysDoNothingWithNoneToStart(t *testing.T) {
 	}
 }
 
-func TestNeitherAgentKeyReachesTheBox(t *testing.T) {
-	m := typeInCard(t, newCardStage().openWith(t, scribe), "zzz")
-	for _, key := range agentKeys {
-		m, _ = pressKeys(m, key)
-		m = deliver(t, m, tea.KeyReleaseMsg(key))
-	}
-	if got := m.newSession.input.Value(); got != "zzz" || m.newSession.start.dir != "" {
-		t.Errorf("with nothing to start in, the box holds %q and a session starts in %q", got, m.newSession.start.dir)
-	}
-}
-
 func TestTheBottomLineNamesTheKeyThatStartsAnAgent(t *testing.T) {
 	one, several := []prefs.Agent{scribe}, []prefs.Agent{scribe, mason}
 	for _, tt := range []struct {
@@ -190,8 +179,11 @@ func TestAnAgentsNameIsShownOnOneLineCutToItsRoom(t *testing.T) {
 			if problem := borderProblem(view, 44); problem != "" || strings.ContainsAny(m.agents[0].Name, "\x1b\u202e\n\t") {
 				t.Errorf("%s at %d cells, %s:\n%s", name, width, problem, view)
 			}
-			if name != "starting it" && (!strings.Contains(view, "quiet [31") || !strings.Contains(view, "…")) {
+			if !strings.Contains(view, "quiet [31") || !strings.Contains(view, "…") {
 				t.Errorf("%s at %d cells doesn't cut the name:\n%s", name, width, view)
+			}
+			if name == "starting it" && !strings.Contains(view, "in ~/code/harbour/web") && !strings.Contains(view, "~/code/harbour/web ") {
+				t.Errorf("starting it at %d cells doesn't say where:\n%s", width, view)
 			}
 		}
 		if got := bottomLine(t, one); !strings.HasSuffix(got, "esc back") {
@@ -340,16 +332,14 @@ func TestAnAgentThatCouldntStartSaysWhyInTheCard(t *testing.T) {
 
 func TestAnAgentTheUserTurnedTheirBackOnIsntAttached(t *testing.T) {
 	s := newCardStage()
-	m, cmd := pressKeys(s.openWith(t, scribe), keyCtrlEnter, keyEsc)
+	m, start := pressKeys(s.openWith(t, scribe), keyCtrlEnter)
+	m, _ = pressKeys(m, keyEsc)
 	if m.modal != modalNone {
 		t.Fatalf("esc left modal %v, want the list", m.modal)
 	}
-	if cmd != nil {
-		t.Fatal("precondition: esc asks for nothing")
-	}
-	<-m.starts[0].ended
-	if m.Selected() != "" || s.made().dir != webFolder {
-		t.Errorf("selected %q, made in %q; want it made and not opened", m.Selected(), s.made().dir)
+	m, next := land(t, m, start)
+	if m.Selected() != "" || quits(next) || next == nil || s.made().dir != webFolder {
+		t.Errorf("selected %q, quit %v, made in %q; want it made, the list read again and no more", m.Selected(), quits(next), s.made().dir)
 	}
 }
 
@@ -358,6 +348,43 @@ func TestWhatFailedMeanwhileIsSaidOnTheAgentsCard(t *testing.T) {
 	m.failures.add(errors.New("couldn't kill the session"))
 	if m = resizedTo(t, m, 108, 43); !strings.Contains(drawn(m), "couldn't kill the session") || !m.failures.shown {
 		t.Errorf("the card doesn't say it:\n%s", drawn(m))
+	}
+}
+
+// A key that starts an agent answers what failed, as Return does, whatever locks are on.
+// Where it starts none it is only typed, and answers nothing.
+func TestAnAgentKeyAnswersAFailureOnlyWhereItActs(t *testing.T) {
+	locked := keyCtrlO
+	locked.Mod |= tea.ModCapsLock | tea.ModNumLock
+	failing := func(m Model) Model {
+		m.failures.add(errDisk)
+		return resizedTo(t, m, 108, 43)
+	}
+	linking := newCardStage().openWith(t, scribe)
+	linking.group.name = "harbour"
+	linking = asModel(t, dropCmd(linking.openLinkCard("")))
+	commanded := newCardStage().openWith(t, scribe)
+	commanded.command = []string{"make"}
+	for name, tt := range map[string]struct {
+		m    Model
+		want bool
+	}{
+		"one to start":                {newCardStage().openWith(t, scribe), true},
+		"several":                     {newCardStage().openWith(t, scribe, mason), true},
+		"none listed":                 {newCardStage().openWith(t), false},
+		"a command given":             {commanded, false},
+		"no folder to start it in":    {typeInCard(t, newCardStage().openWith(t, scribe), "zzz"), false},
+		"another card's box, over it": {linking, false},
+	} {
+		m := failing(tt.m)
+		if !m.failureOnScreen() {
+			t.Fatalf("%s: precondition: the failure must be on screen:\n%s", name, drawn(m))
+		}
+		for _, key := range []tea.KeyPressMsg{keyCtrlO, locked} {
+			if got := m.answersFailure(key); got != tt.want {
+				t.Errorf("%s: %s answers it %v, want %v", name, key, got, tt.want)
+			}
+		}
 	}
 }
 

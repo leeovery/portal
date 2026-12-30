@@ -1,6 +1,6 @@
 // Package prefs persists UI preferences to prefs.json. Deliberately a leaf —
-// stdlib plus internal/fileutil and internal/resumemode only — so internal/tui
-// can import it without a cycle.
+// stdlib plus internal/fileutil, internal/printable and internal/resumemode only —
+// so internal/tui can import it without a cycle.
 package prefs
 
 import (
@@ -293,9 +293,15 @@ func (s *Store) LoadKeys() (json.RawMessage, error) {
 
 // LoadAgents reads the agents the new-session card starts, in the order listed, and
 // why each entry left out was. It reads strictly and writes nothing, as LoadKeys
-// does, and its errors are the same.
+// does, and its errors wrap the same, but without the decoder's own, which quotes what
+// it stopped at.
 func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
 	f, err := s.readFileStrict()
+	for _, is := range []error{ErrInvalidJSON, ErrNotObject} {
+		if errors.Is(err, is) {
+			return nil, nil, fmt.Errorf("prefs: %s is %w", s.path, is)
+		}
+	}
 	if err != nil {
 		return nil, nil, err
 	}

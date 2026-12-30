@@ -55,7 +55,9 @@ func TestAgentsLeftOutAreLoggedAndNoneIsQuoted(t *testing.T) {
 	}{
 		"left out":  {`{"agents":[{"name":"` + secret + `","run":"` + secret + `"},{"name":"` + secret + `"},7]}`, []string{"entry 2 has no usable run, so it is left out", "entry 3 is not an object, so it is left out"}},
 		"no list":   {`{"agents":"` + secret + `"}`, []string{"the setting is not a list, so there are none"}},
-		"not JSON":  {`{"agents":["` + secret, []string{""}},
+		"cut short": {`{"agents":["` + secret, []string{"not valid JSON"}},
+		"unquoted":  {`{"agents":[{"name":"a","run":` + secret + `}]}`, []string{"not valid JSON"}},
+		"no object": {`["` + secret + `"]`, []string{"not a JSON object"}},
 		"all right": {`{"agents":[{"name":"` + secret + `","run":"` + secret + `"}]}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -75,9 +77,9 @@ func TestAgentsLeftOutAreLoggedAndNoneIsQuoted(t *testing.T) {
 				if r.Level != slog.LevelWarn {
 					t.Errorf("record %d is at %v, want WARN", i, r.Level)
 				}
-				if tt.want[i] == "" {
-					if r.AttrString(t, "error") == "" {
-						t.Error("the record names no error")
+				if strings.HasPrefix(tt.want[i], "not ") {
+					if got, want := r.AttrString(t, "error"), "prefs: "+os.Getenv("PORTAL_PREFS_FILE")+" is "+tt.want[i]; got != want {
+						t.Errorf("record %d says %q, want %q, and nothing the decoder says", i, got, want)
 					}
 				} else if got := r.AttrString(t, "detail"); got != tt.want[i] {
 					t.Errorf("record %d says %q, want %q", i, got, tt.want[i])
