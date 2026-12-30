@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -13,6 +14,16 @@ import (
 type quietCreator struct{}
 
 func (quietCreator) CreateFromDir(string, []string) (string, error) { return "made", nil }
+
+// walkAgents are the agents a walk may have, two of one name.
+var walkAgents = []prefs.Agent{{Name: "scribe", Run: "scribe"}, {Name: "mason", Run: "mason"}, {Name: "scribe", Run: "scribe --plan"}}
+
+// agentHand is what the user may be aiming at on the card that asks which agent, for the
+// folder dir.
+type agentHand struct {
+	cardHand
+	dir string
+}
 
 // awaitFailure has word on its way that the failure now on screen has been there long
 // enough.
@@ -150,6 +161,8 @@ func (w *walk) inCard() {
 	switch w.modal {
 	case modalNewSession:
 		w.inNewSession()
+	case modalAgents:
+		w.inAgentPick()
 	case modalEditProject:
 		w.inProjectCard()
 	case modalGroups:
@@ -196,7 +209,8 @@ func (w *walk) keyed(key tea.KeyPressMsg, closes int) {
 // listsRows is whether open is a card with a list of its own.
 func listsRows(open modalState) bool { return open == modalNewSession || open == modalGroups }
 
-// foldersShown is the list of the card on top, a group's told by its row's key.
+// foldersShown is the list of the card on top, a group's or an agent's told by its row's
+// key.
 func (w *walk) foldersShown() folders {
 	var v cardView
 	var dirs []string
@@ -205,6 +219,8 @@ func (w *walk) foldersShown() folders {
 		v, dirs = w.newSessionView(), w.offers().dirs
 	case modalGroups:
 		v, dirs = w.groupsView(), groupRowKeys(w.groupRows())
+	case modalAgents:
+		v, dirs = w.agentPickView(), w.agentRows()
 	default:
 		return folders{}
 	}
@@ -239,12 +255,12 @@ func (w *walk) inNewSession() {
 	case n < 9:
 		w.typesFolder()
 		return
-	case n < 14:
+	case n < 13:
 		by := []move{lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(5)]
 		w.cards.step(was, by, w.hand.now)
 		w.keyed(walkKeys[by], 0)
 		w.tally["arrows over the folders"]++
-	case n < 18:
+	case n < 17:
 		if dir := w.cards.acts(w.hand.now); w.isProject(dir) {
 			w.cards.under = &was
 			w.keyed(keyTab, 0)
@@ -253,10 +269,14 @@ func (w *walk) inNewSession() {
 			return
 		}
 		w.keyed(keyTab, 0)
-	default:
+	case n < 18:
 		dir := w.cards.acts(w.hand.now)
 		w.keyed(keyEnter, 0)
-		w.startsIn(dir)
+		w.startsIn(dir, prefs.Agent{})
+	default:
+		if w.asksAgent(was) {
+			return
+		}
 	}
 	w.requireStack()
 	w.cards.own(was, w.foldersShown())
@@ -293,11 +313,94 @@ func (w *walk) cancelsCommand() {
 	w.sits(func(*Model) {})
 }
 
-// startsIn is Enter having asked for a session in dir, none for nowhere. It starts,
-// and is on the list once it has, though the user turns back.
-func (w *walk) startsIn(dir string) {
-	if got := w.newSession.start.dir; got != dir {
-		w.failf("a session starts in %q, want %q", got, dir)
+// asksAgent is Control + Return on the new-session card, or the key for a terminal that
+// can't tell it, reporting whether it opened the card that asks which agent.
+func (w *walk) asksAgent(was folders) bool {
+	dir, agents := w.cards.acts(w.hand.now), w.agents
+	if len(w.command) > 0 || len(agents) == 0 {
+		dir = ""
+	}
+	key := []tea.KeyPressMsg{keyCtrlEnter, keyCtrlO}[w.IntN(2)]
+	if dir == "" || len(agents) == 1 {
+		w.keyed(key, 0)
+		if dir == "" {
+			agents = []prefs.Agent{{}}
+		} else {
+			w.tally["agents started"]++
+		}
+		w.startsIn(dir, agents[0])
+		return false
+	}
+	w.cards.under = &was
+	w.keyed(key, 0)
+	w.opensCard(modalAgents)
+	w.picks = agentHand{dir: dir}
+	w.picks.asked(w.foldersShown())
+	w.requireAgent()
+	w.tally["agents asked of"]++
+	return true
+}
+
+func (w *walk) requireAgent() {
+	w.Helper()
+	if got := w.agentPick; got.list.at != w.picks.at || got.dir != w.picks.dir {
+		w.failf("the card has agent %q highlighted for %q, want %q for %q", got.list.at, got.dir, w.picks.at, w.picks.dir)
+	}
+}
+
+// inAgentPick is a key, or a tap, on the card that asks which agent to start.
+func (w *walk) inAgentPick() {
+	was := w.foldersShown()
+	switch n := w.IntN(10); {
+	case n < 5:
+		by := []move{lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(5)]
+		w.picks.step(was, by, w.hand.now)
+		w.keyed(walkKeys[by], 0)
+		w.tally["arrows over the agents"]++
+	case n < 6: // It takes no other key, one held down since it opened the card among them.
+		w.keyed([]tea.KeyPressMsg{keyCtrlEnter, keyCtrlO, press('a'), keyTab}[w.IntN(4)], 0)
+	case n < 7:
+		w.keyed(keyEsc, 1)
+		w.tally["agents left"]++
+		return
+	default:
+		if at := w.picks.acts(w.hand.now); at != "" {
+			w.keyed(keyEnter, 1)
+			w.startsIn(w.picks.dir, w.agents[slices.Index(was.dirs, at)])
+			w.tally["agents picked"]++
+			return
+		}
+		w.keyed(keyEnter, 0)
+	}
+	w.requireStack()
+	w.picks.own(was, w.foldersShown())
+	w.requireAgent()
+}
+
+// probeAgents taps the card that asks which agent, on a copy.
+func (w *walk) probeAgents() {
+	is := w.foldersShown()
+	x, y := w.IntN(w.termWidth), w.IntN(w.termHeight)
+	at := w.picks.tapped(is, x, y, w.hand.now)
+	tapped, _ := w.tap(x, y)
+	if at == "" {
+		if tapped.modal != modalAgents || tapped.newSession.start != (startAsked{}) {
+			w.failf("the tap at %d, %d on no agent did something, over modal %v", x, y, tapped.modal)
+		}
+		return
+	}
+	want := w.agents[slices.Index(is.dirs, at)]
+	if got := tapped.newSession.start; tapped.modal != modalNewSession || got.dir != w.picks.dir || got.agent != want {
+		w.failf("a tap at %d, %d started %q in %q, want %q in %q", x, y, got.agent.Name, got.dir, want.Name, w.picks.dir)
+	}
+	w.tally["agents tapped"]++
+}
+
+// startsIn is Enter having asked for a session in dir, none for nowhere, running agent.
+// It starts, and is on the list once it has, though the user turns back.
+func (w *walk) startsIn(dir string, agent prefs.Agent) {
+	if got := w.newSession.start; got.dir != dir || got.agent != agent {
+		w.failf("%q starts in %q, want %q in %q", got.agent.Name, got.dir, agent.Name, dir)
 	}
 	if dir == "" {
 		return
@@ -375,6 +478,10 @@ func (w *walk) inRemoval() {
 // probeCard presses Enter in the new-session card and taps a row, each on a copy, and
 // holds a tap on any other card to doing nothing.
 func (w *walk) probeCard() {
+	if w.modal == modalAgents {
+		w.probeAgents()
+		return
+	}
 	x, y := w.IntN(w.termWidth), w.IntN(w.termHeight)
 	tapped, cmd := w.tap(x, y)
 	if w.modal == modalGroups && w.cards.resting(w.hand.now) {

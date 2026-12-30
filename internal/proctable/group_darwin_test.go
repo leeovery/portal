@@ -18,7 +18,6 @@ func TestListTellsAProcessGroupAndItsTerminalsForegroundGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ptmx.Close() })
 	// sh leads a session on the pty, and so its own group; with job control
 	// on it runs sleep as a foreground job in a group of the job's own, which
 	// the terminal's foreground then is. The trailing : keeps sh from
@@ -27,6 +26,9 @@ func TestListTellsAProcessGroupAndItsTerminalsForegroundGroup(t *testing.T) {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	held := proctest.Start(t, cmd, "")
+	// Closed before sh is reaped: what sh says of its job's end, that nothing here reads,
+	// would keep it from exiting.
+	t.Cleanup(func() { _ = ptmx.Close() })
 	_ = tty.Close()
 	pid := held.PID()
 

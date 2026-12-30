@@ -22,6 +22,8 @@ type Deps struct {
 	Restorer SessionRestorer
 	Labeller SessionLabeller
 	Creator  SessionCreator
+	// Agents are those the new-session card starts, in the order it lists them.
+	Agents []prefs.Agent
 	// CreateFatal is the fatal a mint's failure is, nil for one that is none
 	// and so flashes. Nil maps none.
 	CreateFatal func(error) error
@@ -190,6 +192,7 @@ func Build(deps Deps) Model {
 		WithLabeller(deps.Labeller),
 		WithProjectStore(deps.ProjectStore),
 		WithSessionCreator(deps.Creator),
+		WithAgents(deps.Agents),
 		WithCreateFatal(deps.CreateFatal),
 		WithCWD(deps.CWD),
 	}

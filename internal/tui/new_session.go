@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // newSession is the card that starts a session: what is typed in it, and the
@@ -32,10 +33,11 @@ type newSession struct {
 }
 
 // startAsked is a session asked for: the folder, and gen, which tells it from
-// any the user has since turned their back on. One staged waits for the
-// bootstrap.
+// any the user has since turned their back on. agent is what it starts, the zero one
+// for none. One staged waits for the bootstrap.
 type startAsked struct {
 	dir    string
+	agent  prefs.Agent
 	gen    uint64
 	staged bool
 }
@@ -48,12 +50,12 @@ const (
 	mostStarts = 14
 
 	startStagedNote = "Finishing startup. Your session starts when it's done."
-	startingNote    = "Starting a session in %s"
+	startingNote    = "Starting %s in %s"
 )
 
 // newSessionKeys are the keys the card names. Esc first clears what is typed, and then on
 // the card of a command cancels the command, and otherwise goes back.
-func (m Model) newSessionKeys() []keymapEntry {
+func (m Model) newSessionKeys(pen cardPen) []keymapEntry {
 	leave := "back"
 	switch {
 	case m.newSession.clears():
@@ -61,10 +63,12 @@ func (m Model) newSessionKeys() []keymapEntry {
 	case len(m.command) > 0:
 		leave = "cancel"
 	}
-	return []keymapEntry{
-		{Key: "⏎", Action: "start"}, {Key: "↑↓", Action: "move"},
-		{Key: "⇥", Action: "edit project"}, {Key: "esc", Action: leave},
+	start, out := keymapEntry{Key: "⏎", Action: "start"}, keymapEntry{Key: "esc", Action: leave}
+	keys := []keymapEntry{start}
+	if hint, ok := m.agentHint(pen, start, out); ok {
+		keys = append(keys, hint)
 	}
+	return append(keys, keymapEntry{Key: "↑↓", Action: "move"}, keymapEntry{Key: "⇥", Action: "edit project"}, out)
 }
 
 // clears is whether Esc clears what is typed. With a session starting it is that the user
@@ -134,6 +138,8 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case keyIsCode(pressed, tea.KeyEnter):
 			return m.startChosen()
+		case startsAgent(pressed):
+			return m.startWithAgent()
 		case keyIsCode(pressed, tea.KeyTab):
 			return m.editChosenStart()
 		}
@@ -188,9 +194,15 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	return m.startIn(f.dir, prefs.Agent{})
+}
+
+// startIn starts a session in dir, running agent, or for the zero one the command the
+// picker was given, or a shell.
+func (m Model) startIn(dir string, agent prefs.Agent) (tea.Model, tea.Cmd) {
 	m.newSession.starts++
 	s := &m.newSession
-	s.start = startAsked{dir: f.dir, gen: m.newSession.starts, staged: m.bootstrapInFlight()}
+	s.start = startAsked{dir: dir, agent: agent, gen: m.newSession.starts, staged: m.bootstrapInFlight()}
 	if s.start.staged {
 		s.note = cardNote{text: startStagedNote}
 		return m, nil
@@ -203,8 +215,13 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 func (m *Model) startAsked() tea.Cmd {
 	s := &m.newSession
 	s.start.staged = false
-	s.note = cardNote{text: fmt.Sprintf(startingNote, oneLine(m.shortDir(s.start.dir)))}
-	return m.mintSession(s.start.dir, s.start.gen)
+	what, command, folder := "a session", m.command, oneLine(m.shortDir(s.start.dir))
+	if agent := s.start.agent; agent != (prefs.Agent{}) {
+		room := m.cardPen(newSessionWidth).room() - ansi.StringWidth(fmt.Sprintf(startingNote, "", folder))
+		what, command = cutCells(agent.Name, max(room, leastStartName), "…"), []string{agent.Run}
+	}
+	s.note = cardNote{text: fmt.Sprintf(startingNote, what, folder)}
+	return m.mintSession(s.start, command)
 }
 
 // startStaged makes the session a pick asked for while the bootstrap ran, nil
@@ -273,7 +290,7 @@ func (m Model) newSessionCard(pen cardPen) card {
 	s, offered := m.newSession, m.offers()
 	c := card{
 		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{pen.promptBox(s.input, newSessionPlaceholder)},
-		most: mostStarts, keys: m.newSessionKeys(),
+		most: mostStarts, keys: m.newSessionKeys(pen),
 	}
 	if len(m.command) > 0 {
 		c.title = append(c.title, inkedText{bold(textPrimary), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})

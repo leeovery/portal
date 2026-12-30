@@ -572,11 +572,13 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	var initialMode prefs.SessionListMode
 	var folds prefs.Folds
 	var previewOpen bool
+	var agents []prefs.Agent
 	if prefsStore != nil {
 		savedTheme, _ = prefsStore.LoadThemeKeys()
 		initialMode, _ = prefsStore.Load()
 		folds, _ = prefsStore.LoadFolds()
 		previewOpen, _ = prefsStore.LoadPreviewOpen()
+		agents = listedAgents(prefsStore)
 	}
 	themeLoader := buildThemeLoader()
 	resolution, themeKeys, err := themeResolution(savedTheme, themeLoader)
@@ -608,6 +610,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		AliasEditor:    aliasStore,
 		Folders:        pickerFolders{},
 		Creator:        newIndexingCreator(cmd.Context(), store, b, "tui"),
+		Agents:         agents,
 		History:        b,
 		PreviewOpen:    previewOpen,
 		DirRunner:      resolver.NewGitRunner(cmd.Context()),
@@ -670,6 +673,20 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	return finishTUI(model, connector, cmd.ErrOrStderr())
+}
+
+// listedAgents reads the agents prefs.json lists as each picker is built, so an edit
+// applies from the next one. What can't be used is left out, with a WARN that quotes
+// none of it.
+func listedAgents(store *prefs.Store) []prefs.Agent {
+	agents, leftOut, err := store.LoadAgents()
+	if err != nil {
+		indexLogger.Warn("agent config", "error", err)
+	}
+	for _, why := range leftOut {
+		indexLogger.Warn("agent config", "detail", why)
+	}
+	return agents
 }
 
 func buildQueryResolver(cmd *cobra.Command) (*resolver.QueryResolver, error) {

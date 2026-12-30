@@ -157,11 +157,11 @@ func (m Model) failureOnScreen() bool {
 // answersFailure reports whether msg is the user's answer to a failure on screen:
 // a tap, or a key, but not one typed into a field, which may be typed on unread.
 func (m Model) answersFailure(msg tea.Msg) bool {
-	switch msg := msg.(type) {
+	switch msg := keyAsPressed(msg).(type) {
 	case tea.MouseClickMsg:
 		return m.failureOnScreen()
 	case tea.KeyPressMsg:
-		typed := m.takesText() && typedInto(msg)
+		typed := m.takesText() && typedInto(msg) && !m.actsWithAgent(msg)
 		return m.failureOnScreen() && !typed
 	}
 	return false

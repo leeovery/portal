@@ -5,6 +5,7 @@ This page covers where Portal keeps its files and what each holds. It also cover
 - [Where Portal keeps its files](#where-portal-keeps-its-files)
 - [The files](#the-files)
 - [Rebinding the attach keys](#rebinding-the-attach-keys)
+- [Agents](#agents)
 - [Theme](#theme)
 - [Logging](#logging)
 - [Privacy](#privacy)
@@ -18,7 +19,7 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 | [`aliases`](#aliases) | Path aliases | `PORTAL_ALIASES_FILE` |
 | [`projects.json`](#projectsjson) | Remembered project directories | `PORTAL_PROJECTS_FILE` |
 | [`hooks.json`](#hooksjson) | Per-session resume hooks | `PORTAL_HOOKS_FILE` |
-| [`prefs.json`](#prefsjson) | UI preferences, the resume mode and the attach keys | `PORTAL_PREFS_FILE` |
+| [`prefs.json`](#prefsjson) | UI preferences, the resume mode, the attach keys and your agents | `PORTAL_PREFS_FILE` |
 | [`terminals.json`](#terminalsjson) | How to open a window in your terminal | `PORTAL_TERMINALS_FILE` |
 | [`themes/`](#themes) | Drop-in theme files | `PORTAL_THEMES_DIR` |
 | [`state/`](#state) | Saved sessions and scrollback, and Portal's log | `PORTAL_STATE_DIR` |
@@ -64,6 +65,7 @@ Your settings, and what the picker remembers between one opening and the next:
 | `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
 | `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
+| `agents` | the agents the new-session card starts; see [Agents](#agents) |
 
 ### `terminals.json`
 
@@ -123,6 +125,22 @@ A key is one or more of `ctrl`, `alt` and `shift`, then a letter, a digit, a pun
 A key Portal refuses or can't read puts its whole action back to the default, any other keys in its list included. So does a key you set for two actions.
 
 A key you set beats another action's default. Set `detach` to `alt+z`, and `alt+z` detaches, while `snooze` has no key until you give it one. The log and `xctl doctor` name what fell back or lost its key, and why. Changes apply from the next attach.
+
+## Agents
+
+Set `agents` in `prefs.json` to [start an agent](picker.md#starting-an-agent) from the new-session card, in the order you want them listed:
+
+```json
+"agents": [
+  { "name": "claude", "run": "claude --name \"$(portal current)\"" },
+  { "name": "codex", "run": "codex" }
+]
+```
+
+- **`name`** is what the card shows.
+- **`run`** is what starts it: any command, as you'd type it in your shell, an alias of your own included. `$(portal current)` in it is the session's name, so the first of these names each conversation after its session.
+
+Each needs both, as text. Portal leaves out an entry that lacks either, and uses the rest. The log and `xctl doctor` say which entry was left out and why, by its place in the list, and quote nothing from it. Changes apply from the next time the picker opens.
 
 ## Theme
 

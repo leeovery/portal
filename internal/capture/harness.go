@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/tui"
 )
@@ -23,6 +24,10 @@ func keyPageDown() tea.KeyPressMsg {
 // Text-bearing message would also reach the rune arms they must not.
 func keyEnter() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyEnter}
+}
+
+func ctrlEnter() tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModCtrl}
 }
 
 func arrowDown() tea.KeyPressMsg { return tea.KeyPressMsg{Code: tea.KeyDown} }
@@ -62,6 +67,8 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	deps.Capture.Still = true
 	var model tea.Model = tui.Build(deps)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	// As a terminal that tells its keys apart answers.
+	model, _ = model.Update(tea.KeyboardEnhancementsMsg{Flags: ansi.KittyDisambiguateEscapeCodes})
 
 	sessions, err := f.Lister.ListSessions()
 	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Err: err, Stop: f.stop})

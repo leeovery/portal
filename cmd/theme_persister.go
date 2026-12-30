@@ -39,13 +39,14 @@ func (p themePersister) CommitThemeSlot(slug string, member theme.Member) error 
 }
 
 // `reason` is appended here rather than at the call sites so the attr order is
-// one decision in one place.
+// one decision in one place. The caller is given the whole error, and the log none
+// of what prefs.json holds.
 func (p themePersister) reportCommit(err error, identity ...any) error {
 	if err == nil {
 		return nil
 	}
 
-	log.OrDiscard(p.logger).Warn(themeCommitFailedEvent, append(identity, "reason", err.Error())...)
+	log.OrDiscard(p.logger).Warn(themeCommitFailedEvent, append(identity, "reason", prefs.Unquoted(err).Error())...)
 	return err
 }
 

@@ -66,6 +66,7 @@ type sitting struct {
 	escaped string
 	landing []func()
 	cards   cardHand
+	picks   agentHand
 	only    *string      // the group shown alone, nil for none
 	asked   string       // the group a prompt asks to delete
 	gone    bool         // whether that has gone since
@@ -98,6 +99,7 @@ func (w *walk) sits(landsOn func(*Model)) {
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
 	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = walkRound[w.IntN(len(walkRound))]
+	WithAgents(walkAgents[:w.IntN(len(walkAgents)+1)])(&w.Model)
 	was := w.frame()
 	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.readProjects()))), w.width(), 14+w.IntN(26)))
@@ -369,6 +371,10 @@ func (w *walk) lands(msg tea.Msg) {
 	if listsRows(prompt) {
 		w.cards.other(before, w.foldersShown(), w.hand.now)
 		w.requireFolder()
+	}
+	if prompt == modalAgents {
+		w.picks.other(before, w.foldersShown(), w.hand.now)
+		w.requireAgent()
 	}
 	if signposted && w.signpost.Where != where {
 		w.cameUp()
@@ -1596,6 +1602,7 @@ var mustCover = []string{
 	"matches browsed", "headings folded", "headings tapped", "bands",
 	"filters cleared", "left the match", "last matches gone", "back to a match renamed",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
+	"agents started", "agents asked of", "agents picked", "agents tapped", "agents left", "arrows over the agents",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
 	"marks turned",

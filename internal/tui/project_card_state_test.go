@@ -111,7 +111,10 @@ var (
 	keyLeft     = tea.KeyPressMsg{Code: tea.KeyLeft}
 	keyRight    = tea.KeyPressMsg{Code: tea.KeyRight}
 	keyEnter    = tea.KeyPressMsg{Code: tea.KeyEnter}
-	keyEsc      = tea.KeyPressMsg{Code: tea.KeyEscape}
+
+	keyCtrlEnter = tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModCtrl}
+	keyCtrlO     = tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
+	keyEsc       = tea.KeyPressMsg{Code: tea.KeyEscape}
 )
 
 func runeKey(s string) tea.KeyPressMsg {

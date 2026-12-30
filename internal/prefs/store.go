@@ -1,6 +1,6 @@
 // Package prefs persists UI preferences to prefs.json. Deliberately a leaf —
-// stdlib plus internal/fileutil and internal/resumemode only — so internal/tui
-// can import it without a cycle.
+// stdlib plus internal/fileutil, internal/printable and internal/resumemode only —
+// so internal/tui can import it without a cycle.
 package prefs
 
 import (
@@ -136,6 +136,8 @@ type prefsFile struct {
 	// survives every other write: its entries, their order and every value as
 	// written. Only its whitespace is re-indented.
 	Keys json.RawMessage `json:"keys,omitempty"`
+	// Agents is kept raw as Keys is.
+	Agents json.RawMessage `json:"agents,omitempty"`
 }
 
 // A strict read of a prefs.json that does not decode wraps one of these
@@ -146,6 +148,28 @@ var (
 	// ErrNotObject is a prefs.json that is JSON, but not an object.
 	ErrNotObject = errors.New("not a JSON object")
 )
+
+// undecodable is a prefs.json that is, as is says, not one Portal can read. Its text
+// ends in the decoder's own, which quotes what it stopped at.
+type undecodable struct {
+	path        string
+	is, decoder error
+}
+
+func (e undecodable) Error() string { return fmt.Sprintf("%v: %v", e.unquoted(), e.decoder) }
+
+func (e undecodable) Unwrap() []error { return []error{e.is, e.decoder} }
+
+func (e undecodable) unquoted() error { return fmt.Errorf("prefs: %s is %w", e.path, e.is) }
+
+// Unquoted is err as the log may have it: of a prefs.json that does not decode, which
+// way, and nothing of what it holds, which may be what an agent runs.
+func Unquoted(err error) error {
+	if bad, ok := errors.AsType[undecodable](err); ok {
+		return bad.unquoted()
+	}
+	return err
+}
 
 // ThemeKeys carries the raw theme slugs from prefs.json verbatim — validation,
 // defaulting and the theme-wins tiebreak belong to the resolver.
@@ -221,15 +245,21 @@ func (s *Store) readFileStrict() (prefsFile, error) {
 		if !errors.As(err, &typeErr) {
 			// Named, not bare: this aborts a commit, and the raw decode error
 			// tells the user nothing about which file to open.
-			return prefsFile{}, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrInvalidJSON, err)
+			return prefsFile{}, undecodable{s.path, ErrInvalidJSON, err}
 		}
 		if typeErr.Field != "" {
 			return f, nil
 		}
-		return prefsFile{}, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrNotObject, err)
+		return prefsFile{}, undecodable{s.path, ErrNotObject, err}
 	}
 
 	return f, nil
+}
+
+// readFileUnquoted is readFileStrict for a read whose error is logged.
+func (s *Store) readFileUnquoted() (prefsFile, error) {
+	f, err := s.readFileStrict()
+	return f, Unquoted(err)
 }
 
 // changing holds each change in this process to its own turn, from its read to its
@@ -279,14 +309,26 @@ func (s *Store) LoadResumeMode() (resumemode.Mode, error) {
 // LoadKeys reads the attach runner's keys object verbatim; nil when prefs.json
 // sets none. Unlike the other loads it reads strictly, so its caller can say
 // why the keys keep their defaults: a prefs.json that does not decode is an
-// error wrapping ErrInvalidJSON or ErrNotObject. It writes nothing, so it is
-// safe on doctor's read-only path.
+// error wrapping ErrInvalidJSON or ErrNotObject, and saying no more. It writes
+// nothing, so it is safe on doctor's read-only path.
 func (s *Store) LoadKeys() (json.RawMessage, error) {
-	f, err := s.readFileStrict()
+	f, err := s.readFileUnquoted()
 	if err != nil {
 		return nil, err
 	}
 	return f.Keys, nil
+}
+
+// LoadAgents reads the agents the new-session card starts, in the order listed, and
+// why each entry left out was. It reads strictly and writes nothing, as LoadKeys
+// does, and its errors are the same.
+func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
+	f, err := s.readFileUnquoted()
+	if err != nil {
+		return nil, nil, err
+	}
+	agents, leftOut = parseAgents(f.Agents)
+	return agents, leftOut, nil
 }
 
 // LoadThemeKeys reads the raw theme slugs verbatim, under the same tolerant

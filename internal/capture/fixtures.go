@@ -88,8 +88,10 @@ type Fixture struct {
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
-	history         string
-	historyFile     string
+	// agents are those prefs.json lists, for the new-session card to start.
+	agents      []prefs.Agent
+	history     string
+	historyFile string
 	// transcripts are what was saved for a session, by its name, which an
 	// asleep session's preview shows, there being no History of it.
 	transcripts map[string]string
@@ -130,6 +132,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
+		Agents:        f.agents,
 		ProjectStore:  store,
 		GroupEditor:   store,
 		StopKeeper:    &fakeStopKeeper{stop: f.stop},
@@ -289,6 +292,14 @@ func fixtureBuilders() []func() *Fixture {
 		newSessionUnreadableFixture,
 		newSessionCommandFixture,
 		newSessionColourlessFixture,
+		newSessionAgentFixture,
+		newSessionAgentPhoneFixture,
+		newSessionAgentColourlessFixture,
+		newSessionAgentsFixture,
+		newSessionAgentsPhoneFixture,
+		agentPickFixture,
+		agentPickPhoneFixture,
+		agentPickNarrowFixture,
 		projectCardFixture,
 		projectCardNameFixture,
 		projectCardRefusedFixture,

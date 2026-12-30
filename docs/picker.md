@@ -57,6 +57,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 |---|---|
 | A session | Opens it, as `Enter` would. In [multi-select](#multi-select-and-new-windows) it picks the row, as `m` would |
 | A folder in the [new-session card](#starting-a-session) | Starts a session there |
+| An agent in the [list of them](#starting-an-agent) | Starts it |
 | A group in the [groups card](#the-groups-card) | Highlights it |
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
@@ -188,11 +189,27 @@ Type to narrow the list. A project's name and aliases are matched as [finding a 
 |---|---|
 | `↑` / `↓` | Move up / down |
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
-| `Enter` | Start a session in the highlighted folder |
+| `Enter` | Start a session in the highlighted folder, with a shell |
+| `Ctrl+Enter`, `Ctrl+O` | [Start an agent](#starting-an-agent) there, once you've listed one |
 | `Tab` | Open the project's card; see [Editing a project](#editing-a-project) |
 | `Esc` | Clear what you have typed, then back to the list. While the card says it is starting a session, that session still starts, and shows in the list, but isn't opened |
 
 `x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` on that card clears what is typed, and the next leaves Portal, with no session started. If one was already starting, it still starts, though it isn't opened, and Portal says its name as it exits.
+
+### Starting an agent
+
+List your agents in [`prefs.json`](configuration.md#agents), and the card starts them too. `Ctrl+Enter` starts your agent in the highlighted folder. If you've listed several, it opens a list of them, the first highlighted:
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move up / down |
+| `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
+| `Enter` | Start the highlighted agent, in the folder that was highlighted on the card |
+| `Esc` | Back to the card, as you left it |
+
+`Ctrl+O` does the same as `Ctrl+Enter`, in any terminal. Some terminals send `Ctrl+Enter` as a plain `Enter`, which starts a shell. In those the card's bottom line names `^o` in place of `^⏎`.
+
+The agent runs in a session of its own, and quitting it leaves you in a shell there. On the card that `x -e` opens, the session runs the command you gave, so neither key does anything.
 
 ## Editing a project
 

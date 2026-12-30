@@ -48,6 +48,8 @@ var sweptFully = map[string]string{
 	"sessions-restarted":         "the list after a restart",
 	"sessions-startup-warnings":  "a page under the start-up warnings",
 	"new-session":                "the new-session card",
+	"new-session-agent":          "that card with an agent to start",
+	"agent-pick":                 "the card that asks which agent",
 	"project-card":               "a project's card",
 	"groups":                     "the groups card",
 	"group-card":                 "a group's card",

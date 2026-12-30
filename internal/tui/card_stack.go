@@ -48,6 +48,14 @@ func cardOf(open modalState) (cardKind, bool) {
 			list:   func(m *Model) *cardList { return &m.newSession.list },
 			tapped: Model.tapInNewSession,
 		}, true
+	case modalAgents:
+		return cardKind{
+			view: Model.viewAgentPick, update: Model.updateAgentPick, settle: (*Model).settleAgentPick,
+			clear:  func(m *Model) { m.agentPick = agentPick{} },
+			note:   func(m *Model) *cardNote { return &m.agentPick.note },
+			list:   func(m *Model) *cardList { return &m.agentPick.list },
+			tapped: Model.startPicked,
+		}, true
 	case modalEditProject:
 		return cardKind{
 			view: Model.viewProjectCard, update: Model.updateProjectCard, loaded: (*Model).refreshProjectCard,

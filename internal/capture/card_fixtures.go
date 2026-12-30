@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -147,6 +148,57 @@ func newSessionCommandFixture() *Fixture {
 func newSessionColourlessFixture() *Fixture {
 	fx := newSessionTypingFixture()
 	fx.name, fx.noColor = "new-session-colourless", true
+	return fx
+}
+
+// The card with one agent listed, named for nothing there is, as every tool here is.
+func newSessionAgentFixture() *Fixture {
+	fx := newSessionFixture()
+	fx.name, fx.agents = "new-session-agent", []prefs.Agent{{Name: "scribe", Run: "scribe"}}
+	return fx
+}
+
+func newSessionAgentPhoneFixture() *Fixture {
+	fx := newSessionAgentFixture()
+	fx.name, fx.frame = "new-session-agent-phone", phoneSize
+	return fx
+}
+
+func newSessionAgentColourlessFixture() *Fixture {
+	fx := newSessionAgentFixture()
+	fx.name, fx.noColor = "new-session-agent-colourless", true
+	return fx
+}
+
+func newSessionAgentsFixture() *Fixture {
+	fx := newSessionAgentFixture()
+	fx.name = "new-session-agents"
+	fx.agents = append(fx.agents, prefs.Agent{Name: "scribe, planning first", Run: "scribe --plan"}, prefs.Agent{Name: "mason", Run: "mason"})
+	return fx
+}
+
+func newSessionAgentsPhoneFixture() *Fixture {
+	fx := newSessionAgentsFixture()
+	fx.name, fx.frame = "new-session-agents-phone", phoneSize
+	return fx
+}
+
+// The list of them, over that card, for its second folder.
+func agentPickFixture() *Fixture {
+	fx := newSessionAgentsFixture()
+	fx.name, fx.captureKeys = "agent-pick", []tea.KeyPressMsg{keyRune('n'), arrowDown(), ctrlEnter()}
+	return fx
+}
+
+func agentPickPhoneFixture() *Fixture {
+	fx := agentPickFixture()
+	fx.name, fx.frame = "agent-pick-phone", phoneSize
+	return fx
+}
+
+func agentPickNarrowFixture() *Fixture {
+	fx := agentPickFixture()
+	fx.name, fx.frame = "agent-pick-narrow", Size{Width: 50, Height: 30}
 	return fx
 }
 

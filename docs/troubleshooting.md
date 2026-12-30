@@ -186,6 +186,16 @@ It reads not evaluable when doctor can't work out where `projects.json` is.
 
 It reads not evaluable when `prefs.json` can't be read. It never fails.
 
+### Agents
+
+**`agents`** reads your [agents](configuration.md#agents) as the picker reads them. It passes, marked `✓`, when every one you listed can be used, and says how many there are. It only informs when:
+
+- you have listed none;
+- an entry can't be used, saying which, by its place in the list, and why;
+- `agents` isn't a list, or `prefs.json` isn't valid JSON or a JSON object, so there are none to start.
+
+It reads not evaluable when `prefs.json` can't be read. It never fails.
+
 ### Lines that inform
 
 These state rather than judge, and none of them fails:
