@@ -382,50 +382,39 @@ func TestSnooze_TwoAtOnceLeaveItAsleep(t *testing.T) {
 	w.assertAsleep(last)
 }
 
-// A kill ends the session, then removes its entry: either may fall anywhere in
-// a snooze.
+// A kill that found the session not running moves its entry with no take lock
+// held, so that may fall anywhere in a snooze.
 func TestSnooze_RacingAKillNeverBringsTheSessionBack(t *testing.T) {
-	forget := func(w *world) {
-		if _, err := sessionindex.UpdateThen(w.dir, "cli", func(idx *sessionindex.Index) error {
-			idx.Remove(work)
-			return nil
-		}, func(o sessionindex.Outcome) error {
-			state.Forget(w.dir, w.hooks, "cli", o.Removed...)
-			return nil
-		}); err != nil {
-			w.t.Fatal(err)
-		}
-	}
+	move := func(w *world) { w.must(snooze.New(w.cfg).KillAsleep(work)) }
 	for i, ends := range steps {
-		for _, forgets := range slices.Concat(steps[i:], []step{onceReadAgain}) {
-			t.Run(fmt.Sprintf("ended %s, forgotten %s", ends, forgets), func(t *testing.T) {
+		for _, moves := range slices.Concat(steps[i:], []step{onceReadAgain}) {
+			t.Run(fmt.Sprintf("ended %s, moved %s", ends, moves), func(t *testing.T) {
 				w := newWorld(t)
-				forgotten := false
+				moved := false
 				w.at(ends, func() {
 					w.fake.Remove(work)
-					if forgets == ends {
-						forgotten = true
-						forget(w)
+					if moves == ends {
+						moved = true
+						move(w)
 					}
 				})
-				if forgets != ends {
-					w.at(forgets, func() { forgotten = true; forget(w) })
+				if moves != ends {
+					w.at(moves, func() { moved = true; move(w) })
 				}
 
 				err := w.snooze()
-				if forgotten && forgets < onceKilled && !errors.Is(err, snooze.ErrKilled) {
+				if moved && moves < onceKilled && !errors.Is(err, snooze.ErrKilled) {
 					t.Errorf("Snooze = %v, want it to say the session was killed", err)
 				}
-				if !forgotten {
-					forget(w)
-				}
-				if left := w.scrollbackFiles(); len(left) != 0 {
-					t.Errorf("a killed session left %v, want its scrollback gone with it", left)
+				if !moved {
+					move(w)
 				}
 
 				w.pollFor(10 * time.Minute)
-				if e, held := w.entry(); held || w.running() || w.resumeCommand() != "" {
-					t.Errorf("entry = %+v (%v), running = %v, resume command = %q; want nothing left of a killed session", e, held, w.running(), w.resumeCommand())
+				k, _ := w.killed()
+				w.assertKilled(w.transcriptOf(k.Entry))
+				if got := w.transcriptOf(k.Entry); got != earlier && got != last {
+					t.Errorf("transcript = %q, want one saved of it", got)
 				}
 			})
 		}
@@ -743,13 +732,14 @@ func TestSnooze_WhereItComesBack(t *testing.T) {
 	}
 }
 
-func TestHold_CoversEverythingASnoozeDoesUnderTheTakeLock(t *testing.T) {
+func TestHold_CoversEverythingASnoozeOrAKillDoesUnderTheTakeLock(t *testing.T) {
 	judgedLeft := hooks.LockBound() + hooks.LockBound() + saverhost.ReadCeiling + hooks.LockBound()
 	workDirFound := hooks.LockBound() + saverhost.ReadCeiling + saverhost.ReadCeiling
-	longest := saverhost.ReadCeiling + snooze.RefuseWait + saverhost.HistoryCeiling + judgedLeft + workDirFound + commitlock.Bound() +
+	marked := commitlock.Bound() + hooks.LockBound() + hooks.LockBound()
+	longest := saverhost.ReadCeiling + snooze.RefuseWait + saverhost.HistoryCeiling + judgedLeft + workDirFound + marked +
 		saverhost.KillCeiling + snooze.AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
 	if got := snooze.Hold(); got < longest {
-		t.Errorf("Hold() = %s, want at least the %s a snooze takes with every call at its ceiling and every lock at its bound", got, longest)
+		t.Errorf("Hold() = %s, want at least the %s a snooze or a kill takes with every call at its ceiling and every lock at its bound", got, longest)
 	}
 }
 
@@ -802,7 +792,7 @@ func TestSnooze_AsksASessionThatIsGoingAgain(t *testing.T) {
 		w := newWorld(t)
 		going(w, asFindingWorkDir, func(name string) {
 			w.fake.TurnAway(name)
-			w.update(func(idx *sessionindex.Index) { idx.Remove(name) })
+			w.must(snooze.New(w.cfg).KillAsleep(name))
 		}, 3)
 
 		if err := w.snooze(); !errors.Is(err, snooze.ErrKilled) {

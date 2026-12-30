@@ -25,8 +25,9 @@ func (h heldActs) do(what string) error {
 	return <-act.end
 }
 
-func (h heldActs) KillSession(name string, _ bool) error { return h.do("kill " + name) }
-func (h heldActs) SetLabel(name, _ string) error         { return h.do("rename " + name) }
+func (h heldActs) KillSession(s Session, _ bool) error { return h.do("kill " + s.Name) }
+func (h heldActs) DeleteKilled(s Session) error        { return h.do("delete " + s.Name) }
+func (h heldActs) SetLabel(name, _ string) error       { return h.do("rename " + name) }
 
 type heldSnoozer struct {
 	*snoozerStub

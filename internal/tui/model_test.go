@@ -522,10 +522,12 @@ type mockSessionKiller struct {
 	err        error
 }
 
-func (m *mockSessionKiller) KillSession(name string, _ bool) error {
-	m.killedName = name
+func (m *mockSessionKiller) KillSession(s tui.Session, _ bool) error {
+	m.killedName = s.Name
 	return m.err
 }
+
+func (m *mockSessionKiller) DeleteKilled(tui.Session) error { return m.err }
 
 type mockProjectStore struct {
 	projects     []project.Project

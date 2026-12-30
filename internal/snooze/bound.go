@@ -24,16 +24,18 @@ const (
 // RefuseWait bounds a Refuse, which looks at what the session runs.
 const RefuseWait = time.Second
 
-// Hold bounds how long a snooze holds its session's take lock, each backend call
-// at its ceiling and each lock's wait at its bound: its read of the session; what
-// Refuse looks at; its capture; the resume command read, judged by another read of
-// it and of the session, and removed; the directory to reopen in, found by the same
-// two reads and one of the processes; the mark's write; the kill; the reads after
-// one that failed, or in their place those of a session with no entry to mark; and
-// the write that settles the mark.
+// Hold bounds how long a snooze or a kill holds its session's take lock, each
+// backend call at its ceiling and each lock's wait at its bound: its read of the
+// session; what Refuse looks at; its capture; the resume command read, judged by
+// another read of it and of the session, and removed; the directory to reopen in,
+// found by the same two reads and one of the processes; the mark's write, with
+// what a kill's drops forgotten under it, two waits on the resume commands; the
+// kill; the reads after one that failed, or in their place those of a session with
+// no entry to mark; and the write that settles the mark, or moves the entry.
 func Hold() time.Duration {
 	left := 3*hooks.LockBound() + saverhost.ReadCeiling
 	workDir := hooks.LockBound() + 2*saverhost.ReadCeiling
-	return saverhost.ReadCeiling + RefuseWait + saverhost.HistoryCeiling + left + workDir + commitlock.Bound() +
+	mark := commitlock.Bound() + 2*hooks.LockBound()
+	return saverhost.ReadCeiling + RefuseWait + saverhost.HistoryCeiling + left + workDir + mark +
 		saverhost.KillCeiling + AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
 }

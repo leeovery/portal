@@ -109,8 +109,9 @@ Started the wrong one? If its line said new or brought back, snooze it. If it sa
 already running, there is nothing to undo: you changed nothing, and snoozing it would end
 what the user has there.
 
-Never run portal kill unless the user asks you to kill that session: it deletes the
-session and all Portal saved of it, for good.
+Never run portal kill unless the user asks you to kill that session. It ends what runs
+there without asking, and neither you nor portal start can bring the session back: only
+the user can, from Killed in x, and only for a week.
 
 
 Names and groups

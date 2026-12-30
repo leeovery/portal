@@ -26,8 +26,9 @@ const (
 )
 
 // Sources are what protect a key from the sweep: every user session List
-// names, answering or not, and every entry sessions.json in StateDir holds. StateDir
-// also holds the restoring flag that stands the judgement down.
+// names, answering or not, and every one sessions.json in StateDir holds, saved
+// or killed. StateDir also holds the restoring flag that stands the judgement
+// down.
 type Sources struct {
 	List     func(context.Context) ([]backend.Session, error)
 	StateDir string
@@ -85,19 +86,30 @@ func listedNames(ctx context.Context, list func(context.Context) ([]backend.Sess
 	return names, StandDown{}
 }
 
-// indexedNames is every name sessions.json holds an entry for: a saved
-// session awaiting its restore keeps its hook. An index this version must not
-// read — corrupt or another version's — or can't read at all protects nothing
-// it can name, so the judgement stands down on it.
+// errKilledUnread declines a judgement over an index holding a killed session it
+// can't read, whose hook would be one it can't name.
+var errKilledUnread = errors.New("a killed session in sessions.json can't be read")
+
+// indexedNames is every name sessions.json holds a session under: a saved one
+// awaiting its restore keeps its hook, and so does a killed one, to be opened
+// again. An index this version must not read — corrupt or another version's —
+// or can't read at all protects nothing it can name, so the judgement stands
+// down on it.
 func indexedNames(dir string) ([]string, StandDown) {
 	idx, err := sessionindex.Read(dir)
+	if err == nil && idx.KilledUnread() {
+		err = errKilledUnread
+	}
 	if err != nil {
 		return nil, decline(ReasonIndexUnusable, "error", err)
 	}
-	entries := idx.Entries()
-	names := make([]string, 0, len(entries))
+	entries, killed := idx.Entries(), idx.Killed()
+	names := make([]string, 0, len(entries)+len(killed))
 	for _, e := range entries {
 		names = append(names, e.Name)
+	}
+	for _, k := range killed {
+		names = append(names, k.Entry.Name)
 	}
 	return names, StandDown{}
 }

@@ -67,7 +67,7 @@ func (m Model) askKill(s Session) (Model, tea.Cmd) {
 }
 
 func killOf(killer SessionKiller, s Session) *sessionAct {
-	return actOf(s, "killing", "killed", dies, func() error { return killer.KillSession(s.Name, s.Asleep) })
+	return actOf(s, "killing", "killed", dies, func() error { return killer.KillSession(s, true) })
 }
 
 func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {

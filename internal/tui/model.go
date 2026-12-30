@@ -36,10 +36,16 @@ type ProjectStore interface {
 	Remove(path, via string) error
 }
 
-// SessionKiller kills the session named name. asleep is that the user was asked about one
-// asleep: one running since is left so, and that is why. Its error is the user's to read.
+// SessionKiller ends sessions, and deletes those already killed.
 type SessionKiller interface {
-	KillSession(name string, asleep bool) error
+	// KillSession returns once s has ended and is kept under Killed, or with why it isn't, the
+	// user's to read. asked is that the user was asked about what it cuts short: unasked, one
+	// that has begun something since is left running, and that is why. s asleep is one the user
+	// saw asleep: running since, it is left so, and that is why.
+	KillSession(s Session, asked bool) error
+	// DeleteKilled removes what is kept of the killed session s, for good. One brought back or
+	// gone since is left, and is no failure.
+	DeleteKilled(s Session) error
 }
 
 type SessionCreator interface {

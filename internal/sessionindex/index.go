@@ -66,7 +66,8 @@ func CheckLabel(label string) error {
 // SetLabel sets the session's label as labelFor gives it, an empty one
 // clearing it back to the default. A session with no entry gets a bare one
 // only when it is given a label; clearing one with no entry changes nothing. A
-// label labelFor refuses changes nothing.
+// label labelFor refuses changes nothing, and nor does one of a killed session,
+// refused with ErrKilled.
 func (idx *Index) SetLabel(name, label string) error {
 	label, err := labelFor(name, label)
 	if err != nil {
@@ -76,6 +77,9 @@ func (idx *Index) SetLabel(name, label string) error {
 	if i < 0 {
 		if label == "" {
 			return nil
+		}
+		if idx.killedAt(name) >= 0 {
+			return ErrKilled
 		}
 		var made bool
 		if i, made = idx.add(Entry{Name: name}); !made {
@@ -168,9 +172,9 @@ func (idx *Index) repay(i int, why string) bool {
 }
 
 // Remove drops the session's entry, reporting whether there was one. No
-// method makes an entry under the name again in the same Update. Its callers
-// are kill and the saver's drop of a session that ended, which a guard holds
-// to.
+// method makes an entry under the name again in the same Update. Its only caller
+// is the saver's drop of a session that ended, which a guard holds to: what a
+// kill ends is kept (Kill).
 func (idx *Index) Remove(name string) bool {
 	i := idx.indexOf(name)
 	if i < 0 {
@@ -186,11 +190,13 @@ func (idx *Index) Remove(name string) bool {
 }
 
 // add appends e, an entry made afresh rather than read, and returns its
-// position, or reports it made none for a name removed in this Update.
+// position, or reports it made none for a name removed in this Update. A session
+// killed under the name goes for good, its name being another's now.
 func (idx *Index) add(e Entry) (int, bool) {
 	if idx.removed[e.Name] {
 		return -1, false
 	}
+	idx.dropKilled(e.Name)
 	idx.markFresh(e.Name)
 	idx.sessions = append(idx.sessions, e)
 	return len(idx.sessions) - 1, true

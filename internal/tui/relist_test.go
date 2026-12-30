@@ -27,8 +27,10 @@ type runningPicker struct {
 
 func (p *runningPicker) ListSessions() ([]Session, error) { return slices.Clone(p.sessions), nil }
 
-func (p *runningPicker) KillSession(name string, _ bool) error {
-	p.sessions = slices.DeleteFunc(p.sessions, func(s Session) bool { return s.Name == name })
+func (p *runningPicker) KillSession(s Session, _ bool) error { return p.DeleteKilled(s) }
+
+func (p *runningPicker) DeleteKilled(s Session) error {
+	p.sessions = slices.DeleteFunc(p.sessions, func(o Session) bool { return o.Name == s.Name })
 	return nil
 }
 

@@ -64,7 +64,7 @@ func thenKeys(first, then []pickerStep) []pickerStep {
 	return append(append([]pickerStep{}, first...), then...)
 }
 
-// assertKilled holds api ended, with nothing saved to bring it back.
+// assertKilled holds api ended, with no entry of it.
 func assertKilled(t *testing.T, fake *backendtest.Fake, dir string) {
 	t.Helper()
 	if _, running := fake.Held("api-x7Kd9a"); running {
@@ -495,7 +495,8 @@ func TestOpen_TellsEachFailureOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, dir, rec := stageSnoozable(t)
-				blog, _ := fake.Held("blog-c3d4")
+				blog := made("blog-c3d4")
+				fake.Add(blog)
 				saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "api work", CreatedAt: joinCreated, PID: 4242}, sessionindex.Entry{Name: "blog-c3d4", Label: tt.blog, CreatedAt: blog.Created, PID: blog.PID})
 				rec.answer(outcome(attachkeys.Detach))
 				fake.Fail(backendtest.OpKill, backend.ErrTimeout)

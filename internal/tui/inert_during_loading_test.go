@@ -16,8 +16,9 @@ type mutationRecorder struct {
 	listSessCalls int
 }
 
-func (r *mutationRecorder) KillSession(string, bool) error { r.killCalls++; return nil }
-func (r *mutationRecorder) SetLabel(_, _ string) error     { r.labelCalls++; return nil }
+func (r *mutationRecorder) KillSession(Session, bool) error { r.killCalls++; return nil }
+func (r *mutationRecorder) DeleteKilled(Session) error      { r.killCalls++; return nil }
+func (r *mutationRecorder) SetLabel(_, _ string) error      { r.labelCalls++; return nil }
 func (r *mutationRecorder) CreateFromDir(string, []string) (string, error) {
 	r.createCalls++
 	return "", nil

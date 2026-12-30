@@ -45,8 +45,8 @@ func TestPortalKillAgainstZmx(t *testing.T) {
 		return string(out), err
 	}
 
-	t.Run("it kills the session and removes its index entry", func(t *testing.T) {
-		if out, err := kill("api-x7Kd9a"); err != nil {
+	t.Run("it kills the session and moves its index entry to the killed", func(t *testing.T) {
+		if out, err := kill("api-x7Kd9a"); err != nil || out != "Killed api-x7Kd9a · work. It's under Killed in x for a week.\n" {
 			t.Fatalf("portal kill: %v\n%s", err, out)
 		}
 
@@ -62,6 +62,9 @@ func TestPortalKillAgainstZmx(t *testing.T) {
 		}
 		if _, ok := idx.Lookup("api-x7Kd9a"); ok {
 			t.Error("the killed session's index entry survived")
+		}
+		if k, ok := idx.LookupKilled("api-x7Kd9a"); !ok || k.Entry.Label != "api-x7Kd9a · work" {
+			t.Errorf("killed = %+v, want it kept there with its label", idx.Killed())
 		}
 		if _, ok := idx.Lookup("web-Qm3pLz"); !ok {
 			t.Error("the other session's index entry went with the kill")

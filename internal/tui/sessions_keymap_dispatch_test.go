@@ -9,7 +9,8 @@ import (
 
 type keymapParityKiller struct{}
 
-func (keymapParityKiller) KillSession(string, bool) error { return nil }
+func (keymapParityKiller) KillSession(Session, bool) error { return nil }
+func (keymapParityKiller) DeleteKilled(Session) error      { return nil }
 
 type keymapParityLabeller struct{}
 

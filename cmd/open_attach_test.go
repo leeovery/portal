@@ -309,69 +309,6 @@ func TestAttach_PickerLoop(t *testing.T) {
 	})
 }
 
-// y at the kill key's prompt kills as the picker's k does, but for a session
-// already gone, which counts as killed.
-func TestAskedKiller_KillsAsTheKillKeyMeansIt(t *testing.T) {
-	asked := func(fake *backendtest.Fake) pickerKiller {
-		return askedKiller(context.Background(), fake)
-	}
-
-	t.Run("the session goes, its index entry with it", func(t *testing.T) {
-		fake := backendtest.New()
-		fake.Add(backend.Session{Name: "api-x7Kd9a"})
-		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
-
-		if err := asked(fake).KillSession("api-x7Kd9a", false); err != nil {
-			t.Fatalf("KillSession: %v", err)
-		}
-		if alive, _ := fake.Exists(context.Background(), "api-x7Kd9a"); alive {
-			t.Error("the session outlived the kill")
-		}
-		assertIndexLacks(t, stateDir, "api-x7Kd9a")
-	})
-
-	t.Run("a refusal is worded as portal kill words it", func(t *testing.T) {
-		fake := backendtest.New()
-		fake.Add(backend.Session{Name: "api-x7Kd9a"})
-		isolateStateDir(t)
-		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
-
-		err := asked(fake).KillSession("api-x7Kd9a", false)
-		if want := "session api-x7Kd9a is not answering; the kill may still land"; err == nil || err.Error() != want {
-			t.Errorf("KillSession = %v, want %q", err, want)
-		}
-	})
-
-	t.Run("a session already gone counts as killed: its entry goes, and nothing flashes", func(t *testing.T) {
-		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"api-x7Kd9a","label":"work"}]}`)
-
-		if err := asked(backendtest.New()).KillSession("api-x7Kd9a", false); err != nil {
-			t.Errorf("KillSession = %v, want nil: the key's intent is met", err)
-		}
-		assertIndexLacks(t, stateDir, "api-x7Kd9a")
-	})
-
-	t.Run("a gone session whose entry can't be removed says so", func(t *testing.T) {
-		blockStateDir(t)
-
-		err := asked(backendtest.New()).KillSession("api-x7Kd9a", false)
-		if want := "killed api-x7Kd9a, but could not remove it from the session index"; err == nil || !strings.HasPrefix(err.Error(), want) {
-			t.Errorf("KillSession = %v, want %q", err, want)
-		}
-	})
-
-	t.Run("a name held under another spelling is still refused", func(t *testing.T) {
-		fake := backendtest.New()
-		isolateStateDir(t)
-		fake.Fail(backendtest.OpKill, &backend.HeldAsError{Held: "API-x7Kd9a"})
-
-		err := asked(fake).KillSession("api-x7Kd9a", false)
-		if want := "No session found: api-x7Kd9a; did you mean API-x7Kd9a?"; err == nil || err.Error() != want {
-			t.Errorf("KillSession = %v, want %q", err, want)
-		}
-	})
-}
-
 func assertIndexLacks(t *testing.T, stateDir, name string) {
 	t.Helper()
 	idx, err := sessionindex.Read(stateDir)
@@ -474,7 +411,8 @@ func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
 	// blog-c3d4 lists second, so a cursor on it was put there.
 	stage := func(t *testing.T) (*backendtest.Fake, *attachRecorder, string) {
 		t.Helper()
-		fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4")
+		fake, rec := stageAttach(t, "api-x7Kd9a")
+		fake.Add(made("blog-c3d4"))
 		stateDir := seedSessionsJSON(t, `{"version":2,"sessions":[{"name":"blog-c3d4"}]}`)
 		rec.answer(outcome(attachkeys.Kill))
 		return fake, rec, stateDir
@@ -504,10 +442,9 @@ func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
 		if alive, _ := fake.Exists(context.Background(), "blog-c3d4"); alive {
 			t.Error("the session outlived y")
 		}
-		assertIndexLacks(t, stateDir, "blog-c3d4")
-		afterY := pickers.shown[0][0]
-		if strings.Contains(afterY, prompt) || strings.Contains(afterY, "blog-c3d4") || !strings.Contains(afterY, "api-x7Kd9a") {
-			t.Errorf("after y the picker shows, want its rows without the killed session:\n%s", afterY)
+		assertKeptKilled(t, stateDir, "blog-c3d4")
+		if afterY := pickers.shown[0][0]; strings.Contains(afterY, prompt) || !strings.Contains(afterY, "api-x7Kd9a") {
+			t.Errorf("after y the picker shows, want its rows and no prompt:\n%s", afterY)
 		}
 		if want := []string{"blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
 			t.Errorf("attached %q, want only the first", ranSessions(rec))
@@ -596,7 +533,7 @@ func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
 			if len(pickers.opened) > 1 {
 				return
 			}
-			if err := killSession(context.Background(), fake, "blog-c3d4", "cli"); err != nil {
+			if err := killSession(context.Background(), fake, tui.Session{Name: "blog-c3d4"}, "cli", nil); err != nil {
 				t.Fatal(err)
 			}
 		}

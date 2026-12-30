@@ -31,6 +31,10 @@ type fakeSaver struct {
 	polls, flushes          int
 	pollResult, flushResult saver.Result
 	pollErr, flushErr       error
+	// looks counts those for killed sessions past their time, each failing with
+	// lookErr.
+	looks   int
+	lookErr error
 	// onPoll and onFlush, when set, answer each poll or flush in place of the
 	// script.
 	onPoll, onFlush func(ctx context.Context) (saver.Result, error)
@@ -56,6 +60,13 @@ func (f *fakeSaver) Flush(ctx context.Context) (saver.Result, error) {
 		return onFlush(ctx)
 	}
 	return f.flushResult, f.flushErr
+}
+
+func (f *fakeSaver) DeletePast() (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.looks++
+	return 0, f.lookErr
 }
 
 func (f *fakeSaver) counts() (polls, flushes int) {
@@ -743,6 +754,53 @@ func TestMaybeCleanProjects(t *testing.T) {
 		deps.tick(t.Context(), epoch.Add(projectCleanupInterval+time.Second))
 		if got := projectPaths(t, store); len(got) != 0 {
 			t.Errorf("projects = %v after an idle tick, want the gone one pruned", got)
+		}
+	})
+}
+
+func TestMaybeDeleteKilled(t *testing.T) {
+	stage := func(t *testing.T) (*daemonDeps, *fakeSaver) {
+		s := &fakeSaver{}
+		deps, _ := newTestDaemon(t, s)
+		deps.lastKilledLook = epoch
+		return deps, s
+	}
+
+	t.Run("it looks an hour after the last look, and not before", func(t *testing.T) {
+		deps, s := stage(t)
+		for at, want := range map[time.Duration]int{killedLookInterval - time.Second: 0, killedLookInterval: 1} {
+			s.looks, deps.lastKilledLook = 0, epoch
+			deps.maybeDeleteKilled(epoch.Add(at))
+			if s.looks != want {
+				t.Errorf("%s on, looked %d times, want %d", at, s.looks, want)
+			}
+		}
+	})
+
+	t.Run("a look that fails is a WARN, and waits an hour like any other", func(t *testing.T) {
+		deps, s := stage(t)
+		s.lookErr = errors.New("disk full")
+		sink := logtest.Install(t)
+		at := epoch.Add(killedLookInterval)
+
+		deps.maybeDeleteKilled(at)
+		deps.maybeDeleteKilled(at.Add(time.Second))
+
+		sink.Records().Matching("daemon", "killed sessions not cleaned up").AtExactLevel(slog.LevelWarn).Only(t, "the failed look's WARN")
+		if s.looks != 1 {
+			t.Errorf("looked %d times, want once", s.looks)
+		}
+	})
+
+	t.Run("it runs on an idle tick, never on one that polls", func(t *testing.T) {
+		deps, s := stage(t)
+		deps.tick(t.Context(), epoch.Add(killedLookInterval))
+		if s.looks != 0 {
+			t.Error("it looked on a tick that polled")
+		}
+		deps.tick(t.Context(), epoch.Add(killedLookInterval+time.Second))
+		if s.looks != 1 {
+			t.Errorf("looked %d times on an idle tick, want once", s.looks)
 		}
 	})
 }

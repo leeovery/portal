@@ -73,14 +73,11 @@ func runSnooze(cmd *cobra.Command, named []string, force bool) error {
 	}
 	sessions := shown.all(cmd.Context(), b, live)
 	found, failed := sessionsNamed(sessions, named)
+	// Its end hangs this up, so it goes last.
 	if i := slices.IndexFunc(found, func(s tui.Session) bool { return s.Name == b.Current() }); i >= 0 {
-		// Its end hangs this up, so it goes last, and the SIGHUP is caught: the
-		// snooze is yet to settle.
 		own := found[i]
 		found = append(slices.Delete(found, i, i+1), own)
-		hangUp := make(chan os.Signal, 1)
-		signal.Notify(hangUp, syscall.SIGHUP)
-		defer signal.Stop(hangUp)
+		defer catchHangUp()()
 	}
 	for _, s := range found {
 		did, err := snoozeNamed(cmd.Context(), b, s, force)
@@ -93,6 +90,15 @@ func runSnooze(cmd *cobra.Command, named []string, force bool) error {
 		}
 	}
 	return errors.Join(failed...)
+}
+
+// catchHangUp catches SIGHUP until release is called, for a command that ends the
+// session it runs in: that end hangs the command up, with the snooze or the kill
+// yet to settle.
+func catchHangUp() (release func()) {
+	hangUp := make(chan os.Signal, 1)
+	signal.Notify(hangUp, syscall.SIGHUP)
+	return func() { signal.Stop(hangUp) }
 }
 
 // sessionsNamed is the session of each of named, once each, in turn, and why for

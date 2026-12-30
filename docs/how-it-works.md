@@ -100,19 +100,19 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 | You detach from it | It runs on |
 | You log out, shut down or restart | It is asleep, unless its hook is [eager](resume.md#lazy-or-eager) |
 | You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it or [start](commands.md#xctl-start) it |
-| You kill it in Portal, running or asleep | It goes at once, for good, with its scrollback and resume hook |
-| Its shell exits, or you `zmx kill` it | It goes the same way, about two minutes later |
+| You kill it in Portal, running or asleep | It ends at once, and is under Killed in `x` for a week, [for you to open again](commands.md#xctl-kill) |
+| Its shell exits, or you `zmx kill` it | It goes for good about two minutes later, with its scrollback and resume hook |
 
 There is nothing to run before you shut down.
 
-A snooze cut short at any point loses nothing. Portal saves the scrollback and the working directory one last time, and records the session as asleep, before it ends it.
+A snooze cut short at any point loses nothing. Portal saves the scrollback and the working directory one last time, and records the session as asleep, before it ends it. A kill does the same, so one cut short leaves the session running or asleep.
 
 Portal waits the two minutes because a shutdown can take a while to end every session, and none of those is one you ended. Six exceptions err towards keeping it:
 
 - **Ended just before a shutdown.** A session that ends within about two minutes of a shutdown, a restart or a logout is asleep after it.
-- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. They are [asleep](sessions.md#sleeping-sessions) until you open them, and killing one ends it for good.
+- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. They are [asleep](sessions.md#sleeping-sessions) until you open them. Kill any you meant to end.
 - **No save daemon running.** A session that ends then is asleep from the next command on.
-- **Ended as a snooze goes wrong.** Portal may not be able to tell whether a session it was snoozing ended, as when the session stops answering. If it ends within about a minute, it is asleep, whatever ended it. After that it is an ordinary session again.
+- **Ended as a snooze or a kill goes wrong.** Portal may not be able to tell whether a session it was snoozing or killing ended, as when the session stops answering. If it ends within about a minute, it is asleep, whatever ended it. After that it is an ordinary session again.
 - **Closed as it comes back.** A session closed before Portal has put its scrollback back is asleep again.
 - **Scrollback that can't be replayed.** If Portal couldn't replay a session's saved scrollback as it came back, it says where the file is kept. The session is asleep again once it ends, for as long as that file can't be replayed.
 

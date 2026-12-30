@@ -57,8 +57,9 @@ func (a *slowActs) do(what string) error {
 	return a.err
 }
 
-func (a *slowActs) KillSession(name string, _ bool) error { return a.do("kill " + name) }
-func (a *slowActs) SetLabel(name, label string) error     { return a.do("label " + name + " " + label) }
+func (a *slowActs) KillSession(s Session, _ bool) error { return a.do("kill " + s.Name) }
+func (a *slowActs) DeleteKilled(s Session) error        { return a.do("delete " + s.Name) }
+func (a *slowActs) SetLabel(name, label string) error   { return a.do("label " + name + " " + label) }
 
 // slowSnoozer is slowActs' snoozes, of sessions never at work.
 type slowSnoozer struct {

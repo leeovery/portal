@@ -10,14 +10,15 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
+	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
-// stillAsleepError is a session that couldn't be brought back, worded for the
-// user. It wraps why, which is no fault of a session that runs.
+// stillAsleepError is a session, asleep or killed, that couldn't be brought back,
+// worded for the user. It wraps why, which is no fault of a session that runs.
 type stillAsleepError struct{ error }
 
 func (e stillAsleepError) Unwrap() error { return e.error }
@@ -34,7 +35,22 @@ func notBroughtBack(label string, err error) error {
 	return stillAsleepError{fmt.Errorf("Couldn't bring back %s: %w. It's still asleep.", label, err)} //nolint:staticcheck // user-facing message per spec
 }
 
-var bringBackFunc = bringBack
+// killedNotBroughtBack is notBroughtBack of the killed session s, which is killed
+// still, or asleep where it couldn't be made again once it was back with the rest.
+func killedNotBroughtBack(s tui.Session, err error) error {
+	now := "It's asleep now."
+	if shown, unread := readShownIndex(); unread != nil {
+		now = "Portal couldn't tell what became of it."
+	} else if _, killed := shown.idx.LookupKilled(s.Name); killed {
+		now = "It's still under Killed."
+	}
+	return stillAsleepError{fmt.Errorf("Couldn't bring back %s: %w. %s", s.DisplayName(), err, now)} //nolint:staticcheck // user-facing message
+}
+
+var (
+	bringBackFunc       = bringBack
+	bringBackKilledFunc = bringBackKilled
+)
 
 // openOr opens result as openResolved does, but for a kept session, which is
 // brought back first, or, judged again under bootstrap.lock and kept no
@@ -103,11 +119,18 @@ func noticingWaits(cmd *cobra.Command) context.Context {
 	return bootstrap.WithProgressEmitter(cmd.Context(), waitNotice(cmd.ErrOrStderr()))
 }
 
-// bringBackShown brings back the asleep session s as a surface lists it. One
-// found running already is no failure, and one kept no longer is gone.
+// bringBackShown brings back the asleep session s as a surface lists it, or the
+// killed one. One found running already is no failure, and one kept no longer is
+// gone.
 func bringBackShown(ctx context.Context, s tui.Session) error {
-	brought, err := bringBackFunc(ctx, s.Name)
+	killed, bring := !s.Killed.IsZero(), bringBackFunc
+	if killed {
+		bring = bringBackKilledFunc
+	}
+	brought, err := bring(ctx, s.Name)
 	switch {
+	case err != nil && killed:
+		return killedNotBroughtBack(s, err)
 	case err != nil:
 		return notBroughtBack(s.DisplayName(), err)
 	case brought == restore.NoLongerKept:
@@ -117,7 +140,8 @@ func bringBackShown(ctx context.Context, s tui.Session) error {
 	return nil
 }
 
-// pickerRestorer brings an asleep session back as the picker opens it.
+// pickerRestorer brings an asleep session back as the picker opens it, or a killed
+// one: the one way any of those comes back.
 type pickerRestorer struct{ ctx context.Context }
 
 func (r pickerRestorer) BringBack(s tui.Session) error { return bringBackShown(r.ctx, s) }
@@ -150,10 +174,20 @@ func bringBack(ctx context.Context, name string) (restore.Brought, error) {
 }
 
 // bringBackFor is bringBack for a session somebody is opening, or, unopened,
-// for one nobody is. The session's folder is looked at before the lock is taken,
-// and once more when that look found nothing of it, its entry unread then or
-// naming another folder since.
+// for one nobody is.
 func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brought, error) {
+	return bringBackBy(ctx, name, unopened, (*restore.Restorer).BringBack)
+}
+
+// bringBackKilled is bringBack for a killed session, opened from among those.
+func bringBackKilled(ctx context.Context, name string) (restore.Brought, error) {
+	return bringBackBy(ctx, name, false, (*restore.Restorer).BringBackKilled)
+}
+
+// bringBackBy brings the session name back by by, under bootstrap.lock. Its folder
+// is looked at before the lock is taken, and once more when that look found nothing
+// of it, its entry unread then or naming another folder since.
+func bringBackBy(ctx context.Context, name string, unopened bool, by func(*restore.Restorer, context.Context, string) (restore.Brought, error)) (restore.Brought, error) {
 	dir, err := state.Dir()
 	if err != nil {
 		return 0, err
@@ -162,6 +196,7 @@ func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brou
 	if err != nil {
 		return 0, err
 	}
+	awaitEnded(ctx, dir, name)
 	bring := func() (restore.Brought, error) {
 		restorer.LookFor(ctx, name)
 		release, err := holdBootstrapLock(ctx, dir)
@@ -169,13 +204,29 @@ func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brou
 			return 0, err
 		}
 		defer release()
-		return restorer.BringBack(ctx, name)
+		return by(restorer, ctx, name)
 	}
 	brought, err := bring()
 	if errors.Is(err, restore.ErrUnlooked) {
 		return bring()
 	}
 	return brought, err
+}
+
+// awaitEnded waits for a snooze or a kill of the session name to settle, where one
+// is under way: a session being killed is marked asleep until it is known to have
+// ended, and brought back in that moment it would be the killed session, back. One
+// that has died holds no lock, and what can't be waited for is judged as it stands.
+func awaitEnded(ctx context.Context, dir, name string) {
+	if !state.Snoozing.Raised(dir, name) {
+		return
+	}
+	release, err := runnerreg.New(dir).LockTake(ctx, name, takeLockWait())
+	if err != nil {
+		attachLogger.Warn("ending not awaited", "session", name, "detail", "lock", "error", err)
+		return
+	}
+	release()
 }
 
 // keptRestorer is the restorer over the state directory dir that brings back

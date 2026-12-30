@@ -12,10 +12,12 @@ type killerStub struct {
 	err        error
 }
 
-func (k *killerStub) KillSession(name string, _ bool) error {
-	k.killedName = name
+func (k *killerStub) KillSession(s Session, _ bool) error {
+	k.killedName = s.Name
 	return k.err
 }
+
+func (k *killerStub) DeleteKilled(Session) error { return k.err }
 
 func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 	first := []Session{

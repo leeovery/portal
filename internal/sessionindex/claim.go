@@ -171,8 +171,10 @@ func (idx *Index) LookupLive(name string, created time.Time, pid int, rule Rule)
 //   - A name rule refuses is refused, wrapping ErrNameRefused, and a claim
 //     knowing no creation, which can judge none, with ErrNoCreation. Neither
 //     changes anything.
-//   - A session with no entry gets one, unless this Update removed its entry:
-//     then the claim changes nothing.
+//   - The creation of a killed session is refused, wrapping ErrKilled: it has
+//     ended, whatever the claimer last saw of it.
+//   - A session with no entry gets one, dropping any killed under its name, unless
+//     this Update removed its entry: then the claim changes nothing.
 //   - An entry of the same creation keeps everything, taking the dir and pid
 //     it records none of.
 //   - An entry rule says the live session takes over gets its creation, and
@@ -193,6 +195,8 @@ func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule)
 	}
 	i := idx.indexOf(name)
 	switch {
+	case i < 0 && idx.killedIs(name, created, pid):
+		return false, fmt.Errorf("session %s: %w", name, ErrKilled)
 	case i < 0:
 		if _, made := idx.add(Entry{Name: name, Dir: dir, CreatedAt: created, PID: pid}); !made {
 			return false, nil

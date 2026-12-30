@@ -184,7 +184,7 @@ After a restart, the first command that needs your sessions starts the save daem
 | [`xctl list`](docs/commands.md#xctl-list) | Lists your sessions, running and asleep |
 | [`xctl start`](docs/commands.md#xctl-start) | Gets sessions running in the background, leaving your terminal where it is |
 | [`xctl snooze`](docs/commands.md#xctl-snooze) | Puts sessions to sleep, to come back when they're opened |
-| [`xctl kill`](docs/commands.md#xctl-kill) | Kills a session for good |
+| [`xctl kill`](docs/commands.md#xctl-kill) | Kills a session, keeping it for a week |
 | [`xctl rename`](docs/commands.md#xctl-rename) | Sets the current session's label |
 | [`xctl current`](docs/commands.md#xctl-current) | Prints the current session's label |
 | [`xctl alias`](docs/commands.md#xctl-alias) | Sets, removes and lists path aliases |

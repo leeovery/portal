@@ -287,8 +287,9 @@ func (c *contendedActs) do(name string) error {
 	return c.fails[name]
 }
 
-func (c *contendedActs) KillSession(name string, _ bool) error { return c.do(name) }
-func (c *contendedActs) Snooze(s Session, _ bool) error        { return c.do(s.Name) }
+func (c *contendedActs) KillSession(s Session, _ bool) error { return c.do(s.Name) }
+func (c *contendedActs) DeleteKilled(s Session) error        { return c.do(s.Name) }
+func (c *contendedActs) Snooze(s Session, _ bool) error      { return c.do(s.Name) }
 func (c *contendedActs) Work(sessions ...Session) []agents.Work {
 	return make([]agents.Work, len(sessions))
 }
@@ -894,8 +895,11 @@ type toldKiller struct {
 	of []string
 }
 
-func (k *toldKiller) KillSession(name string, asleep bool) error {
-	if asleep {
+func (k *toldKiller) DeleteKilled(Session) error { return nil }
+
+func (k *toldKiller) KillSession(s Session, _ bool) error {
+	name := s.Name
+	if s.Asleep {
 		name += " asleep"
 	}
 	k.mu.Lock()

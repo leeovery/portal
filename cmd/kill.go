@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,114 +9,179 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
 var killCmd = &cobra.Command{
-	Use:   "kill [name]",
-	Short: "Kill a session",
-	Args:  cobra.ExactArgs(1),
+	Use:   "kill <session>",
+	Short: "Kill a session, keeping it for a week in case it's wanted again",
+	Long: `Kill a session, keeping it for a week in case it's wanted again.
+
+It takes the session's exact name, running or asleep. What Portal saved of it, its
+label, scrollback, folder and resume command, is kept for a week under Killed in x,
+where its user can open it again. Nothing else brings it back: to every other
+command it is no session.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		b, err := sessionBackend()
 		if err != nil {
 			return err
 		}
-		err = killSession(noticingWaits(cmd), b, args[0], "cli")
-		if _, ok := errors.AsType[discardedError](err); ok {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), discardedCopy+"\n", args[0])
-			return nil
+		name := args[0]
+		if name == b.Current() {
+			defer catchHangUp()()
 		}
+		if err := killSession(noticingWaits(cmd), b, tui.Session{Name: name}, "cli", nil); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Killed %s. It's under Killed in x for a week.\n", killedCalled(name))
 		return err
 	},
 }
 
-// discardedCopy is portal kill's one line for a saved session that wasn't
-// running, which it discards as it would kill a live one: the session named.
-const discardedCopy = "Discarded %s, which wasn't running: Portal won't bring it back."
-
-// discardedError is killSession's answer for a session not running whose
-// saved entry it removed: a kill, which portal kill words as a session
-// discarded.
-type discardedError struct{ gone error }
-
-func (e discardedError) Error() string { return e.gone.Error() }
-
-func (e discardedError) Unwrap() error { return e.gone }
-
-// killSession kills the session and forgets it: its index entry, and what
-// Portal keeps beside it. A session not running whose entry it removes is
-// discarded, a discardedError; with no entry either, the session is not
-// found. One held under another spelling, or that may still be running, keeps
-// everything. A session not running is judged again under bootstrap.lock,
-// held through its discard, so the discard never races x <name> bringing it
-// back: live by then, it is killed as a live session is. ctx's progress
-// emitter hears of a long wait for the lock. via is the surface asking, as
-// the index write records it. Portal's own sessions are no session found, as
-// every listing hides them: killing the saver would mark every saved session
-// not running owed a restore.
-func killSession(ctx context.Context, b backend.Backend, name, via string) error {
-	return killCalled(ctx, b, tui.Session{Name: name}, via)
+// killedCalled is the killed session name, called by the text its row shows.
+func killedCalled(name string) string {
+	shown, _ := readShownIndex()
+	k, _ := shown.idx.LookupKilled(name)
+	return cmp.Or(k.Entry.ShownLabel(), name)
 }
 
-// killCalled is killSession of s, called in every message by the text its row shows. One
-// it is told is asleep is left if it has woken: the yes was to deleting what was saved of
-// it, and under that lock none is being brought back.
-func killCalled(ctx context.Context, b backend.Backend, s tui.Session, via string) error {
-	name, called := s.Name, s.DisplayName()
-	if backend.IsPortalOwned(name) {
-		gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
-		return gone
+// killSession kills the session s of b, for the surface via, and has it kept
+// with the killed, unless refuse, when given, says why one that runs is to be
+// left running. s asleep is one its user saw asleep: running since, it is left
+// so. Told by its name alone, a session is whichever it is. One not running is
+// judged again under bootstrap.lock, held until it is kept, so nothing brings it
+// back meanwhile; ctx's progress emitter hears of a long wait for that. An error
+// is worded for the user. Portal's own sessions are no session found, as every
+// listing hides them: killing the saver would mark every saved session not
+// running owed a restore.
+func killSession(ctx context.Context, b backend.Backend, s tui.Session, via string, refuse func(live backend.Session) error) error {
+	if backend.IsPortalOwned(s.Name) {
+		return notKilled(s, backend.ErrNoSuchSession)
 	}
-	var killed error
-	if !s.Asleep {
-		killed = b.Kill(ctx, name)
+	dir, err := state.EnsureDir()
+	if err != nil {
+		return leftAsItIs(s, err)
 	}
-	if s.Asleep || notRunning(killed) {
-		release, err := holdStateBootstrapLock(ctx)
-		if err != nil {
-			return err
-		}
-		defer release()
-		if s.Asleep {
-			if err := stillAsleep(ctx, b, s); err != nil {
-				return err
-			}
-		}
-		killed = b.Kill(ctx, name)
+	cfg, err := snoozeConfig(b, dir, via)
+	if err != nil {
+		return leftAsItIs(s, err)
 	}
-	if killed != nil && !notRunning(killed) {
-		return killError(called, killed)
-	}
-	removed, err := forgetSession(name, via)
-	switch {
-	case killed == nil && err != nil:
-		return fmt.Errorf("killed %s, but could not remove it from the session index: %w", called, err)
-	case killed == nil:
-		return nil
-	case err != nil:
-		return fmt.Errorf("%w, and its session index entry could not be removed: %w", killError(called, killed), err)
-	case !removed:
-		return killError(called, killed)
-	}
-	return discardedError{gone: killError(called, killed)}
-}
-
-// stillAsleep fails with why s, asked about as one asleep, is to be left: it runs now, or
-// nothing can tell.
-func stillAsleep(ctx context.Context, b backend.Backend, s tui.Session) error {
-	_, err := b.Session(ctx, s.Name)
-	if notRunning(err) {
-		return nil
-	}
+	cfg.Refuse = refuse
+	k := &killing{b: b, dir: dir, s: s, by: snooze.New(cfg)}
+	err = k.run(ctx)
 	if err == nil {
-		return fmt.Errorf("didn't kill %s: it has woken up", s.DisplayName())
+		return nil
 	}
-	if fault, ok := sessionFault(s.DisplayName(), err, "it was left as it is"); ok {
+	if left, ok := errors.AsType[leftRunningError](err); ok {
+		return left
+	}
+	if !errors.Is(err, backend.ErrNoSuchSession) && !errors.Is(err, snooze.ErrKilled) {
+		indexLogger.Warn("kill failed", "op", "kill", "session", s.Name, "error", err, "via", via)
+	}
+	return notKilled(k.s, err)
+}
+
+// killing is one kill of a session of b.
+type killing struct {
+	b   backend.Backend
+	dir string
+	// s is the session as its user saw it, and asleep once it is found not to run.
+	s  tui.Session
+	by snooze.Snoozer
+}
+
+// errWoken is a session taken for asleep that runs.
+var errWoken = errors.New("it has woken up")
+
+func (k *killing) run(ctx context.Context) error {
+	if k.s.Asleep {
+		return k.asleep(ctx)
+	}
+	err := k.by.Kill(ctx, k.s.Name)
+	if namesNone(err) {
+		return backend.ErrNoSuchSession
+	}
+	if !notRunning(err) {
+		return err
+	}
+	k.s.Asleep = true
+	if err = k.asleep(ctx); !errors.Is(err, errWoken) {
+		return err
+	}
+	// Brought back as the lock was waited for, it is killed as any running one is.
+	k.s.Asleep = false
+	return k.by.Kill(ctx, k.s.Name)
+}
+
+// namesNone reports whether err refused a name as one no session can have. One
+// refused as a name no restore could make is a session's that runs.
+func namesNone(err error) bool {
+	return errors.Is(err, state.ErrUnsafeName) || errors.Is(err, backend.ErrInvalidName) && !errors.Is(err, sessionindex.ErrNameRefused)
+}
+
+// asleep has the session kept with the killed, unless it runs.
+func (k *killing) asleep(ctx context.Context) error {
+	release, err := holdBootstrapLock(ctx, k.dir)
+	if err != nil {
+		return err
+	}
+	defer release()
+	switch _, err := k.b.Session(ctx, k.s.Name); {
+	case err == nil:
+		return errWoken
+	case !notRunning(err):
+		return err
+	}
+	return k.by.KillAsleep(k.s.Name)
+}
+
+// alreadyKilledError is a session killed already, which is no session found to
+// all but whoever just asked for that.
+type alreadyKilledError struct{ error }
+
+// notKilled words err, which kept the session s from being kept with the killed,
+// for the user: whether it runs still, sleeps or has ended with nothing kept.
+func notKilled(s tui.Session, err error) error {
+	called, unanswered := s.DisplayName(), "the kill may still land"
+	if s.Asleep {
+		unanswered = "it was left as it is"
+	}
+	if fault, ok := sessionFault(called, err, unanswered); ok {
 		return fault
 	}
-	return fmt.Errorf("didn't kill %s: %w", s.DisplayName(), err)
+	switch {
+	case errors.Is(err, snooze.ErrKilled):
+		gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
+		return alreadyKilledError{gone}
+	case errors.Is(err, errWoken):
+		return fmt.Errorf("didn't kill %s: %w", called, errWoken)
+	case errors.Is(err, snooze.ErrReopened):
+		return fmt.Errorf("%s was opened again as it was killed, and is running.", called) //nolint:staticcheck // user-facing message
+	case errors.Is(err, snooze.ErrNothingSaved):
+		return fmt.Errorf("Killed %s, but %w, so it can't be opened again.", called, snooze.ErrNothingSaved) //nolint:staticcheck // user-facing message
+	case errors.Is(err, snooze.ErrUnkept):
+		return fmt.Errorf("%s isn't running, but %w. It's asleep.", called, err) //nolint:staticcheck // user-facing message
+	case errors.Is(err, snooze.ErrUnconfirmed):
+		return fmt.Errorf("%s hasn't ended yet, and may still. It'll be asleep if it does.", called) //nolint:staticcheck // user-facing message
+	case errors.Is(err, errBeingEnded):
+		return fmt.Errorf("%s is being snoozed or killed already.", called) //nolint:staticcheck // user-facing message
+	case s.Asleep:
+		return leftAsItIs(s, err)
+	case errors.Is(err, snooze.ErrUntold):
+		return fmt.Errorf("Couldn't kill %s: %w. Portal couldn't tell whether it's still running.", called, whyNotEnded(err)) //nolint:staticcheck // user-facing message
+	default:
+		return fmt.Errorf("Couldn't kill %s: %w. It's still running.", called, whyNotEnded(err)) //nolint:staticcheck // user-facing message
+	}
+}
+
+// leftAsItIs words err, which kept s from being killed before anything was done
+// to it, running or not.
+func leftAsItIs(s tui.Session, err error) error {
+	return fmt.Errorf("Couldn't kill %s: %w. It was left as it is.", s.DisplayName(), err) //nolint:staticcheck // user-facing message
 }
 
 // notRunning reports whether err is the backend's refusal of a name no session
@@ -124,52 +190,11 @@ func notRunning(err error) bool {
 	return errors.Is(err, backend.ErrNoSuchSession) && !heldUnderAnotherSpelling(err)
 }
 
-// holdStateBootstrapLock takes the state directory's bootstrap.lock as
-// holdBootstrapLock does.
-func holdStateBootstrapLock(ctx context.Context) (release func(), err error) {
-	dir, err := state.Dir()
-	if err != nil {
-		return nil, err
-	}
-	return holdBootstrapLock(ctx, dir)
-}
-
 // heldUnderAnotherSpelling reports whether err is the backend's refusal of a
 // name it holds only under another spelling: that session lives.
 func heldUnderAnotherSpelling(err error) bool {
 	_, held := errors.AsType[*backend.HeldAsError](err)
 	return held
-}
-
-// forgetSession removes the session's index entry and forgets what Portal
-// keeps beside it, under the same lock, whether or not the index held one: a
-// hook or flag may be left with no entry to go with it. It reports whether
-// the index held one.
-func forgetSession(name, via string) (removed bool, err error) {
-	dir, err := state.EnsureDir()
-	if err != nil {
-		return false, err
-	}
-	err = updateSessionIndexLanding(dir, via, func(idx *sessionindex.Index) error {
-		idx.Remove(name)
-		return nil
-	}, forgetting(dir, via, func(outcome sessionindex.Outcome) []sessionindex.Entry {
-		if len(outcome.Removed) == 0 {
-			return []sessionindex.Entry{{Name: name}}
-		}
-		removed = true
-		return outcome.Removed
-	}))
-	return removed, err
-}
-
-// killError words the backend's refusals of the session called called for the user;
-// any other failure is returned as the backend gave it.
-func killError(called string, err error) error {
-	if fault, ok := sessionFault(called, err, "the kill may still land"); ok {
-		return fault
-	}
-	return err
 }
 
 // sessionFault words err as a failure of the session itself, called as the user
@@ -208,43 +233,50 @@ func sessionGoneError(called string, err error) (error, bool) {
 	return nil, false
 }
 
-// pickerKiller kills from the picker as portal kill does, one asleep, or that
-// ended since it was listed, discarded without a word: its row goes.
+// pickerKiller kills from the picker as portal kill does, and deletes what it
+// killed.
 type pickerKiller struct {
 	ctx context.Context
 	b   backend.Backend
 }
 
-func (k pickerKiller) KillSession(name string, asleep bool) error {
-	s := recordedSession(name) // The kill takes the entry, and its label with it.
-	s.Asleep = asleep
-	err := killCalled(k.ctx, k.b, s, "tui")
-	if _, ok := errors.AsType[discardedError](err); ok {
+func (k pickerKiller) KillSession(s tui.Session, asked bool) error {
+	refuse := func(live backend.Session) error {
+		say := func(why, _ string) error {
+			return fmt.Errorf("%s was left running: %s.", s.DisplayName(), why) //nolint:staticcheck // user-facing message
+		}
+		if live.Created.IsZero() {
+			return leftRunningError{say(errNotAnswering.Error(), "")}
+		}
+		return leftAtWork(k.ctx, k.b, live, say)
+	}
+	if asked {
+		refuse = nil
+	}
+	err := killSession(k.ctx, k.b, s, "tui", refuse)
+	if _, done := errors.AsType[alreadyKilledError](err); done {
 		return nil
 	}
 	return err
 }
 
-// askedKiller kills on y at the prompt the kill key asked for, counting the
-// session already gone as killed.
-func askedKiller(ctx context.Context, b backend.Backend) pickerKiller {
-	return pickerKiller{ctx: ctx, b: goneCountsKilled{b}}
-}
-
-// goneCountsKilled is a backend whose Kill counts a session already gone as
-// killed, for the kill key's prompt: the session can end, or be killed
-// elsewhere, between the key and the kill, and the key's intent is met. A
-// name held under another spelling is still refused: that session lives.
-type goneCountsKilled struct {
-	backend.Backend
-}
-
-func (b goneCountsKilled) Kill(ctx context.Context, name string) error {
-	err := b.Backend.Kill(ctx, name)
-	if notRunning(err) {
-		return nil
+// DeleteKilled forgets the killed session s, as it was killed then: one of its
+// name killed since is another.
+func (k pickerKiller) DeleteKilled(s tui.Session) error {
+	dir, err := state.EnsureDir()
+	if err == nil {
+		err = updateSessionIndexLanding(dir, "tui", func(idx *sessionindex.Index) error {
+			idx.DeleteKilled(s.Name, s.Killed)
+			return nil
+		}, func(outcome sessionindex.Outcome) error {
+			forgetEntries(dir, outcome.Removed, "tui")
+			return nil
+		})
 	}
-	return err
+	if err != nil {
+		return fmt.Errorf("Couldn't delete %s: %w. It's still under Killed.", s.DisplayName(), err) //nolint:staticcheck // user-facing message
+	}
+	return nil
 }
 
 func init() {

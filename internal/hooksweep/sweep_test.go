@@ -54,6 +54,12 @@ func TestSweepRule(t *testing.T) {
 		survives(t, w, hookstest.LiveSeedA)
 	})
 
+	t.Run("it keeps a key naming only a killed session, which its user can open again", func(t *testing.T) {
+		w := newWorld(t)
+		w.killed(t, hookstest.LiveSeedA)
+		survives(t, w, hookstest.LiveSeedA)
+	})
+
 	t.Run("it reaps a key naming neither", func(t *testing.T) {
 		w := newWorld(t, hookstest.LiveSeedA)
 		w.index(t, hookstest.LiveSeedB)
@@ -180,6 +186,9 @@ func standDownCases() []standDownCase {
 		{name: "a corrupt index", reason: ReasonIndexUnusable, listed: true, stage: func(t *testing.T, w *world) {
 			w.writeIndexBytes(t, []byte(`{"version": 2, "sessions": [`))
 		}},
+		{name: "a killed session that can't be read", reason: ReasonIndexUnusable, listed: true, stage: func(t *testing.T, w *world) {
+			w.writeIndex(t, map[string]any{"version": sessionindex.SchemaVersion, "sessions": []any{}, "killed": []any{7}})
+		}},
 		{name: "the restoring flag raised", reason: ReasonRestoring, stage: func(t *testing.T, w *world) {
 			w.raiseRestoring(t)
 		}},
@@ -292,7 +301,7 @@ func TestStaleAgreesWithTheSweep(t *testing.T) {
 
 	t.Run("they judge the same keys stale", func(t *testing.T) {
 		w := newWorld(t, hookstest.LiveSeedA)
-		w.index(t, hookstest.LiveSeedB)
+		w.killed(t, hookstest.LiveSeedB)
 		keys := []string{hookstest.LiveSeedA, hookstest.LiveSeedB, hookstest.ReapableSeedA, hookstest.ReapableSeedB}
 		store, _ := hookstest.StageStore(t, hookstest.Staging{Seed: hooksBody(keys...)})
 		persisted, err := store.Load(hooks.ViaInternal)

@@ -35,6 +35,9 @@ const (
 	// A hook goes with its session's entry; the sweep is only the backstop
 	// for one left behind, so it shares the projects' cadence.
 	hookSweepInterval = time.Hour
+	// A killed session is deleted at the second look to find its time up, so
+	// this is also how long a clock set wrong has to be put right.
+	killedLookInterval = time.Hour
 	// shutdownBound is how long, from the first SIGTERM or SIGHUP, the work
 	// in flight and the final flush have before the daemon exits without
 	// them: a poll held on commit.lock must not keep a successor meeting a
@@ -52,6 +55,7 @@ const (
 type daemonSaver interface {
 	Poll(ctx context.Context) (saver.Result, error)
 	Flush(ctx context.Context) (saver.Result, error)
+	DeletePast() (int, error)
 }
 
 type daemonDeps struct {
@@ -86,6 +90,7 @@ type daemonDeps struct {
 	lastPoll           time.Time
 	lastProjectCleanup time.Time
 	lastHookSweep      time.Time
+	lastKilledLook     time.Time
 	// signalled is the signal that began the shutdown, if one did.
 	signalled atomic.Pointer[shutdownSignal]
 	// ended is set by whichever logs the shutdown first: the loop, its flush
@@ -280,6 +285,7 @@ func (d *daemonDeps) tick(ctx context.Context, at time.Time) {
 	}
 	d.maybeCleanProjects(at)
 	d.sweepStaleHooks(ctx, at)
+	d.maybeDeleteKilled(at)
 }
 
 // poll runs one of the saver's polls, summarising in one INFO line one that
@@ -333,6 +339,19 @@ func (d *daemonDeps) sweepStaleHooks(ctx context.Context, at time.Time) {
 	}
 	_, _ = hooksweep.Run(ctx, hooksweep.Sources{List: d.Backend.List, StateDir: d.Dir}, d.Hooks)
 	d.lastHookSweep = at
+}
+
+// maybeDeleteKilled deletes, on an idle tick an interval after the last look,
+// the killed sessions whose time is up. The index logs each, and the anchor moves
+// whatever the outcome, so a look that fails waits an interval like any other.
+func (d *daemonDeps) maybeDeleteKilled(at time.Time) {
+	if at.Sub(d.lastKilledLook) < killedLookInterval {
+		return
+	}
+	if _, err := d.Saver.DeletePast(); err != nil {
+		daemonLogger.Warn("killed sessions not cleaned up", "error", err)
+	}
+	d.lastKilledLook = at
 }
 
 // shutdown takes the final flush and logs the daemon's end. The flush asks
@@ -403,6 +422,7 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		// interval in.
 		lastProjectCleanup: time.Now(),
 		lastHookSweep:      time.Now(),
+		lastKilledLook:     time.Now(),
 	}
 }
 

@@ -57,7 +57,7 @@ The line says why, and that the session is still asleep. Nothing saved for it is
 
 Portal can tell that a disk is away only for those macOS mounts in `/Volumes`. A folder on a disk mounted anywhere else reads as gone while the disk is away. A session whose folder has gone still wakes, in the folder it was made in, or in your home directory.
 
-If you no longer want the session, `k` in the picker or `xctl kill` deletes it.
+If you no longer want the session, kill it with `k` in the picker or with [`xctl kill`](commands.md#xctl-kill).
 
 ## A session comes back at a shell
 
@@ -365,7 +365,7 @@ grep -hE \
 
 On each line, `hook_key` is the session's name and `value` the command.
 
-- `op=discard` is a command removed because its session was killed or ended.
+- `op=discard` is a command removed because its session ended, or was deleted once you had killed it.
 - `op=left` is an agent's, removed because you had left the agent; see [An agent's conversations](resume.md#an-agents-conversations).
 - `op=rm` is one you removed with `xctl hook rm`.
 - `op=clean-stale` is a stale hook the hourly sweep or `doctor --fix` removed.

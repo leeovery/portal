@@ -7,7 +7,11 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/foreground"
+	"github.com/leeovery/portal/internal/sessionindex"
 )
+
+// KilledFor is how long a killed session is kept, for its user to open again.
+const KilledFor = sessionindex.KilledFor
 
 // Session is one picker row's session, in Portal's terms rather than any
 // backend's. Name is the session's identity: selection, attach, kill and every
@@ -45,6 +49,9 @@ type Session struct {
 	Asleep bool
 	// Snoozed is whether a snooze put one asleep to sleep.
 	Snoozed bool
+	// Killed is when a kill ended it, zero when none did. One killed is neither running nor asleep:
+	// it is kept for a week, for its user to open.
+	Killed time.Time
 	// NotAnswering marks a session that is listed but did not answer. It shows what
 	// was last recorded under its name, and neither its Created nor its PID is known.
 	NotAnswering bool

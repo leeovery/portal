@@ -8,7 +8,6 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
-	"github.com/leeovery/portal/internal/sessionindex"
 )
 
 // program is one a session's resume command belongs to, by the process whose
@@ -33,12 +32,12 @@ type leavers struct {
 	watch[program]
 	store *hooks.Store
 	judge hookowner.Judge
-	// entries is the index's entries by session, read as it is called.
-	entries func() map[string]sessionindex.Entry
+	// ended reads which sessions the user has ended, to be opened again.
+	ended func() func(session string) bool
 }
 
-func newLeavers(store *hooks.Store, judge hookowner.Judge, entries func() map[string]sessionindex.Entry) *leavers {
-	return &leavers{watch: newWatch[program](), store: store, judge: judge, entries: entries}
+func newLeavers(store *hooks.Store, judge hookowner.Judge, ended func() func(session string) bool) *leavers {
+	return &leavers{watch: newWatch[program](), store: store, judge: judge, ended: ended}
 }
 
 // programs is what one look finds of those the stored commands belong to.
@@ -60,7 +59,7 @@ func (v *leavers) look(l listing, held hooks.Snapshot, now func() time.Time) {
 	v.forget(held)
 	found := v.find(l, held)
 	ended := now()
-	v.leaveOutSnoozed(&found)
+	v.leaveOutEnded(&found)
 	for _, p := range found.running {
 		v.shows(p, l.at)
 	}
@@ -107,27 +106,27 @@ func (v *leavers) find(l listing, held hooks.Snapshot) programs {
 	return found
 }
 
-// leaveOutSnoozed takes from found the programs a snooze ended with their
-// sessions, which went no more at once than the user had them go: counted, a
-// few snoozed as one is left would look a crash. A snooze marks its entry
-// before it ends anything, so the entries are read once the programs have been
-// found gone. The sighting of each goes too: kept as its session slept, it would
-// say of one opened again, the first time that didn't answer, that its program
-// could have gone at any moment since.
-func (v *leavers) leaveOutSnoozed(found *programs) {
+// leaveOutEnded takes from found the programs a snooze or a kill ended with
+// their sessions, which went no more at once than the user had them go: counted,
+// a few snoozed or killed as one is left would look a crash. Either marks its
+// entry before it ends anything, so the index is read once the programs have
+// been found gone. The sighting of each goes too: kept until its session is
+// opened again, it would say of that one, the first time it didn't answer, that
+// its program could have gone at any moment since.
+func (v *leavers) leaveOutEnded(found *programs) {
 	if len(found.gone)+len(found.ended) == 0 {
 		return
 	}
-	entries := v.entries()
-	snoozed := func(p program) bool {
-		if !entries[p.session].Snoozed() {
+	ended := v.ended()
+	leave := func(p program) bool {
+		if !ended(p.session) {
 			return false
 		}
 		delete(v.sightings, p)
 		return true
 	}
-	maps.DeleteFunc(found.gone, func(p program, _ hooks.Registration) bool { return snoozed(p) })
-	found.ended = slices.DeleteFunc(found.ended, snoozed)
+	maps.DeleteFunc(found.gone, func(p program, _ hooks.Registration) bool { return leave(p) })
+	found.ended = slices.DeleteFunc(found.ended, leave)
 }
 
 // went reports whether owner's program has gone: from the life its session s is
