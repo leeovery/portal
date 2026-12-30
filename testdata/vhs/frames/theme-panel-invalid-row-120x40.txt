@@ -5,24 +5,24 @@
     ▼ ASKING  3                                                                         │ Themes
     ? lumen-sync-engine                           lumen                                 │
     ? orchard-pipeline-codify                     orchard-pipeline                      │   aurora-glow   ⚠ bad syntax
-    ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
-                                                                                        │   horizon
-    ▼ WAITING  2                                                                        │   My Gorgeous Midnight Pa… ⚠
-    ← lumen webhooks and watchers                 lumen                                 │   nord
-    ← relay-v1-api-Hq7wNe                         relay                                 │   nord-frost        ⚠ ● dark
-                                                                                        │   nord-wave
-    ▼ WORKING  3                                                                        │   tokyo-night
-    ⠋ atelier-web-m4TzpD                          atelier                               │   tokyo-night-day    ● light
-    ⠋ loom-p84cXa                                 loom                                  │
-    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │
-                                                                                        │
-    ▼ IDLE  2                                                                           │
-    · kiln-aws-migration                          kiln                                  │
-    · kiln-relayx-explore                         kiln                                  │
-                                                                                        │
-    ▼ SHELL  2                                                                          │
-    $ relayx-3RJDWA                               relayx                                │
-    $ tessera-proxy-Vb3kQw                        tessera                               │
+    ? quill-Ue9fLr                                quill                                 │   catppuccin-latte
+                                                                                        │   catppuccin-mocha
+    ▼ WAITING  2                                                                        │   github-dark
+    ← lumen webhooks and watchers                 lumen                                 │   github-light
+    ← relay-v1-api-Hq7wNe                         relay                                 │   gitlab-dark-grey
+                                                                                        │   gitlab-light
+    ▼ WORKING  3                                                                        │   gruvbox-dark
+    ⠋ atelier-web-m4TzpD                          atelier                               │   gruvbox-light
+    ⠋ loom-p84cXa                                 loom                                  │   horizon
+    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │   My Gorgeous Midnight Pa… ⚠
+                                                                                        │   nord
+    ▼ IDLE  2                                                                           │   nord-frost        ⚠ ● dark
+    · kiln-aws-migration                          kiln                                  │   nord-light
+    · kiln-relayx-explore                         kiln                                  │   nord-wave
+                                                                                        │   rose-pine
+    ▼ SHELL  2                                                                          │   rose-pine-dawn
+    $ relayx-3RJDWA                               relayx                                │   tokyo-night
+    $ tessera-proxy-Vb3kQw                        tessera                               │   tokyo-night-day    ● light
                                                                                         │
                                                                                         │
                                                                                         │

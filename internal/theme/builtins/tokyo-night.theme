@@ -1,7 +1,7 @@
 # Tokyo Night — https://github.com/tokyo-night/tokyo-night-vscode-theme
 #
-# Portal's dark built-in: the Tokyo Night palette mapped onto Portal's 19 token
-# roles, tuned to clear Portal's contrast floors against this file's canvas.
+# The Tokyo Night palette mapped onto Portal's 19 token roles, tuned to
+# clear Portal's contrast floors against this file's canvas.
 
 # Text ramp, bright to faint.
 text.primary = #C0CAF5

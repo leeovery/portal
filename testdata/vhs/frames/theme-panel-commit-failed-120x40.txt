@@ -4,23 +4,23 @@
                                                                                         │
     ▼ ASKING  3                                                                         │ Themes
     ? lumen-sync-engine                           lumen                                 │
-    ? orchard-pipeline-codify                     orchard-pipeline                      │   catppuccin-latte
-    ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
-                                                                                        │   horizon
-    ▼ WAITING  2                                                                        │   nord                ● dark
-    ← lumen webhooks and watchers                 lumen                                 │   nord-wave
-    ← relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night
-                                                                                        │   tokyo-night-day    ● light
-    ▼ WORKING  3                                                                        │
-    ⠋ atelier-web-m4TzpD                          atelier                               │
-    ⠋ loom-p84cXa                                 loom                                  │
-    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │
-                                                                                        │
-    ▼ IDLE  2                                                                           │
-    · kiln-aws-migration                          kiln                                  │
-    · kiln-relayx-explore                         kiln                                  │
-                                                                                        │
-    ▼ SHELL  2                                                                          │
+    ? orchard-pipeline-codify                     orchard-pipeline                      │   aurora-mist
+    ? quill-Ue9fLr                                quill                                 │   catppuccin-latte
+                                                                                        │   catppuccin-mocha
+    ▼ WAITING  2                                                                        │   github-dark
+    ← lumen webhooks and watchers                 lumen                                 │   github-light
+    ← relay-v1-api-Hq7wNe                         relay                                 │   gitlab-dark-grey
+                                                                                        │   gitlab-light
+    ▼ WORKING  3                                                                        │   gruvbox-dark
+    ⠋ atelier-web-m4TzpD                          atelier                               │   gruvbox-light
+    ⠋ loom-p84cXa                                 loom                                  │   horizon
+    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │   nord                ● dark
+                                                                                        │   nord-light
+    ▼ IDLE  2                                                                           │   nord-wave
+    · kiln-aws-migration                          kiln                                  │   rose-pine
+    · kiln-relayx-explore                         kiln                                  │   rose-pine-dawn
+                                                                                        │   tokyo-night
+    ▼ SHELL  2                                                                          │   tokyo-night-day    ● light
     $ relayx-3RJDWA                               relayx                                │
     $ tessera-proxy-Vb3kQw                        tessera                               │
                                                                                         │

@@ -33,7 +33,7 @@ const (
 	roundTripDropIns = 2
 
 	roundTripTermWidth  = 100
-	roundTripTermHeight = 28
+	roundTripTermHeight = 40 // Every theme on the panel's first page.
 
 	// A literal because internal/tui keeps its own copy unexported; should the
 	// two disagree the parse below finds no panel rows at all and says so.

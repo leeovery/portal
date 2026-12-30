@@ -400,12 +400,12 @@ func TestUnion_DirUnusableIsAFlagNotAMember(t *testing.T) {
 	_ = themetest.DenyDir(t, dir)
 	assembler := theme.Assembler{Loader: theme.NewSilentLoader()}
 
-	_, union := assembler.Open(dir, theme.RawKeys{Theme: "ghost"})
+	_, union := assembler.Open(dir, theme.RawKeys{Theme: "aa-ghost"})
 
 	if !union.DirUnusable {
 		t.Fatal("union DirUnusable = false, want true")
 	}
-	if want := append([]string{"ghost"}, theme.BuiltinSlugs()...); !slices.Equal(unionSlugs(union), want) {
+	if want := append([]string{"aa-ghost"}, theme.BuiltinSlugs()...); !slices.Equal(unionSlugs(union), want) {
 		t.Errorf("union rows = %v, want exactly %v — the directory condition is a flag, not a member", unionSlugs(union), want)
 	}
 	if union.Count != len(union.Rows) {

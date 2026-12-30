@@ -2,9 +2,9 @@
 # capturetool plays the themes scenario (internal/capture/portal_tour.go), whose
 # panel rows keep their own palettes, through the real picker, in real time.
 #
-# t at 1s opens the panel on tokyo-night, fifth of the six. ↑ every 0.8s from
-# 2s, four times, to gitlab-dark-grey; ↓ every 0.8s from 5.2s, five times, to
-# tokyo-night-day; esc at 9.6s, back to tokyo-night. Never Enter: it would
+# t at 1s opens the panel on tokyo-night, last but one. ↑ every 0.4s from 2s,
+# fourteen times, to catppuccin-latte; ↓ every 0.4s from 8s, fifteen times, to
+# tokyo-night-day; esc at 14.4s, back to tokyo-night. Never Enter: it would
 # commit.
 #
 # Record it, and make art/themes.webp and art/themes.mp4:
@@ -36,8 +36,9 @@ Show
 Sleep 1s
 Type "t"
 Sleep 950ms
-Up@800ms 4
-Down@800ms 5
+Up@400ms 14
+Sleep 400ms
+Down@400ms 15
 Sleep 400ms
 Escape
 Sleep 1850ms

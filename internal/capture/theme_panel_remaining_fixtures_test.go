@@ -131,12 +131,12 @@ func TestPanelFixture_InvalidPersistedRowDropsTheReason(t *testing.T) {
 	}
 }
 
-func TestPanelFixture_DirUnreadableIsChromeOnPageTwo(t *testing.T) {
+func TestPanelFixture_DirUnreadableIsChromeOnTheLastPage(t *testing.T) {
 	frame := panelFrameAt(t, "theme-panel-dir-unreadable", themetest.Builtin(t, "tokyo-night"), harnessWidth, dirUnreadablePanelTermHeight)
 	visible := ansi.Strip(frame)
 
 	if strings.Contains(visible, "nord-frost") {
-		t.Fatalf("the frame still shows the page-1 rows, so the `Ctrl+↓` never paged and this asserts nothing about chrome:\n%s", visible)
+		t.Fatalf("the frame still shows the rows of the page above, so the `Ctrl+↓` never paged and this asserts nothing about chrome:\n%s", visible)
 	}
 
 	dirRow, _ := panelLineWith(t, frame, "dir unreadable")

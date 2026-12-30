@@ -322,7 +322,11 @@ func TestTheThemesScenarioPreviewsEachBuiltIn(t *testing.T) {
 				shown = append(shown, slug)
 			}
 		})
-		want := []string{"tokyo-night", "nord-wave", "nord", "horizon", "gitlab-dark-grey", "horizon", "nord", "nord-wave", "tokyo-night", "tokyo-night-day", "tokyo-night"}
+		// Up from the last but one to the first, then down to the last.
+		down := theme.BuiltinSlugs()
+		up := slices.Clone(down[:len(down)-1])
+		slices.Reverse(up)
+		want := append(slices.Concat(up, down[1:]), "tokyo-night")
 		if !slices.Equal(shown, want) {
 			t.Errorf("the screen is drawn in %q in turn, want %q", shown, want)
 		}

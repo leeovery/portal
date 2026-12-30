@@ -1,8 +1,13 @@
 # Coming from an older version
 
+- [From 2.6.0 or earlier](#from-260-or-earlier)
 - [From 2.5.0 or earlier](#from-250-or-earlier)
 - [From 1.1.5](#from-115)
 - [From the tmux version](#from-the-tmux-version)
+
+## From 2.6.0 or earlier
+
+Portal has ten more themes of its own, so their names are taken: `nord-light`, `gitlab-light`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `rose-pine`, `rose-pine-dawn`, `github-dark` and `github-light`. A theme file of yours by one of them is refused as a `reserved name`, and Portal draws its own theme of that name instead. To keep yours, rename the file, say to `gruvbox-dark-mine.theme`, and the name in [`config.json`](configuration.md#configjson) with it.
 
 ## From 2.5.0 or earlier
 

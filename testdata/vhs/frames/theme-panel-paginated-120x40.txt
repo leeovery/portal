@@ -4,34 +4,34 @@
                                                                                         │
     ▼ ASKING  3                                                                         │ Themes
     ? lumen-sync-engine                           lumen                                 │
-    ? orchard-pipeline-codify                     orchard-pipeline                      │   catppuccin-latte
-    ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
-                                                                                        │   horizon
-    ▼ WAITING  2                                                                        │   nord                ● dark
-    ← lumen webhooks and watchers                 lumen                                 │   nord-wave
-    ← relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night
-                                                                                        │   tokyo-night-day    ● light
-    ▼ WORKING  3                                                                        │   vivid-01
-    ⠋ atelier-web-m4TzpD                          atelier                               │   vivid-02
-    ⠋ loom-p84cXa                                 loom                                  │   vivid-03
-    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │   vivid-04
+    ? orchard-pipeline-codify                     orchard-pipeline                      │   aurora-mist
+    ? quill-Ue9fLr                                quill                                 │   catppuccin-latte
+                                                                                        │   catppuccin-mocha
+    ▼ WAITING  2                                                                        │   github-dark
+    ← lumen webhooks and watchers                 lumen                                 │   github-light
+    ← relay-v1-api-Hq7wNe                         relay                                 │   gitlab-dark-grey
+                                                                                        │   gitlab-light
+    ▼ WORKING  3                                                                        │   gruvbox-dark
+    ⠋ atelier-web-m4TzpD                          atelier                               │   gruvbox-light
+    ⠋ loom-p84cXa                                 loom                                  │   horizon
+    ⠋ orchard-pipeline-code-based                 orchard-pipeline                      │   nord                ● dark
+                                                                                        │   nord-light
+    ▼ IDLE  2                                                                           │   nord-wave
+    · kiln-aws-migration                          kiln                                  │   rose-pine
+    · kiln-relayx-explore                         kiln                                  │   rose-pine-dawn
+                                                                                        │   tokyo-night
+    ▼ SHELL  2                                                                          │   tokyo-night-day    ● light
+    $ relayx-3RJDWA                               relayx                                │   vivid-01
+    $ tessera-proxy-Vb3kQw                        tessera                               │   vivid-02
+                                                                                        │   vivid-03
+                                                                                        │   vivid-04
                                                                                         │   vivid-05
-    ▼ IDLE  2                                                                           │   vivid-06
-    · kiln-aws-migration                          kiln                                  │   vivid-07
-    · kiln-relayx-explore                         kiln                                  │   vivid-08
+                                                                                        │   vivid-06
+                                                                                        │   vivid-07
+                                                                                        │   vivid-08
                                                                                         │   vivid-09
-    ▼ SHELL  2                                                                          │   vivid-10
-    $ relayx-3RJDWA                               relayx                                │   vivid-11
-    $ tessera-proxy-Vb3kQw                        tessera                               │   vivid-12
-                                                                                        │   vivid-13
-                                                                                        │   vivid-14
-                                                                                        │   vivid-15
-                                                                                        │   vivid-16
-                                                                                        │   vivid-17
-                                                                                        │   vivid-18
-                                                                                        │   vivid-19
-                                                                                        │   vivid-20
-                                                                                        │   vivid-21
+                                                                                        │   vivid-10
+                                                                                        │   vivid-11
                                                                                         │
                                                                                         │              ••
                                                                                         │ ⏎   set theme

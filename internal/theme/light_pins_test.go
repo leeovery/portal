@@ -2,6 +2,9 @@ package theme_test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -9,10 +12,20 @@ import (
 )
 
 var themeIsLight = map[string]bool{
+	"catppuccin-latte": true,
+	"catppuccin-mocha": false,
+	"github-dark":      false,
+	"github-light":     true,
 	"gitlab-dark-grey": false,
+	"gitlab-light":     true,
+	"gruvbox-dark":     false,
+	"gruvbox-light":    true,
 	"horizon":          false,
 	"nord":             false,
+	"nord-light":       true,
 	"nord-wave":        false,
+	"rose-pine":        false,
+	"rose-pine-dawn":   true,
 	"tokyo-night":      false,
 	"tokyo-night-day":  true,
 }
@@ -25,6 +38,42 @@ var pinnedTokenNames = []string{
 }
 
 var lightPins = map[string]map[string]string{
+	"catppuccin-latte": {
+		"bg.selection": "#D8DAE1",
+		"bg.attention": "#ECDFCE",
+		"bg.subtle":    "#DCE0E8",
+		"border":       "#BCC0CC",
+	},
+	"github-light": {
+		"bg.selection": "#D4EBFF",
+		"bg.attention": "#FDEFA8",
+		"bg.subtle":    "#EFF2F5",
+		"border":       "#D1D9E0",
+	},
+	"gitlab-light": {
+		"bg.selection": "#E4DEF9",
+		"bg.attention": "#F1E6E4",
+		"bg.subtle":    "#E9E9EE",
+		"border":       "#D6D6DE",
+	},
+	"gruvbox-light": {
+		"bg.selection": "#EBDBB2",
+		"bg.attention": "#F2DB9E",
+		"bg.subtle":    "#F2E5BC",
+		"border":       "#D5C4A1",
+	},
+	"nord-light": {
+		"bg.selection": "#C0D9E3",
+		"bg.attention": "#E8DCC3",
+		"bg.subtle":    "#D8DEE9",
+		"border":       "#CAD0DC",
+	},
+	"rose-pine-dawn": {
+		"bg.selection": "#E6DDE0",
+		"bg.attention": "#F7E4CC",
+		"bg.subtle":    "#F1E8E0",
+		"border":       "#DFDAD9",
+	},
 	"tokyo-night-day": {
 		"bg.selection": "#D0C6F0",
 		"bg.attention": "#E8D6A8",
@@ -48,6 +97,24 @@ func TestThemeAppearanceTableCoversEveryEmbeddedTheme(t *testing.T) {
 	enrolled := slices.Sorted(maps.Keys(themeIsLight))
 	if !slices.Equal(enrolled, embedded) {
 		t.Errorf("the light/dark table enrols %v, want exactly the embedded set %v", enrolled, embedded)
+	}
+}
+
+// docs/theming.md is where a reader looks for a light theme, so its table has each
+// built-in, by the canvas it has.
+func TestTheDocsListEveryBuiltinByItsCanvas(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "theming.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range theme.BuiltinSlugs() {
+		canvas := "dark"
+		if themeIsLight[slug] {
+			canvas = "light"
+		}
+		if row := regexp.MustCompile("(?m)^\\| `" + slug + "` \\|.*\\| " + canvas + " \\|$"); !row.Match(doc) {
+			t.Errorf("no row of the table gives %s with a %s canvas", slug, canvas)
+		}
 	}
 }
 

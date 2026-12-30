@@ -89,7 +89,7 @@ func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 	}
 }
 
-// The README's still of the panel lists the six built-ins and nothing else,
+// The README's still of the panel lists the built-ins and nothing else,
 // the constant tokyo-night marked and under the cursor, over the list.
 func TestThemePanelOpenFixture_DrawsTheBuiltInsWithTheCursorOnTheThemePainted(t *testing.T) {
 	m, frame := stillFrame(t, "theme-panel-open")

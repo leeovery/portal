@@ -4,23 +4,23 @@
                                      │
     ▼ ASKING  3                      │ Themes
     ? lumen-sync-engine              │
-    ? orchard-pipeline-codify        │   catppuccin-latte
-    ? quill-Ue9fLr                   │   gitlab-dark-grey
-                                     │   horizon
-    ▼ WAITING  2                     │   nord          ● dark
-    ← lumen webhooks and watchers    │   nord-wave
-    ← relay-v1-api-Hq7wNe            │   tokyo-night
-                                     │   tokyo-night… ● light
-    ▼ WORKING  3                     │
-    ⠋ atelier-web-m4TzpD             │
-    ⠋ loom-p84cXa                    │
-    ⠋ orchard-pipeline-code-based    │
-                                     │
-    ▼ IDLE  2                        │
-    · kiln-aws-migration             │
-    · kiln-relayx-explore            │
-                                     │
-    ▼ SHELL  2                       │
+    ? orchard-pipeline-codify        │   aurora-mist
+    ? quill-Ue9fLr                   │   catppuccin-latte
+                                     │   catppuccin-mocha
+    ▼ WAITING  2                     │   github-dark
+    ← lumen webhooks and watchers    │   github-light
+    ← relay-v1-api-Hq7wNe            │   gitlab-dark-grey
+                                     │   gitlab-light
+    ▼ WORKING  3                     │   gruvbox-dark
+    ⠋ atelier-web-m4TzpD             │   gruvbox-light
+    ⠋ loom-p84cXa                    │   horizon
+    ⠋ orchard-pipeline-code-based    │   nord          ● dark
+                                     │   nord-light
+    ▼ IDLE  2                        │   nord-wave
+    · kiln-aws-migration             │   rose-pine
+    · kiln-relayx-explore            │   rose-pine-dawn
+                                     │   tokyo-night
+    ▼ SHELL  2                       │   tokyo-night… ● light
     $ relayx-3RJDWA                  │
     $ tessera-proxy-Vb3kQw           │
                                      │

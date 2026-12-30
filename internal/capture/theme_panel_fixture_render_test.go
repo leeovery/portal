@@ -104,7 +104,7 @@ func TestPanelFixture_AdaptivePairBadges(t *testing.T) {
 	})
 
 	t.Run("the unassigned rows carry no badge", func(t *testing.T) {
-		for _, label := range []string{"catppuccin-latte", "tokyo-night"} {
+		for _, label := range []string{"aurora-mist", "tokyo-night"} {
 			if got := rows[label].badge; got != "" {
 				t.Errorf("the %s row carries badge %q; `●` marks what is SET, and nothing sets it", label, got)
 			}
@@ -211,7 +211,7 @@ func capturePanelFixtureNames() []string {
 }
 
 func panelUnionSlugs() []string {
-	return []string{"catppuccin-latte", "nord", theme.DefaultDarkSlug, theme.DefaultLightSlug}
+	return []string{"aurora-mist", "nord", theme.DefaultDarkSlug, theme.DefaultLightSlug}
 }
 
 func TestPanelFixture_Registered(t *testing.T) {

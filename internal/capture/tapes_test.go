@@ -155,9 +155,8 @@ var held = map[string]holding{
 		checkpoints: []checkpoint{
 			{at: 0.5, shows: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
 			{at: 1.5, shows: shows{says: []string{"│ Themes", "▌ tokyo-night "}, theme: "tokyo-night"}},
-			{at: 2.4, shows: shows{says: []string{"▌ nord-wave"}, theme: "nord-wave"}},
-			{at: 4.8, shows: shows{says: []string{"▌ gitlab-dark-grey"}, theme: "gitlab-dark-grey"}},
-			{at: 9, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
+			{at: 7.6, shows: shows{says: []string{"▌ catppuccin-latte"}, theme: "catppuccin-latte"}},
+			{at: 14, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
 		},
 		ends: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},

@@ -20,7 +20,7 @@ var (
 
 const (
 	arrowTermW = 100
-	arrowTermH = 28
+	arrowTermH = 40
 )
 
 const (
@@ -391,7 +391,7 @@ func TestPanelArrow_NoFileReadPerKeystroke(t *testing.T) {
 		t.Fatalf("remove the themes directory: %v", err)
 	}
 
-	const maxPresses = 12
+	maxPresses := len(themePanelRowLabels(m))
 	landed := false
 	for range maxPresses {
 		m = pressPanelKey(t, m, arrowDown)

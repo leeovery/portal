@@ -158,7 +158,7 @@ Each needs both, as text. Portal leaves out an entry that lacks either, and uses
 
 Every colour Portal draws comes from the active theme, painted onto its own canvas so the palette always sits on the surface it was tuned for.
 
-- Six themes ship: `tokyo-night`, `tokyo-night-day`, `nord`, `nord-wave`, `gitlab-dark-grey`, and `horizon`.
+- [Sixteen themes](theming.md#the-built-in-themes) ship, dark and light.
 - By default Portal picks a light or dark one by asking your terminal what colour its background is, falling back to dark if the terminal doesn't answer.
 - Press `t` in the picker to choose a theme, or set `"theme": "<slug>"` in `config.json` to have one whatever the terminal looks like.
 - Your own themes are `.theme` files dropped into the themes directory.

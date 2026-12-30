@@ -807,7 +807,7 @@ func sessionsNotAnsweringFixture() *Fixture {
 
 // Built-in and drop-in rows are deliberately indistinguishable, so one valid
 // drop-in must stand beside the built-ins; it sorts first.
-const themePanelDropInSlug = "catppuccin-latte"
+const themePanelDropInSlug = "aurora-mist"
 
 // A fixture declares its inputs and production assembles the list, so
 // membership, dedup and display order have one implementation. Reassemble, never
@@ -859,7 +859,7 @@ func themePanelConstantPreviewingFixture() *Fixture {
 	return fx
 }
 
-// The panel as it opens: the six built-ins alone, the constant tokyo-night marked
+// The panel as it opens: the built-ins alone, the constant tokyo-night marked
 // and under the cursor, so the theme the panel previews is the frames' own. Capture
 // with `--theme tokyo-night`.
 func themePanelOpenFixture() *Fixture {
@@ -971,19 +971,20 @@ func themePanelDirUnreadableFixture() *Fixture {
 		{Slot: theme.SlotLight, Requested: themePanelUnreachableLightSlug, Resolved: theme.DefaultLightSlug, FellBack: true, Reason: theme.ReasonUnreadable},
 		{Slot: theme.SlotDark, Requested: themePanelBrokenSlug, Resolved: theme.DefaultDarkSlug, FellBack: true, Reason: theme.ReasonUnreadable},
 	}
-	// A page-1 row, deliberately: the open would otherwise anchor the cursor on
-	// the dark fallback, already on page 2, and the paging key would move nothing.
-	fx.initialThemeCursor = "nord"
+	// The last row of the page above the last, deliberately: the open would otherwise
+	// anchor the cursor on the dark fallback, already on the last, and the paging key
+	// would move nothing.
+	fx.initialThemeCursor = "rose-pine-dawn"
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('t'), keyPageDown()}
 	fx.frame.Height = themePanelDirUnreadableFrameHeight
 	return fx
 }
 
-// Short enough that the panel's list spans two pages.
+// Short enough that the panel's list spans several pages.
 const themePanelDirUnreadableFrameHeight = 18
 
-// Sorts between the nord* rows and the tokyo-night* ones, putting one badged
-// persisted row on each page of the captured frame.
+// Sorts between the rose-pine* rows and the tokyo-night* ones, so that the last page
+// has it alone of the two badged persisted rows.
 const themePanelUnreachableLightSlug = "solarized-dusk"
 
 // Identical data to the adaptive pair; it declares the terminal that steps the

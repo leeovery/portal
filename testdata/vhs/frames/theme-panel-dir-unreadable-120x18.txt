@@ -11,7 +11,7 @@
     ← lumen webhooks and watchers                 lumen                                 │
     ← relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │
-    ▼ WORKING  3                                                                        │              ••
+    ▼ WORKING  3                                                                        │             ••••
     ⠋ atelier-web-m4TzpD                          atelier                               │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light

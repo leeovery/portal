@@ -1,0 +1,61 @@
+# gruvbox light — https://github.com/morhetz/gruvbox
+#
+# gruvbox at its medium contrast, each role in the colour gruvbox-dark has it
+# in, from the faded set, which is the one gruvbox uses on light. Yellow leads
+# and orange asks: faded yellow, dark enough to read as text, is hard to tell
+# from faded green.
+#
+# 15 values are as published, 3 corrected and 1 invented, each of those with
+# its reason beside it. A correction moves the published colour in Oklab
+# lightness, as little as clears the contrast its role needs, its hue kept and
+# its chroma too as far as sRGB has it. Ratios are WCAG, against #FBF1C7 unless
+# the note names another surface.
+
+# Text ramp, strongest to faintest.
+# dark1, the foreground: 10.22.
+text.primary = #3C3836
+# dark2: 7.78.
+text.secondary = #504945
+# dark3: 5.74, and 4.75 on the selected row.
+text.tertiary = #665C54
+# Correction 1 of 3. dark4 #7C6F64 measures 4.29 on the canvas, under the 4.50
+# floor. Lowered in Oklab lightness to 4.54, 0.014 away.
+text.muted = #786B61
+# gray: 3.24.
+text.subtle = #928374
+# light3: 1.92.
+text.faint = #BDAE93
+# dark0: 10.75 on the selected row.
+text.on-selection = #282828
+
+# Accents and states.
+# Correction 2 of 3. Faded yellow #B57614 measures 2.75 on the selected row,
+# under the 3.00 floor. Lowered in Oklab lightness to 3.02, 0.023 away.
+accent.primary = #AE6F04
+# Faded blue.
+accent.key = #076678
+# Faded purple.
+accent.mode = #8F3F71
+# Faded orange: 5.40.
+accent.attention = #AF3A03
+# Correction 3 of 3. Faded green #79740E measures 3.55 on the selected row,
+# under the 4.50 floor. Lowered in Oklab lightness to 4.54, 0.058 away, keeping
+# 93% of its chroma, all sRGB has there.
+state.positive = #686300
+# Faded red.
+state.destructive = #9D0006
+
+# Surfaces, and the text drawn on the attention surface.
+# light0.
+canvas = #FBF1C7
+# light1, gruvbox's own cursor line: a fill of 1.21.
+bg.selection = #EBDBB2
+# Invention 1 of 1. 25% of neutral yellow, #D79921, into the canvas: a fill of
+# 1.20.
+bg.attention = #F2DB9E
+# light0 soft: 1.11.
+bg.subtle = #F2E5BC
+# light2: 1.51.
+border = #D5C4A1
+# dark1, 8.50 on the band.
+text.on-attention = #3C3836

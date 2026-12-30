@@ -24,11 +24,7 @@ const (
 // linearisation WCAG specifies, then the standard weighted sum.
 func relativeLuminance(t *testing.T, hex string) float64 {
 	t.Helper()
-	c, err := colorful.Hex(hex)
-	if err != nil {
-		t.Fatalf("parse hex %q: %v", hex, err)
-	}
-	r, g, b := c.LinearRgb()
+	r, g, b := parsed(t, hex).LinearRgb()
 	return 0.2126*r + 0.7152*g + 0.0722*b
 }
 
@@ -67,30 +63,84 @@ func TestFloorsEnumerateTheEmbeddedSet(t *testing.T) {
 func TestForegroundFloorAgainstOwnCanvas(t *testing.T) {
 	themes := embeddedThemes(t)
 	for _, slug := range slices.Sorted(maps.Keys(themes)) {
-		th := themes[slug]
-		rules := []struct {
-			token string
-			value string
-			floor float64
-		}{
-			{"text.primary", th.TextPrimary.Value, floorNormal},
-			{"text.secondary", th.TextSecondary.Value, floorNormal},
-			{"text.tertiary", th.TextTertiary.Value, floorNormal},
-			{"text.muted", th.TextMuted.Value, floorNormal},
-			{"accent.primary", th.AccentPrimary.Value, floorLargeUI},
-			{"accent.key", th.AccentKey.Value, floorNormal},
-			{"accent.mode", th.AccentMode.Value, floorNormal},
-			{"accent.attention", th.AccentAttention.Value, floorNormal},
-			{"state.positive", th.StatePositive.Value, floorNormal},
-			{"state.destructive", th.StateDestructive.Value, floorNormal},
-		}
-
-		for _, rule := range rules {
+		for _, rule := range foregroundFloors(themes[slug]) {
 			t.Run(slug+"/"+rule.token, func(t *testing.T) {
-				assertAtLeast(t, slug+" "+rule.token+" vs canvas", rule.value, th.Canvas.Value, rule.floor)
+				assertAtLeast(t, slug+" "+rule.token+" vs canvas", rule.value, themes[slug].Canvas.Value, rule.floor)
 			})
 		}
 	}
+}
+
+type canvasFloor struct {
+	token string
+	value string
+	floor float64
+}
+
+func foregroundFloors(th theme.Theme) []canvasFloor {
+	return []canvasFloor{
+		{"text.primary", th.TextPrimary.Value, floorNormal},
+		{"text.secondary", th.TextSecondary.Value, floorNormal},
+		{"text.tertiary", th.TextTertiary.Value, floorNormal},
+		{"text.muted", th.TextMuted.Value, floorNormal},
+		{"accent.primary", th.AccentPrimary.Value, floorLargeUI},
+		{"accent.key", th.AccentKey.Value, floorNormal},
+		{"accent.mode", th.AccentMode.Value, floorNormal},
+		{"accent.attention", th.AccentAttention.Value, floorNormal},
+		{"state.positive", th.StatePositive.Value, floorNormal},
+		{"state.destructive", th.StateDestructive.Value, floorNormal},
+	}
+}
+
+// A step that reads no fainter than the one before it is no step.
+func TestTextRampStepsDown(t *testing.T) {
+	themes := embeddedThemes(t)
+	for _, slug := range slices.Sorted(maps.Keys(themes)) {
+		th := themes[slug]
+		ramp := []theme.Token{th.TextPrimary, th.TextSecondary, th.TextTertiary, th.TextMuted, th.TextSubtle, th.TextFaint}
+		for i, step := range ramp[1:] {
+			above := contrastRatio(t, ramp[i].Value, th.Canvas.Value)
+			if got := contrastRatio(t, step.Value, th.Canvas.Value); got >= above {
+				t.Errorf("%s: %s stands out by %.2f, want less than the %.2f of %s", slug, step.Name, got, above, ramp[i].Name)
+			}
+		}
+	}
+}
+
+// leastApart is the least distance in Oklab between two colours told apart by their hue
+// or their lightness alone.
+const leastApart = 0.05
+
+// Each accent and state means a thing of its own, so none may be taken for another.
+func TestAccentsAndStatesAreToldApart(t *testing.T) {
+	themes := embeddedThemes(t)
+	for _, slug := range slices.Sorted(maps.Keys(themes)) {
+		th := themes[slug]
+		marks := []theme.Token{th.AccentPrimary, th.AccentKey, th.AccentMode, th.AccentAttention, th.StatePositive, th.StateDestructive}
+		for i, a := range marks {
+			for _, b := range marks[i+1:] {
+				if got := oklabDistance(t, a.Value, b.Value); got < leastApart {
+					t.Errorf("%s: %s %s and %s %s are %.3f apart, want >= %.2f", slug, a.Name, a.Value, b.Name, b.Value, got, leastApart)
+				}
+			}
+		}
+	}
+}
+
+func oklabDistance(t *testing.T, a, b string) float64 {
+	t.Helper()
+	l1, a1, b1 := parsed(t, a).OkLab()
+	l2, a2, b2 := parsed(t, b).OkLab()
+	return math.Sqrt((l1-l2)*(l1-l2) + (a1-a2)*(a1-a2) + (b1-b2)*(b1-b2))
+}
+
+func parsed(t *testing.T, hex string) colorful.Color {
+	t.Helper()
+	c, err := colorful.Hex(hex)
+	if err != nil {
+		t.Fatalf("parse hex %q: %v", hex, err)
+	}
+	return c
 }
 
 func TestTextSubtleBand(t *testing.T) {
