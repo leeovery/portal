@@ -24,7 +24,7 @@ type Scenario struct {
 	act
 	// restart, where set, is what cuts the act short, and the one after it.
 	restart *restart
-	// themes, where set, is the theme panel's source and the keys it opens on,
+	// themes, where set, is the theme picker's source and the keys it opens on,
 	// for the palette the scenario is drawn in; the world's otherwise.
 	themes func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys)
 	// theme is what it's drawn in: the frames' theme unless InTheme says

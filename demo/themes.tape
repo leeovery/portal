@@ -1,11 +1,10 @@
-# The theme panel: each built-in previewed as the cursor reaches it.
-# capturetool plays the themes scenario (internal/capture/portal_tour.go), whose
-# panel rows keep their own palettes, through the real picker, in real time.
+# The theme picker: each theme previewed as the highlight reaches it. capturetool plays
+# the themes scenario (internal/capture/portal_tour.go), whose themes keep their own
+# palettes, through the real picker, in real time.
 #
-# t at 1s opens the panel on tokyo-night, fifth of the six. ↑ every 0.8s from
-# 2s, four times, to gitlab-dark-grey; ↓ every 0.8s from 5.2s, five times, to
-# tokyo-night-day; esc at 9.6s, back to tokyo-night. Never Enter: it would
-# commit.
+# t at 1s opens the card on tokyo-night. ↑ every 0.8s from 2s, four times; ↓ every 0.8s
+# from 5.2s, five times, to the row under tokyo-night; esc at 9.6s, back to tokyo-night.
+# Never Enter: it would set one.
 #
 # Record it, and make art/themes.webp and art/themes.mp4:
 #   demo/record.sh themes

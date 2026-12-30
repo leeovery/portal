@@ -1,18 +1,11 @@
 package tui
 
-// resyncLayout gives the list, and the theme panel over it, the room the notice
-// band leaves them now.
+// resyncLayout gives the list the room the notice band leaves it now.
 func (m *Model) resyncLayout() {
 	if m.termWidth <= 0 || m.termHeight <= 0 {
 		return
 	}
 	m.applySessionListSize()
-	// The band moves the panel's budget too, and a flash can be raised or
-	// cleared by a message arriving while the panel is open. Guarded: the styles
-	// apply sizes a zero list.Model has no delegate to measure.
-	if m.themePanel.open {
-		m.applyThemePanelListStyles()
-	}
 }
 
 // Hinset and Vinset are the global content gutter, in cells and rows. It is
@@ -65,14 +58,14 @@ func (m Model) contentHeight() int {
 	return insetRegion(h, Vinset)
 }
 
-// pageHeight is the rows of the page on screen: a modal over it is placed in
+// pageHeight is the rows of the page on screen: a modal over a cleared one is placed in
 // the gutter's bounds, whatever is beneath.
 func (m Model) pageHeight() int {
 	switch {
 	case m.fillsScreen():
 		_, h := m.termDims()
 		return h
-	case m.activePage == PageSessions && m.modal == modalNone:
+	case m.activePage == PageSessions && m.pageShows():
 		return m.sessionsHeight()
 	}
 	return m.contentHeight()

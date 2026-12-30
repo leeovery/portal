@@ -35,25 +35,6 @@ func TestTerminalReply_UnansweredIsNotAnArrival(t *testing.T) {
 	}
 }
 
-func TestInForceMode_ConversionOnAPinnedGateTakesTheRetainedReply(t *testing.T) {
-	dir := newConversionThemesDir(t)
-	m, _, _ := newConversionPanelModel(t, dir, theme.RawKeys{Theme: conversionConstant})
-	m = deliverBackgroundReply(t, m, lightBg)
-	if !m.themeState.gate.pinned {
-		t.Fatal("fixture: the constant launch armed its gate, so the never-armed case is not being driven")
-	}
-	m = openConversionPanel(t, m)
-
-	m, _ = convertToSlot(t, m, "nord", slotDarkPress)
-
-	if got := m.themeState.inForceMode(); got != theme.MemberLight {
-		t.Errorf("inForceMode() = %v after converting in a light terminal, want %v", got, theme.MemberLight)
-	}
-	if got := m.themeState.gate.appearance; got != theme.MemberDark {
-		t.Errorf("the conversion moved the gate's own answer to %v, want the untouched %v", got, theme.MemberDark)
-	}
-}
-
 func TestInForceMode_LateReplyIsRecordedButNeverReThemes(t *testing.T) {
 	m := detectModel(t, testBuiltinPair(t))
 	timedOut, _ := m.Update(appearanceTimeoutMsg{})

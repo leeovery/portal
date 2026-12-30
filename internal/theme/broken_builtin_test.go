@@ -20,12 +20,12 @@ func TestBrokenBuiltinError_CopyIsPinned(t *testing.T) {
 	}{
 		{
 			name: "the dark fallback",
-			slug: theme.DefaultDarkSlug,
+			slug: theme.StarterDarkSlug,
 			want: "built-in theme tokyo-night is missing or invalid — this binary is broken",
 		},
 		{
 			name: "the light fallback",
-			slug: theme.DefaultLightSlug,
+			slug: theme.StarterLightSlug,
 			want: "built-in theme tokyo-night-day is missing or invalid — this binary is broken",
 		},
 	}
@@ -52,19 +52,19 @@ func TestFallback_MissingBuiltinIsFatal(t *testing.T) {
 	}{
 		{
 			name:     "a constant whose dark fallback is missing",
-			fallback: theme.DefaultDarkSlug,
+			fallback: theme.StarterDarkSlug,
 			setting:  theme.Setting{IsConstant: true, Constant: "gone"},
 			want:     "built-in theme tokyo-night is missing or invalid — this binary is broken",
 		},
 		{
 			name:     "a light slot whose light fallback is missing",
-			fallback: theme.DefaultLightSlug,
+			fallback: theme.StarterLightSlug,
 			setting:  theme.Setting{Light: "gone-light", Dark: "nord"},
 			want:     "built-in theme tokyo-night-day is missing or invalid — this binary is broken",
 		},
 		{
 			name:     "a dark slot whose dark fallback is missing",
-			fallback: theme.DefaultDarkSlug,
+			fallback: theme.StarterDarkSlug,
 			setting:  theme.Setting{Light: "nord", Dark: "gone-dark"},
 			want:     "built-in theme tokyo-night is missing or invalid — this binary is broken",
 		},
@@ -95,7 +95,7 @@ func TestFallback_CorruptBuiltinIsFatal(t *testing.T) {
 	const want = "built-in theme tokyo-night is missing or invalid — this binary is broken"
 
 	loader := nominationLoader()
-	loader.BuiltinSource = corruptBuiltin(theme.DefaultDarkSlug)
+	loader.BuiltinSource = corruptBuiltin(theme.StarterDarkSlug)
 	setting := theme.Setting{IsConstant: true, Constant: "gone"}
 
 	got, err := loader.ResolveNomination(setting, t.TempDir())
@@ -111,7 +111,7 @@ func TestFallback_CorruptBuiltinIsFatal(t *testing.T) {
 
 func TestFallback_NeverPanics(t *testing.T) {
 	loader := nominationLoader()
-	loader.BuiltinSource = withoutBuiltin(theme.DefaultDarkSlug)
+	loader.BuiltinSource = withoutBuiltin(theme.StarterDarkSlug)
 
 	_, err := loader.ResolveNomination(theme.Setting{IsConstant: true, Constant: "gone"}, t.TempDir())
 
@@ -138,11 +138,11 @@ func TestFallback_NominationFailureIsNotFatal(t *testing.T) {
 	if slot.Requested != "gone" {
 		t.Errorf("Requested = %q, want %q — the persisted name is kept", slot.Requested, "gone")
 	}
-	if slot.Resolved != theme.DefaultDarkSlug {
-		t.Errorf("Resolved = %q, want %q", slot.Resolved, theme.DefaultDarkSlug)
+	if slot.Resolved != theme.StarterDarkSlug {
+		t.Errorf("Resolved = %q, want %q", slot.Resolved, theme.StarterDarkSlug)
 	}
-	if want := themetest.Builtin(t, theme.DefaultDarkSlug); slot.Theme != want {
-		t.Error("the slot's palette is not the dark default's — a fallback paints the fallback's theme")
+	if want := themetest.Builtin(t, theme.StarterDarkSlug); slot.Theme != want {
+		t.Error("the slot's palette is not the dark starter's — a fallback paints the fallback's theme")
 	}
 	if got.Nomination.Constant() != slot.Theme {
 		t.Error("the nomination does not carry the slot's palette — a fallen-back resolution is still a complete one")
@@ -165,8 +165,8 @@ func TestResolution_NoStartupEagerValidation(t *testing.T) {
 		},
 		{
 			name:    "a pair reads two",
-			setting: theme.Setting{Light: theme.DefaultLightSlug, Dark: theme.DefaultDarkSlug},
-			want:    []string{theme.DefaultLightSlug, theme.DefaultDarkSlug},
+			setting: theme.Setting{Light: theme.StarterLightSlug, Dark: theme.StarterDarkSlug},
+			want:    []string{theme.StarterLightSlug, theme.StarterDarkSlug},
 		},
 		{
 			name:    "a drop-in nomination still reads only its own slug",

@@ -96,7 +96,7 @@ func WithThemePersister(p ThemePersister) Option {
 	}
 }
 
-// The zero value is meaningful (no keys is the shipped adaptive pair), so the
+// The zero value is meaningful (no keys is nothing picked), so the
 // option is always applied.
 func WithThemeKeys(keys theme.RawKeys) Option {
 	return func(m *Model) {
@@ -303,17 +303,5 @@ func WithLeft(name string) Option { return func(m *Model) { m.left = name } }
 func WithInitialCursor(name string) Option {
 	return func(m *Model) {
 		m.initialCursor = name
-	}
-}
-
-func WithInitialThemeCursor(slug string) Option {
-	return func(m *Model) {
-		m.themeState.initialCursor = slug
-	}
-}
-
-func WithInitialThemeCommitFailed(on bool) Option {
-	return func(m *Model) {
-		m.themeState.initialCommitFailed = on
 	}
 }

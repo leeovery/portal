@@ -17,13 +17,6 @@ func testBuiltinPair(t *testing.T) theme.Nomination {
 	return theme.AdaptivePair(testLightTheme(t), testDarkTheme(t))
 }
 
-func memberForSlot(slot theme.Slot) theme.Member {
-	if slot == theme.SlotLight {
-		return theme.MemberLight
-	}
-	return theme.MemberDark
-}
-
 // An empty Theme renders silently through lipgloss.Color("")'s no-colour
 // sentinel, so the render half is asserted too.
 func TestNew_SeedsTheDarkBuiltinWhenNoNominationIsGiven(t *testing.T) {
@@ -174,7 +167,7 @@ func TestConstruction_ReadsNoThemesDirectory(t *testing.T) {
 				t.Errorf("%s calls %s (%s); TUI construction takes a LOADED nomination and must read nothing", file, call, what)
 			}
 			if strings.HasSuffix(call, ".Enumerate") {
-				t.Errorf("%s calls %s; construction enumerates nothing — the themes directory is read only by the theme panel", file, call)
+				t.Errorf("%s calls %s; construction enumerates nothing — the themes directory is read only as the themes card opens", file, call)
 			}
 		}
 	}

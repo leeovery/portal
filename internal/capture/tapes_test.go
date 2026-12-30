@@ -154,10 +154,10 @@ var held = map[string]holding{
 		plays: scenarioIn("themes"),
 		checkpoints: []checkpoint{
 			{at: 0.5, shows: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
-			{at: 1.5, shows: shows{says: []string{"│ Themes", "▌ tokyo-night "}, theme: "tokyo-night"}},
-			{at: 2.4, shows: shows{says: []string{"▌ nord-wave"}, theme: "nord-wave"}},
-			{at: 4.8, shows: shows{says: []string{"▌ gitlab-dark-grey"}, theme: "gitlab-dark-grey"}},
-			{at: 9, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
+			{at: 1.5, shows: shows{says: []string{"│  Themes", "▌ tokyo-night ", "● fixed"}, theme: "tokyo-night"}},
+			{at: 2.4, shows: previewing(-1)},
+			{at: 4.8, shows: previewing(-4)},
+			{at: 9, shows: previewing(1)},
 		},
 		ends: shows{says: []string{"11 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
@@ -184,9 +184,16 @@ var held = map[string]holding{
 		page: page{title: "Edit project relay", footer: "←→ choose f use its folder ⇥ next field esc close"},
 	}},
 	"theme-panel": {plays: scenarioIn("themes"), ends: shows{
-		says: []string{"│ Themes", "▌ tokyo-night ", "gitlab-dark-grey", "? shop-q7KpVe"}, theme: "tokyo-night",
-		page: page{title: header, footer: "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups│ esc close", lists: 19},
+		says: []string{"│  Themes", "▌ tokyo-night ", "● fixed", "? shop-q7KpVe", "⏎ dark only   ↑↓ move   esc done"}, theme: "tokyo-night",
+		page: page{title: header + " 11 running · 8 asleep", footer: "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help", lists: 19},
 	}},
+}
+
+// previewing is the themes card with its highlight so many rows from tokyo-night, and the
+// screen in that theme.
+func previewing(rows int) shows {
+	slug := builtinFrom(FramesThemeSlug, rows)
+	return shows{says: []string{"▌ " + slug}, theme: slug}
 }
 
 // header is the list's first row, but for what it counts.

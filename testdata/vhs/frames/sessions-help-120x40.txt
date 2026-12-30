@@ -21,7 +21,7 @@
                              │  k            Kill session                                │
                              │  e            Set project name, aliases, group            │
                              │  m            Multi-select mode                           │
-                             │  t            Theme picker                                │
+                             │  t            Pick themes for dark and light, or fix one  │
                              │  q            Quit                                        │
                              │  esc          Close the preview, clear, cancel or quit    │
                              ├───────────────────────────────────────────────────────────┤

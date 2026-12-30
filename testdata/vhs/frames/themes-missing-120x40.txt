@@ -1,0 +1,40 @@
+
+  P O R T A L ▌   all  by state  by group  most recent                                           12 running · 0 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+    ? lumen-sync-engine                           lumen                                                           4h
+    ? orchard-pipeline-codify                     orchard-pipeline                                               10m
+    ? quill-Ue9fLr                                quill                                                          14h
+
+    ▼ WAITING  2
+    ← lumen webhooks and watchers    ╭────────────────────────────────────────────╮                               1h
+    ← relay-v1-api-Hq7wNe            │  Themes                                    │                               7h
+                                     │  Your terminal is dark now. Pick a theme   │
+    ▼ WORKING  3                     │  for it.                                   │
+    ⠋ atelier-web-m4TzpD             ├────────────────────────────────────────────┤                               2h
+    ⠋ loom-p84cXa                    │                                            │                              11h
+    ⠋ orchard-pipeline-code-based    │   Dark                                     │                               3m
+                                     │   gitlab-dark-grey                         │
+    ▼ IDLE  2                        │   horizon                                  │
+    · kiln-aws-migration             │   nord                                     │                               5h
+    · kiln-relayx-explore            │   nord-wave                                │                              31m
+                                     │   tokyo-night                              │
+    ▼ SHELL  2                       │                                            │
+    $ relayx-3RJDWA                  │   Light                                    │                               9h
+    $ tessera-proxy-Vb3kQw           │   paper-lantern                  ● light   │                               1h
+                                     │   tokyo-night-day                          │
+                                     │                                            │
+                                     ├────────────────────────────────────────────┤
+                                     │  ⏎ use for dark   ↑↓ move   esc done       │
+                                     ╰────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze             ? help

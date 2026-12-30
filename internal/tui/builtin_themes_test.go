@@ -10,15 +10,15 @@ import (
 	"github.com/leeovery/portal/internal/themetest"
 )
 
-func TestDefaultDarkTheme_SeedsTheShippedPaletteSilently(t *testing.T) {
+func TestStarterTheme_SeedsTheShippedPaletteSilently(t *testing.T) {
 	sink := logtest.Install(t)
 
-	seeded := defaultDarkTheme()
+	seeded := starterTheme()
 
 	if got := sink.Records(); len(got) != 0 {
 		t.Errorf("the seed emitted %d record(s), want none:\n%s", len(got), sink.Body())
 	}
-	if want := themetest.DefaultDark(t); !slices.Equal(seeded.All(), want.All()) {
+	if want := themetest.StarterDark(t); !slices.Equal(seeded.All(), want.All()) {
 		t.Errorf("seeded palette = %+v, want the shipped dark built-in's %+v", seeded.All(), want.All())
 	}
 

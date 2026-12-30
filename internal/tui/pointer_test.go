@@ -325,36 +325,6 @@ func TestSwipeMovesTheHighlightWithTheFinger(t *testing.T) {
 
 }
 
-func TestSwipeMovesTheThemePanelCursorWithTheFinger(t *testing.T) {
-	rows := arrowValidRows(t, 4)
-
-	t.Run("down moves the cursor as the arrow does", func(t *testing.T) {
-		m := newArrowPanelModel(t, rows, arrowSlug(1))
-		openedASettleAgo(&m)
-		want := arrowPanelIndex(dispatchPanelArrow(t, m, arrowDown))
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if got := arrowPanelIndex(m); got != want {
-			t.Fatalf("a swipe step down left the panel cursor at %d, want %d (where Down lands)", got, want)
-		}
-	})
-
-	t.Run("on the last row it lands where Down does", func(t *testing.T) {
-		m := newArrowPanelModel(t, rows, arrowSlug(len(rows)-1))
-		openedASettleAgo(&m)
-		want := arrowPanelIndex(dispatchPanelArrow(t, m, arrowDown))
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if got := arrowPanelIndex(m); got != want {
-			t.Fatalf("a swipe step down on the last row left the panel cursor at %d, want %d (where Down lands)", got, want)
-		}
-	})
-}
-
-func dispatchPanelArrow(t *testing.T, m Model, press tea.KeyPressMsg) Model {
-	t.Helper()
-	next, _ := pointerUpdate(t, m, press)
-	return next
-}
-
 // The scrollback moves with the finger, so the preview takes the wheel unflipped:
 // a finger drawn down pulls older lines into view.
 func TestSwipeScrollsThePreviewWithTheFinger(t *testing.T) {

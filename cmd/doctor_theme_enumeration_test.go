@@ -18,6 +18,6 @@ func TestDoctorAndPanelReadOneThemesDirectoryIdentically(t *testing.T) {
 	panelEnumeration, _ := theme.Assembler{Loader: loader}.Open(dir, theme.RawKeys{})
 
 	if !reflect.DeepEqual(doctorEnumeration, panelEnumeration) {
-		t.Errorf("doctor's enumeration %+v differs from the panel's %+v", doctorEnumeration, panelEnumeration)
+		t.Errorf("doctor's enumeration %+v differs from the picker's %+v", doctorEnumeration, panelEnumeration)
 	}
 }

@@ -24,6 +24,7 @@ const (
 	modalEditGroup
 	modalLinkFolder
 	modalRemove
+	modalThemes
 	modalHelp
 )
 

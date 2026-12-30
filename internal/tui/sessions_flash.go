@@ -6,16 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Carried by the flash so a theme signal's precedence tier is granted at set time
-// rather than inferred from message text, which a copy edit would silently move a
-// signal out of. What the tier does and does not arbitrate is on passingClaim.
-type flashOrigin int
-
-const (
-	flashOriginDefault flashOrigin = iota
-	flashOriginTheme
-)
-
 const flashAutoClearDuration = 3 * time.Second
 
 // Gen is the flashGen captured when the tick was scheduled, compared against the
@@ -47,19 +37,8 @@ func (m *Model) setDoneFlash(done notice) tea.Cmd { return m.raiseFlash(bandInfo
 func (m *Model) raiseFlash(role noticeBandRole, said notice) tea.Cmd {
 	m.flashGen++
 	m.flashText, m.flashBefore, m.flashLabel, m.flashRole = said.text, said.before, said.label, role
-	// Reset here so an unrelated message raised after a theme flash can't
-	// inherit its tier.
-	m.flashOrigin = flashOriginDefault
 	m.resyncLayout()
 	return flashTickCmd(m.flashGen)
-}
-
-// Raise every theme signal through it: the tier is granted by the setter, not the
-// wording, so a copy edit cannot move a signal out of the tier.
-func (m *Model) setThemeFlash(text string) tea.Cmd {
-	expiry := m.setFlash(text)
-	m.flashOrigin = flashOriginTheme
-	return expiry
 }
 
 // Deliberately leaves flashGen untouched so in-flight ticks keep comparing

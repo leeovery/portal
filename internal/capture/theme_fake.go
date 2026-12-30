@@ -1,125 +1,66 @@
 package capture
 
 import (
+	"fmt"
+
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// Every answer must report the injected `--theme` palette: the panel's open
-// and arrow-preview apply whatever the seam reports, so anything else silently
-// repaints the frame off `--theme`. No method performs I/O.
+// fakeThemeSource is a themes directory as enumeration has it, by the rules of a real
+// one, but for the theme in force, which is always palette: opening the card applies
+// that, and any other would repaint a frame off its --theme. No method performs I/O.
 type fakeThemeSource struct {
 	palette     theme.Theme
 	enumeration theme.Enumeration
-	union       theme.Union
-
-	// The panel's badge source — slots declared anywhere else render no badge.
-	slots []theme.SlotResolution
 }
 
 var _ tui.ThemeSource = fakeThemeSource{}
 
-func newFakeThemeSource(palette theme.Theme, enumeration theme.Enumeration, union theme.Union, slots []theme.SlotResolution) fakeThemeSource {
-	return fakeThemeSource{
-		palette:     palette,
-		enumeration: enumeration,
-		union:       repaintUnion(union, palette),
-		slots:       repaintSlots(slots, palette),
+func (f fakeThemeSource) Open(keys theme.RawKeys) (theme.Enumeration, theme.Union) {
+	return f.enumeration, f.Reassemble(f.enumeration, keys)
+}
+
+// Reassemble is the production assembler's, never its Open: no directory is read here,
+// and nothing logged.
+func (f fakeThemeSource) Reassemble(e theme.Enumeration, keys theme.RawKeys) theme.Union {
+	return theme.Assembler{Loader: theme.NewSilentLoader()}.Reassemble(e, keys)
+}
+
+func (f fakeThemeSource) Resolve(e theme.Enumeration, keys theme.RawKeys) (theme.Resolution, error) {
+	setting, _ := theme.ResolveSetting(keys)
+	resolution, err := theme.NewSilentLoader().ResolveNominationFrom(e, setting)
+	if err != nil {
+		return theme.Resolution{}, err
 	}
+	for i := range resolution.Slots {
+		resolution.Slots[i].Theme = f.palette
+	}
+	resolution.Nomination = theme.ConstantNomination(f.palette)
+	return resolution, nil
 }
 
-func (f fakeThemeSource) Open(theme.RawKeys) (theme.Enumeration, theme.Union) {
-	return f.enumeration, f.union
-}
-
-// A fixture declares one list and holds it — the recompute inputs are ignored.
-func (f fakeThemeSource) Reassemble(theme.Enumeration, theme.RawKeys) theme.Union {
-	return f.union
-}
-
-// A constant nomination of the injected palette keeps the frame un-gated and
-// the panel's open-time apply a no-op.
-func (f fakeThemeSource) Resolve(theme.Enumeration, theme.RawKeys) (theme.Resolution, error) {
-	return theme.Resolution{
-		Nomination: theme.ConstantNomination(f.palette),
-		Slots:      f.slots,
-	}, nil
-}
-
-// A fixture has nowhere to record a load, and the error-only return carries no
-// palette, so the frame stays whatever the answering methods reported.
+// There is nowhere to record a load.
 func (f fakeThemeSource) LoadSlot(theme.Enumeration, theme.Slot, theme.RawKeys) error {
 	return nil
 }
 
-// Rejected rows are left alone deliberately: a rejected row carrying a palette
-// is a shape the real assembly cannot produce.
-func repaintUnion(union theme.Union, palette theme.Theme) theme.Union {
-	rows := make([]theme.Row, len(union.Rows))
-	copy(rows, union.Rows)
-	for i := range rows {
-		if rows[i].Selectable() {
-			rows[i].Theme = palette
-		}
-	}
-	union.Rows = rows
-	return union
+// refusingThemePersister has somewhere to save a theme, so that one is asked for, and
+// saves none.
+type refusingThemePersister struct{}
+
+func (refusingThemePersister) CommitThemes(string, func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error) {
+	return theme.RawKeys{}, errThemeRefused
 }
 
-func repaintSlots(slots []theme.SlotResolution, palette theme.Theme) []theme.SlotResolution {
-	out := make([]theme.SlotResolution, len(slots))
-	copy(out, slots)
-	for i := range out {
-		out[i].Theme = palette
-	}
-	return out
-}
+var errThemeRefused = fmt.Errorf("open %s/.config/portal/config.json: read-only file system", fixtureHome)
 
-// previewingThemeSource is the theme panel of a scenario that previews the
-// built-ins: unlike fakeThemeSource, every row keeps its own palette, so arrowing
-// through the panel paints each theme for real, while the theme in force, what
-// Esc goes back to, stays the scenario's, a constant. No method performs I/O.
-type previewingThemeSource struct {
-	palette     theme.Theme
-	slug        string
-	enumeration theme.Enumeration
-	union       theme.Union
-}
-
-var _ tui.ThemeSource = previewingThemeSource{}
-
-// previewingThemes is the panel's source for a scenario drawn in palette, and
-// the keys it opens on: the built-in palette is, as a constant, so the panel
-// marks it and opens on its row. A palette that is no built-in marks none.
+// previewingThemes is the source of a scenario drawn in palette that goes through the
+// built-ins, and the keys it opens on: the built-in palette is, fixed, so the card marks
+// it and opens on it, and Esc goes back to it. A palette that is no built-in marks
+// none.
 func previewingThemes(palette theme.Theme) (tui.ThemeSource, theme.RawKeys) {
-	keys := theme.RawKeys{Theme: builtinSlugOf(palette)}
-	enumeration := themePanelDirEnumeration()
-	return previewingThemeSource{
-		palette:     palette,
-		slug:        keys.Theme,
-		enumeration: enumeration,
-		union:       themePanelUnionFrom(enumeration, keys),
-	}, keys
-}
-
-func (p previewingThemeSource) Open(theme.RawKeys) (theme.Enumeration, theme.Union) {
-	return p.enumeration, p.union
-}
-
-func (p previewingThemeSource) Reassemble(theme.Enumeration, theme.RawKeys) theme.Union {
-	return p.union
-}
-
-func (p previewingThemeSource) Resolve(theme.Enumeration, theme.RawKeys) (theme.Resolution, error) {
-	return theme.Resolution{
-		Nomination: theme.ConstantNomination(p.palette),
-		Slots:      []theme.SlotResolution{{Slot: theme.SlotConstant, Requested: p.slug, Resolved: p.slug, Theme: p.palette}},
-	}, nil
-}
-
-// A scenario has nowhere to record a load.
-func (p previewingThemeSource) LoadSlot(theme.Enumeration, theme.Slot, theme.RawKeys) error {
-	return nil
+	return fakeThemeSource{palette: palette, enumeration: *themesDir()}, theme.RawKeys{Theme: builtinSlugOf(palette)}
 }
 
 // builtinSlugOf is the slug of the built-in whose palette palette is, or empty

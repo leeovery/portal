@@ -83,19 +83,18 @@ func (m Model) openingClaim() (notice, bool) {
 // attention is what the user has in front of them: what is over the list, the row
 // under their cursor, what they filter for, and what they pick.
 type attention struct {
-	modal      modalState
-	themePanel bool
-	whole      bool
-	on         lineID
-	state      list.FilterState
-	filter     string
-	picking    bool
-	picked     int
+	modal   modalState
+	whole   bool
+	on      lineID
+	state   list.FilterState
+	filter  string
+	picking bool
+	picked  int
 }
 
 func (m Model) attention() attention {
 	return attention{
-		modal: m.modal, themePanel: m.themePanel.open, whole: m.previewForm() == previewWhole,
+		modal: m.modal, whole: m.previewForm() == previewWhole,
 		on: idOf(m.highlighted()), state: m.sessionList.FilterState(), filter: m.sessionList.FilterValue(),
 		picking: m.multiSelectMode, picked: len(m.selectedSessions),
 	}

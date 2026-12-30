@@ -25,7 +25,7 @@ var (
 	otherBackgroundReply = tea.BackgroundColorMsg{Color: color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xff}}
 )
 
-// A built-in that is neither shipped default: asserting against a default would
+// A built-in that is neither starter: asserting against one would
 // pass identically if the nomination were ignored and the fallback rendered.
 const nordSlug = "nord"
 
@@ -68,11 +68,11 @@ func TestConstruction_PersistedConstantSkipsTheGate(t *testing.T) {
 }
 
 // `theme_dark` alone is deliberate: an unset `theme_light` is not a partial pair
-// but a slot holding the shipped default, which resolves to a real palette.
+// but a slot holding the starter, which resolves to a real palette.
 func TestConstruction_PersistedPairSelectsByGate(t *testing.T) {
 	setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 	nord := themetest.Builtin(t, nordSlug)
-	day := themetest.Builtin(t, theme.DefaultLightSlug)
+	day := themetest.Builtin(t, theme.StarterLightSlug)
 
 	nomination := themeNominationForTest(t)
 	assertPair(t, nomination, day, nord)
@@ -151,10 +151,10 @@ func TestConstruction_UnloadableNominationFallsBackWithoutWriting(t *testing.T) 
 
 	nomination := themeNominationForTest(t)
 
-	assertConstant(t, nomination, themetest.Builtin(t, theme.DefaultDarkSlug))
+	assertConstant(t, nomination, themetest.Builtin(t, theme.StarterDarkSlug))
 	assertThemeEvents(t, sink,
 		"WARN fallback applied slug=no-such-theme reason=not found",
-		"INFO loaded slug="+theme.DefaultDarkSlug,
+		"INFO loaded slug="+theme.StarterDarkSlug,
 	)
 
 	after, err := os.ReadFile(os.Getenv("PORTAL_CONFIG_FILE"))
@@ -183,7 +183,7 @@ func TestConstruction_EmitsLoadedPerNomination(t *testing.T) {
 		themeNominationForTest(t)
 
 		assertThemeEvents(t, sink,
-			"INFO loaded slug="+theme.DefaultLightSlug+" slot=light",
+			"INFO loaded slug="+theme.StarterLightSlug+" slot=light",
 			"INFO loaded slug="+nordSlug+" slot=dark",
 		)
 	})
@@ -242,10 +242,10 @@ func TestConstruction_ReadBudget(t *testing.T) {
 }
 
 func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
-	shippedLight := themetest.Builtin(t, theme.DefaultLightSlug)
-	shippedDark := themetest.Builtin(t, theme.DefaultDarkSlug)
+	shippedLight := themetest.Builtin(t, theme.StarterLightSlug)
+	shippedDark := themetest.Builtin(t, theme.StarterDarkSlug)
 
-	t.Run("a config store that could not be built opens on the shipped pair", func(t *testing.T) {
+	t.Run("a config store that could not be built opens on the starters", func(t *testing.T) {
 		// Zero keys are the picker's own degradation, no store to read any from.
 		resolution, _, err := themeResolution(config.ThemeKeys{}, newThemeLoader())
 		if err != nil {
@@ -255,7 +255,7 @@ func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
 		assertPair(t, resolution.Nomination, shippedLight, shippedDark)
 	})
 
-	t.Run("a themes directory that cannot be resolved opens on the shipped pair", func(t *testing.T) {
+	t.Run("a themes directory that cannot be resolved opens on the starters", func(t *testing.T) {
 		setConfigFile(t, "")
 		unresolvableThemesDir(t)
 
@@ -274,7 +274,7 @@ func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
 		assertConstant(t, nomination, shippedDark)
 		assertThemeEvents(t, sink,
 			"WARN fallback applied slug=a-drop-in reason=not found",
-			"INFO loaded slug="+theme.DefaultDarkSlug,
+			"INFO loaded slug="+theme.StarterDarkSlug,
 		)
 	})
 }
@@ -288,9 +288,9 @@ func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
 
 	nomination := themeNominationForTest(t)
 
-	assertPair(t, nomination, themetest.Builtin(t, theme.DefaultLightSlug), themetest.Builtin(t, nordSlug))
+	assertPair(t, nomination, themetest.Builtin(t, theme.StarterLightSlug), themetest.Builtin(t, nordSlug))
 	assertThemeEvents(t, sink,
-		"INFO loaded slug="+theme.DefaultLightSlug+" slot=light",
+		"INFO loaded slug="+theme.StarterLightSlug+" slot=light",
 		"INFO loaded slug="+nordSlug+" slot=dark",
 	)
 
@@ -313,7 +313,7 @@ func TestConstruction_StartupCanvasHexFromSelectedMember(t *testing.T) {
 	setConfigFile(t, `{"theme_dark":"`+nordSlug+`"}`)
 	nomination := themeNominationForTest(t)
 	nord := themetest.Builtin(t, nordSlug)
-	day := themetest.Builtin(t, theme.DefaultLightSlug)
+	day := themetest.Builtin(t, theme.StarterLightSlug)
 
 	for _, tc := range []struct {
 		name     string
@@ -343,7 +343,7 @@ func TestConstruction_StartupCanvasHexFromSelectedMember(t *testing.T) {
 func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
 	setConfigFile(t, `{"theme":"no-such-theme"}`)
 
-	withOpenDeps(t, OpenDeps{ThemeLoader: brokenBuiltinLoader(theme.DefaultDarkSlug)})
+	withOpenDeps(t, OpenDeps{ThemeLoader: brokenBuiltinLoader(theme.StarterDarkSlug)})
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 
 	withFuncSeam(t, &runProgramFunc, func(tui.Model, <-chan struct{}) (tea.Model, error) {
@@ -356,7 +356,7 @@ func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
 	if err == nil {
 		t.Fatal("openTUI returned nil; want the broken-built-in fatal")
 	}
-	if want := theme.BrokenBuiltinError(theme.DefaultDarkSlug).Error(); err.Error() != want {
+	if want := theme.BrokenBuiltinError(theme.StarterDarkSlug).Error(); err.Error() != want {
 		t.Errorf("openTUI error = %q, want %q", err.Error(), want)
 	}
 }

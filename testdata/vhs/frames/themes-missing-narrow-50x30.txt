@@ -1,0 +1,30 @@
+
+  P O R T A L ▌   by state
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+  ╭────────────────────────────────────────────╮
+  │  Themes                                    │
+  │  Your terminal is dark now. Pick a theme   │
+  │  for it.                                   │
+  ├────────────────────────────────────────────┤
+  │                                            │
+  │   Dark                                     │
+  │   gitlab-dark-grey                         │
+  │   horizon                                  │
+  │   nord                                     │
+  │   nord-wave                                │
+  │   tokyo-night                              │
+  │                                            │
+  │   Light                                    │
+  │   paper-lantern                  ● light   │
+  │   tokyo-night-day                          │
+  │                                            │
+  ├────────────────────────────────────────────┤
+  │  ⏎ use for dark   ↑↓ move   esc done       │
+  ╰────────────────────────────────────────────╯
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · …     ? help

@@ -32,10 +32,10 @@ func TestMain(m *testing.M) {
 }
 
 func TestResolveTheme_DefaultsToTheShippedDarkBuiltin(t *testing.T) {
-	if defaultThemeSlug != theme.DefaultDarkSlug {
-		t.Fatalf("defaultThemeSlug = %q, want the shipped dark default %q", defaultThemeSlug, theme.DefaultDarkSlug)
+	if defaultThemeSlug != theme.StarterDarkSlug {
+		t.Fatalf("defaultThemeSlug = %q, want the shipped dark default %q", defaultThemeSlug, theme.StarterDarkSlug)
 	}
-	if got, want := declaredConstSource(t, "defaultThemeSlug"), "theme.DefaultDarkSlug"; got != want {
+	if got, want := declaredConstSource(t, "defaultThemeSlug"), "theme.StarterDarkSlug"; got != want {
 		t.Errorf("defaultThemeSlug is declared as %s, want %s — the capture default follows the shipped dark default rather than restating it", got, want)
 	}
 
@@ -44,12 +44,12 @@ func TestResolveTheme_DefaultsToTheShippedDarkBuiltin(t *testing.T) {
 		t.Fatalf("resolveTheme(%s): %v", defaultThemeSlug, err)
 	}
 
-	want, rejection, found := theme.NewSilentLoader().LoadBuiltin(theme.DefaultDarkSlug)
+	want, rejection, found := theme.NewSilentLoader().LoadBuiltin(theme.StarterDarkSlug)
 	if !found || rejection != nil {
-		t.Fatalf("LoadBuiltin(%s) found=%v rejection=%v", theme.DefaultDarkSlug, found, rejection)
+		t.Fatalf("LoadBuiltin(%s) found=%v rejection=%v", theme.StarterDarkSlug, found, rejection)
 	}
 	if got != want.Theme {
-		t.Errorf("resolveTheme(%s) did not return the embedded %s palette", defaultThemeSlug, theme.DefaultDarkSlug)
+		t.Errorf("resolveTheme(%s) did not return the embedded %s palette", defaultThemeSlug, theme.StarterDarkSlug)
 	}
 }
 

@@ -243,7 +243,7 @@ func TestLoadingScreen_QuitHintIsReadable(t *testing.T) {
 		block := composeLoadingBlock(errorFrameView(), 80, 24, th, false)
 		row := firstLineContaining(strings.Split(block, "\n"), "q quit")
 
-		if got := themeRowRunAfter(t, row, tokenFgSeq(t, th.TextMuted)); !strings.Contains(got, loadingQuitHint) {
+		if got := runAfter(t, row, tokenFgSeq(t, th.TextMuted)); !strings.Contains(got, loadingQuitHint) {
 			t.Errorf("the text.muted run holds %q, want the quit hint %q", got, loadingQuitHint)
 		}
 	})

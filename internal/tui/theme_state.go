@@ -31,14 +31,14 @@ func (r terminalReply) answer() theme.Member {
 	return r.member
 }
 
-// themeState outlives any one panel open, unlike themePanel.
+// themeState outlives the themes card.
 type themeState struct {
 	// Zero value is the "nothing was injected" sentinel. Never what is rendered —
 	// the palette in force is active.
 	nomination theme.Nomination
 
 	// A construction-time snapshot, never refreshed: re-reading config.json would let
-	// another instance's commit change what this panel shows.
+	// another instance's commit change what this picker shows.
 	keys theme.RawKeys
 
 	// Nil makes `t` a silent no-op.
@@ -70,19 +70,14 @@ type themeState struct {
 	reply terminalReply
 
 	// Runs from a failed write until a later commit succeeds or the close-time
-	// report discharges it — longer than the message line, which dies on the next
-	// keypress. It lives here because it must
-	// outlive the panel struct the close discards.
+	// report discharges it — longer than the card's note, which goes with the next
+	// key, and than the card.
 	commitFailed bool
 
-	// Capture-only seeds: no-ops at their zero values, never set in production.
-
-	// Placement only — applying the seeded row's palette would make
-	// `capturetool --theme` inert on the frames a drop-in author most wants to check.
-	initialCursor string
-
-	// Both halves of the report are seeded because their lifetimes differ.
-	initialCommitFailed bool
+	// unread is that the user's settings can't be read, and askedAsOpened that it has
+	// been settled whether to ask for a theme as the picker opened.
+	unread        bool
+	askedAsOpened bool
 }
 
 // The gate's resolution and the terminal's reply are not interchangeable: on a
@@ -149,5 +144,4 @@ func (m *Model) ApplyTheme(th theme.Theme) {
 // previous theme's. Deliberately excluded: startupCanvasHex (see ApplyTheme).
 func (m *Model) applyCanvasMode() {
 	m.themeState.faintTint = !m.themeState.active.TintTells(m.themeState.profile)
-	m.applyThemePanelCanvasMode()
 }

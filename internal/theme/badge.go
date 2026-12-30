@@ -1,13 +1,13 @@
 package theme
 
-// Badge is the theme panel's `●` marker: what is persisted, as distinct from the
-// cursor's browse position. A badge legitimately sits on an unselectable row (a
-// persisted-but-broken theme), so never infer selectability from one.
+// Badge is the theme picker's `●` marker: what is set, as distinct from the row
+// highlighted. A badge legitimately sits on an unselectable row (a theme picked, and
+// broken since), so never infer selectability from one.
 type Badge int
 
 const (
 	BadgeNone Badge = iota
-	// BadgeConstant is the constant setting's bare `●` — one slug, no slot.
+	// BadgeConstant is the constant setting's — one slug, no slot.
 	BadgeConstant
 	BadgeLight
 	BadgeDark
@@ -15,27 +15,27 @@ const (
 	BadgeBoth
 )
 
-// Badges is the panel's badge table: which slug carries a `●`, in which shape.
-// Keyed on SlotResolution.Requested, never Resolved — Resolved would move the
-// badge onto a fallback theme the user never chose. A nil or empty slice yields
-// an empty map.
-func Badges(slots []SlotResolution) map[string]Badge {
-	if isConstantSetting(slots) {
-		if slots[0].Requested == "" {
-			return map[string]Badge{}
-		}
-		return map[string]Badge{slots[0].Requested: BadgeConstant}
-	}
-
-	badges := make(map[string]Badge, len(slots))
-	for _, slot := range slots {
-		badge := slotBadge(slot.Slot)
-		if badge == BadgeNone || slot.Requested == "" {
-			continue
-		}
-		badges[slot.Requested] = collapsed(badges[slot.Requested], badge)
+// Badges is which slug carries a `●`, in which shape: those keys holds that are in
+// force, never what stands in for one that can't be loaded.
+func Badges(keys RawKeys) map[string]Badge {
+	inForce := InForceKeys(keys)
+	badges := make(map[string]Badge, len(inForce))
+	for _, key := range inForce {
+		badges[key.Value] = badgeOf(key)
 	}
 	return badges
+}
+
+func badgeOf(key InForceKey) Badge {
+	switch {
+	case key.Both:
+		return BadgeBoth
+	case key.Slot == SlotLight:
+		return BadgeLight
+	case key.Slot == SlotDark:
+		return BadgeDark
+	}
+	return BadgeConstant
 }
 
 // BadgeKey is the value a Row is looked up in Badges' map by: the row's
@@ -47,30 +47,4 @@ func (r Row) BadgeKey() string {
 		return ""
 	}
 	return r.Identity()
-}
-
-// The length check is deliberate: a slice mixing SlotConstant with adaptive
-// slots is a programming error and must not render as both forms at once.
-func isConstantSetting(slots []SlotResolution) bool {
-	return len(slots) == 1 && slots[0].Slot == SlotConstant
-}
-
-func collapsed(existing, arriving Badge) Badge {
-	if existing == BadgeNone {
-		return arriving
-	}
-	return BadgeBoth
-}
-
-// SlotConstant deliberately yields BadgeNone: the constant form is reachable
-// through the one-slot shape alone.
-func slotBadge(s Slot) Badge {
-	switch s {
-	case SlotLight:
-		return BadgeLight
-	case SlotDark:
-		return BadgeDark
-	default:
-		return BadgeNone
-	}
 }

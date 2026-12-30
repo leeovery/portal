@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func lineIndexContaining(lines []string, substr string) int {
@@ -142,4 +144,21 @@ func TestLoadingPage_FlashTextNotRendered(t *testing.T) {
 	if strings.Contains(out, flash) {
 		t.Errorf("flash text leaked onto Loading page render:\n%s", out)
 	}
+}
+
+func noticeSlotBandRows(m Model) int {
+	lines := strings.Split(ansi.Strip(m.viewSessionList()), "\n")
+	stop := len(lines)
+	if below := strings.TrimRight(ansi.Strip(m.sessionListBody()[0]), " "); below != "" {
+		if idx := lineIndexContaining(lines, below); idx >= 0 {
+			stop = idx
+		}
+	}
+	rows := 0
+	for _, line := range lines[:stop] {
+		if strings.HasPrefix(line, noticeBarGlyph) {
+			rows++
+		}
+	}
+	return rows
 }

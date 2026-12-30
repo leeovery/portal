@@ -9,7 +9,8 @@ import (
 
 // cardList is the list of a card: which of its rows is highlighted, held by what
 // the row stands for however the rows come and go, and what a key or a tap means
-// as they do. Each row is told by a key of its own, never an empty one.
+// as they do. Each row is told by a key of its own, empty for one the highlight
+// doesn't rest on, such as a heading.
 type cardList struct {
 	// at is the key of the row highlighted, empty for none, and offset the first
 	// row in view.
@@ -59,9 +60,9 @@ func (l *cardList) rest(now time.Time) { l.restBegan, l.resting = now, now.Add(m
 func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 	if l.row(keys) < 0 {
 		l.at = ""
-		if ready && len(keys) > 0 {
-			if l.at = keys[0]; !l.asked {
-				l.put(keys[0], now)
+		if stops := stopsOf(keys); ready && len(stops) > 0 {
+			if l.at = stops[0]; !l.asked {
+				l.put(stops[0], now)
 			}
 		}
 	}
@@ -109,27 +110,33 @@ func (l *cardList) saw(drawn picture, own bool, now time.Time) {
 	l.drawn = drawn
 }
 
+// stopsOf is those of keys the highlight rests on.
+func stopsOf(keys []string) []string {
+	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == "" })
+}
+
 // step moves the highlight, past either end to the other. One soon after the rows
 // changed may be on its way to another than it finds, so Enter waits. It ends no
 // wait there is, as on the page's list.
 func (l *cardList) step(keys []string, by move, now time.Time) {
-	if len(keys) == 0 {
+	stops := stopsOf(keys)
+	if len(stops) == 0 {
 		return
 	}
-	at, last, page := l.row(keys), len(keys)-1, max(len(l.drawn.lines), 1)
+	at, last, page := l.row(stops), len(stops)-1, max(len(l.drawn.stops()), 1)
 	switch by {
 	case lineUp:
 		if at--; at < 0 {
 			at = last
 		}
 	case lineDown:
-		at = (at + 1) % len(keys)
+		at = (at + 1) % len(stops)
 	case pageUp:
 		at = max(at-page, 0)
 	case pageDown:
 		at = min(at+page, last)
 	}
-	l.at, l.asked = keys[at], false
+	l.at, l.asked = stops[at], false
 	switch {
 	case l.rests(now):
 		l.resting = restedOn(l.restBegan, now)
@@ -171,10 +178,18 @@ func (l cardList) on(x, y int, now time.Time) string {
 }
 
 // lists has the card's body be the rows of l, whose keys are keys, each drawn by
-// row.
+// row. The highlight brings into view with it, as far as there is room, the rows next
+// to it that it doesn't rest on: a heading over it, or what ends the list.
 func (c *card) lists(l cardList, keys []string, row func(i int) string) {
 	at := max(l.row(keys), 0)
-	c.offset, c.from, c.to = l.offset, at, at+1
+	over, under := at, at+1
+	for over > 0 && keys[over-1] == "" {
+		over--
+	}
+	for under < len(keys) && keys[under] == "" {
+		under++
+	}
+	c.offset, c.from, c.to = min(l.offset, over), at, under
 	c.rows, c.row = len(keys), row
 }
 
@@ -186,8 +201,13 @@ func (m Model) settleList(l *cardList, keys []string, ready bool, view func() ca
 	l.hold(keys, ready, now)
 	v := view()
 	l.offset = v.from
-	w, _ := m.termDims()
+	w, h := m.termDims()
 	drawn := picture{top: m.cardTop(v), edge: w}
+	if kind, _ := cardOf(m.modal); kind.over != nil {
+		left, _, _, _ := gutterPadding(w, h, m.contentWidth(), m.contentHeight())
+		at := m.placedCard(v)
+		drawn.left, drawn.edge = left+at.x, left+at.x+at.w
+	}
 	for _, k := range keys[min(v.from, len(keys)):min(v.to, len(keys))] {
 		drawn.lines = append(drawn.lines, lineID{key: k})
 	}

@@ -1,0 +1,30 @@
+
+  P O R T A L ▌   by state
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+  ╭────────────────────────────────────────────╮
+  │  Themes                                    │
+  ├────────────────────────────────────────────┤
+  │                                            │
+  │   Dark                                     │
+  │   gitlab-dark-grey                         │
+  │   horizon                                  │
+  │   nord                                     │
+  │   nord-wave                                │
+  │   tokyo-night                              │
+  │                                            │
+  │   Light                                    │
+  │   tokyo-night-day                ● light   │
+  │                                            │
+  │   aurora-glow               ⚠ bad syntax   │
+  │   midnight-harbour  ⚠ bad colour  ● dark   │
+  │   My Gorgeous Midnight Pale…  ⚠ bad name   │
+  │                                            │
+  ├────────────────────────────────────────────┤
+  │  ⏎ use for dark   ↑↓ move   esc done       │
+  ╰────────────────────────────────────────────╯
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · …     ? help

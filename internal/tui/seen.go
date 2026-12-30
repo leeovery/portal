@@ -26,8 +26,9 @@ type look struct {
 	// leftOn is the match the user left the highlight on, none for none, and began
 	// what a filter began on.
 	leftOn, began lineID
-	// read is whether the list has been, and covered whether a prompt, help or a panel
-	// is over it, prompt being which.
+	// read is whether the list has been, and drawn, which it isn't until it's known in
+	// which mode, and covered whether a prompt, help or a card is over it, prompt being
+	// which.
 	read, covered bool
 	prompt        modalState
 	// signposted is whether a signpost is up, or the watch of its session in its place,
@@ -52,7 +53,7 @@ func (m Model) look() look {
 	l := look{highlighted: idOf(m.highlighted()), prompt: m.modal, where: m.signpost.Where}
 	l.signposted = m.modal == modalSignpost || m.watchesSignposted()
 	if m.activePage == PageSessions {
-		l.picture, l.read = m.sessionList.picture(), m.listReady()
+		l.picture, l.read = m.sessionList.picture(), m.listReady() && m.modeResolved()
 		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
 		l.top, l.leftOn, l.began = m.firstListRow(), m.sessionList.leftOn(), m.sessionList.began
 		l.cursor, l.form = idOf(m.sessionList.SelectedItem()), m.previewForm()
@@ -64,7 +65,7 @@ func (m Model) look() look {
 	}
 	l.width, l.height = m.termDims()
 	l.edge = m.listEdge()
-	l.covered = m.modal != modalNone || m.themePanel.open
+	l.covered = m.modal != modalNone
 	return l
 }
 
@@ -109,11 +110,13 @@ func (l look) asksOfSnooze(was look) bool {
 // was: a signpost, or the list as a preview over the whole of it went. So does one
 // whose session something else has become of, or the watch of it in its place, since
 // Enter then does something else. The kill prompt is the user's asking, the kill
-// key's among them, though it is the listing that opens that.
+// key's among them, though it is the listing that opens that. The themes card is only
+// where it asks for a theme, since otherwise it comes up by its key.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
 	turned := l.signposted && was.signposted && l.where != was.where
-	return gone || turned || l.signpostUp(was)
+	asks := l.prompt == modalThemes && was.prompt != modalThemes
+	return gone || turned || asks || l.signpostUp(was)
 }
 
 // noteOwn notes what the user's own key or tap changed. One that gives them another

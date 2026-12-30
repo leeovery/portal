@@ -107,36 +107,19 @@ func TestLoadResumeMode_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
 	})
 }
 
-func TestResumeMode_SurvivesEveryWriter(t *testing.T) {
-	t.Run("it leaves resume_mode as it was written across a theme commit", func(t *testing.T) {
-		for _, c := range themeSaverCases() {
-			for _, written := range []string{`"eager"`, `"lazy"`, `"off"`, `7`} {
-				t.Run(c.name+" "+written, func(t *testing.T) {
-					path := seedConfigFile(t, `{"resume_mode":`+written+`,"theme":"gruvbox"}`)
-
-					if err := c.save(NewStore(path), "nord"); err != nil {
-						t.Fatalf("unexpected save error: %v", err)
-					}
-
-					if got, want := string(readRaw(t, path)), `{"resume_mode":`+written+`,"`+c.writtenKey+`":"nord"}`; got != want {
-						t.Errorf("config.json = %s, want %s", got, want)
-					}
-				})
-			}
+func TestResumeMode_SurvivesAThemeSaved(t *testing.T) {
+	for _, written := range []string{`"eager"`, `"lazy"`, `"off"`, `7`} {
+		path := seedConfigFile(t, `{"resume_mode":`+written+`,"theme":"gruvbox"}`)
+		if err := fixTheme(NewStore(path), "nord"); err != nil {
+			t.Fatal(err)
 		}
-	})
-
-	t.Run("it omits resume_mode from a file that never set it", func(t *testing.T) {
-		for _, c := range themeSaverCases() {
-			t.Run(c.name, func(t *testing.T) {
-				path := seedConfigFile(t, `{"theme":"gruvbox"}`)
-
-				if err := c.save(NewStore(path), "nord"); err != nil {
-					t.Fatalf("unexpected write error: %v", err)
-				}
-
-				assertKeysAbsent(t, decodeWritten(t, path), "resume_mode")
-			})
+		if got, want := string(readRaw(t, path)), `{"resume_mode":`+written+`,"theme":"nord"}`; got != want {
+			t.Errorf("config.json = %s, want %s", got, want)
 		}
-	})
+	}
+	path := seedConfigFile(t, `{"theme":"gruvbox"}`)
+	if err := fixTheme(NewStore(path), "nord"); err != nil {
+		t.Fatal(err)
+	}
+	assertKeysAbsent(t, decodeWritten(t, path), "resume_mode")
 }

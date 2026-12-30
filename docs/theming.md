@@ -16,33 +16,53 @@ Portal's own six are ordinary `.theme` files, read by the same rules as yours.
 
 ## Choosing a theme
 
-Press `t` in the picker. The theme picker opens beside the list, which shows each theme
-as you reach it.
+Press `t` in the picker. The theme picker is a card over the list. The dark themes come
+first, then the light ones, and everything behind the card is drawn in each theme as you
+reach it.
+
+You have a theme for dark terminals and one for light, or one that is fixed: the same in
+any terminal. `Enter` sets the theme highlighted, and the card's last line says what it
+will do there:
+
+| The theme highlighted | `Enter` |
+|---|---|
+| A dark theme | Uses it for dark |
+| A light theme | Uses it for light |
+| The one you already use for its mode | Makes it fixed |
+| Any other, while one is fixed | Fixes that one instead |
+| The one that is fixed | Goes back to a pair: it for its own mode, and what you had for the other |
+
+The card stays open, so you can pick both. Each pick is saved at once, and marked:
+`● dark`, `● light` or `● fixed`. If you pick for one mode while the other has none, the
+other gets Portal's own, `tokyo-night` for dark or `tokyo-night-day` for light.
 
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Move up / down |
 | `Ctrl+↑` / `Ctrl+↓` | Move a page |
-| `Enter` | Use this theme always |
-| `d` | Use it when the terminal is dark |
-| `l` | Use it when the terminal is light |
-| `Esc` | Close, back to the theme you've set |
+| `Enter` | Set the theme, as above |
+| `Esc` | Close, back to what is set |
 
-It saves your choice in [`config.json`](configuration.md#configjson). You can edit that by hand too,
-and the change counts from the next launch. Under `NO_COLOR` Portal draws in the
-terminal's own colours, and `t` isn't available.
+A tap highlights a theme too. Themes of yours that Portal can't use come last, with why.
 
-You can have one theme, or a pair.
+Under `NO_COLOR` Portal draws in the terminal's own colours, and `t` isn't available.
 
-**One theme**, whatever the terminal looks like:
+### When it opens by itself
 
-```json
-{
-  "theme": "nord"
-}
-```
+The card opens by itself as a picker starts, if you've no theme picked for the mode your
+terminal is in: the first time of all, or the first time that terminal is light, say. Its
+highlight is on Portal's own for that mode, which it uses meanwhile. `Esc` keeps Portal's
+own for each mode you haven't picked for, and Portal doesn't ask again.
 
-**A pair**, one for a light terminal and one for a dark:
+It never opens while a theme is fixed, where Portal couldn't save what you pick, or over
+something you asked for, such as `x /term` or `x -f`. It waits for the next plain picker.
+
+### In `config.json`
+
+Your choice is in [`config.json`](configuration.md#configjson). You can edit that by hand,
+and the change counts from the next launch.
+
+A pair:
 
 ```json
 {
@@ -51,26 +71,19 @@ You can have one theme, or a pair.
 }
 ```
 
-**With nothing set you have a pair**, `tokyo-night-day` for light and `tokyo-night` for
-dark. Nothing checks that a theme set for dark is a dark one.
-
-### Setting half of the pair
-
-The half you don't set stays as Portal ships it:
+One fixed:
 
 ```json
 {
-  "theme_dark": "nord"
+  "theme": "nord"
 }
 ```
 
-That is `tokyo-night-day` for light, and `nord` for dark.
+With all three, `theme` wins, and the pair waits in the file until `theme` goes. That is
+what making a theme fixed writes, and why going back finds the pair you had.
 
-### One form or the other
-
-`Enter` clears a pair, and `d` or `l` clears a single theme, so the theme picker never
-leaves both. If you write both by hand, `theme` wins. The pair stays in the file unread,
-and counts again once `theme` goes.
+By hand you can set any theme for either mode, a light one for dark terminals too. The
+same theme for both is marked `● both`.
 
 ### How light and dark is decided
 
@@ -78,12 +91,7 @@ Portal asks **the terminal what colour its background is**, never macOS whether 
 dark mode. The two often differ, as with a dark terminal on a light desktop.
 
 It asks once, as it starts, and takes no answer as dark. So change the background while
-the picker is open, and Portal follows at the next launch. With one theme set, none of this applies.
-
-### Going back to the shipped pair
-
-Delete the theme keys from `config.json`, since the theme picker can only set one or the
-other. With the keys gone you follow whatever pair Portal ships, now or later.
+the picker is open, and Portal follows at the next launch. With a theme fixed, none of this applies.
 
 ## The built-in themes
 

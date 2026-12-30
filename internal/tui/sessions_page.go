@@ -305,10 +305,10 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleGroupsKey()
 		case isRuneKey(msg, "m"):
 			return m.handleMultiSelectToggle()
-		// Deliberately not suppressed in multi-select: the panel nests over
-		// the mode with the marked set unaffected.
+		// Deliberately not suppressed in multi-select: the card is over the pick, which
+		// it leaves as it is.
 		case isRuneKey(msg, "t"):
-			return m.handleThemePanelKey()
+			return m.handleThemesKey()
 		case keyIsCode(msg, tea.KeyEnter):
 			return m.handleListEnter()
 		}

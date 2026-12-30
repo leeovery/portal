@@ -202,18 +202,18 @@ func TestTheHighlightMovedBehindAPrompt(t *testing.T) {
 		now        []Session
 		opens      string
 	}{
-		"help, its session gone":             {press('?'), keyEsc, without(sessions, "s01"), ""},
-		"help, its session where it was":     {press('?'), keyEsc, without(sessions, "s00"), "s01"},
-		"the theme panel, its session gone":  {press('t'), keyEsc, without(sessions, "s01"), ""},
-		"the theme panel, its session still": {press('t'), keyEsc, without(sessions, "s00"), "s01"},
+		"help, its session gone":         {press('?'), keyEsc, without(sessions, "s01"), ""},
+		"help, its session where it was": {press('?'), keyEsc, without(sessions, "s00"), "s01"},
+		"the themes, its session gone":   {press('t'), keyEsc, without(sessions, "s01"), ""},
+		"the themes, its session still":  {press('t'), keyEsc, without(sessions, "s00"), "s01"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
 			p.history = newPreviewHistory(keymapParityHistory{})
-			p.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+			p.themeState.source = themesIn(t, t.TempDir())
 			p.moveSessionCursor("s01")
 			p.Model = asModel(t, dropCmd(p.Update(tt.open)))
-			if p.modal == modalNone && !p.themePanel.open && p.activePage == PageSessions {
+			if p.modal == modalNone && p.activePage == PageSessions {
 				t.Fatal("setup: nothing opened over the list")
 			}
 			p.Model = listed(t, p.Model, tt.now)
@@ -668,13 +668,13 @@ func TestTheListLastSeenBehindACover(t *testing.T) {
 	sessions := workingSessions(4)
 	between := append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second))
 	for name, tt := range map[string]struct{ open, shut tea.Msg }{
-		"help":            {press('?'), keyEsc},
-		"the theme panel": {press('t'), keyEsc},
+		"help":       {press('?'), keyEsc},
+		"the themes": {press('t'), keyEsc},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
 			p.history = newPreviewHistory(keymapParityHistory{})
-			p.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+			p.themeState.source = themesIn(t, t.TempDir())
 			p.moveSessionCursor("s01")
 			row := p.firstListRow() + screenRow(t, p.Model, "s02")
 			p.Model = asModel(t, dropCmd(p.Update(tt.open)))

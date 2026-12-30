@@ -20,9 +20,9 @@ const (
 	SourcePersisted
 )
 
-// Row is one line of the panel's list: one theme, or one persisted value naming
+// Row is one line of the theme picker's list: one theme, or one persisted value naming
 // no theme. Theme is populated iff Rejection is nil — holding the palette here
-// is what makes the panel's preview a restyle rather than a file read per
+// is what makes the theme picker's preview a restyle rather than a file read per
 // keystroke — and Persisted is already control-stripped.
 type Row struct {
 	Slug      string
@@ -37,7 +37,7 @@ func (r Row) Selectable() bool {
 	return r.Rejection == nil
 }
 
-// Identity is what the badge table keys on and the panel's cursor anchors to
+// Identity is what the badge table keys on and the theme picker's cursor anchors to
 // across a recompute, so every row shape must yield a non-empty value or the row
 // cannot be found again. It is not an ordering value.
 func (r Row) Identity() string {
@@ -71,7 +71,7 @@ func (r Row) labelledByFilename() bool {
 
 // Enumeration is one directory read, retained. It is kept apart from the Union
 // it produces because the two have different lifetimes: the parses are held for
-// the panel's lifetime, while the union is re-derived from them whenever the
+// the theme picker's lifetime, while the union is re-derived from them whenever the
 // persisted state changes, with no fresh read.
 type Enumeration struct {
 	// Entries is empty for an absent directory and an unusable one alike.
@@ -91,12 +91,10 @@ type Union struct {
 	// Rows arrive already in display order — no consumer has to sort.
 	Rows []Row
 
-	// DirUnusable drives the pinned `⚠ dir unreadable` chrome row — a flag
-	// rather than a member of Rows, since a list row would participate in
-	// pagination and vanish the moment the user paged down.
+	// DirUnusable has the theme picker say `⚠ dir unreadable` — a flag rather than a
+	// member of Rows, since a list row would scroll out of view.
 	DirUnusable bool
 
-	// Count excludes the chrome row, which is no union member.
 	Count int
 
 	Rejected int
@@ -108,7 +106,7 @@ type Assembler struct {
 	Loader Loader
 }
 
-// Open is the panel's entry point. Call it on open and Reassemble for everything
+// Open is the theme picker's entry point. Call it on open and Reassemble for everything
 // after, so no later step reads the directory. Neither an absent nor an unusable
 // directory is an error — the built-ins are always there to list — and it emits
 // one `theme: enumerated` per call either way.
@@ -136,7 +134,7 @@ func (a Assembler) Reassemble(e Enumeration, keys RawKeys) Union {
 }
 
 // Built-ins are re-loaded on every derivation rather than cached: a cache would
-// be a second source of truth for a palette the panel is about to paint. A slug
+// be a second source of truth for a palette the theme picker is about to paint. A slug
 // the injected byte source does not answer to yields no row at all.
 func (a Assembler) builtinRows() []Row {
 	slugs := BuiltinSlugs()

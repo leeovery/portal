@@ -9,11 +9,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// card is a panel over the cleared list that takes every key until it closes: a
-// title, what holds still under that, the rows it is for, and its keys. The list
-// takes it for a prompt. Its rows are drawn by a cardPen, each as wide as that is.
+// card is a panel over the list, cleared for all but the themes', that takes every key
+// until it closes: a title, what holds still under that, the rows it is for, and its
+// keys. The list takes it for a prompt. Its rows are drawn by a cardPen, each as wide as that is.
 type card struct {
 	title []inkedText
+	// why stands under the title, saying why the card is up, empty for one the user
+	// opened. It goes before the card's rows do.
+	why string
 	// badge stands at the title's right end, empty for none.
 	badge string
 	// head holds still between the title and the body: a box typed into. The
@@ -192,6 +195,9 @@ func (p cardPen) view(c card, height int) cardView {
 	}
 	if c.most == 0 && len(note) > 0 {
 		below[0] = append(note, below[0]...)
+	}
+	if why := p.noteRows(cardNote{text: c.why}); height-rowsAround(above, below)-len(why) >= cardMoreFloor {
+		above[0] = append(above[0], why...)
 	}
 	if height-rowsAround(above, below) < 1 {
 		above = above[1:]

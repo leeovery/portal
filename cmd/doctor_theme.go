@@ -17,8 +17,7 @@ const (
 	badNameExtensionAdvisoryFormat = "⚠ theme file %s: extension must be lowercase .theme"
 	reservedNameAdvisoryFormat     = "⚠ theme file %s: %s is a built-in — rename it (e.g. %s-mine.theme)"
 
-	persistedThemeAdvisoryFormat = "⚠ theme %s%s does not resolve: %s"
-	persistedThemeSlotFormat     = " (%s)"
+	persistedThemeAdvisoryFormat = "⚠ theme %s (%s) does not resolve: %s"
 )
 
 // slug and fromConfig are the dedup identity the assembly keys on.
@@ -119,19 +118,26 @@ func persistedThemeNominations(keys theme.RawKeys) []persistedThemeNomination {
 }
 
 // themeSlotBoth is not a third slot — it labels one slug occupying both halves
-// of the pair, which no slot can name.
-const themeSlotBoth = "both"
+// of the pair, which no slot can name, and themeFixed no slot either, but one theme set
+// over the pair.
+const (
+	themeSlotBoth = "both"
+	themeFixed    = "fixed"
+)
 
 func persistedThemeSlotLabel(key theme.InForceKey) string {
 	if key.Both {
 		return themeSlotBoth
 	}
 
-	name, _ := key.Slot.AttrName()
+	name, ofPair := key.Slot.AttrName()
+	if !ofPair {
+		return themeFixed
+	}
 	return name
 }
 
-// The slug renders untruncated: truncation stays panel-local, doctor has the
+// The slug renders untruncated: truncation is the card's alone, doctor has the
 // full width.
 func persistedThemeAdvisory(loader theme.Loader, enumeration theme.Enumeration, nomination persistedThemeNomination) (themeAdvisory, bool) {
 	_, rejection := loader.ResolveByNameFrom(enumeration, nomination.slug)
@@ -139,7 +145,7 @@ func persistedThemeAdvisory(loader theme.Loader, enumeration theme.Enumeration, 
 		return themeAdvisory{}, false
 	}
 
-	line := fmt.Sprintf(persistedThemeAdvisoryFormat, nomination.slug, persistedThemeSlotSuffix(nomination.slot), rejection.Reason)
+	line := fmt.Sprintf(persistedThemeAdvisoryFormat, nomination.slug, nomination.slot, rejection.Reason)
 	if detail := rejectionDetail(rejection); detail != "" {
 		line += " — " + detail
 	}
@@ -148,13 +154,6 @@ func persistedThemeAdvisory(loader theme.Loader, enumeration theme.Enumeration, 
 		slug:       nomination.slug,
 		fromConfig: true,
 	}, true
-}
-
-func persistedThemeSlotSuffix(slot string) string {
-	if slot == "" {
-		return ""
-	}
-	return fmt.Sprintf(persistedThemeSlotFormat, slot)
 }
 
 // An absent directory or unresolved path produces nothing at all: zero drop-ins

@@ -12,7 +12,7 @@ const snoozed = "docs-2nVbLw"
 // tourScenario is the README's tour. demo/portal-tour.tape steps through the orders of
 // the list, shows one group alone, previews a session that asks something and two that
 // wait, snoozes the last, finds it and opens it, and starts one from the card. Its
-// stills, but the theme panel's, play it too, each as far as the screen it shows.
+// stills, but the themes card's, play it too, each as far as the screen it shows.
 func tourScenario() Scenario {
 	return Scenario{Name: "portal-tour", Size: harnessSize, act: act{
 		world: tourWorld, histories: tourHistories,
@@ -25,8 +25,8 @@ func tourScenario() Scenario {
 }
 
 // themesScenario previews each built-in theme over the tour's sessions.
-// demo/themes.tape opens the theme panel, goes through them, and closes it with Esc:
-// Enter would commit, through no persister.
+// demo/themes.tape opens the themes card, goes through them, and closes it with Esc:
+// Enter would save one, and has nowhere to.
 func themesScenario() Scenario {
 	return Scenario{Name: "themes", Size: harnessSize, act: act{world: tourWorld, histories: tourHistories}, themes: previewingThemes}
 }

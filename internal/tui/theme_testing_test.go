@@ -1,279 +1,13 @@
 package tui
 
 import (
-	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 )
-
-// Dimensions are assigned directly, not through a tea.WindowSizeMsg: a fixture
-// that resized on its way in could not tell the open ladder from the resize one.
-func openPanelForTest(t *testing.T, m Model, contentW, contentH int) Model {
-	t.Helper()
-	return openPanelForTestWithSessions(t, m, contentW, contentH, closePanelSessions())
-}
-
-func openPanelForTestWithSessions(t *testing.T, m Model, contentW, contentH int, sessions []Session) Model {
-	t.Helper()
-
-	m.termWidth, m.termHeight = geometryTerm(contentW, contentH)
-	m.applySessions(sessions)
-	m.applySessionListSize()
-
-	if got := m.contentWidth(); got != contentW {
-		t.Fatalf("fixture: the content region is %d columns wide, want %d", got, contentW)
-	}
-	if got := m.contentHeight(); got != contentH {
-		t.Fatalf("fixture: the content region is %d rows tall, want %d", got, contentH)
-	}
-
-	m = pressThemeKey(t, m)
-	if !m.themePanel.open {
-		t.Fatal("fixture: the panel did not open")
-	}
-	return m
-}
-
-// The light/dark answer is pinned rather than detected, so one fixture drives
-// the in-force slot in both terminals without touching the async race.
-func newDirBackedPanelModel(t *testing.T, dir string, keys theme.RawKeys, mode theme.Member) (Model, *countingThemeSource) {
-	t.Helper()
-	return newDirBackedPanelModelOver(t, dir, keys, mode, theme.NewSilentLoader())
-}
-
-// Construction resolves through a loader of its own, so a caller passing a
-// sink-backed loader gets the panel's emissions alone, not a delta.
-func newDirBackedPanelModelOver(t *testing.T, dir string, keys theme.RawKeys, mode theme.Member, panelLoader theme.Loader) (Model, *countingThemeSource) {
-	t.Helper()
-
-	setting, _ := theme.ResolveSetting(keys)
-	resolution, err := theme.NewSilentLoader().ResolveNomination(setting, dir)
-	if err != nil {
-		t.Fatalf("construction-time resolution of %+v: %v", setting, err)
-	}
-	enumerator := countingThemeSourceOver(panelLoader, dir)
-	m := New(fakeLister{},
-		WithThemeSource(enumerator),
-		WithThemeKeys(keys),
-		WithThemeNomination(resolution.Nomination),
-		WithCanvasMode(mode),
-	)
-	return m, enumerator
-}
-
-// Every route from this package to disk runs through one of the counted seams:
-// internal/tui resolves no config path and reads no PORTAL_* env var.
-func requireCommitDoesNoOtherIO(
-	t *testing.T,
-	keys theme.RawKeys,
-	subject string,
-	press func(*testing.T, Model) (Model, tea.Cmd),
-	assertCommitted func(*testing.T, *fakeThemePersister),
-) {
-	t.Helper()
-
-	configDir := t.TempDir()
-	t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(configDir, "config.json"))
-	dir := t.TempDir()
-	themetest.Write(t, dir, "sunset.theme", themetest.MonochromeLines("#101010"))
-
-	stores := newCountingStores()
-	persister := &fakeThemePersister{}
-	loader := theme.NewSilentLoader()
-	enumerator := countingThemeSourceOver(loader, dir)
-	setting, _ := theme.ResolveSetting(keys)
-	resolution, err := loader.ResolveNomination(setting, dir)
-	if err != nil {
-		t.Fatalf("construction-time resolution of %+v: %v", setting, err)
-	}
-
-	m := Build(Deps{
-		Lister:         stores.lister,
-		Theme:          resolution.Nomination,
-		ProjectStore:   stores.projectStore,
-		ProjectEditor:  stores.projectEditor,
-		AliasEditor:    stores.aliasEditor,
-		ModePersister:  stores.modePersister,
-		History:        stores.history,
-		ThemeSource:    enumerator,
-		ThemeKeys:      keys,
-		ThemePersister: persister,
-	})
-	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.projectsLoaded = true
-	m.applySessions(closePanelSessions())
-	m = pressThemeKey(t, m)
-	if !m.themePanel.open {
-		t.Fatal("fixture: the panel did not open")
-	}
-	stores.reset()
-	opens := enumerator.opens
-
-	_, cmd := press(t, m)
-
-	assertCommitted(t, persister)
-	if got := stores.calls(); got != 0 {
-		t.Errorf("%s made %d file-touching seam call(s) — the config write is the only one (project store %d, project editor %d, alias editor %d, mode persister %d, theme persister %d, history %d, lister %d)",
-			subject, got, stores.projectStore.calls, stores.projectEditor.calls, stores.aliasEditor.calls,
-			stores.modePersister.calls, stores.themePersister.calls, stores.history.calls, stores.lister.calls)
-	}
-	if enumerator.opens != opens {
-		t.Errorf("%s ran %d enumerations in total, want the open's %d — a commit re-derives from the retained parse and never re-reads the directory", subject, enumerator.opens, opens)
-	}
-	if cmd != nil {
-		t.Errorf("%s scheduled %T; a deferred write is the one shape the counters above cannot see", subject, cmd)
-	}
-	if entries, err := os.ReadDir(configDir); err != nil || len(entries) != 0 {
-		t.Errorf("%s left %d entries in the config directory (err %v), want none — the model writes through the seam and touches no path of its own", subject, len(entries), err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("read %s: %v", dir, err)
-	}
-	if len(entries) != 1 || entries[0].Name() != "sunset.theme" {
-		t.Errorf("the themes directory holds %d entries after %s, want only the seeded drop-in", len(entries), subject)
-	}
-}
-
-type panelReadOnlyPath struct {
-	verb          string
-	absentSubtest string
-}
-
-// act stages nothing of its own: it receives the staged themes directory and
-// the keys naming the theme in it, and differs only in model and keypresses.
-func requireNoConfigOrThemesWrite(t *testing.T, readOnly panelReadOnlyPath, act func(t *testing.T, dir string, keys theme.RawKeys)) {
-	t.Helper()
-
-	const persisted = `{"session_list_mode":"by-project","theme":"sunset"}`
-	keys := theme.RawKeys{Theme: "sunset"}
-
-	t.Run("a present config.json survives byte for byte", func(t *testing.T) {
-		configFile := filepath.Join(t.TempDir(), "config.json")
-		if err := os.WriteFile(configFile, []byte(persisted), 0o644); err != nil {
-			t.Fatalf("write config: %v", err)
-		}
-		t.Setenv("PORTAL_CONFIG_FILE", configFile)
-		dir := t.TempDir()
-		// Deliberately invalid, so the path runs over the rejection fallback — the
-		// case where a write would overwrite the name the user set.
-		themetest.Write(t, dir, "sunset.theme", themetest.MonochromeLines("not-a-colour"))
-
-		act(t, dir, keys)
-
-		after, err := os.ReadFile(configFile)
-		if err != nil {
-			t.Fatalf("read back config: %v", err)
-		}
-		if string(after) != persisted {
-			t.Errorf("config.json after %s =\n%s\nwant it byte-identical:\n%s", readOnly.verb, after, persisted)
-		}
-	})
-
-	t.Run(readOnly.absentSubtest, func(t *testing.T) {
-		configDir := t.TempDir()
-		t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(configDir, "config.json"))
-		dir := t.TempDir()
-		themetest.Write(t, dir, "sunset.theme", themetest.MonochromeLines("#101010"))
-
-		act(t, dir, keys)
-
-		if entries, err := os.ReadDir(configDir); err != nil || len(entries) != 0 {
-			t.Errorf("%s left %d entries in the config directory (err %v), want none", readOnly.verb, len(entries), err)
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatalf("read %s: %v", dir, err)
-		}
-		if len(entries) != 1 || entries[0].Name() != "sunset.theme" {
-			t.Errorf("the themes directory holds %d entries after %s, want only the seeded drop-in", len(entries), readOnly.verb)
-		}
-	})
-}
-
-// Requested and Resolved come from one argument deliberately: badges key on the
-// former and the cursor on the latter, so a transposed shape still resolves.
-func constantResolution(slug string, th theme.Theme) theme.Resolution {
-	return theme.Resolution{
-		Nomination: theme.ConstantNomination(th),
-		Slots: []theme.SlotResolution{{
-			Slot:      theme.SlotConstant,
-			Requested: slug,
-			Resolved:  slug,
-			Theme:     th,
-		}},
-	}
-}
-
-func pairResolution(light, dark theme.Row) theme.Resolution {
-	return theme.Resolution{
-		Nomination: theme.AdaptivePair(light.Theme, dark.Theme),
-		Slots: []theme.SlotResolution{
-			{Slot: theme.SlotLight, Requested: light.Slug, Resolved: light.Slug, Theme: light.Theme},
-			{Slot: theme.SlotDark, Requested: dark.Slug, Resolved: dark.Slug, Theme: dark.Theme},
-		},
-	}
-}
-
-func stubPanelDeps(source *fakeThemeSource, nomination theme.Nomination, keys theme.RawKeys) Deps {
-	return Deps{
-		Lister:      fakeLister{},
-		Theme:       nomination,
-		ThemeSource: source,
-		ThemeKeys:   keys,
-	}
-}
-
-func TestConstantResolution_IsTheConstantStubShape(t *testing.T) {
-	th := testDarkTheme(t)
-	got := constantResolution("aurora", th)
-
-	if !got.Nomination.IsConstant() {
-		t.Errorf("the nomination is %+v, want the CONSTANT shape", got.Nomination)
-	}
-	if palette := got.Nomination.Constant(); palette != th {
-		t.Errorf("the nomination carries canvas %s, want the given palette's %s", palette.Canvas.Value, th.Canvas.Value)
-	}
-	want := []theme.SlotResolution{{
-		Slot:      theme.SlotConstant,
-		Requested: "aurora",
-		Resolved:  "aurora",
-		Theme:     th,
-	}}
-	if !reflect.DeepEqual(got.Slots, want) {
-		t.Errorf("the slots are %+v, want the single constant record %+v", got.Slots, want)
-	}
-}
-
-func TestPairResolution_IsTheAdaptiveStubShape(t *testing.T) {
-	light := theme.Row{Slug: "day", Source: theme.SourceBuiltin, Theme: testLightTheme(t)}
-	dark := theme.Row{Slug: "night", Source: theme.SourceBuiltin, Theme: testDarkTheme(t)}
-	got := pairResolution(light, dark)
-
-	if got.Nomination.IsConstant() {
-		t.Errorf("the nomination is %+v, want the ADAPTIVE shape", got.Nomination)
-	}
-	if palette := got.Nomination.Select(theme.MemberLight); palette != light.Theme {
-		t.Errorf("the nomination's light member carries canvas %s, want %s", palette.Canvas.Value, light.Theme.Canvas.Value)
-	}
-	if palette := got.Nomination.Select(theme.MemberDark); palette != dark.Theme {
-		t.Errorf("the nomination's dark member carries canvas %s, want %s", palette.Canvas.Value, dark.Theme.Canvas.Value)
-	}
-	want := []theme.SlotResolution{
-		{Slot: theme.SlotLight, Requested: "day", Resolved: "day", Theme: light.Theme},
-		{Slot: theme.SlotDark, Requested: "night", Resolved: "night", Theme: dark.Theme},
-	}
-	if !reflect.DeepEqual(got.Slots, want) {
-		t.Errorf("the slots are %+v, want the light-then-dark pair %+v", got.Slots, want)
-	}
-}
 
 // Returns the bare parameter run, not the whole `ESC[…m`: a style carrying
 // foreground, background and attributes emits them as one sequence, so only the
@@ -303,12 +37,12 @@ func tokenBgSeq(t *testing.T, tok theme.Token) string {
 // production guard against package-level theme state exists to prevent.
 func testDarkTheme(t *testing.T) theme.Theme {
 	t.Helper()
-	return themetest.DefaultDark(t)
+	return themetest.StarterDark(t)
 }
 
 func testLightTheme(t *testing.T) theme.Theme {
 	t.Helper()
-	return themetest.DefaultLight(t)
+	return themetest.StarterLight(t)
 }
 
 type builtinThemeCase struct {
@@ -354,9 +88,9 @@ func themeLabel(th theme.Theme) string {
 	switch v := th.Canvas.Value; v {
 	case "":
 		return "zero-theme"
-	case builtinCanvasValue(theme.DefaultDarkSlug):
+	case builtinCanvasValue(theme.StarterDarkSlug):
 		return "dark"
-	case builtinCanvasValue(theme.DefaultLightSlug):
+	case builtinCanvasValue(theme.StarterLightSlug):
 		return "light"
 	default:
 		return v
@@ -371,4 +105,22 @@ func builtinCanvasValue(slug string) string {
 		return ""
 	}
 	return loaded.Theme.Canvas.Value
+}
+
+func runAfter(t *testing.T, out, params string) string {
+	t.Helper()
+	at := strings.Index(out, params)
+	if at < 0 {
+		t.Fatalf("the text carries no run with SGR params %q: %q", params, escSeq(out))
+	}
+	rest := out[at:]
+	end := strings.IndexByte(rest, 'm')
+	if end < 0 {
+		t.Fatalf("SGR params %q are unterminated: %q", params, escSeq(out))
+	}
+	run := rest[end+1:]
+	if next := strings.IndexByte(run, '\x1b'); next >= 0 {
+		run = run[:next]
+	}
+	return run
 }

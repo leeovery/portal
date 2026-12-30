@@ -73,9 +73,7 @@ The size is the one the screen is designed for:
 | Frames | Size | Why |
 |---|---|---|
 | Every picker fixture and the contrast swatch, unless below | `120x40` | the harness size the package's tests have always drawn at |
-| `theme-panel-narrow` | `63x40` | the panel's minimum-width terminal (`tui.ThemePanelMinWidthTerminal`), which the fixture declares |
-| `theme-panel-min-height-message` | `63x10` | its declared size: the minimum width on the panel's height floor |
-| `theme-panel-dir-unreadable` | `120x18` | short enough that the panel's list spans two pages, which is where the warning shows |
+| `themes-*-phone`, `themes-*-narrow` | `73x36`, `50x30` | the themes card on a phone upright, and where it is all but the page's width |
 
 A fixture whose frame is a geometry declares its render size on the fixture; one designed for a
 size it doesn't pin sets its frame size there. Either way the stem names the size the frame is truly
@@ -139,7 +137,7 @@ there is more, since a filter's matches are laid out on a path a resize doesn't 
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
 desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
 whole grid as well: the list in each of its four orders, one that fits, one under the start-up
-warnings, a session search, one being found in, one after a restart, a new session's card, a project's, the preview of a short screen and of a full one, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
+warnings, a session search, one being found in, one after a restart, a new session's card, a project's, the preview of a short screen and of a full one, the loading page, and the themes card, opened by a key and by itself (`sweptFully`). The grid is every pairing of these:
 
 | | |
 |---|---|
@@ -224,13 +222,13 @@ No tape needed to look at something:
 
 ```bash
 go run ./cmd/capturetool --fixture sessions-few
-go run ./cmd/capturetool --fixture theme-panel-open --theme nord
+go run ./cmd/capturetool --fixture themes-pair --theme nord
 ```
 
 The fixture runs full screen, at the size the terminal gives, until you quit it. An empty or
 unknown `--fixture` is an error that lists them all; `capture.FixtureNames()` is the same list.
-**The tool replays no keys of its own**, so a screen reached by a keystroke, such as the theme
-slide-over, a card or the preview, is reached by pressing that key yourself. A tape types
+**The tool replays no keys of its own**, so a screen reached by a keystroke, such as a
+card or the preview, is reached by pressing that key yourself. A tape types
 it for you. A fixture declares that sequence in `captureKeys`, which is what the offline driver,
 `--print` and `--frames` replay.
 
@@ -422,8 +420,8 @@ everything else.
    the canned seam data (sessions, projects, theme rows, cursor position, …), the builder naming its
    own fixture, and add it to the `fixtureBuilders()` list. Both `FixtureByName` and `FixtureNames`
    derive from that one list. The tests keep lists of their own, and fail until the new fixture is
-   in them: `capturedStates()` for every picker fixture, which says what its frame shows, and for a
-   `theme-panel-*` one the names behind `allPanelFixtureNames()`. Keep the data fixed and invented:
+   in them: `capturedStates()` for every picker fixture, which says what its frame shows. Keep the
+   data fixed and invented:
    determinism is the gate, and nothing personal or naming a tool belongs in it. If the frame is
    reached by a keystroke, declare it in `captureKeys` rather than only in a tape, so the tape and
    the offline driver can't drift. If the frame *is* a geometry, declare the terminal size on the

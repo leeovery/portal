@@ -8,7 +8,7 @@ import (
 )
 
 func TestHighlightText(t *testing.T) {
-	th := themetest.DefaultDark(t)
+	th := themetest.StarterDark(t)
 	on := lipgloss.NewStyle().Background(th.BgSelection.Color()).Foreground(th.TextOnSelection.Color()).Render
 	off := lipgloss.NewStyle().Background(th.Canvas.Color()).Render
 	for name, tt := range map[string]struct{ frame, want string }{

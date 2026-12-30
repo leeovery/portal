@@ -69,17 +69,14 @@ func requireDropInSlug(t *testing.T, slug string) {
 	}
 }
 
-func TestPersistedThemeAdvisory_ConstantOmitsSlot(t *testing.T) {
+func TestPersistedThemeAdvisory_SaysAFixedThemeIsFixed(t *testing.T) {
 	requireDropInSlug(t, "nord-lee")
 
 	got := requireOneAdvisory(t, persistedAdvisoriesFor(t, `{"theme":"nord-lee"}`, t.TempDir()))
 
-	const want = "⚠ theme nord-lee does not resolve: not found"
+	const want = "⚠ theme nord-lee (fixed) does not resolve: not found"
 	if got.line != want {
 		t.Errorf("advisory line = %q; want %q", got.line, want)
-	}
-	if strings.Contains(got.line, "(") {
-		t.Errorf("advisory line = %q carries a slot parenthetical; a constant setting has no slots", got.line)
 	}
 	if got.slug != "nord-lee" {
 		t.Errorf("advisory slug = %q; want %q — the advisory union dedups on it", got.slug, "nord-lee")
@@ -158,7 +155,7 @@ func TestPersistedThemeAdvisory_ConstantWinsOverSlots(t *testing.T) {
 
 		got := requireOneAdvisory(t, persistedAdvisoriesFor(t, `{"theme":"nord-lee","theme_dark":"broken"}`, t.TempDir()))
 
-		const want = "⚠ theme nord-lee does not resolve: not found"
+		const want = "⚠ theme nord-lee (fixed) does not resolve: not found"
 		if got.line != want {
 			t.Errorf("advisory line = %q; want %q", got.line, want)
 		}
@@ -183,7 +180,7 @@ func TestPersistedThemeAdvisory_VirginInstallIsSilent(t *testing.T) {
 
 		got := requireOneAdvisory(t, persistedAdvisoriesFor(t, `{"theme_dark":"solar"}`, t.TempDir()))
 		if want := "⚠ theme solar (dark) does not resolve: not found"; got.line != want {
-			t.Errorf("advisory line = %q; want %q — the unset light slot holds the shipped default and resolves", got.line, want)
+			t.Errorf("advisory line = %q; want %q — the unset light slot holds the starter and resolves", got.line, want)
 		}
 	})
 
@@ -191,14 +188,14 @@ func TestPersistedThemeAdvisory_VirginInstallIsSilent(t *testing.T) {
 		requireDropInSlug(t, "solar")
 
 		// Checking the Setting's slots rather than the raw keys would print a
-		// line naming a shipped default the user never chose — only observable
+		// line naming a starter the user never chose — only observable
 		// on the broken-binary loader staged here.
 		dir := t.TempDir()
 		loader := theme.NewSilentLoader()
 		loader.BuiltinSource = func(string) ([]byte, bool) { return nil, false }
 
-		if _, rejection := loader.ResolveByName(theme.DefaultLightSlug, dir); rejection == nil {
-			t.Fatalf("the staged loader still resolves the shipped light default %q — the assertion below would be vacuous", theme.DefaultLightSlug)
+		if _, rejection := loader.ResolveByName(theme.StarterLightSlug, dir); rejection == nil {
+			t.Fatalf("the staged loader still resolves the shipped light default %q — the assertion below would be vacuous", theme.StarterLightSlug)
 		}
 
 		deps := persistedThemeDeps(t, `{"theme_dark":"solar"}`, dir)
@@ -251,7 +248,7 @@ func TestPersistedThemeAdvisory_CharsetFailureIsBadName(t *testing.T) {
 			content := configJSONWith(t, map[string]string{"theme": tc.value})
 
 			got := requireOneAdvisory(t, persistedAdvisoriesFor(t, content, t.TempDir()))
-			want := "⚠ theme " + tc.value + " does not resolve: bad name"
+			want := "⚠ theme " + tc.value + " (fixed) does not resolve: bad name"
 			if got.line != want {
 				t.Errorf("advisory line = %q; want %q", got.line, want)
 			}
@@ -273,7 +270,7 @@ func TestPersistedThemeAdvisory_CharsetFailureIsBadName(t *testing.T) {
 		requireNoAdvisories(t, persistedAdvisoriesFor(t, `{"theme":"evil"}`, root))
 
 		got := requireOneAdvisory(t, persistedAdvisoriesFor(t, `{"theme":"../evil"}`, dir))
-		if want := "⚠ theme ../evil does not resolve: bad name"; got.line != want {
+		if want := "⚠ theme ../evil (fixed) does not resolve: bad name"; got.line != want {
 			t.Errorf("advisory line = %q; want %q — the planted file must never be reached", got.line, want)
 		}
 	})
@@ -290,12 +287,12 @@ func TestPersistedThemeAdvisory_NotFoundVersusUnreadable(t *testing.T) {
 		{
 			name: "an absent directory is not found",
 			make: func(t *testing.T) string { return filepath.Join(t.TempDir(), "themes") },
-			want: "⚠ theme nord-lee does not resolve: not found",
+			want: "⚠ theme nord-lee (fixed) does not resolve: not found",
 		},
 		{
 			name: "an empty directory is not found",
 			make: func(t *testing.T) string { return t.TempDir() },
-			want: "⚠ theme nord-lee does not resolve: not found",
+			want: "⚠ theme nord-lee (fixed) does not resolve: not found",
 		},
 		{
 			name: "a mode-0000 directory is unreadable",
@@ -304,7 +301,7 @@ func TestPersistedThemeAdvisory_NotFoundVersusUnreadable(t *testing.T) {
 				_ = themetest.DenyDir(t, dir)
 				return dir
 			},
-			want: "⚠ theme nord-lee does not resolve: unreadable",
+			want: "⚠ theme nord-lee (fixed) does not resolve: unreadable",
 		},
 		{
 			name: "a regular file where the directory belongs is unreadable",
@@ -315,7 +312,7 @@ func TestPersistedThemeAdvisory_NotFoundVersusUnreadable(t *testing.T) {
 				}
 				return path
 			},
-			want: "⚠ theme nord-lee does not resolve: unreadable",
+			want: "⚠ theme nord-lee (fixed) does not resolve: unreadable",
 		},
 	}
 
@@ -336,7 +333,7 @@ func TestPersistedThemeAdvisory_UnresolvedThemesDirStillReports(t *testing.T) {
 	loader := theme.NewSilentLoader()
 
 	got := requireOneAdvisory(t, persistedAdvisoriesUnder(t, deps, loader))
-	if want := "⚠ theme nord-lee does not resolve: not found"; got.line != want {
+	if want := "⚠ theme nord-lee (fixed) does not resolve: not found"; got.line != want {
 		t.Errorf("advisory line = %q; want %q", got.line, want)
 	}
 
@@ -360,7 +357,7 @@ func TestPersistedThemeAdvisory_ControlStrippedUntruncated(t *testing.T) {
 	content := configJSONWith(t, map[string]string{"theme": raw})
 
 	got := requireOneAdvisory(t, persistedAdvisoriesFor(t, content, t.TempDir()))
-	want := "⚠ theme " + stripped + " does not resolve: not found"
+	want := "⚠ theme " + stripped + " (fixed) does not resolve: not found"
 	if got.line != want {
 		t.Errorf("advisory line = %q; want %q", got.line, want)
 	}
@@ -406,7 +403,10 @@ func TestPersistedThemeAdvisory_ControlOnlyValueIsUnset(t *testing.T) {
 }
 
 func TestPersistedThemeSlotLabel_ReadsTheSlotsOwnName(t *testing.T) {
-	for _, slot := range []theme.Slot{theme.SlotConstant, theme.SlotLight, theme.SlotDark} {
+	if got := persistedThemeSlotLabel(theme.InForceKey{Slot: theme.SlotConstant}); got != themeFixed {
+		t.Errorf("persistedThemeSlotLabel(fixed) = %q; want %q", got, themeFixed)
+	}
+	for _, slot := range []theme.Slot{theme.SlotLight, theme.SlotDark} {
 		want, _ := slot.AttrName()
 		if got := persistedThemeSlotLabel(theme.InForceKey{Slot: slot}); got != want {
 			t.Errorf("persistedThemeSlotLabel(slot %v) = %q; want theme.Slot's own name %q", slot, got, want)
@@ -502,7 +502,7 @@ func TestPersistedThemeAdvisory_LeavesTheConfigAsItWas(t *testing.T) {
 
 		out := outBuf.String()
 		want := "" +
-			"  ⚠ theme nord-lee does not resolve: not found\n" +
+			"  ⚠ theme nord-lee (fixed) does not resolve: not found\n" +
 			"  11 checks passed · 1 advisory\n"
 		if !strings.HasSuffix(out, want) {
 			t.Errorf("report does not close with the persisted-theme advisory and its summary:\n%s", out)
@@ -532,7 +532,7 @@ func TestPersistedThemeAdvisory_NoFallbackAndNoFatal(t *testing.T) {
 			t.Fatalf("advisory lines =\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 		}
 		for _, line := range got {
-			for _, fallback := range []string{theme.DefaultLightSlug, theme.DefaultDarkSlug} {
+			for _, fallback := range []string{theme.StarterLightSlug, theme.StarterDarkSlug} {
 				if strings.Contains(line, fallback) {
 					t.Errorf("advisory line = %q names the fallback %q; the line must report the slug the user chose", line, fallback)
 				}
@@ -652,7 +652,7 @@ func TestPersistedThemeAdvisory_EmitsNoThemeRecords(t *testing.T) {
 		out := outBuf.String()
 		for _, want := range []string{
 			"  ⚠ themes directory unreadable: " + dir + "\n",
-			"  ⚠ theme nord-lee does not resolve: unreadable\n",
+			"  ⚠ theme nord-lee (fixed) does not resolve: unreadable\n",
 		} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("report is missing %q — the zero-record assertion needs both emitting conditions to have been reached:\n%s", want, out)

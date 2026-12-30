@@ -1,0 +1,36 @@
+
+  P O R T A L ▌   all  by state  by group  most recent
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+    ? lumen-sync-engine                lumen                       4h
+    ? orchard-pipeline-codify          orchard-pipeline           10m
+    ? quill-Ue9fLr                     quill                      14h
+
+    ▼ WAITING╭────────────────────────────────────────────╮
+    ← lumen w│  Themes                                    │        1h
+    ← relay-v├────────────────────────────────────────────┤        7h
+             │                                            │
+    ▼ WORKING│   Dark                                     │
+    ⠋ atelier│   gitlab-dark-grey                         │        2h
+    ⠋ loom-p8│   horizon                                  │       11h
+    ⠋ orchard│   nord                                     │        3m
+             │   nord-wave                                │
+    ▼ IDLE  2│   tokyo-night                     ● dark   │
+    · kiln-aw│                                            │        5h
+    · kiln-re│   Light                                    │       31m
+             │   paper-lantern                  ● light   │
+    ▼ SHELL  │   tokyo-night-day                          │
+    $ relayx-│                                            │        9h
+    $ tessera├────────────────────────────────────────────┤        1h
+             │  ⏎ make fixed   ↑↓ move   esc done         │
+             ╰────────────────────────────────────────────╯
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · …    ? help

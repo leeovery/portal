@@ -59,9 +59,9 @@ func TestFallbackSlugsResolveWithinEmbeddedSet(t *testing.T) {
 		slot string
 		slug string
 	}{
-		{slot: "theme_dark", slug: theme.DefaultDarkSlug},
-		{slot: "theme_light", slug: theme.DefaultLightSlug},
-		{slot: "theme (constant)", slug: theme.DefaultDarkSlug},
+		{slot: "theme_dark", slug: theme.StarterDarkSlug},
+		{slot: "theme_light", slug: theme.StarterLightSlug},
+		{slot: "theme (constant)", slug: theme.StarterDarkSlug},
 	}
 
 	loader := embeddedLoader()
@@ -79,13 +79,13 @@ func TestFallbackSlugsResolveWithinEmbeddedSet(t *testing.T) {
 	}
 }
 
-func TestShippedDefaultPairResolves(t *testing.T) {
+func TestStartersResolve(t *testing.T) {
 	pair := []struct {
 		key  string
 		slug string
 	}{
-		{key: "theme_dark", slug: theme.DefaultDarkSlug},
-		{key: "theme_light", slug: theme.DefaultLightSlug},
+		{key: "theme_dark", slug: theme.StarterDarkSlug},
+		{key: "theme_light", slug: theme.StarterLightSlug},
 	}
 
 	loader := embeddedLoader()
@@ -94,16 +94,16 @@ func TestShippedDefaultPairResolves(t *testing.T) {
 			_, rejection, found := loader.LoadBuiltin(member.slug)
 
 			if !found {
-				t.Fatalf("the shipped pair sets %s = %q, which resolves to no built-in", member.key, member.slug)
+				t.Fatalf("the starters sets %s = %q, which resolves to no built-in", member.key, member.slug)
 			}
 			if rejection != nil {
-				t.Fatalf("the shipped pair sets %s = %q, which is invalid: %s", member.key, member.slug, rejection)
+				t.Fatalf("the starters sets %s = %q, which is invalid: %s", member.key, member.slug, rejection)
 			}
 		})
 	}
 
-	if theme.DefaultDarkSlug == theme.DefaultLightSlug {
-		t.Errorf("the shipped pair nominates %q for both slots — the adaptive default is a constant one", theme.DefaultDarkSlug)
+	if theme.StarterDarkSlug == theme.StarterLightSlug {
+		t.Errorf("the starters are both %q", theme.StarterDarkSlug)
 	}
 }
 

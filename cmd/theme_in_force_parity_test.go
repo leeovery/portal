@@ -9,7 +9,7 @@ import (
 
 // The slugs are deliberately unresolvable: a table of resolvable slugs would
 // agree on the empty set everywhere. Expectations are sorted and both sides
-// sort, because the panel's rows arrive alphabetically and doctor's lines in
+// sort, because the picker's rows arrive alphabetically and doctor's lines in
 // slot order.
 var inForceKeyShapes = []struct {
 	name string
@@ -23,7 +23,7 @@ var inForceKeyShapes = []struct {
 	{name: "two slots naming different slugs", keys: theme.RawKeys{Light: "phantom", Dark: "ghost"}, want: []string{"ghost", "phantom"}},
 	{name: "two slots naming one slug", keys: theme.RawKeys{Light: "ghost", Dark: "ghost"}, want: []string{"ghost"}},
 	{name: "two slots naming one illegal string", keys: theme.RawKeys{Light: "../evil", Dark: "../evil"}, want: []string{"../evil"}},
-	{name: "an unresolvable slot beside a resolvable one", keys: theme.RawKeys{Light: theme.DefaultLightSlug, Dark: "ghost"}, want: []string{"ghost"}},
+	{name: "an unresolvable slot beside a resolvable one", keys: theme.RawKeys{Light: theme.StarterLightSlug, Dark: "ghost"}, want: []string{"ghost"}},
 	{name: "no keys at all", keys: theme.RawKeys{}, want: nil},
 }
 
@@ -40,10 +40,10 @@ func TestThemeKeysInForce_PanelAndDoctorReportTheSameSlugs(t *testing.T) {
 			doctorSlugs := persistedAdvisorySlugs(t, dir, shape.keys)
 
 			if !slices.Equal(panelSlugs, doctorSlugs) {
-				t.Errorf("the panel reports %v and doctor reports %v; the two surfaces read one rule about which keys are in force", panelSlugs, doctorSlugs)
+				t.Errorf("the picker reports %v and doctor reports %v; the two surfaces read one rule about which keys are in force", panelSlugs, doctorSlugs)
 			}
 			if !slices.Equal(panelSlugs, shape.want) {
-				t.Errorf("the panel reports %v, want %v", panelSlugs, shape.want)
+				t.Errorf("the picker reports %v, want %v", panelSlugs, shape.want)
 			}
 			if !slices.Equal(doctorSlugs, shape.want) {
 				t.Errorf("doctor reports %v, want %v", doctorSlugs, shape.want)

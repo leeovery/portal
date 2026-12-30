@@ -1,0 +1,36 @@
+
+  P O R T A L ▌   all  by state  by group  most recent
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+    ? lumen-sync-engine                lumen                       4h
+    ? orchard-pipeline-codify          orchard-pipeline           10m
+    ? quill-U╭────────────────────────────────────────────╮       14h
+             │  Themes                                    │
+    ▼ WAITING├────────────────────────────────────────────┤
+    ← lumen w│                                            │        1h
+    ← relay-v│   Dark                                     │        7h
+             │   gitlab-dark-grey                         │
+    ▼ WORKING│   horizon                                  │
+    ⠋ atelier│   nord                                     │        2h
+    ⠋ loom-p8│   nord-wave                                │       11h
+    ⠋ orchard│   tokyo-night                              │        3m
+             │                                            │
+    ▼ IDLE  2│   Light                                    │
+    · kiln-aw│   tokyo-night-day                ● light   │        5h
+    · kiln-re│                                            │       31m
+             │   aurora-glow               ⚠ bad syntax   │
+    ▼ SHELL  │   midnight-harbour  ⚠ bad colour  ● dark   │
+    $ relayx-│   My Gorgeous Midnight Pale…  ⚠ bad name   │        9h
+    $ tessera│                                            │        1h
+             ├────────────────────────────────────────────┤
+             │  ⏎ use for dark   ↑↓ move   esc done       │
+             ╰────────────────────────────────────────────╯
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · …    ? help

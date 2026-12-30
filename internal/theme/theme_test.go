@@ -106,6 +106,14 @@ func TestAll_CoversEveryStructField(t *testing.T) {
 	}
 }
 
+func TestTheme_ModeIsItsCanvass(t *testing.T) {
+	for canvas, want := range map[string]theme.Member{"#1A1B26": theme.MemberDark, "#EFF1F5": theme.MemberLight} {
+		if got := (theme.Theme{Canvas: theme.Token{Value: canvas}}).Mode(); got != want {
+			t.Errorf("a canvas of %s is mode %v, want %v", canvas, got, want)
+		}
+	}
+}
+
 func TestTokenColor_ZeroValueDoesNotPanic(t *testing.T) {
 	var zero theme.Token
 
@@ -154,8 +162,6 @@ var wantExports = []string{
 	"BuiltinBytes",
 	"BuiltinSlugs",
 	"ConstantNomination",
-	"DefaultDarkSlug",
-	"DefaultLightSlug",
 	"DirThemeSource",
 	"DirThemeSource.LoadSlot",
 	"DirThemeSource.Open",
@@ -199,8 +205,12 @@ var wantExports = []string{
 	"Nomination.Select",
 	"Pair",
 	"RawKeys",
-	"RawKeys.WithConstant",
-	"RawKeys.WithMember",
+	"RawKeys.Fixed",
+	"RawKeys.For",
+	"RawKeys.Picked",
+	"RawKeys.Unfixed",
+	"RawKeys.With",
+	"RawKeys.WithStarters",
 	"Reason",
 	"ReasonBadColour",
 	"ReasonBadName",
@@ -234,9 +244,13 @@ var wantExports = []string{
 	"SourceBuiltin",
 	"SourceFile",
 	"SourcePersisted",
+	"StarterDarkSlug",
+	"StarterLightSlug",
 	"StripControl",
 	"Theme",
-	"Theme.All", "Theme.TintTells",
+	"Theme.All",
+	"Theme.Mode",
+	"Theme.TintTells",
 	"Token",
 	"Token.Color",
 	"TokenNames",

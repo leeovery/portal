@@ -101,17 +101,24 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-burst-opening", page: tui.PageSessions, present: []string{sessionRow, "Opening 2/3"}, absent: []string{"No sessions yet"}},
 		{fixture: "sessions-startup-warnings", page: tui.PageSessions, present: []string{sessionRow, "⚠ Portal couldn't replace its save daemon", "esc dismiss", "couldn't restore 2 saved sessions"}, absent: []string{"more"}},
 		{fixture: "sessions-no-groups-signpost", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "No groups yet"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-adaptive-pair", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-constant-previewing", page: tui.PageSessions, present: []string{sessionRow, "Themes", "●"}, absent: []string{"No sessions yet", "● light", "● dark"}},
-		{fixture: "theme-panel-open", page: tui.PageSessions, present: []string{sessionRow, "Themes", "gitlab-dark-grey", "tokyo-night-day", "●"}, absent: []string{"No sessions yet", "⚠", "● light", "● dark", "catppuccin-latte"}},
-		{fixture: "theme-panel-invalid-row", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ bad syntax", "My Gorgeous Midnight Pa…", "● dark"}, absent: []string{"No sessions yet", "bad colour"}},
-		{fixture: "theme-panel-dir-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "solarized-dusk", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-narrow", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-paginated", page: tui.PageSessions, present: []string{sessionRow, "Themes", "vivid-01", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-commit-failed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark", "set as dark"}, absent: []string{"No sessions yet", "confirm", "cancel"}},
-		// The floor's body is one list row, the first by the text rows show, so
-		// the light badge's row is off the frame rather than missing from it.
-		{fixture: "theme-panel-min-height-message", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "Themes", "⚠ couldn't save theme", "● dark"}, absent: []string{"No sessions yet", "● light"}},
+		{fixture: "themes-pair", page: tui.PageSessions, present: []string{sessionRow, "Themes", "Dark", "Light", "● light", "● dark", "⏎ make fixed   ↑↓ move   esc done"}, absent: []string{"⚠", "● fixed", "Pick your theme"}},
+		{fixture: "themes-pair-phone", page: tui.PageSessions, present: []string{"Themes", "● light", "● dark", "⏎ make fixed   ↑↓ move   esc done"}, absent: []string{"⚠"}},
+		{fixture: "themes-pair-narrow", page: tui.PageSessions, present: []string{"Themes", "● light", "● dark", "⏎ make fixed   ↑↓ move   esc done"}, absent: []string{"⚠"}},
+		{fixture: "themes-fixed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● fixed", "⏎ dark only"}, absent: []string{"⚠", "● light", "● dark"}},
+		{fixture: "themes-fixed-phone", page: tui.PageSessions, present: []string{"Themes", "● fixed", "⏎ dark only"}, absent: []string{"⚠", "● light", "● dark"}},
+		{fixture: "themes-fixed-narrow", page: tui.PageSessions, present: []string{"Themes", "● fixed", "⏎ dark only"}, absent: []string{"⚠", "● light", "● dark"}},
+		{fixture: "themes-unusable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ bad syntax", "⚠ bad name", "⚠ bad colour", "● light", "● dark"}, absent: []string{"dir unreadable"}},
+		{fixture: "themes-unusable-phone", page: tui.PageSessions, present: []string{"Themes", "⚠ bad syntax", "⚠ bad name", "● light", "● dark"}, absent: []string{"dir unreadable"}},
+		{fixture: "themes-unusable-narrow", page: tui.PageSessions, present: []string{"Themes", "⚠ bad syntax", "⚠ bad name", "● light", "● dark"}, absent: []string{"dir unreadable"}},
+		{fixture: "themes-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "● light", "● dark"}, absent: []string{"bad name"}},
+		{fixture: "themes-long", page: tui.PageSessions, present: []string{"Themes", "harbour-30", "more"}, absent: []string{"⚠"}},
+		{fixture: "themes-refused", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark"}, absent: []string{"● fixed"}},
+		{fixture: "themes-first", page: tui.PageSessions, present: []string{sessionRow, "Pick your theme", "One for dark and one for light.", "⏎ use for dark"}, absent: []string{"●", "Themes"}},
+		{fixture: "themes-first-phone", page: tui.PageSessions, present: []string{"Pick your theme", "One for dark and one for light.", "⏎ use for dark"}, absent: []string{"●", "Themes"}},
+		{fixture: "themes-first-narrow", page: tui.PageSessions, present: []string{"Pick your theme", "One for dark and one for light.", "⏎ use for dark"}, absent: []string{"●", "Themes"}},
+		{fixture: "themes-missing", page: tui.PageSessions, present: []string{sessionRow, "Themes", "Your terminal is dark now.", "● light", "⏎ use for dark"}, absent: []string{"● dark", "Pick your theme"}},
+		{fixture: "themes-missing-phone", page: tui.PageSessions, present: []string{"Themes", "Your terminal is dark now.", "● light", "⏎ use for dark"}, absent: []string{"● dark"}},
+		{fixture: "themes-missing-narrow", page: tui.PageSessions, present: []string{"Themes", "Your terminal is dark now.", "● light", "⏎ use for dark"}, absent: []string{"● dark"}},
 		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "~/code/portal ", "~/code/portal-gateway", "/opt/portal-tools", "…n-exports/frames/archive/2026-q3"}, absent: []string{"work/portal", "lumen-sync-engine", "No sessions yet"}},
 		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "lumen-sync-engine"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions yet"}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"! kiln-relayx-explore", "! cut the start-up time", "NOT ANSWERING  2", "orchard-pipeline-codify"}, absent: []string{"No sessions yet"}},
@@ -184,7 +191,7 @@ func capturedStates() []capturedStateWant {
 
 func darkBuiltinTheme(t *testing.T) theme.Theme {
 	t.Helper()
-	return themetest.DefaultDark(t)
+	return themetest.StarterDark(t)
 }
 
 func TestModelAt_ReachesCapturedState(t *testing.T) {
@@ -231,7 +238,7 @@ func TestModelAt_ReachesCapturedState(t *testing.T) {
 
 func lightBuiltinTheme(t *testing.T) theme.Theme {
 	t.Helper()
-	return themetest.DefaultLight(t)
+	return themetest.StarterLight(t)
 }
 
 func bgSeq(t *testing.T, tok theme.Token) string {

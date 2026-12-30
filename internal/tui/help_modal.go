@@ -238,8 +238,12 @@ func (m Model) helpOverPreview() string {
 
 // overlayCentred is page with panel over the middle of it, cut to the page's width.
 func overlayCentred(page, panel string) string {
-	over := centredOn(lipgloss.Width(page), lipgloss.Height(page), panel)
-	return lipgloss.NewCompositor(lipgloss.NewLayer(page), lipgloss.NewLayer(over.panel).X(over.x).Y(over.y).Z(1)).Render()
+	return over(page, centredOn(lipgloss.Width(page), lipgloss.Height(page), panel))
+}
+
+// over is page with panel over it.
+func over(page string, panel placedPanel) string {
+	return lipgloss.NewCompositor(lipgloss.NewLayer(page), lipgloss.NewLayer(panel.panel).X(panel.x).Y(panel.y).Z(1)).Render()
 }
 
 // placedPanel is a panel and the cells of its page it covers.
@@ -258,4 +262,8 @@ func centredOn(w, h int, panel string) placedPanel {
 	over.w = lipgloss.Width(over.panel)
 	over.x, over.y = (w-over.w)/2, max((h-over.h)/2, 0)
 	return over
+}
+
+func (p placedPanel) covers(x, y int) bool {
+	return x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h
 }
