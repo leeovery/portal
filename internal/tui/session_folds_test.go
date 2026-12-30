@@ -593,17 +593,13 @@ func TestHidingAGroup(t *testing.T) {
 		}
 	})
 
-	t.Run("the list says which are, and names no key", func(t *testing.T) {
-		m, _, _ := byGroupModel(t, "Lumen")
-		if got := rowWith(t, m, "hidden"); got != "  1 group hidden: Lumen" {
-			t.Errorf("the line reads %q", got)
+	t.Run("only the header speaks of them", func(t *testing.T) {
+		m, _, _ := byGroupModel(t, "Lumen", "acme")
+		if got := listText(m); strings.Contains(got, "hidden") {
+			t.Errorf("the list speaks of the hidden groups:\n%s", got)
 		}
-		m, _, _ = byGroupModel(t, "Lumen", "acme")
-		if got := rowWith(t, m, "hidden"); got != "  2 groups hidden: acme, Lumen" {
-			t.Errorf("the line reads %q", got)
-		}
-		if m, _, _ = byGroupModel(t); strings.Contains(listText(m), "hidden") {
-			t.Error("with none hidden the list speaks of some")
+		if got := headerText(m); !strings.HasSuffix(strings.TrimRight(got, " "), " hidden") {
+			t.Errorf("the header is %q, want how many are hidden", got)
 		}
 	})
 }

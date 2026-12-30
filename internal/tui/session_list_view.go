@@ -4,6 +4,7 @@ package tui
 type lineKind int
 
 const (
+	// lineBlank is a line the cursor doesn't rest on.
 	lineBlank lineKind = iota
 	lineSession
 	// lineKilled is the heading of those killed, and lineKilledSession one of them.
@@ -12,9 +13,6 @@ const (
 	// lineGroup is a group's heading, and lineState a state's.
 	lineGroup
 	lineState
-	// lineHidden is what is said of the groups left off. The cursor doesn't rest on it,
-	// nor on a blank.
-	lineHidden
 )
 
 func (k lineKind) heading() bool { return k == lineGroup || k == lineState || k == lineKilled }
@@ -36,34 +34,20 @@ type listLine struct {
 }
 
 // lines is the whole list, a line an item with a blank before each heading but the
-// first line, and what is said of the groups left off after every group. Every line is one
-// row on screen.
+// first line. Every line is one row on screen.
 func (l sessionList) lines() []listLine {
 	items := l.VisibleItems()
 	lines := make([]listLine, 0, len(items)+2*int(stateCount))
 	for i, item := range items {
 		line := listLine{item: i, id: idOf(item), count: 1}
 		line.lineKind = line.id.kind
-		if line.id == killedLine {
-			lines = l.appendHidden(lines)
-		}
 		if heading, ok := item.(HeadingItem); ok {
 			lines = appendBlank(lines)
 			line.count = heading.away()
 		}
 		lines = append(lines, line)
 	}
-	if len(l.killed) == 0 {
-		lines = l.appendHidden(lines)
-	}
 	return lines
-}
-
-func (l sessionList) appendHidden(lines []listLine) []listLine {
-	if len(l.hidden) == 0 || l.alone.on || l.searching() {
-		return lines
-	}
-	return append(appendBlank(lines), listLine{lineKind: lineHidden, item: -1})
 }
 
 // appendBlank parts lines from what follows them, where there are any.

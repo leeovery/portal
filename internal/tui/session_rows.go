@@ -86,8 +86,6 @@ func (r sessionRows) draw(l sessionList) []string {
 		switch line.lineKind {
 		case lineGroup, lineState, lineKilled:
 			row.heading(items[line.item].(HeadingItem))
-		case lineHidden:
-			row.hiddenGroups(l.hidden)
 		case lineSession:
 			item := items[line.item].(SessionItem)
 			row.box(item.Session.Name)
@@ -546,17 +544,6 @@ func countsWithin(room int, counts []inkedText) []inkedText {
 		counts = counts[:len(counts)-2]
 	}
 	return counts
-}
-
-// hiddenGroups says which groups are left off the list, and the key of the card
-// that puts them back.
-func (r *rowCells) hiddenGroups(names []string) {
-	what := "1 group hidden: "
-	if len(names) != 1 {
-		what = fmt.Sprintf("%d groups hidden: ", len(names))
-	}
-	r.to(markColumn)
-	r.putWithin(r.width-edgeCells, plain(textMuted), what+strings.Join(names, ", "))
 }
 
 // below says how many sessions are out of view under the list's last lines.

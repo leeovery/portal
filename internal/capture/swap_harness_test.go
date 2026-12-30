@@ -78,7 +78,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-kill-ask", page: tui.PageSessions, present: []string{"? Kill session?", "api · user search", "Its agent is working. Killing stops it.", "y kill   esc cancel"}, absent: []string{"detach", "No sessions yet"}},
 		{fixture: "sessions-killed", page: tui.PageSessions, present: []string{"4 running · 2 asleep", "▶ KILLED  3", "ASLEEP  2"}, absent: []string{"reading list", "left"}},
 		{fixture: "sessions-killed-open", page: tui.PageSessions, present: []string{"▼ KILLED  3", "✕ duplicate invoices", "6d left", "3d left", "3h left", "k delete"}, absent: []string{"m multi", "z snooze"}},
-		{fixture: "sessions-killed-all", page: tui.PageSessions, present: []string{"1 group hidden: lumen", "▼ KILLED  3", "✕ duplicate invoices"}, absent: []string{"ASLEEP"}},
+		{fixture: "sessions-killed-all", page: tui.PageSessions, present: []string{"1 hidden", "▼ KILLED  3", "✕ duplicate invoices"}, absent: []string{"ASLEEP", "lumen"}},
 		{fixture: "sessions-killed-narrow", page: tui.PageSessions, present: []string{"✕ duplicate invoices", "6d left", "k delete"}, absent: []string{"m multi"}},
 		{fixture: "sessions-killed-alone", page: tui.PageSessions, present: []string{"▶ KILLED  3"}, absent: []string{"No sessions yet", "running"}},
 		{fixture: "sessions-killed-delete", page: tui.PageSessions, present: []string{"▲ Delete session?", "duplicate invoices", "Deletes the session. Can't be undone.", "y delete   esc cancel"}, absent: []string{"Kill"}},
