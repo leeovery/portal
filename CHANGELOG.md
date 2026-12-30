@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-30
+
+💥 Breaking
+- Your theme, resume mode, attach keys and agents are now read only from `config.json`, so move `theme`, `theme_light`, `theme_dark`, `resume_mode`, `keys` and `agents` there from `prefs.json` to keep them.
+
+🐛 Fixed
+- Saving from Portal no longer drops settings it doesn't recognise or reformats the rest of the file.
+
 ## [2.5.0] - 2026-12-30
 
 Start a coding agent or other program straight from the new-session card.
