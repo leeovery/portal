@@ -1682,21 +1682,27 @@ func (w *walk) requireStill(what string, was Model, before look) {
 	}
 }
 
-// terminalTurns is the terminal telling of light or dark, whatever is up: it changes the
-// colours and nothing else, and those not while themes are tried on.
+// terminalTurns is the terminal telling of light or dark, or answering with its
+// background, whatever is up: it changes the colours and nothing else, and those not
+// while themes are tried on.
 func (w *walk) terminalTurns() {
 	if w.IntN(8) != 0 {
 		return
 	}
-	told, member := []tea.Msg{turnedDark, turnedLight}[w.IntN(2)], theme.MemberDark
-	if told == turnedLight {
-		member = theme.MemberLight
-	}
 	was, before := w.Model, w.look()
-	cmd := w.send(told)
-	w.requireStill("the terminal turning", was, before)
-	if cmd != nil {
-		w.failf("the terminal turning asked for something")
+	member := was.themeState.inForceMode()
+	if w.IntN(3) == 0 {
+		w.send([]tea.Msg{saysDark, saysLight}[w.IntN(2)])
+		w.requireStill("a report of the terminal's", was, before)
+	} else {
+		member = []theme.Member{theme.MemberDark, theme.MemberLight}[w.IntN(2)]
+		if cmd := w.send(map[theme.Member]tea.Msg{theme.MemberDark: nowDark, theme.MemberLight: nowLight}[member]); cmd != nil {
+			w.failf("the terminal turning asked for something")
+		}
+		w.requireStill("the terminal turning", was, before)
+		if was.themeState.question.at.IsZero() {
+			member = was.themeState.inForceMode()
+		}
 	}
 	turned := member != was.themeState.inForceMode()
 	want := was.themeState.active

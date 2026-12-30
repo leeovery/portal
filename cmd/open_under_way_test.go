@@ -309,7 +309,7 @@ func TestOpen_WhyAnAttachFailedStaysUntilItIsRead(t *testing.T) {
 // back, and one that tells of its turns goes on telling of them, which a ctrl+c during a
 // wait would leave them at.
 func TestOpen_GivesTheTerminalBackBeforeItWaits(t *testing.T) {
-	setBack := ansi.ResetModeLightDark + ansi.SetBackgroundColor("#123456")
+	setBack := ansi.ResetModeLightDark + ansi.ResetBackgroundColor + ansi.SetBackgroundColor("#123456")
 	// open is what stdout held as the kill the picker was quit on ended.
 	open := func(t *testing.T, ended error) (then string, err error) {
 		t.Helper()
@@ -378,8 +378,8 @@ func TestOpen_GivesTheTerminalBackBeforeItsPickHasIt(t *testing.T) {
 		written, handed := stageStdout(t), 0
 		attaches(rec, func() {
 			handed++
-			if got := written(); got != ansi.ResetModeLightDark {
-				t.Errorf("stdout holds %q as the pick has the terminal, want %q", got, ansi.ResetModeLightDark)
+			if got, want := written(), ansi.ResetModeLightDark+ansi.ResetBackgroundColor; got != want {
+				t.Errorf("stdout holds %q as the pick has the terminal, want %q", got, want)
 			}
 		})
 		if _, _, err := runRootCmd(t, "open"); err != nil || handed != 1 {

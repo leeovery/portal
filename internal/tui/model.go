@@ -561,12 +561,13 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		// Order matters: the reply is retained unconditionally, and only then
 		// offered to the gate — a late reply must still reach restore-on-exit
-		// without re-theming, and never replaces a report of a turn, which is later news.
-		// The nil guard is required: BackgroundColorMsg.String() panics on a nil Color.
-		// COLORFGBG is deliberately not consulted.
-		if !m.themeState.reply.reported {
-			m.themeState.reply = terminalReplyFrom(msg)
+		// without re-theming. The nil guard is required: BackgroundColorMsg.String()
+		// panics on a nil Color. COLORFGBG is deliberately not consulted.
+		if m.themeState.reply.arrived {
+			cmd := m.answeredAgain(msg)
+			return m, cmd
 		}
+		m.themeState.reply = terminalReplyFrom(msg)
 		if msg.Color != nil {
 			m.originalBg = msg.String()
 		}
@@ -575,10 +576,13 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 	case uv.DarkColorSchemeEvent:
-		cmd := m.terminalTurned(theme.MemberDark)
+		cmd := m.terminalReports(theme.MemberDark)
 		return m, cmd
 	case uv.LightColorSchemeEvent:
-		cmd := m.terminalTurned(theme.MemberLight)
+		cmd := m.terminalReports(theme.MemberLight)
+		return m, cmd
+	case tea.RawMsg:
+		cmd := m.questionWritten(msg)
 		return m, cmd
 	case tea.ModeReportMsg:
 		cmd := m.takeInModeReport(msg)

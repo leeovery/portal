@@ -451,7 +451,7 @@ func backgroundReplyFor(th theme.Theme) tea.BackgroundColorMsg {
 func restoreWrite(m tui.Model) string {
 	var out strings.Builder
 	tui.RestoreTerminal(&out, m)
-	return strings.TrimPrefix(out.String(), ansi.ResetModeLightDark)
+	return strings.TrimPrefix(out.String(), ansi.ResetModeLightDark+ansi.ResetBackgroundColor)
 }
 
 // Mode 0111 is searchable but not listable: a by-name read still succeeds while

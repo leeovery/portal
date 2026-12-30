@@ -2,6 +2,7 @@ package tui
 
 import (
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -13,27 +14,30 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/harnesstest"
-	"github.com/leeovery/portal/internal/theme"
 )
 
 const (
 	ownBackground = "#102030"
 	ownReply      = "\x1b]11;rgb:1010/2020/3030\a"
 	onceGone      = "the shell"
+	turnedReply   = "\x1b]11;rgb:fafa/fbfb/fcfc\a"
 )
 
 // answering is a terminal that answers each query of answers at once, and no other.
 type answering struct {
-	tty  *os.File
-	user *os.File
-	mu   sync.Mutex
-	out  strings.Builder
+	answers map[string]string
+	// heard is each background a picker on it has been told of.
+	heard chan struct{}
+	tty   *os.File
+	user  *os.File
+	mu    sync.Mutex
+	out   strings.Builder
 }
 
 func answeringTerminal(t *testing.T, answers map[string]string) *answering {
 	t.Helper()
 	user, tty := openTerminal(t)
-	a := &answering{tty: tty, user: user}
+	a := &answering{answers: maps.Clone(answers), heard: make(chan struct{}, 10), tty: tty, user: user}
 	closed := make(chan struct{})
 	go func() {
 		defer close(closed)
@@ -49,7 +53,10 @@ func answeringTerminal(t *testing.T, answers map[string]string) *answering {
 			a.mu.Unlock()
 			unread += string(buf[:n])
 			for at := terminalTraffic.FindStringIndex(unread); at != nil; at = terminalTraffic.FindStringIndex(unread) {
-				_, _ = io.WriteString(user, answers[unread[at[0]:at[1]]])
+				a.mu.Lock()
+				answer := a.answers[unread[at[0]:at[1]]]
+				a.mu.Unlock()
+				_, _ = io.WriteString(user, answer)
 				unread = unread[at[1]:]
 			}
 		}
@@ -66,6 +73,17 @@ func (a *answering) written() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.out.String()
+}
+
+// turns has it answer query with answer from now, and say so as it does.
+func (a *answering) turns(query, answer string) {
+	a.mu.Lock()
+	if a.answers == nil {
+		a.answers = map[string]string{}
+	}
+	a.answers[query] = answer
+	a.mu.Unlock()
+	_, _ = io.WriteString(a.user, ansi.LightDarkReport(false))
 }
 
 func (a *answering) await(t *testing.T, text string) {
@@ -111,9 +129,9 @@ func TestEveryWayOutGivesTheTerminalBack(t *testing.T) {
 		// back is what follows the picker's own screen going.
 		back []string
 	}{
-		"one that tells of its turns": {tells, []string{left, reset, unfollow, onceGone}},
-		"one that doesn't":            {map[string]string{ansi.RequestBackgroundColor: ownReply}, []string{left, reset, unfollow, setBack, onceGone}},
-		"one that answers nothing":    {nil, []string{left, reset, unfollow, onceGone}},
+		"one that tells of its turns": {tells, []string{left, reset, unfollow, reset, onceGone}},
+		"one that doesn't":            {map[string]string{ansi.RequestBackgroundColor: ownReply}, []string{left, reset, unfollow, reset, setBack, onceGone}},
+		"one that answers nothing":    {nil, []string{left, reset, unfollow, reset, onceGone}},
 	}
 	typed := func(keys string) func(*tea.Program, *answering) {
 		return func(_ *tea.Program, a *answering) { _, _ = io.WriteString(a.user, keys) }
@@ -160,7 +178,7 @@ func TestEveryWayOutGivesTheTerminalBack(t *testing.T) {
 				got := terminalOwed.FindAllString(a.written(), -1)
 				want := slices.Concat([]string{follow, canvas}, terminal.back)
 				if way.broken && picker.OriginalBackground() == "" {
-					want = []string{follow, canvas, left, reset, unfollow, onceGone}
+					want = []string{follow, canvas, left, reset, unfollow, reset, onceGone}
 				}
 				if !slices.Equal(got, want) {
 					t.Errorf("the terminal was written\n%q\nwant\n%q", got, want)
@@ -181,6 +199,7 @@ func onTerminal(t *testing.T, a *answering, deps Deps, answers int) (*tea.Progra
 			switch reply := msg.(type) {
 			case tea.BackgroundColorMsg:
 				heard["background"] = true
+				a.heard <- struct{}{}
 			case tea.ModeReportMsg:
 				heard[ansi.RequestMode(reply.Mode)] = true
 			}
@@ -220,23 +239,51 @@ func quietly(t *testing.T) {
 	})
 }
 
-func TestAReportTurnsThePickerOnItsTerminal(t *testing.T) {
-	a := answeringTerminal(t, map[string]string{ansi.RequestBackgroundColor: ownReply})
-	p, final := onTerminal(t, a, Deps{Lister: stubLister{sessions: []Session{{Name: "alpha"}}}, Theme: testBuiltinPair(t)}, 1)
-	a.await(t, "alpha")
-
-	_, _ = io.WriteString(a.user, ansi.LightDarkReport(false))
-	a.await(t, ansi.SetBackgroundColor(strings.ToLower(testLightThemeCanvas)))
-	p.Quit()
-
-	picker := (<-final).(breakable).Model.(Model)
-	assertPaintedCanvas(t, picker, theme.MemberLight)
-	RestoreTerminal(a.tty, picker)
-	_, _ = io.WriteString(a.tty, onceGone)
-	a.await(t, onceGone)
-	if out := a.written(); strings.Contains(out, ansi.SetBackgroundColor(ownBackground)) || !strings.HasSuffix(out, ansi.ResetModeLightDark+onceGone) {
-		t.Errorf("it left the terminal with %q, want the dark background it opened on not set back", out[max(0, len(out)-120):])
+// The question is one write, so that nothing is drawn on the terminal's own background.
+func TestThePickerFollowsItsTerminal(t *testing.T) {
+	dark, light := strings.ToLower(testDarkThemeCanvas), strings.ToLower(testLightThemeCanvas)
+	question := func(canvas string) string {
+		return "\x1b]111\a" + "\x1b]11;?\a" + "\x1b]11;" + canvas + "\a"
 	}
+	open := func(t *testing.T) (*answering, func() string) {
+		t.Helper()
+		a := answeringTerminal(t, map[string]string{ansi.RequestBackgroundColor: ownReply})
+		p, final := onTerminal(t, a, Deps{Lister: stubLister{sessions: []Session{{Name: "alpha"}}}, Theme: testBuiltinPair(t)}, 1)
+		a.await(t, "alpha")
+		return a, func() string {
+			p.Send(struct{}{})
+			p.Quit()
+			RestoreTerminal(a.tty, (<-final).(breakable).Model.(Model))
+			_, _ = io.WriteString(a.tty, onceGone)
+			a.await(t, onceGone)
+			return a.written()
+		}
+	}
+	gone := ansi.ResetModeLightDark + ansi.ResetBackgroundColor + onceGone
+
+	t.Run("a report with a light background turns it", func(t *testing.T) {
+		a, leave := open(t)
+		a.turns(ansi.RequestBackgroundColor, turnedReply)
+		a.await(t, question(testDarkThemeCanvas))
+		a.await(t, "\x1b]11;"+light+"\a")
+
+		out := leave()
+		if strings.Contains(out, ansi.SetBackgroundColor(ownBackground)) || !strings.HasSuffix(out, gone) {
+			t.Errorf("it left the terminal with %q, want the background it opened on not set back", out[max(0, len(out)-120):])
+		}
+	})
+	t.Run("one with a background still dark leaves it", func(t *testing.T) {
+		a, leave := open(t)
+		a.turns(ansi.RequestBackgroundColor, ownReply)
+		a.await(t, question(testDarkThemeCanvas))
+		for range 2 { // The first, and the report's.
+			<-a.heard
+		}
+
+		if out := leave(); strings.Contains(out, light) || !strings.Contains(out, dark) {
+			t.Error("it turned")
+		}
+	})
 }
 
 func TestWithoutColourTheTerminalIsAskedNothingOfItsTurns(t *testing.T) {

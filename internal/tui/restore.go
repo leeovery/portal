@@ -12,11 +12,14 @@ import (
 // that is before a shell, an attach or an exec has the terminal, and one left telling of
 // its turns would type each at whatever reads it next. A program ended by a panic hands
 // back no model, and the zero one has the reports stopped all the same.
+//
+// The background is reset as well, though Bubble Tea has done so: a question a report had
+// the picker ask as it left may have been written after that, and put the canvas back.
 func RestoreTerminal(w io.Writer, m Model) {
 	if m.colourless {
 		return
 	}
-	_, _ = io.WriteString(w, ansi.ResetModeLightDark)
+	_, _ = io.WriteString(w, ansi.ResetModeLightDark+ansi.ResetBackgroundColor)
 	restoreTerminalBackground(w, m)
 }
 
@@ -25,10 +28,10 @@ func RestoreTerminal(w io.Writer, m Model) {
 // no canvas was painted, and setting a reported RGB back would make a transparent
 // background opaque.
 //
-// A terminal that tells of its turns gets no set-back, and Bubble Tea's OSC 111 is the
-// last word. Those that do honour it. A colour set by OSC 11 instead stays over the
-// terminal's own when it next turns, which would leave a shell dark in a light terminal,
-// and the one read as the picker began may be the other mode's by now.
+// A terminal that tells of its turns gets no set-back, and OSC 111 is the last word.
+// Those that do honour it. A colour set by OSC 11 instead stays over the terminal's own
+// when it next turns, which would leave a shell dark in a light terminal, and the one
+// read as the picker began may be the other mode's by now.
 //
 // Canvas-echo guard — do not drop. The OSC 11 query races the canvas set, so a
 // terminal can report our own canvas back as the "original"; setting that after
