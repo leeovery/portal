@@ -82,9 +82,14 @@ func keysValue(t *testing.T, data []byte) string {
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatalf("prefs file is not valid JSON (%q): %v", data, err)
 	}
+	return compacted(t, f["keys"])
+}
+
+func compacted(t *testing.T, value json.RawMessage) string {
+	t.Helper()
 	var buf bytes.Buffer
-	if err := json.Compact(&buf, f["keys"]); err != nil {
-		t.Fatalf("compact keys %q: %v", f["keys"], err)
+	if err := json.Compact(&buf, value); err != nil {
+		t.Fatalf("compact %q: %v", value, err)
 	}
 	return buf.String()
 }

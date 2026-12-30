@@ -450,6 +450,7 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 		checkReportedStates(dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail),
 		checkResumeCommands(stored, storeErr),
 		checkKeyConfig(deps.PrefsStore),
+		checkAgents(deps.PrefsStore),
 	}
 	if deps.Detector != nil && deps.Resolve != nil {
 		results = append(results, checkHostTerminal(deps.Detector, deps.Resolve))
@@ -578,8 +579,8 @@ func checkResumeMode(store *prefs.Store) checkResult {
 	return checkResult{name: name, status: checkInfo, detail: installResumeModeOf(store).String()}
 }
 
-// prefsReadStandDownPhrase words a prefs.json the key-config check could not
-// read.
+// prefsReadStandDownPhrase words a prefs.json the key-config and agents checks could
+// not read.
 const prefsReadStandDownPhrase = "could not read prefs.json"
 
 // checkKeyConfig reads the attach runner's keys as an attach does. A fallback
@@ -591,13 +592,8 @@ func checkKeyConfig(store *prefs.Store) checkResult {
 		return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
 	}
 	raw, err := store.LoadKeys()
-	switch {
-	case errors.Is(err, prefs.ErrInvalidJSON):
-		return checkResult{name: name, status: checkInfo, detail: "prefs.json is not valid JSON; keys keep their defaults"}
-	case errors.Is(err, prefs.ErrNotObject):
-		return checkResult{name: name, status: checkInfo, detail: "prefs.json is not a JSON object; keys keep their defaults"}
-	case err != nil:
-		return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
+	if err != nil {
+		return prefsUnread(name, err, "keys keep their defaults")
 	}
 	bindings, warnings := attachkeys.Parse(raw)
 	if len(warnings) == 0 {
@@ -608,6 +604,37 @@ func checkKeyConfig(store *prefs.Store) checkResult {
 		said = append(said, w.String())
 	}
 	return checkResult{name: name, status: checkInfo, detail: strings.Join(said, "; ")}
+}
+
+// checkAgents reads the agents as the picker does. One left out is reported, never
+// failed, and nothing any holds is quoted. With none listed there is nothing to pass.
+func checkAgents(store *prefs.Store) checkResult {
+	const name = "agents"
+	if store == nil {
+		return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
+	}
+	agents, leftOut, err := store.LoadAgents()
+	switch {
+	case err != nil:
+		return prefsUnread(name, err, "no agents are read")
+	case len(leftOut) > 0:
+		return checkResult{name: name, status: checkInfo, detail: strings.Join(leftOut, "; ")}
+	case len(agents) == 0:
+		return checkResult{name: name, status: checkInfo, detail: "none listed"}
+	}
+	return checkResult{name: name, status: checkPass, detail: fmt.Sprintf("%d listed", len(agents))}
+}
+
+// prefsUnread is the check name of a prefs.json that err kept from being read, so being
+// what becomes of its setting where the file can't be made sense of.
+func prefsUnread(name string, err error, so string) checkResult {
+	switch {
+	case errors.Is(err, prefs.ErrInvalidJSON):
+		return checkResult{name: name, status: checkInfo, detail: "prefs.json is not valid JSON; " + so}
+	case errors.Is(err, prefs.ErrNotObject):
+		return checkResult{name: name, status: checkInfo, detail: "prefs.json is not a JSON object; " + so}
+	}
+	return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
 }
 
 // An unsupported, remote or unsettled host is an environmental state, not a

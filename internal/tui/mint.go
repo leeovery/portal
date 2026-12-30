@@ -64,10 +64,10 @@ func notStarted(err error) error {
 	return fmt.Errorf(MintFailedFlash, err) //nolint:staticcheck // user-facing message
 }
 
-// mintSession starts a session in dir. It begins at once, and is seen through
+// mintSession makes the session start asks for, running command. It begins at once, and is seen through
 // though the picker closes, so none is left half made.
-func (m *Model) mintSession(dir string, start uint64) tea.Cmd {
-	creator, command := m.sessionCreator, m.command
+func (m *Model) mintSession(start startAsked, command []string) tea.Cmd {
+	creator, dir, gen := m.sessionCreator, start.dir, start.gen
 	var name string
 	begun := &underWay{act: act{what: "a session in " + oneLine(m.shortDir(dir)), doing: "starting", done: "started", of: dir}}
 	var failure error
@@ -82,9 +82,9 @@ func (m *Model) mintSession(dir string, start uint64) tea.Cmd {
 	return func() tea.Msg {
 		<-begun.ended
 		if failure != nil {
-			return sessionCreateErrMsg{Err: failure, start: start, begun: begun}
+			return sessionCreateErrMsg{Err: failure, start: gen, begun: begun}
 		}
-		return SessionCreatedMsg{SessionName: name, start: start, begun: begun}
+		return SessionCreatedMsg{SessionName: name, start: gen, begun: begun}
 	}
 }
 

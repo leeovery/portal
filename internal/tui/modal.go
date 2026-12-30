@@ -18,6 +18,7 @@ const (
 	modalSnoozeSeveral
 	modalRename
 	modalNewSession
+	modalAgents
 	modalEditProject
 	modalGroups
 	modalEditGroup

@@ -142,15 +142,17 @@ func (n cardNote) lines(width int) []inkedText {
 	return lines
 }
 
-func (p cardPen) keysRow(keys []keymapEntry) string {
-	width := func(keys []keymapEntry) int {
-		n := footerKeyGap * (len(keys) - 1)
-		for _, k := range keys {
-			n += lipgloss.Width(k.Key) + 1 + lipgloss.Width(k.Action)
-		}
-		return n
+// keysWidth is the cells a card's keys take, the gaps between them counted.
+func keysWidth(keys []keymapEntry) int {
+	n := footerKeyGap * (len(keys) - 1)
+	for _, k := range keys {
+		n += lipgloss.Width(k.Key) + 1 + lipgloss.Width(k.Action)
 	}
-	for len(keys) > 1 && width(keys) > p.room() {
+	return n
+}
+
+func (p cardPen) keysRow(keys []keymapEntry) string {
+	for len(keys) > 1 && keysWidth(keys) > p.room() {
 		keys = slices.Delete(slices.Clone(keys), len(keys)-2, len(keys)-1)
 	}
 	hints := make([]string, len(keys))

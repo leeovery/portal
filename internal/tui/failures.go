@@ -178,7 +178,7 @@ func (m Model) takesText() bool {
 // typedInto reports whether pressed, with a field to go into, changes or moves in
 // it.
 func typedInto(pressed tea.KeyPressMsg) bool {
-	if _, moves := moveOf(pressed); moves || keyIsCtrlC(pressed) {
+	if _, moves := moveOf(pressed); moves || keyIsCtrlC(pressed) || startsAgent(pressed) {
 		return false
 	}
 	switch pressed.Code {

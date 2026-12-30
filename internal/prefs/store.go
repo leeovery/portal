@@ -136,6 +136,8 @@ type prefsFile struct {
 	// survives every other write: its entries, their order and every value as
 	// written. Only its whitespace is re-indented.
 	Keys json.RawMessage `json:"keys,omitempty"`
+	// Agents is kept raw as Keys is.
+	Agents json.RawMessage `json:"agents,omitempty"`
 }
 
 // A strict read of a prefs.json that does not decode wraps one of these
@@ -287,6 +289,18 @@ func (s *Store) LoadKeys() (json.RawMessage, error) {
 		return nil, err
 	}
 	return f.Keys, nil
+}
+
+// LoadAgents reads the agents the new-session card starts, in the order listed, and
+// why each entry left out was. It reads strictly and writes nothing, as LoadKeys
+// does, and its errors are the same.
+func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
+	f, err := s.readFileStrict()
+	if err != nil {
+		return nil, nil, err
+	}
+	agents, leftOut = parseAgents(f.Agents)
+	return agents, leftOut, nil
 }
 
 // LoadThemeKeys reads the raw theme slugs verbatim, under the same tolerant

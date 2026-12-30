@@ -230,9 +230,11 @@ type Model struct {
 	// under is what is open beneath modal, the last opened last.
 	under []modalState
 	// newSession and edit are the cards that start a session and edit a project,
+	// agentPick the one that asks which agent the first of them starts,
 	// groups that of every group, group that of one, link that of a folder to link
 	// to it, and removing what the prompt asks to remove.
 	newSession newSession
+	agentPick  agentPick
 	edit       projectEdit
 	groups     groupsCard
 	group      groupEdit
@@ -250,6 +252,10 @@ type Model struct {
 	// command is what the session the picker was opened to make runs, nil where it was
 	// opened on its list.
 	command []string
+	// agents are those the new-session card starts, and tellsKeys that the terminal
+	// tells Control + Return from Return.
+	agents    []prefs.Agent
+	tellsKeys bool
 
 	minElapsed        bool
 	bootstrapComplete bool
@@ -566,6 +572,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.ColorProfileMsg:
 		m.themeState.profile = msg.Profile
 		m.applyCanvasMode()
+		return m, nil
+	case tea.KeyboardEnhancementsMsg:
+		m.tellsKeys = msg.SupportsKeyDisambiguation()
 		return m, nil
 	case appearanceTimeoutMsg:
 		if m.themeState.gate.resolveDark() {
