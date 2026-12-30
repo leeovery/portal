@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-30
+
+Killed sessions are now kept for a week, so you can open one again if you want it back.
+
+✨ Added
+- Killed sessions, whether from the picker, a key or `xctl kill`, stay under Killed at the foot of the picker for a week — Enter reopens one, Space previews it and `k` deletes it for good after asking.
+- Alt+Shift+Q (`kill_to_shell`) kills the session you're in and takes you to the shell, asking first if there's work it might cut short.
+
+🔧 Changed
+- `k` and Alt+Q now kill without asking unless something is at work or Portal can't tell.
+- A session Portal could never restore is now left running when you try to kill it, and you're told to type `exit` in it instead.
+
+🐛 Fixed
+- A session reopened shortly after an interrupted snooze is no longer left asleep when you later close it.
+
 ## [2.7.0] - 2026-12-30
 
 An open Portal picker now changes theme as your terminal switches between light and dark.
