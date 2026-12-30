@@ -11,11 +11,11 @@ func (m Model) quit() (Model, tea.Cmd) {
 // passes reports whether msg comes too late: with the picker on its way out, what is
 // pressed is meant for whatever follows it, and an open or a start that ends would
 // change where it goes. What is under way is told of once it has closed. The terminal's
-// answer is still wanted, for its background to be put back, and so is a bootstrap's
+// answers are still wanted, for its background to be put back, and so is a bootstrap's
 // fatal, which is what Portal then ends with.
 func (m Model) passes(msg tea.Msg) bool {
 	switch msg.(type) {
-	case tea.BackgroundColorMsg, BootstrapFatalMsg:
+	case tea.BackgroundColorMsg, tea.ModeReportMsg, BootstrapFatalMsg:
 		return false
 	}
 	return m.leaving

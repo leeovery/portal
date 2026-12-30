@@ -175,6 +175,8 @@ func (m *Model) applyInForceTheme(e theme.Enumeration) (theme.Resolution, theme.
 		return theme.Resolution{}, theme.SlotResolution{}, false
 	}
 
+	// What the terminal turns to next is then drawn from the same parse.
+	m.themeState.nomination = resolution.Nomination
 	if inForce.Theme != m.themeState.active {
 		m.ApplyTheme(inForce.Theme)
 	}

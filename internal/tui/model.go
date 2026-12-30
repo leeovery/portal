@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/prefs"
@@ -460,7 +461,7 @@ func (m Model) Init() tea.Cmd {
 	// an already-resolved gate, which is harmless in Batch.
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
-	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
+	cmds := []tea.Cmd{requestBg, m.followTerminal(), detectTimeout, m.pruneProjects()}
 
 	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
@@ -560,9 +561,12 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		// Order matters: the reply is retained unconditionally, and only then
 		// offered to the gate — a late reply must still reach restore-on-exit
-		// without re-theming. The nil guard is required: BackgroundColorMsg.String()
-		// panics on a nil Color. COLORFGBG is deliberately not consulted.
-		m.themeState.reply = terminalReplyFrom(msg)
+		// without re-theming, and never replaces a report of a turn, which is later news.
+		// The nil guard is required: BackgroundColorMsg.String() panics on a nil Color.
+		// COLORFGBG is deliberately not consulted.
+		if !m.themeState.reply.reported {
+			m.themeState.reply = terminalReplyFrom(msg)
+		}
 		if msg.Color != nil {
 			m.originalBg = msg.String()
 		}
@@ -570,6 +574,15 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.syncResolvedMode()
 		}
 		return m, nil
+	case uv.DarkColorSchemeEvent:
+		cmd := m.terminalTurned(theme.MemberDark)
+		return m, cmd
+	case uv.LightColorSchemeEvent:
+		cmd := m.terminalTurned(theme.MemberLight)
+		return m, cmd
+	case tea.ModeReportMsg:
+		cmd := m.takeInModeReport(msg)
+		return m, cmd
 	case tea.ColorProfileMsg:
 		m.themeState.profile = msg.Profile
 		m.applyCanvasMode()

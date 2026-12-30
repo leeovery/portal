@@ -659,9 +659,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	closed := time.Now()
 	model, ok := finalModel.(tui.Model)
 	// While the screen is still ours, and before any wait, which a ctrl+c may end
-	// Portal in: terminals that ignore Bubble Tea's OSC 111 reset keep the canvas
-	// colour after Portal quits.
-	tui.RestoreTerminalBackground(os.Stdout, model)
+	// Portal in.
+	tui.RestoreTerminal(os.Stdout, model)
 	model.StopWatching()
 	model.StopBurst()
 	// Before the pick is connected, whose attach may exec over this process, and

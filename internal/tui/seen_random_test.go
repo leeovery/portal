@@ -18,6 +18,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 var (
@@ -99,6 +100,7 @@ func (w *walk) sits(landsOn func(*Model)) {
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
 	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = walkRound[w.IntN(len(walkRound))]
+	w.Model = inPair(t, w.Model)
 	WithAgents(walkAgents[:w.IntN(len(walkAgents)+1)])(&w.Model)
 	was := w.frame()
 	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
@@ -1492,6 +1494,7 @@ func (w *walk) act() {
 	w.pass([]time.Duration{0, 10, 40, 90, 140, 250, 400}[w.IntN(7)] * time.Millisecond)
 	*w.watchedPicker.now = w.hand.now
 	w.turns()
+	w.terminalTurns()
 	switch n := w.IntN(100); {
 	case n < 22:
 		w.change()
@@ -1605,7 +1608,7 @@ var mustCover = []string{
 	"agents started", "agents asked of", "agents picked", "agents tapped", "agents left", "arrows over the agents",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
-	"marks turned",
+	"marks turned", "the terminal turned",
 	"one picked acted on", "kill prompts asked again", "several asked of", "several to kill", "several to snooze",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
@@ -1653,12 +1656,7 @@ func (w *walk) turns() {
 	}
 	was, before := w.Model, w.look()
 	cmd := w.send(spinMsg{gen: was.spinner.gen - uint64(w.IntN(2))})
-	if !reflect.DeepEqual(w.look(), before) {
-		w.failf("a mark turning made the list %+v, want it still %+v", w.look(), before)
-	}
-	if !reflect.DeepEqual(w.pictures, was.pictures) || w.lastDrawn != was.lastDrawn || w.Model.resting != was.resting || w.restBegan != was.restBegan || w.unheard != was.unheard {
-		w.failf("a mark turning left pictures, or a rest")
-	}
+	w.requireStill("a mark turning", was, before)
 	if w.asOf != was.asOf || w.watchGen != was.watchGen {
 		w.failf("a mark turning began a watch or told the ages again")
 	}
@@ -1666,6 +1664,50 @@ func (w *walk) turns() {
 		w.failf("a tick turned the marks %v, another on its way %v, spinning %v", turned, cmd != nil, was.spinner.spinning)
 	} else if turned {
 		w.tally["marks turned"]++
+	}
+}
+
+// requireStill holds what, none of the user's doing, to having changed nothing of what a
+// key or a tap means, from was, whose list was before.
+func (w *walk) requireStill(what string, was Model, before look) {
+	w.Helper()
+	if !reflect.DeepEqual(w.look(), before) {
+		w.failf("%s made the list %+v, want it still %+v", what, w.look(), before)
+	}
+	if !reflect.DeepEqual(w.pictures, was.pictures) || w.lastDrawn != was.lastDrawn || w.Model.resting != was.resting || w.restBegan != was.restBegan || w.unheard != was.unheard {
+		w.failf("%s left pictures, or a rest", what)
+	}
+	if w.begun != was.begun || w.modal != was.modal || w.opening.gen != was.opening.gen {
+		w.failf("%s was taken for the user's own", what)
+	}
+}
+
+// terminalTurns is the terminal telling of light or dark, whatever is up: it changes the
+// colours and nothing else, and those not while themes are tried on.
+func (w *walk) terminalTurns() {
+	if w.IntN(8) != 0 {
+		return
+	}
+	told, member := []tea.Msg{turnedDark, turnedLight}[w.IntN(2)], theme.MemberDark
+	if told == turnedLight {
+		member = theme.MemberLight
+	}
+	was, before := w.Model, w.look()
+	cmd := w.send(told)
+	w.requireStill("the terminal turning", was, before)
+	if cmd != nil {
+		w.failf("the terminal turning asked for something")
+	}
+	turned := member != was.themeState.inForceMode()
+	want := was.themeState.active
+	if turned && !w.themePanel.open {
+		want = was.themeState.nomination.Select(member)
+	}
+	if w.themeState.active != want || w.themeState.inForceMode() != member {
+		w.failf("the terminal turned %v, the panel open %v, leaving a canvas of %s in %v", member, w.themePanel.open, w.themeState.active.Canvas.Value, w.themeState.inForceMode())
+	}
+	if turned {
+		w.tally["the terminal turned"]++
 	}
 }
 

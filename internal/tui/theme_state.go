@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -14,6 +15,10 @@ type terminalReply struct {
 	// no-answer-shaped reply leaves the hex empty while still being an answer.
 	arrived bool
 	member  theme.Member
+
+	// reported marks member as what the terminal said unasked when it last turned,
+	// which no answer replaces: an answer may be late, a report is news.
+	reported bool
 }
 
 // IsDark is nil-safe, so a no-answer-shaped reply is an arrival classified dark.
@@ -69,6 +74,10 @@ type themeState struct {
 
 	reply terminalReply
 
+	// tellsTurns is whether the terminal is known to say when it turns between light
+	// and dark: it has said that it knows the mode, or has told of a turn.
+	tellsTurns bool
+
 	// Runs from a failed write until a later commit succeeds or the close-time
 	// report discharges it — longer than the message line, which dies on the next
 	// keypress. It lives here because it must
@@ -95,10 +104,59 @@ func (s *themeState) adoptGateAnswer() {
 	s.canvasMode = s.gate.appearance
 }
 
-// For the mid-session constant → adaptive conversion: the answer comes from the
-// reply already in hand — no new query, no new race, the gate untouched.
+// For the mid-session constant → adaptive conversion and a terminal that has turned:
+// the answer comes from the reply already in hand — no new query, no new race, the gate
+// untouched.
 func (s *themeState) adoptRetainedReply() {
 	s.canvasMode = s.reply.answer()
+}
+
+// terminalTurned acts on the terminal's report that it is now light or dark, and is the
+// one place that does. An answer to the picker's own question can come late, so once the
+// gate has resolved it repaints nothing. A report is news whenever it comes: it is the
+// gate's answer while that is still open, and turns a pair after it. Themes being tried
+// on are left up, since closing the panel paints the mode then in force.
+func (m *Model) terminalTurned(member theme.Member) tea.Cmd {
+	s := &m.themeState
+	s.tellsTurns = true
+	s.reply = terminalReply{arrived: true, member: member, reported: true}
+	if s.gate.resolve(member) {
+		m.syncResolvedMode()
+		return nil
+	}
+	if member == s.inForceMode() {
+		return nil
+	}
+	s.adoptRetainedReply()
+	if m.hasNomination() && !m.themePanel.open {
+		m.ApplyTheme(s.nomination.Select(member))
+	}
+	return nil
+}
+
+// followTerminal asks the terminal to say when it turns between light and dark. Under
+// NO_COLOR nothing would come of it.
+func (m Model) followTerminal() tea.Cmd {
+	if m.colourless {
+		return nil
+	}
+	return tea.Raw(ansi.SetModeLightDark)
+}
+
+// takeInModeReport learns whether the terminal knows the mode followTerminal set, which
+// says how its background is to be given back. Some terminals print part of a question
+// about a mode, so this one waits for the answer to Bubble Tea's own, which it asks only
+// where that is safe.
+func (m *Model) takeInModeReport(msg tea.ModeReportMsg) tea.Cmd {
+	switch msg.Mode {
+	case ansi.ModeSynchronizedOutput:
+		if !m.colourless && !m.leaving {
+			return tea.Raw(ansi.RequestModeLightDark)
+		}
+	case ansi.ModeLightDark:
+		m.themeState.tellsTurns = m.themeState.tellsTurns || msg.Value.IsSet()
+	}
+	return nil
 }
 
 func (m *Model) armAppearanceDetection() {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/logtest"
@@ -445,10 +446,12 @@ func backgroundReplyFor(th theme.Theme) tea.BackgroundColorMsg {
 	return tea.BackgroundColorMsg{Color: th.Canvas.Color()}
 }
 
+// restoreWrite is what a picker quit as m sets the terminal's background to, and nothing
+// where it leaves that alone.
 func restoreWrite(m tui.Model) string {
 	var out strings.Builder
-	tui.RestoreTerminalBackground(&out, m)
-	return out.String()
+	tui.RestoreTerminal(&out, m)
+	return strings.TrimPrefix(out.String(), ansi.ResetModeLightDark)
 }
 
 // Mode 0111 is searchable but not listable: a by-name read still succeeds while

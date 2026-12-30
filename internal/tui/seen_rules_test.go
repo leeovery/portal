@@ -13,8 +13,9 @@ import (
 //     replaced: what each line stood for, and which were on screen. It is
 //     forgotten 300 ms after it was replaced, always, and the oldest one left is
 //     the one read. Nothing acts through it but by what a line stood for, and only
-//     on what is a line of the list now. A mark that spins turning is no change: it
-//     leaves no picture, and begins and ends nothing.
+//     on what is a line of the list now. A mark that spins turning is no change, nor is the
+//     terminal turning between light and dark: neither leaves a picture, nor begins or
+//     ends anything.
 //  2. What covers the list, a prompt, help or a panel, hides changes,
 //     not what was last seen. As it closes, the list as it was last drawn is the
 //     picture replaced at that moment, if it differs from the list now. That is
