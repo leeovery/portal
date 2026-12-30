@@ -616,7 +616,7 @@ func TestOpenTUI_APickWhoseSessionCantBeAttachedReopensThePicker(t *testing.T) {
 
 // The picker an attach's end asks for, run for real but for the terminal.
 func TestReopenPicker(t *testing.T) {
-	const why = "session api-x7Kd9a is not answering; the kill may still land"
+	const why = "api-x7Kd9a isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."
 
 	reopen := func(t *testing.T) (opened tui.Model, picked string) {
 		t.Helper()

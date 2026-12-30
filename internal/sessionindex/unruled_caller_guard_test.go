@@ -54,7 +54,7 @@ var unruledCallers = map[string][]unruledCaller{
 		{pkg: modulePath + "/internal/snooze"},
 		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleAsleep"},
 	},
-	"Kill":   {{pkg: modulePath + "/internal/snooze", fn: "(*snooze).keep"}},
+	"Kill":   {{pkg: modulePath + "/internal/snooze", fn: "(*snooze).moveToKilled"}},
 	"Reopen": {{pkg: modulePath + "/internal/restore", fn: "(*run).reopen"}},
 	"DeleteKilled": {
 		{pkg: modulePath + "/cmd", fn: "(pickerKiller).DeleteKilled"},
@@ -226,13 +226,13 @@ type (
 	Saver        struct{}
 )
 
-func (s *snooze) keep(idx *sessionindex.Index)            { idx.Kill(sessionindex.Entry{}, at) }
+func (s *snooze) moveToKilled(idx *sessionindex.Index)    { idx.Kill(sessionindex.Entry{}, at) }
 func (r *run) reopen(idx *sessionindex.Index)             { idx.Reopen(sessionindex.Killed{}) }
 func (k pickerKiller) DeleteKilled(idx *sessionindex.Index) { idx.DeleteKilled("a", at) }
 func (s *Saver) DeletePast(idx *sessionindex.Index)       { idx.DeleteKilled("a", at) }
 `
 	killReaches := map[string]string{
-		"kill":   "fixture.go:12: Kill in (*snooze).keep",
+		"kill":   "fixture.go:12: Kill in (*snooze).moveToKilled",
 		"reopen": "fixture.go:13: Reopen in (*run).reopen",
 		"delete": "fixture.go:14: DeleteKilled in (pickerKiller).DeleteKilled",
 		"past":   "fixture.go:15: DeleteKilled in (*Saver).DeletePast",
@@ -358,7 +358,7 @@ func elsewhere(s store, r remover) {
 			},
 		},
 		{
-			name: "it allows Kill from the snooze's keep alone",
+			name: "it allows Kill from the snooze's move to the killed alone",
 			pkg:  modulePath + "/internal/snooze", src: kills,
 			want: []string{killReaches["reopen"], killReaches["delete"], killReaches["past"]},
 		},

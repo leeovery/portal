@@ -238,7 +238,7 @@ What runs in it ends at once, and the command never asks first. Portal keeps the
 Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the week it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
 
 - **It takes the exact name**, never a label or a pattern. To every command, one you've killed is no session found.
-- **A session Portal can't keep is left running,** and the line says why, as when Portal can't write to its state directory.
+- **A session Portal can't keep is left running,** and the line says why, as when Portal can't write to its state directory. One it could never restore, such as a session whose name ends in `*`, is yours to end: type `exit` in it.
 - **One that isn't answering** is told to end all the same, and the line says that it may yet. If it does, it is asleep rather than under Killed.
 - **While another Portal is starting,** or bringing a session back, killing a sleeping one waits for it. If the session came back meanwhile, it is killed all the same.
 - **Portal's own sessions,** such as `_portal-saver`, are no session found to `kill`, as they are hidden everywhere else.

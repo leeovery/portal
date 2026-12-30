@@ -147,6 +147,17 @@ func AskAgain(ctx context.Context, b Backend, name string, wait func(context.Con
 	return b.Session(ctx, name)
 }
 
+// AskTwice is the session named name as ask gives it, asked for again RecheckAfter
+// on where it didn't answer: a loaded machine can keep a healthy one past a
+// probe's ceiling once.
+func AskTwice(ctx context.Context, ask func(ctx context.Context, name string) (Session, error), name string) (Session, error) {
+	s, err := ask(ctx, name)
+	if !errors.Is(err, ErrTimeout) || Pause(ctx, RecheckAfter) != nil {
+		return s, err
+	}
+	return ask(ctx, name)
+}
+
 // Held reports whether a terminal holds name: b answers the environment of a
 // client leading it, or Attached counts a terminal on it. Only an attach sends
 // the backend its environment: a reader (the saver's capture, a preview's read,

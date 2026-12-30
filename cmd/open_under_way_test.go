@@ -230,7 +230,7 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 		})
 	}
 
-	const why = "session api work is not answering; the kill may still land"
+	const why = "api work isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."
 	t.Run("the next picker says why one had failed, and it is said once", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			a := stage(t, thenKeys(killKeys, doneToSessions["a kill"].open), outcome(attachkeys.Detach))
@@ -457,7 +457,7 @@ func TestOpen_TheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 }
 
 func TestOpen_TheNextPickerSaysWhyAnActFailsWithItUp(t *testing.T) {
-	const why = "session api work is not answering; the kill may still land"
+	const why = "api work isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."
 	synctest.Test(t, func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		stageSlow(t, fake, 30*time.Second)
@@ -484,7 +484,7 @@ func TestOpen_TheNextPickerSaysWhyAnActFailsWithItUp(t *testing.T) {
 // The same failure is told once however many pickers it came from, but of two sessions
 // that look alike each is told.
 func TestOpen_TellsEachFailureOnce(t *testing.T) {
-	const why = "session api work is not answering; the kill may still land\n"
+	const why = "api work isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does.\n"
 	for name, tt := range map[string]struct {
 		blog string // its label
 		then []pickerStep

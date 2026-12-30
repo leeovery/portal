@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -143,7 +144,7 @@ func TestKill_CutShortAtAnyStepLosesNothing(t *testing.T) {
 			w.pollFor(10 * time.Minute)
 			if s == onceKilled {
 				w.assertAsleep(last)
-				w.must(snooze.New(w.cfg).KillAsleep(work))
+				w.must(snooze.New(w.cfg).KillAsleep(t.Context(), work))
 				w.assertKilled(last)
 				return
 			}
@@ -320,6 +321,13 @@ func TestKill_OfASessionTheSaverHasNotComeTo(t *testing.T) {
 	})
 }
 
+// unwaited runs a test of a session that doesn't answer on a clock of its own, so
+// what is waited out for an answer takes no time.
+func unwaited(t *testing.T, name string, run func(t *testing.T)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) { synctest.Test(t, run) })
+}
+
 func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 	silent := func(t *testing.T) *world {
 		w := newWorld(t)
@@ -330,7 +338,7 @@ func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 		return func(context.Context, string) error { w.fake.Remove(work); return nil }
 	}
 
-	t.Run("known to have ended, it is kept as it was last saved", func(t *testing.T) {
+	unwaited(t, "known to have ended, it is kept as it was last saved", func(t *testing.T) {
 		w := silent(t)
 		w.points.kill = ended(w)
 		w.mustKill()
@@ -340,7 +348,7 @@ func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 		}
 	})
 
-	t.Run("not known to, it isn't", func(t *testing.T) {
+	unwaited(t, "not known to, it isn't", func(t *testing.T) {
 		w := silent(t)
 		if err := w.kill(); !errors.Is(err, snooze.ErrUnconfirmed) || !errors.Is(err, backend.ErrTimeout) {
 			t.Errorf("Kill = %v, want ErrUnconfirmed, carrying why", err)
@@ -356,7 +364,7 @@ func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 		w.assertAsleep(earlier)
 	})
 
-	t.Run("answering again, it is any other's equal once the flag lapses", func(t *testing.T) {
+	unwaited(t, "answering again, it is any other's equal once the flag lapses", func(t *testing.T) {
 		w := silent(t)
 		if err := w.kill(); err == nil {
 			t.Fatal("Kill = nil")
@@ -367,7 +375,25 @@ func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 		w.assertAwake()
 	})
 
-	t.Run("with nothing saved of it, it is ended, and said to be gone", func(t *testing.T) {
+	unwaited(t, "answering when asked again, it is killed as any other", func(t *testing.T) {
+		w := silent(t)
+		w.at(onceRead, func() { w.fake.Add(w.live) })
+		w.mustKill()
+		w.assertKilled(last)
+		if k, _ := w.killed(); k.Entry.Cwd != workDir {
+			t.Errorf("it comes back in %s, want %s, where its work is", k.Entry.Cwd, workDir)
+		}
+	})
+
+	unwaited(t, "not known to have ended, with nothing saved of it, both are said", func(t *testing.T) {
+		w := silent(t)
+		w.update(func(idx *sessionindex.Index) { idx.Remove(work) })
+		if err := w.kill(); !errors.Is(err, snooze.ErrUnconfirmed) || !errors.Is(err, snooze.ErrNothingSaved) {
+			t.Errorf("Kill = %v, want ErrUnconfirmed and ErrNothingSaved", err)
+		}
+	})
+
+	unwaited(t, "with nothing saved of it, it is ended, and said to be gone", func(t *testing.T) {
 		w := silent(t)
 		w.update(func(idx *sessionindex.Index) { idx.Remove(work) })
 		w.points.kill = ended(w)
@@ -379,7 +405,7 @@ func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 		}
 	})
 
-	t.Run("it is refused by its name alone", func(t *testing.T) {
+	unwaited(t, "it is refused by its name alone", func(t *testing.T) {
 		w := silent(t)
 		var asked []backend.Session
 		refused := errors.New("nothing says")
@@ -392,6 +418,140 @@ func TestKill_OfASessionThatDoesNotAnswer(t *testing.T) {
 		}
 		if got := w.fake.CallsTo(backendtest.OpKill); len(got) != 0 {
 			t.Errorf("asked for %v, want no kill", got)
+		}
+	})
+}
+
+// broughtBack is a world whose session has just been made again under load: it
+// doesn't answer, and restore couldn't read its creation, so its entry is owed and
+// records the earlier one still. It returns the session.
+func broughtBack(t *testing.T) (*world, backend.Session) {
+	t.Helper()
+	w := newWorld(t)
+	remade := w.live
+	remade.PID, remade.Created = 6161, w.live.Created.Add(time.Hour)
+	w.fake.Add(remade)
+	w.fake.StopAnswering(work)
+	w.update(func(idx *sessionindex.Index) { idx.Owe(work, w.clock) })
+	w.must(state.Hydrating.Set(w.dir, work))
+	return w, remade
+}
+
+// Whoever claims a session that didn't answer the kill, before the kill lands, gives
+// its entry another creation than the kill marked it by.
+func TestKill_OfASilentSessionClaimedMeanwhileKeepsIt(t *testing.T) {
+	claim := func(w *world, of backend.Session, then func(*sessionindex.Index)) {
+		w.update(func(idx *sessionindex.Index) {
+			_, err := idx.Claim(work, "", of.Created, of.PID, state.ClaimRule(w.dir, w.fake.ValidateName))
+			w.must(err)
+			then(idx)
+		})
+	}
+	claims := map[string]func(w *world, of backend.Session){
+		"by its helper, its replay done": func(w *world, of backend.Session) {
+			claim(w, of, func(idx *sessionindex.Index) { idx.Hydrated(work, of.Created, of.PID) })
+			_, err := state.Hydrating.Clear(w.dir, work)
+			w.must(err)
+		},
+		"by its helper, its replay failed": func(w *world, of backend.Session) { claim(w, of, func(*sessionindex.Index) {}) },
+		"by a rename once its helper has gone": func(w *world, of backend.Session) {
+			_, err := state.Hydrating.Clear(w.dir, work)
+			w.must(err)
+			claim(w, of, func(idx *sessionindex.Index) { w.must(idx.SetLabel(work, "api work")) })
+		},
+	}
+	for by, claimed := range claims {
+		for _, when := range []string{"before it is marked", "as it is killed"} {
+			stage := func(t *testing.T, kill func(w *world) error) *world {
+				w, live := broughtBack(t)
+				w.points.kill = func(context.Context, string) error {
+					if when == "as it is killed" {
+						claimed(w, live)
+					}
+					return kill(w)
+				}
+				if when == "before it is marked" {
+					w.cfg.Refuse = func(backend.Session) error { claimed(w, live); return nil }
+				}
+				return w
+			}
+
+			unwaited(t, by+", "+when, func(t *testing.T) {
+				w := stage(t, func(w *world) error { w.fake.Remove(work); return nil })
+				w.mustKill()
+				w.assertKilled(earlier)
+				w.pollFor(10 * time.Minute)
+				w.assertKilled(earlier)
+			})
+
+			unwaited(t, by+", "+when+", its end unconfirmed and yet to come", func(t *testing.T) {
+				w := stage(t, func(*world) error { return errUnanswered })
+				if err := w.kill(); !errors.Is(err, snooze.ErrUnconfirmed) || errors.Is(err, snooze.ErrNothingSaved) {
+					t.Errorf("Kill = %v, want ErrUnconfirmed alone", err)
+				}
+				w.fake.Remove(work)
+				w.pollFor(10 * time.Minute)
+				w.assertAsleep(earlier)
+			})
+		}
+	}
+
+	unwaited(t, "and never where a session opened since has its name", func(t *testing.T) {
+		w, live := broughtBack(t)
+		later := live
+		later.PID, later.Created = 7171, live.Created.Add(time.Hour)
+		w.points.kill = func(context.Context, string) error {
+			w.fake.Remove(work)
+			w.fake.Add(later)
+			claims["by its helper, its replay done"](w, later)
+			return nil
+		}
+		if err := w.kill(); !errors.Is(err, snooze.ErrReopened) {
+			t.Errorf("Kill = %v, want ErrReopened", err)
+		}
+		if _, killed := w.killed(); killed {
+			t.Error("it is under Killed, and runs")
+		}
+		w.poll()
+		w.assertAwake()
+	})
+
+	unwaited(t, "nor where nothing tells whether one has", func(t *testing.T) {
+		w, live := broughtBack(t)
+		w.points.kill = func(context.Context, string) error {
+			claims["by its helper, its replay done"](w, live)
+			return nil
+		}
+		if err := w.kill(); !errors.Is(err, snooze.ErrUntold) || !errors.Is(err, backend.ErrTimeout) {
+			t.Errorf("Kill = %v, want ErrUntold, carrying why", err)
+		}
+		w.fake.Remove(work)
+		w.pollFor(10 * time.Minute)
+		w.assertAsleep(earlier)
+	})
+}
+
+// Its entry unmarked by the earlier creation it records would be an ended session's,
+// for the next claim to replace with all it owned.
+func TestKill_NeverSentToASilentSessionLosesNothingOfIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, live := broughtBack(t)
+		_, err := state.Hydrating.Clear(w.dir, work)
+		w.must(err)
+		w.points.kill = func(context.Context, string) error {
+			w.fake.Add(live)
+			w.fake.SetHistory(work, []byte(last))
+			return fmt.Errorf("%w: %w", backend.ErrKillUnsent, backend.ErrTimeout)
+		}
+
+		if err := w.kill(); !errors.Is(err, backend.ErrKillUnsent) || errors.Is(err, snooze.ErrUnconfirmed) {
+			t.Errorf("Kill = %v, want the kill's failure, nothing sent and the session there", err)
+		}
+		w.pollFor(time.Minute)
+
+		w.assertAwake()
+		if e, _ := w.entry(); e.Label != "api work" || w.transcript() != last {
+			t.Errorf("entry = %+v, transcript %q; want its label, and its scrollback saved", e, w.transcript())
 		}
 	})
 }
@@ -459,6 +619,42 @@ func TestKill_LeavesRunningWhatItCannotKeep(t *testing.T) {
 	}
 }
 
+func TestKill_RefusedForWhatItIsHasTakenNothing(t *testing.T) {
+	for name, stage := range map[string]func(w *world){
+		"its name": func(w *world) { w.fake.Validate = func(string) error { return errors.New("refused") } },
+		"no creation of its own": func(w *world) {
+			w.live.Created = time.Time{}
+			w.fake.Add(w.live)
+		},
+		"an index that can't be read": func(w *world) {
+			w.must(os.WriteFile(filepath.Join(w.dir, "sessions.json"), []byte("{"), 0o600))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.cfg.Left = leftBehind(true, nil)
+			w.cfg.Refuse = func(backend.Session) error { t.Error("its user would be asked first"); return nil }
+			files := w.scrollbackFiles()
+			captures := len(w.fake.CallsTo(backendtest.OpHistory))
+			stage(w)
+
+			if err := w.kill(); err == nil {
+				t.Fatal("Kill = nil, want it refused")
+			}
+
+			if got := w.resumeCommand(); got != resume {
+				t.Errorf("resume command = %q, want %q", got, resume)
+			}
+			if got := len(w.fake.CallsTo(backendtest.OpHistory)); got != captures || !slices.Equal(w.scrollbackFiles(), files) {
+				t.Errorf("captured %d times, files %v; want no capture, and %v", got-captures, w.scrollbackFiles(), files)
+			}
+			if w.flagged() {
+				t.Error("its flag is up")
+			}
+		})
+	}
+}
+
 func TestKill_OfASessionRestoreIsReplayingKeepsWhatWasSavedOfIt(t *testing.T) {
 	w := newWorld(t)
 	w.must(state.Hydrating.Set(w.dir, work))
@@ -473,7 +669,7 @@ func TestKillAsleep(t *testing.T) {
 		w.must(state.Hydrating.Set(w.dir, work))
 		w.clock = w.clock.Add(time.Hour)
 
-		w.must(snooze.New(w.cfg).KillAsleep(work))
+		w.must(snooze.New(w.cfg).KillAsleep(t.Context(), work))
 
 		w.assertKilled(last)
 		if k, _ := w.killed(); !k.At.Equal(w.clock) {
@@ -483,10 +679,23 @@ func TestKillAsleep(t *testing.T) {
 		w.assertKilled(last)
 	})
 
+	// Held up since its session ended, it holds the take lock still.
+	t.Run("the flag of another kill of it stays up", func(t *testing.T) {
+		w := newWorld(t)
+		w.at(onceKilled, func() {
+			w.must(snooze.New(w.cfg).KillAsleep(t.Context(), work))
+			if !w.flagged() {
+				t.Error("the flag is down, with the kill that raised it under way")
+			}
+		})
+		w.mustKill()
+		w.assertKilled(last)
+	})
+
 	t.Run("one killed already is said to be", func(t *testing.T) {
 		w := newWorld(t)
 		w.mustKill()
-		if err := snooze.New(w.cfg).KillAsleep(work); !errors.Is(err, snooze.ErrKilled) {
+		if err := snooze.New(w.cfg).KillAsleep(t.Context(), work); !errors.Is(err, snooze.ErrKilled) {
 			t.Errorf("KillAsleep = %v, want ErrKilled", err)
 		}
 		w.assertKilled(last)
@@ -498,7 +707,7 @@ func TestKillAsleep(t *testing.T) {
 			w.update(func(idx *sessionindex.Index) {
 				w.must(idx.SetLabel(saver.SessionName, "saver"))
 			})
-			if err := snooze.New(w.cfg).KillAsleep(of); !errors.Is(err, backend.ErrNoSuchSession) {
+			if err := snooze.New(w.cfg).KillAsleep(t.Context(), of); !errors.Is(err, backend.ErrNoSuchSession) {
 				t.Errorf("KillAsleep = %v, want ErrNoSuchSession", err)
 			}
 		})
@@ -509,7 +718,7 @@ func TestKillAsleep(t *testing.T) {
 		w.mustSnooze()
 		commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
 		commitlock.HoldForTest(t, w.dir)
-		if err := snooze.New(w.cfg).KillAsleep(work); !errors.Is(err, commitlock.ErrHeld) {
+		if err := snooze.New(w.cfg).KillAsleep(t.Context(), work); !errors.Is(err, commitlock.ErrHeld) {
 			t.Errorf("KillAsleep = %v, want ErrHeld", err)
 		}
 		w.assertAsleep(last)

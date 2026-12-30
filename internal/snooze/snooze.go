@@ -173,9 +173,9 @@ func (s Snoozer) Snooze(ctx context.Context, name string) error {
 // that doesn't answer is told to end all the same, and is kept only once it is
 // known to have ended. Of the errors, on ErrReopened and ErrNothingSaved it has
 // ended and isn't kept, on ErrUnkept it is asleep, on ErrUnconfirmed it may yet
-// end and be asleep, on ErrUntold it may have ended, asleep then too, and on any
-// other it runs as it did. A session not running is ErrNoSuchSession, asleep or
-// not: see KillAsleep.
+// end and be asleep, or be gone where that matches ErrNothingSaved too, on
+// ErrUntold it may have ended, asleep then too, and on any other it runs as it
+// did. A session not running is ErrNoSuchSession, asleep or not: see KillAsleep.
 func (s Snoozer) Kill(ctx context.Context, name string) error {
 	if backend.IsPortalOwned(name) {
 		return backend.ErrNoSuchSession
@@ -198,28 +198,28 @@ func (s Snoozer) Kill(ctx context.Context, name string) error {
 }
 
 // toKill is the kill of the running session name, or why it is to be left
-// running.
+// running, with nothing of its changed yet. One is silent only once it has been
+// asked twice: nothing can be saved of it then but what is saved already.
 func (s Snoozer) toKill(ctx context.Context, name string) (*snooze, error) {
-	live, err := s.cfg.Backend.Session(ctx, name)
+	live, err := backend.AskTwice(ctx, s.cfg.Backend.Session, name)
 	silent := errors.Is(err, backend.ErrTimeout)
-	if err != nil && !silent {
-		return nil, err
-	}
-	if silent {
+	switch {
+	case silent:
 		live = backend.Session{Name: name}
+	case err != nil:
+		return nil, err
+	default:
+		if err := state.ClaimRule(s.cfg.StateDir, s.cfg.Backend.ValidateName).Refusal(name, live.Created); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := s.cfg.Index.Read(); err != nil {
+		return nil, err
 	}
 	if s.cfg.Refuse != nil {
 		if err := s.cfg.Refuse(live); err != nil {
 			return nil, err
 		}
-	}
-	if silent {
-		idx, err := s.cfg.Index.Read()
-		if err != nil {
-			return nil, err
-		}
-		e, _ := idx.Lookup(name)
-		live.Created, live.PID = e.CreatedAt, e.PID
 	}
 	return &snooze{Config: s.cfg, live: live, kill: true, silent: silent}, nil
 }
@@ -227,8 +227,9 @@ func (s Snoozer) toKill(ctx context.Context, name string) (*snooze, error) {
 // KillAsleep has the asleep session name kept with the killed. Its caller holds
 // bootstrap.lock, under which nothing brings one back, and has found it not
 // running since. One among them already is ErrKilled, and one nothing is saved of
-// ErrNoSuchSession.
-func (s Snoozer) KillAsleep(name string) error {
+// ErrNoSuchSession. A snoozing flag that is up is another's, which may be at work
+// still, and stays up.
+func (s Snoozer) KillAsleep(ctx context.Context, name string) error {
 	if backend.IsPortalOwned(name) {
 		return backend.ErrNoSuchSession
 	}
@@ -244,7 +245,7 @@ func (s Snoozer) KillAsleep(name string) error {
 		return backend.ErrNoSuchSession
 	}
 	k := &snooze{Config: s.cfg, live: backend.Session{Name: name, Created: e.CreatedAt, PID: e.PID}, kill: true}
-	if err := k.ended(); err != nil {
+	if err := k.keep(ctx); err != nil {
 		return err
 	}
 	k.killed()
@@ -267,9 +268,13 @@ type snooze struct {
 	live backend.Session
 	// kill is that the session is to be kept with the killed once it has ended.
 	kill bool
-	// silent is a kill of a session that doesn't answer: live is then its entry's
-	// own creation, and nothing can be asked of the session.
+	// silent is a kill of a session that doesn't answer, so that nothing can be
+	// asked of it, its creation included: live has the one its entry records as the
+	// mark is made, which may be an earlier session's.
 	silent bool
+	// unsaved is a silent session the index holds no entry of, so that nothing is
+	// left of it once it ends.
+	unsaved bool
 	// another is an earlier snooze of the session that died, or whose kill was
 	// never confirmed, less than its flag's life ago: that kill may land yet,
 	// whatever becomes of this one's.
@@ -366,12 +371,18 @@ func (s *snooze) forget(dropped []sessionindex.Entry) error {
 }
 
 // claimIn makes the session being killed an entry of its own, where the saver is
-// yet to, for there to be something to keep. A snooze makes none. A kill may: a
-// session can be without one because a kill has just moved it to the killed, but
-// every kill of a running session holds the take lock this one does, and the
-// claim is refused for one that is there already, which stays so.
+// yet to, for there to be something to keep, or takes a silent one for whichever
+// its entry records. A snooze makes none. A kill may: a session can be without one
+// because a kill has just moved it to the killed, but every kill of a running
+// session holds the take lock this one does, and the claim is refused for one that
+// is there already, which stays so.
 func (s *snooze) claimIn(idx *sessionindex.Index) error {
-	if !s.kill || s.silent {
+	switch {
+	case !s.kill:
+		return nil
+	case s.silent:
+		e, held := idx.Lookup(s.live.Name)
+		s.live.Created, s.live.PID, s.unsaved = e.CreatedAt, e.PID, !held
 		return nil
 	}
 	_, err := idx.Claim(s.live.Name, "", s.live.Created, s.live.PID, state.ClaimRule(s.StateDir, s.Backend.ValidateName))
@@ -381,11 +392,11 @@ func (s *snooze) claimIn(idx *sessionindex.Index) error {
 	return err
 }
 
-// startIn is dir, the directory found to reopen the session in, or, with none
-// found and none recorded, as of a session no poll has come to, where the session
-// says it is.
+// startIn is dir, the directory found to reopen the session in, or, for a kill
+// with none found and none recorded, as of a session no poll has come to, where the
+// session says it is.
 func (s *snooze) startIn(idx *sessionindex.Index, dir string) string {
-	if e, _ := idx.Lookup(s.live.Name); dir == "" && e.Cwd == "" {
+	if e, _ := idx.Lookup(s.live.Name); s.kill && dir == "" && e.Cwd == "" {
 		return s.live.Dir
 	}
 	return dir
@@ -468,14 +479,18 @@ func (s *snooze) hookVia() hooks.Via { return state.HookVia(s.Via) }
 // way the caller's context, which may be what stopped the kill, no longer
 // counts.
 func (s *snooze) settle(ctx context.Context, killed error) error {
+	ctx = context.WithoutCancel(ctx)
 	if killed == nil || errors.Is(killed, backend.ErrNoSuchSession) {
-		return s.ended()
+		return s.ended(ctx)
 	}
-	now, err := s.awaitAnswer(context.WithoutCancel(ctx))
+	now, err := s.awaitAnswer(ctx)
 	switch {
 	case errors.Is(err, backend.ErrNoSuchSession), err == nil && !s.isLive(now):
-		return s.ended()
+		return s.ended(ctx)
 	case s.another || !errors.Is(killed, backend.ErrKillUnsent):
+		if s.unsaved {
+			killed = fmt.Errorf("%w: %w", ErrNothingSaved, killed)
+		}
 		return fmt.Errorf("%w: %w", ErrUnconfirmed, killed)
 	case err != nil:
 		// It may have ended, so the mark is the saver's to take off, on finding
@@ -484,7 +499,7 @@ func (s *snooze) settle(ctx context.Context, killed error) error {
 		return untold{killed}
 	}
 	s.lower()
-	s.unmark()
+	s.unmark(now)
 	return killed
 }
 
@@ -507,11 +522,13 @@ func (s *snooze) isLive(now backend.Session) bool {
 	return s.silent || now.Created.Equal(s.live.Created) && now.PID == s.live.PID
 }
 
-// unmark takes the mark back off a session known to be live, and no kill of it
-// on its way. One it can't take off, the saver does.
-func (s *snooze) unmark() {
+// unmark takes the mark back off the session, live as now, and no kill of it on its
+// way. One it can't take off, the saver does, as it does that of a session which had
+// not answered and whose entry records another creation: taken off that, the entry
+// would be an earlier session's, for the next claim to replace.
+func (s *snooze) unmark(now backend.Session) {
 	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
-		idx.Wake(s.live.Name, s.live.Created, s.live.PID, state.ClaimRule(s.StateDir, nil))
+		idx.Wake(now.Name, now.Created, now.PID, state.ClaimRule(s.StateDir, nil))
 		return nil
 	}, nil)
 	if err != nil {
@@ -524,10 +541,10 @@ func (s *snooze) unmark() {
 // than its flag lasts, as by the machine sleeping, may have had its mark taken
 // off by the saver, the session still live, and is marked again. An entry gone
 // went to a kill.
-func (s *snooze) ended() error {
+func (s *snooze) ended(ctx context.Context) error {
 	defer s.lower()
 	if s.kill {
-		return s.keep()
+		return s.keep(ctx)
 	}
 	idx, err := s.Index.Read()
 	if err != nil {
@@ -550,14 +567,42 @@ func (s *snooze) ended() error {
 	return nil
 }
 
-// keep moves the entry of the session, which a kill has ended, to the killed. The
-// restore it was in, if any, ended with it.
-func (s *snooze) keep() error {
-	of := sessionindex.Entry{Name: s.live.Name, CreatedAt: s.live.Created, PID: s.live.PID}
-	kept, held := false, false
-	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
+// keep moves the entry of the session, which a kill has ended, to the killed. One
+// that records another creation by now is of a session opened again since, where
+// one of its name is there, and otherwise of the session killed: a silent one is
+// marked by what its entry recorded, and may have been claimed for what it was
+// before the kill landed.
+func (s *snooze) keep(ctx context.Context) error {
+	kept, other, err := s.moveToKilled(sessionindex.Entry{Name: s.live.Name, CreatedAt: s.live.Created, PID: s.live.PID})
+	if err == nil && other != nil {
+		switch _, asked := s.awaitAnswer(ctx); {
+		case asked == nil:
+			return ErrReopened
+		case !errors.Is(asked, backend.ErrNoSuchSession):
+			return untold{asked}
+		}
+		kept, other, err = s.moveToKilled(*other)
+	}
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w: %w", ErrUnkept, err)
+	case kept:
+		return nil
+	case other != nil:
+		return ErrReopened
+	}
+	return ErrNothingSaved
+}
+
+// moveToKilled moves the entry of the creation of records to the killed, and
+// reports whether it is there, or else the entry its name has instead. The restore
+// it was in, if any, ended with its session.
+func (s *snooze) moveToKilled(of sessionindex.Entry) (kept bool, other *sessionindex.Entry, err error) {
+	_, err = s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
 		kept = idx.Kill(of, s.Now())
-		_, held = idx.Lookup(of.Name)
+		if e, held := idx.Lookup(of.Name); held && !kept {
+			other = &e
+		}
 		return nil
 	}, func(sessionindex.Outcome) error {
 		if !kept {
@@ -568,15 +613,7 @@ func (s *snooze) keep() error {
 		}
 		return nil
 	})
-	switch {
-	case err != nil:
-		return fmt.Errorf("%w: %w", ErrUnkept, err)
-	case kept:
-		return nil
-	case held:
-		return ErrReopened
-	}
-	return ErrNothingSaved
+	return kept, other, err
 }
 
 // killed logs the kill, done.

@@ -175,7 +175,7 @@ func TestKillOfASilentSessionLandingLateAgainstZmx(t *testing.T) {
 	daemon := zmxtest.StopDaemon(t, w.dir.Backend, name)
 
 	out, err := w.command("kill", name).CombinedOutput()
-	if want := "session " + name + " is not answering; the kill may still land"; err == nil || !strings.Contains(string(out), want) {
+	if want := name + " isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."; err == nil || !strings.Contains(string(out), want) {
 		t.Errorf("portal kill = %v, %s; want %q", err, out, want)
 	}
 	if err := zmxtest.Signal(w.dir.Backend, daemon, syscall.SIGCONT); err != nil {

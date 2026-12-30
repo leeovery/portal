@@ -14,8 +14,9 @@ import (
 // several, an hour or so apart, and deletes only what the look before it found
 // past its time too: a clock set forward ages every session at once, one killed
 // a moment ago with the rest, so what a wrong clock says once is given until the
-// next look to be put right. A clock set back deletes nothing early either: it
-// keeps what was killed before then for longer (sessionindex.Killed).
+// next look to be put right. A clock behind as the session was killed, and put
+// right since, is not told of, and cuts its week short by as much
+// (sessionindex.Killed).
 func (s *Saver) DeletePast() (int, error) {
 	idx, err := sessionindex.Read(s.dir)
 	if err != nil {

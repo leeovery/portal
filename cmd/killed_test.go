@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -293,6 +294,44 @@ func TestBringBack_WaitsForAKillUnderWay(t *testing.T) {
 
 		if got := <-opened; got.err != nil || got.brought != restore.NoLongerKept {
 			t.Errorf("bringBack = %+v, want it kept no longer", got)
+		}
+		if made := fake.CallsTo(backendtest.OpCreate); len(made) != 0 {
+			t.Errorf("made %+v, want no session", made)
+		}
+	})
+
+	t.Run("one begun as bootstrap.lock is waited for too, with that let go", func(t *testing.T) {
+		fake, dir := stage(t)
+		if _, err := state.Snoozing.Clear(dir, name); err != nil {
+			t.Fatal(err)
+		}
+		var holding atomic.Bool
+		taken := 0
+		withFuncSeam(t, &holdBootstrapLock, func(context.Context, string) (func(), error) {
+			holding.Store(true)
+			if taken++; taken == 1 {
+				if err := state.Snoozing.Set(dir, name); err != nil {
+					t.Fatal(err)
+				}
+				release, err := runnerreg.New(dir).LockTake(t.Context(), name, time.Second)
+				if err != nil {
+					t.Fatal(err)
+				}
+				time.AfterFunc(100*time.Millisecond, func() {
+					if holding.Load() {
+						t.Error("bootstrap.lock is held as the kill is waited for")
+					}
+					killEntry(t, name)
+					release()
+				})
+			}
+			return func() { holding.Store(false) }, nil
+		})
+
+		brought, err := bringBack(t.Context(), name)
+
+		if err != nil || brought != restore.NoLongerKept || taken != 2 {
+			t.Errorf("bringBack = %v, %v, bootstrap.lock taken %d times; want it kept no longer, judged under the lock again", brought, err, taken)
 		}
 		if made := fake.CallsTo(backendtest.OpCreate); len(made) != 0 {
 			t.Errorf("made %+v, want no session", made)
