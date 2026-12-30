@@ -61,6 +61,8 @@ type ModePersister interface {
 // store's savers so *config.Store cannot accidentally satisfy this seam. Errors
 // are returned as well as logged: the themes card renders its failure state from them.
 type ThemePersister interface {
+	// Themes is the setting as it is saved now.
+	Themes() (theme.RawKeys, error)
 	// CommitThemes saves the setting as to makes it of what is saved, which it returns.
 	// slug is the theme that is for, empty for none.
 	CommitThemes(slug string, to func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error)

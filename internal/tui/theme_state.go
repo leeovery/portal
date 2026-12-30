@@ -40,8 +40,8 @@ type themeState struct {
 	// the palette in force is active.
 	nomination theme.Nomination
 
-	// A construction-time snapshot, never refreshed: re-reading config.json would let
-	// another instance's commit change what this picker shows.
+	// keys are config.json's as last read, which they are again as the themes card opens,
+	// or saved. What another Portal saves meanwhile changes nothing on this screen.
 	keys theme.RawKeys
 
 	// Nil makes `t` a silent no-op.
@@ -84,10 +84,11 @@ type themeState struct {
 	// key, and than the card.
 	commitFailed bool
 
-	// unread is that the user's settings can't be read, and askedAsOpened that it has
-	// been settled whether to ask for a theme as the picker opened.
-	unread        bool
-	askedAsOpened bool
+	// unread is that the user's settings can't be read, refused that a theme couldn't be
+	// saved in this run of Portal, and askedAsOpened that it has been settled whether to
+	// ask for a theme as the picker opened.
+	unread, refused bool
+	askedAsOpened   bool
 }
 
 // The gate's resolution and the terminal's reply are not interchangeable: on a
@@ -195,8 +196,8 @@ func (s themeState) answersAgain(msg tea.BackgroundColorMsg) bool {
 
 // terminalTurned acts on the terminal's background being light or dark now, and is the
 // one place that does. The answer to the picker's first question never comes here: it
-// settles the first paint, or comes too late to. Themes being tried on are left up, since
-// closing their card paints the mode then in force. A mode with no theme saved is asked
+// settles the first paint, or comes too late to. A theme being tried on is left up, since
+// closing its card paints the mode then in force. A mode with no theme saved is asked
 // for as one is when the picker opens in it.
 func (m *Model) terminalTurned(member theme.Member) tea.Cmd {
 	s := &m.themeState
@@ -204,7 +205,10 @@ func (m *Model) terminalTurned(member theme.Member) tea.Cmd {
 		return nil
 	}
 	s.canvasMode = member
-	if m.hasNomination() && m.modal != modalThemes {
+	switch {
+	case m.modal == modalThemes:
+		m.previewTheme()
+	case m.hasNomination():
 		m.ApplyTheme(s.nomination.Select(member))
 	}
 	m.askForTheme()

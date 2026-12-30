@@ -28,11 +28,6 @@ func (f fixtureThemeSource) Resolve(theme.Enumeration, theme.RawKeys) (theme.Res
 	return f.resolution, nil
 }
 
-// A fixture records nothing anywhere, so the load lands nowhere and cannot fail.
-func (f fixtureThemeSource) LoadSlot(theme.Enumeration, theme.Slot, theme.RawKeys) error {
-	return nil
-}
-
 func TestThemeSourceIsSatisfiedByAFixtureFakeAndByTheExportedAdapter(t *testing.T) {
 	// Compile-time assertions: a signature drift stops compiling here rather than
 	// at the wiring site.
@@ -93,32 +88,6 @@ func TestThemeSourceResolvesFromTheRawKeys(t *testing.T) {
 	}
 	if !resolution.Nomination.IsConstant() {
 		t.Errorf("the nomination is adaptive, want the constant shape the winning `theme` key names")
-	}
-}
-
-func TestThemeSourceLoadsASlotFromTheRawKeys(t *testing.T) {
-	loader := theme.NewSilentLoader()
-	var source tui.ThemeSource = theme.DirThemeSource{
-		Loader: loader,
-		Dir:    filepath.Join(t.TempDir(), "themes"),
-	}
-	keys := theme.RawKeys{Light: "nord"}
-
-	enumeration, _ := source.Open(theme.RawKeys{})
-	if err := source.LoadSlot(enumeration, theme.SlotDark, keys); err != nil {
-		t.Fatalf("LoadSlot: %v", err)
-	}
-
-	// The record the seam narrows away, taken from the rule body it runs.
-	slot, err := loader.ResolveSlot(enumeration, theme.SlotDark, theme.SlugForSlot(keys, theme.SlotDark))
-	if err != nil {
-		t.Fatalf("ResolveSlot: %v", err)
-	}
-	if slot.Requested != theme.StarterDarkSlug {
-		t.Errorf("the unset dark slot requested %q, want the starter %q", slot.Requested, theme.StarterDarkSlug)
-	}
-	if slot.Resolved != theme.StarterDarkSlug || slot.FellBack {
-		t.Errorf("the unset dark slot resolved %q (fell back: %v), want %q with no fallback", slot.Resolved, slot.FellBack, theme.StarterDarkSlug)
 	}
 }
 

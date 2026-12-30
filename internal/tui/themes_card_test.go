@@ -107,14 +107,14 @@ func TestTheThemesAreReadAfreshAsTheyOpenAndNotAgain(t *testing.T) {
 }
 
 func TestMovingShowsEachThemeOnTheWholeScreenAndSetsNone(t *testing.T) {
-	p := themeStage{keys: starters, own: map[string]string{"own": ownDark, "broken": "nonsense"}}.card(t)
+	p := themeStage{keys: starters, own: map[string]string{"own": ownDark}}.card(t)
 	startup := p.themeState.startupCanvasHex
 	seen := map[string]bool{}
 	for range len(p.themes.lines()) {
 		p.press(down())
 		row, ok := p.themes.highlighted()
-		if !ok || !row.Selectable() {
-			t.Fatalf("the highlight is on %+v, which can't be used", row)
+		if !ok {
+			t.Fatal("nothing is highlighted")
 		}
 		seen[row.Slug] = true
 		if p.themeState.active != row.Theme {
@@ -125,7 +125,7 @@ func TestMovingShowsEachThemeOnTheWholeScreenAndSetsNone(t *testing.T) {
 		}
 	}
 	if want := len(theme.BuiltinSlugs()) + 1; len(seen) != want {
-		t.Errorf("stepping reached %d themes, want all %d that can be used", len(seen), want)
+		t.Errorf("stepping reached %d themes, want all %d", len(seen), want)
 	}
 	if p.persister.saves > 0 || p.themeState.keys != starters {
 		t.Errorf("moving set %v", p.file(t))
@@ -262,6 +262,70 @@ func TestAThemePortalCantUseSaysWhy(t *testing.T) {
 			t.Errorf("want it said:\n%s", drawn(p.Model))
 		}
 	})
+}
+
+// The highlight rests on one Portal can't use, or more of them than fit could never all be
+// read, but nothing is done with it there.
+func TestAThemePortalCantUseIsHighlightedAndNoMore(t *testing.T) {
+	own := map[string]string{}
+	for i := range 40 {
+		own["zz-"+nameN(i)] = "nonsense"
+	}
+	keys := theme.RawKeys{Light: theme.StarterLightSlug, Dark: "zz-" + nameN(39)}
+	p := themeStage{keys: keys, own: own, w: 73, h: 20}.card(t)
+	for i := range 40 {
+		p.to(t, "zz-"+nameN(i))
+		if !p.says(p.on() + " ⚠ bad colour") {
+			t.Fatalf("%s is highlighted out of view:\n%s", p.on(), drawn(p.Model))
+		}
+	}
+	if p.bottom() != "↑↓ move esc done" || !p.wears(t, theme.StarterDarkSlug) {
+		t.Errorf("the bottom line is %q in %s, want nothing of Return, in the one in force", p.bottom(), themeLabel(p.themeState.active))
+	}
+	before := p.View().Content
+	if p.press(keyEnter); p.persister.saves > 0 || p.View().Content != before {
+		t.Errorf("Return saved %+v:\n%s", p.file(t), drawn(p.Model))
+	}
+	p.turned(t)
+	if !p.wears(t, theme.StarterLightSlug) || p.modal != modalThemes {
+		t.Error("nothing being tried on, the screen didn't turn with the terminal")
+	}
+}
+
+// A file by a built-in's name is a row of its own, which is neither set nor gone to for it.
+func TestAFileByABuiltInsNameIsNotTheOneSet(t *testing.T) {
+	p := themeStage{keys: theme.RawKeys{Light: theme.StarterLightSlug, Dark: "nord"}, own: map[string]string{"nord": ownDark}}.card(t)
+	marks := 0
+	for _, row := range p.rows() {
+		if strings.Contains(row, pickedMark+" dark") {
+			marks++
+		}
+	}
+	if marks != 1 || !p.says("nord "+pickedMark+" dark") || !p.says("nord.theme ⚠ reserved name") {
+		t.Errorf("%d rows are marked dark:\n%s", marks, drawn(p.Model))
+	}
+	if row, _ := p.themes.highlighted(); !row.Selectable() {
+		t.Error("it opens on the file")
+	}
+	for range len(p.themes.lines()) {
+		p.press(down())
+		if row, _ := p.themes.highlighted(); !row.Selectable() {
+			return
+		}
+	}
+	t.Error("no step goes to the file")
+}
+
+func TestAFilesNameIsDrawnWithoutWhatIsntText(t *testing.T) {
+	const name = "bad\nname\x1b[31m.theme"
+	p := themeStage{keys: starters, own: map[string]string{strings.TrimSuffix(name, theme.FileExtension): ownDark}}.card(t)
+	if !p.says("badname.theme ⚠ bad name") {
+		t.Errorf("want its name on the one row:\n%s", drawn(p.Model))
+	}
+	view := p.View().Content
+	if strings.Contains(view, "bad\n") || strings.Contains(view, "name\x1b[31m.theme") || strings.Count(view, "\n") != 39 {
+		t.Error("what is in its name reaches the terminal")
+	}
 }
 
 func TestTheThemesScrollWithTheirHeadings(t *testing.T) {

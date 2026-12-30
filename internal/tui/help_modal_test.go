@@ -171,7 +171,7 @@ func TestHelpModalContent(t *testing.T) {
 			"Kill session",
 			"Set project name, aliases, group",
 			"Multi-select mode",
-			"Pick themes for dark and light, or fix one",
+			"Pick themes for dark and light, or keep one fixed",
 			"Quit",
 			"Close the preview, clear, cancel or quit",
 		} {

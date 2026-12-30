@@ -32,14 +32,17 @@ func (c themesCard) says() cardNote {
 	return c.note
 }
 
+// nameOf is t's name fit to be drawn: a file's may hold anything.
+func nameOf(t theme.Row) string { return theme.StripControl(t.Label()) }
+
 // width is no more than the names that can be picked take. A file that can't be used has
 // its name cut instead.
 func (c themesCard) width() int {
 	const beside = 2 + 2*cardListInset + themeNameColumn + cellGap + themeMarkCells + cardListEdge
 	wide := themesLeast
 	for _, line := range c.lines() {
-		if line.key() != "" {
-			wide = max(wide, ansi.StringWidth(line.theme.Label())+beside)
+		if line.theme != nil && line.theme.Selectable() {
+			wide = max(wide, ansi.StringWidth(nameOf(*line.theme))+beside)
 		}
 	}
 	return wide
@@ -83,9 +86,12 @@ func (m Model) themesCard(pen cardPen) card {
 // drawTheme draws t's name, why it can't be used, which goes first where there is no room
 // for it, and its mark.
 func drawTheme(row *rowCells, t theme.Row, mark theme.Badge) {
-	name := plain(textTertiary)
-	if row.chosen {
-		name = highlightedName()
+	ink, name := plain(textTertiary), nameOf(t)
+	switch {
+	case row.chosen:
+		ink = highlightedName()
+	case !t.Selectable():
+		ink = plain(textSubtle)
 	}
 	var end []inkedText
 	if says := markOf(mark); says != "" {
@@ -93,12 +99,11 @@ func drawTheme(row *rowCells, t theme.Row, mark theme.Badge) {
 	}
 	last := row.width - cardListEdge
 	if t.Rejection != nil {
-		name = plain(textSubtle)
 		why := " " + string(t.Rejection.Reason)
 		if len(end) > 0 {
 			end[0].text = spaces(cellGap) + end[0].text
 		}
-		keeps := row.at + min(ansi.StringWidth(t.Label()), leastThemeName) + cellGap
+		keeps := row.at + min(ansi.StringWidth(name), leastThemeName) + cellGap
 		if keeps+ansi.StringWidth(flashWarningGlyph+why)+cellsOf(end) > last {
 			why = ""
 		}
@@ -108,7 +113,7 @@ func drawTheme(row *rowCells, t theme.Row, mark theme.Badge) {
 	if len(end) > 0 {
 		room -= cellsOf(end) + cellGap
 	}
-	row.putWithin(room, name, t.Label())
+	row.putWithin(room, ink, name)
 	row.endBy(last, end...)
 }
 

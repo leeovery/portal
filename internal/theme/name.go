@@ -46,7 +46,7 @@ func ValidSlug(s string) bool {
 // StripControl removes ANSI escape sequences and control characters from a theme
 // name that will be echoed back to the user, and normalises nothing else. Apply
 // it where the value is read, not where it is drawn, so every consumer inherits
-// it. Neither pass subsumes the other: stripping an ESC alone would leave a
+// it; a filename alone is stripped as it is drawn, since as read it names its file. Neither pass subsumes the other: stripping an ESC alone would leave a
 // printable `[31m`, while a bare newline or tab opens no sequence at all.
 func StripControl(s string) string {
 	return strings.Map(func(r rune) rune {

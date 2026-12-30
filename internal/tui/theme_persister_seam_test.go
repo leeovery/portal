@@ -19,6 +19,11 @@ type storedThemes struct {
 	saves int
 }
 
+func (p *storedThemes) Themes() (theme.RawKeys, error) {
+	keys, err := config.NewStore(p.path).LoadThemeKeys()
+	return theme.RawKeys(keys), err
+}
+
 func (p *storedThemes) CommitThemes(_ string, to func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error) {
 	if p.err != nil {
 		return theme.RawKeys{}, p.err

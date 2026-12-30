@@ -8,8 +8,8 @@ import (
 
 // The starters are what Portal draws in for a mode nobody has picked a theme for, and
 // where a theme picked can't be loaded (a constant `theme` falls to StarterDarkSlug).
-// They are nobody's choice, so nothing marks one or saves it. Both must name a theme
-// in the embedded set, or every fallback becomes unresolvable.
+// One is nobody's choice until it is saved, and is marked only then. Both must name a
+// theme in the embedded set, or every fallback becomes unresolvable.
 const (
 	StarterDarkSlug  = "tokyo-night"
 	StarterLightSlug = "tokyo-night-day"

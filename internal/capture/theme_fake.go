@@ -40,14 +40,11 @@ func (f fakeThemeSource) Resolve(e theme.Enumeration, keys theme.RawKeys) (theme
 	return resolution, nil
 }
 
-// There is nowhere to record a load.
-func (f fakeThemeSource) LoadSlot(theme.Enumeration, theme.Slot, theme.RawKeys) error {
-	return nil
-}
-
 // refusingThemePersister has somewhere to save a theme, so that one is asked for, and
 // saves none.
-type refusingThemePersister struct{}
+type refusingThemePersister struct{ keys theme.RawKeys }
+
+func (p refusingThemePersister) Themes() (theme.RawKeys, error) { return p.keys, nil }
 
 func (refusingThemePersister) CommitThemes(string, func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error) {
 	return theme.RawKeys{}, errThemeRefused

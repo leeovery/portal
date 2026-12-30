@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,14 @@ import (
 )
 
 func (p *themePicker) asked() bool { return p.modal == modalThemes }
+
+// unpicked has nothing picked, in the file and in hand, as if the picker had opened so and
+// been over something that it asks over nothing of.
+func (p *themePicker) unpicked(t *testing.T) {
+	t.Helper()
+	p.writes(t, theme.RawKeys{})
+	p.themeState.keys = theme.RawKeys{}
+}
 
 // The card that comes up by itself is the one t opens, but for a line that says why.
 func TestTheThemesComeUpInAModeWithNoneSaved(t *testing.T) {
@@ -73,6 +82,7 @@ func TestWhenTheThemesDontComeUp(t *testing.T) {
 		"one fixed":                      {keys: theme.RawKeys{Theme: "nord"}},
 		"no colour":                      {deps: func(d *Deps) { d.NoColor = true }},
 		"nowhere to save one":            {deps: func(d *Deps) { d.ThemePersister = nil }},
+		"a save that failed in the run":  {deps: func(d *Deps) { d.ThemesRefused = true }},
 		"settings that can't be read":    {deps: func(d *Deps) { d.ThemesUnread = true }},
 		"no themes to offer":             {deps: func(d *Deps) { d.ThemeSource = nil }},
 		"a filter it opened with":        {deps: func(d *Deps) { d.InitialFilter = "br" }},
@@ -98,7 +108,7 @@ func TestWhenTheThemesDontComeUp(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := themeStage{keys: starters, deps: func(d *Deps) { d.Killer = &killerStub{} }}.open(t)
 			p.moveSessionCursor("alpha")
-			p.themeState.keys = theme.RawKeys{}
+			p.unpicked(t)
 			over(&p.Model)
 			was := p.modal
 			if p.askForTheme(); p.modal != was {
@@ -121,7 +131,7 @@ func TestWhenTheThemesDontComeUp(t *testing.T) {
 	})
 	t.Run("once the list has been up", func(t *testing.T) {
 		p := themeStage{keys: theme.RawKeys{Dark: "nord"}}.open(t)
-		p.themeState.keys = theme.RawKeys{}
+		p.unpicked(t)
 		if p.Model = deliver(t, p.Model, SessionsMsg{Sessions: stepSessions("alpha")}); p.asked() {
 			t.Error("the themes are up over a list that was up already")
 		}
@@ -177,5 +187,100 @@ func TestAKeyOnItsWayPicksNoTheme(t *testing.T) {
 	now = now.Add(moveSettle)
 	if p.press(keyEnter); !p.asked() || p.persister.saves != 1 {
 		t.Errorf("a moment on, Enter saved %v", p.file(t))
+	}
+}
+
+// turned has the terminal, which tells of its turns, turn from dark to light.
+func (p *themePicker) turned(t *testing.T) {
+	t.Helper()
+	p.Model = told(t, p.Model, nowDark, knowsTurns, saysLight, nowLight)
+}
+
+var overTheList = map[string]func(*themePicker){
+	"a prompt":     func(p *themePicker) { p.press(press('k')) },
+	"help":         func(p *themePicker) { p.press(press('?')) },
+	"a pick":       func(p *themePicker) { p.press(press('m')) },
+	"a filter":     func(p *themePicker) { p.press(keySlash, press('b')) },
+	"a failure":    func(p *themePicker) { p.failures.add(errors.New("alpha has ended")) },
+	"the themes":   func(p *themePicker) { p.press(press('t')) },
+	"one refused":  func(p *themePicker) { p.themeState.refused = true },
+	"none to save": func(p *themePicker) { p.themeState.persister = nil },
+}
+
+func TestTheThemesComeUpAsTheTerminalTurnsToAModeWithNone(t *testing.T) {
+	stage := themeStage{keys: theme.RawKeys{Dark: "nord"}, reply: &nowDark, own: ownThemes, deps: func(d *Deps) { d.Killer = &killerStub{} }}
+	t.Run("over the plain list", func(t *testing.T) {
+		now := testNow
+		p := stage.open(t)
+		p.now = func() time.Time { return now }
+		p.press(down())
+		p.turned(t)
+		if !p.asked() || p.on() != theme.StarterLightSlug || !p.wears(t, theme.StarterLightSlug) || !p.says("Your terminal is light now. Pick a theme") {
+			t.Fatalf("up %v on %q:\n%s", p.asked(), p.on(), drawn(p.Model))
+		}
+		if p.press(keyEnter, down(), keyEsc); !p.asked() || p.on() != theme.StarterLightSlug || p.persister.saves > 0 || p.Selected() != "" {
+			t.Fatalf("a key on its way left it up %v, on %q, %v saved, %q opened", p.asked(), p.on(), p.file(t), p.Selected())
+		}
+		now = now.Add(moveSettle)
+		if p.press(keyEsc); p.asked() || p.file(t) != (theme.RawKeys{Light: theme.StarterLightSlug, Dark: "nord"}) {
+			t.Errorf("a moment on, esc left it up %v, the file holding %+v", p.asked(), p.file(t))
+		}
+	})
+	for name, over := range overTheList {
+		t.Run("not over "+name, func(t *testing.T) {
+			p := stage.open(t)
+			over(p)
+			was := p.modal
+			if name == "a prompt" && was == modalNone {
+				t.Fatal("setup: no prompt")
+			}
+			if p.turned(t); p.modal != was || p.themes.why != "" || p.themeState.inForceMode() != theme.MemberLight {
+				t.Errorf("%v is up, %q, in mode %v:\n%s", p.modal, p.themes.why, p.themeState.inForceMode(), drawn(p.Model))
+			}
+		})
+	}
+	t.Run("not where another Portal has picked one, which is what is drawn", func(t *testing.T) {
+		p := stage.open(t)
+		p.writes(t, theme.RawKeys{Light: ownDay, Dark: "nord"})
+		if p.turned(t); p.asked() || !p.onCanvas(ownLight) {
+			t.Errorf("up %v, in %s, want the list in the one picked", p.asked(), themeLabel(p.themeState.active))
+		}
+	})
+	t.Run("not once a file that could be read can't", func(t *testing.T) {
+		p := stage.open(t)
+		p.garble(t)
+		if p.turned(t); p.asked() || !p.wears(t, theme.StarterLightSlug) {
+			t.Errorf("up %v, in %s", p.asked(), themeLabel(p.themeState.active))
+		}
+	})
+}
+
+// garble has config.json be no JSON.
+func (p *themePicker) garble(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(p.persister.path, []byte(`{"theme":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAThemeRefusedIsToldTheNextPicker(t *testing.T) {
+	for name, tt := range map[string]struct {
+		stage themeStage
+		press []tea.KeyPressMsg
+	}{
+		"the starters":     {themeStage{}, []tea.KeyPressMsg{keyEsc}},
+		"one picked":       {themeStage{}, []tea.KeyPressMsg{keyEnter}},
+		"one picked, by t": {themeStage{keys: theme.RawKeys{Dark: "nord"}}, []tea.KeyPressMsg{press('t'), keyEnter, keyEsc}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := tt.stage.open(t)
+			if p.ThemesRefused() {
+				t.Fatal("refused before anything was saved")
+			}
+			p.persister.err = errors.New("read-only file system")
+			if p.press(tt.press...); !p.ThemesRefused() {
+				t.Error("the next picker isn't told")
+			}
+		})
 	}
 }

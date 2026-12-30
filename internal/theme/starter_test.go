@@ -42,11 +42,8 @@ func TestStarter_IsTheSlotsOwnOnEveryPath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			setting, _ := theme.ResolveSetting(tt.otherSlot)
 
-			if got := setting.Slug(tt.slot); got != tt.want {
+			if got := []string{setting.Light, setting.Dark}[tt.slotsIndex]; got != tt.want {
 				t.Errorf("ResolveSetting substituted %q into the unset slot, want %q", got, tt.want)
-			}
-			if got := (theme.Setting{}).Slug(tt.slot); got != tt.want {
-				t.Errorf("Slug(%v) on an unset slot = %q, want %q", tt.slot, got, tt.want)
 			}
 
 			broken := theme.Setting{Light: "gone-light", Dark: "gone-dark"}

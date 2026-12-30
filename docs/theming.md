@@ -44,18 +44,24 @@ other gets Portal's own, `tokyo-night` for dark or `tokyo-night-day` for light.
 | `Esc` | Close, back to what is set |
 
 A tap highlights a theme too. Themes of yours that Portal can't use come last, with why.
+`Enter` does nothing on one.
 
 Under `NO_COLOR` Portal draws in the terminal's own colours, and `t` isn't available.
 
 ### When it opens by itself
 
-The card opens by itself as a picker starts, if you've no theme picked for the mode your
-terminal is in: the first time of all, or the first time that terminal is light, say. Its
-highlight is on Portal's own for that mode, which it uses meanwhile. `Esc` keeps Portal's
-own for each mode you haven't picked for, and Portal doesn't ask again.
+Portal asks a new user once: the first time you open a picker, the card is up, its
+highlight on Portal's own theme for your terminal. `Enter` sets the theme highlighted, and
+`Esc` keeps Portal's own. Either way you then have a theme for dark and one for light, so it
+doesn't ask again.
 
-It never opens while a theme is fixed, where Portal couldn't save what you pick, or over
-something you asked for, such as `x /term` or `x -f`. It waits for the next plain picker.
+If `config.json` has a theme for one mode alone, as when you wrote it by hand, the card
+opens for the other the first time your terminal is in that mode, even as it turns with a
+picker open.
+
+It never opens while a theme is fixed, or over something you asked for, such as `x /term`
+or `x -f`. It waits for the next plain picker. If Portal can't save what you pick, it says
+so, and doesn't ask again until the next time you run `x`.
 
 ### In `config.json`
 
@@ -225,7 +231,7 @@ permissions are wrong, or it is a file. `xctl doctor` reports it:
 ⚠ themes directory unreadable: /Users/you/.config/portal/themes
 ```
 
-and the theme picker keeps a `⚠ dir unreadable` row above its list.
+and the theme picker says `⚠ dir unreadable` under its list.
 
 ## The 19 roles
 

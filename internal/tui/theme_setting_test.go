@@ -182,6 +182,7 @@ func TestReturnLeavesWhatAnotherPortalSaved(t *testing.T) {
 		"a pick, the other half now picked": {theme.RawKeys{Dark: "nord"}, pair.With(theme.MemberLight, ownDay), ownNight, theme.RawKeys{Light: ownDay, Dark: ownNight}},
 		"a pick, one fixed":                 {pair, pair.Fixed("horizon"), ownNight, theme.RawKeys{Theme: "horizon", Light: theme.StarterLightSlug, Dark: ownNight}},
 		"a fix, the pair changed":           {pair, theme.RawKeys{Light: ownDay, Dark: ownNight}, "nord", theme.RawKeys{Theme: "nord", Light: ownDay, Dark: ownNight}},
+		"a pair again, another fixed":       {pair.Fixed(ownNight), pair.Fixed("horizon"), ownNight, theme.RawKeys{Theme: "horizon", Light: theme.StarterLightSlug, Dark: ownNight}},
 		"a pair again, a half changed":      {pair.Fixed(ownNight), pair.Fixed(ownNight).With(theme.MemberLight, ownDay), ownNight, theme.RawKeys{Light: ownDay, Dark: ownNight}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -402,5 +403,45 @@ func TestThemesDescriptorDispatchParity(t *testing.T) {
 			p.press(keyEsc)
 			return p.modal == modalNone
 		}},
+	})
+}
+
+// The card is of the setting as it is, not as the picker read it, so Return does what the
+// bottom line says of the marks there are.
+func TestTheThemesOpenOnTheSettingAsItIsNow(t *testing.T) {
+	read := theme.RawKeys{Light: ownDay, Dark: "nord"}
+	for name, tt := range map[string]struct {
+		read, since theme.RawKeys
+		on          string
+	}{
+		"another picked":          {read, theme.RawKeys{Light: ownDay, Dark: ownNight}, ownNight},
+		"one fixed":               {read, read.Fixed("horizon"), "horizon"},
+		"the pair again":          {read.Fixed("horizon"), read, ownDay},
+		"nothing set, by an edit": {read, theme.RawKeys{}, theme.StarterDarkSlug},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The pair coming back goes by the terminal's answer, which is light there.
+			stage := themeStage{keys: tt.read, own: ownThemes}
+			if tt.on == ownDay {
+				stage.reply = &lightBg
+			}
+			p := stage.open(t)
+			p.writes(t, tt.since)
+			p.press(press('t'))
+			if p.on() != tt.on || !maps.Equal(p.marked(), marksOf(tt.since)) {
+				t.Errorf("it opens on %q, marked %v, want %s, marked %v", p.on(), p.marked(), tt.on, marksOf(tt.since))
+			}
+			active := p.themeState.active
+			if p.press(keyEsc); p.themeState.active != active {
+				t.Errorf("closed, the list is in %s", themeLabel(p.themeState.active))
+			}
+		})
+	}
+	t.Run("as it was where the file can't be read", func(t *testing.T) {
+		p := themeStage{keys: read, own: ownThemes}.open(t)
+		p.garble(t)
+		if p.press(press('t')); p.on() != "nord" || !maps.Equal(p.marked(), marksOf(read)) {
+			t.Errorf("it opens on %q, marked %v", p.on(), p.marked())
+		}
 	})
 }

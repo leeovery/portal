@@ -151,6 +151,8 @@ func (c *countingModePersister) Save(prefs.SessionListMode) error { c.calls++; r
 
 type countingThemePersister struct{ calls int }
 
+func (c *countingThemePersister) Themes() (theme.RawKeys, error) { return theme.RawKeys{}, nil }
+
 func (c *countingThemePersister) CommitThemes(string, func(theme.RawKeys) theme.RawKeys) (theme.RawKeys, error) {
 	c.calls++
 	return theme.RawKeys{}, nil

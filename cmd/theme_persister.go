@@ -28,6 +28,11 @@ func newThemePersister(store *config.Store) themePersister {
 	return themePersister{store: store, logger: themeLogger}
 }
 
+func (p themePersister) Themes() (theme.RawKeys, error) {
+	keys, err := p.store.LoadThemeKeys()
+	return themeRawKeys(keys), err
+}
+
 // CommitThemes writes the setting as to makes it of what config.json holds, which it
 // returns. slug is the theme it is for, empty for none, and is the log's alone. The
 // caller is given the whole error, and the log none of what config.json holds.

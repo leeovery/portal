@@ -63,13 +63,6 @@ func (s *Store) readUnquoted() (settings, error) {
 	return held, jsonfile.Unquoted(err)
 }
 
-// Readable is why config.json can't be read, nil where it can or isn't there: what a
-// tolerant load gives of one that can't says nothing of what the user set.
-func (s *Store) Readable() error {
-	_, err := s.readUnquoted()
-	return err
-}
-
 // LoadResumeMode reads the install-wide resume mode: every value it cannot recognise,
 // and every degenerate file, yields resumemode.Default. A read error other than an
 // absent file's propagates alongside that default rather than leaving the mode undecided.
@@ -109,10 +102,11 @@ func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
 	return agents, leftOut, nil
 }
 
-// LoadThemeKeys reads the raw theme slugs verbatim; every degenerate file yields none
-// with no error.
+// LoadThemeKeys reads the raw theme slugs verbatim, one of another type being none beside
+// those that are. It reads strictly, as LoadKeys does and with its errors, so that a file
+// that can't be read is never taken for one with no theme picked.
 func (s *Store) LoadThemeKeys() (ThemeKeys, error) {
-	held, err := s.file.ReadTolerant()
+	held, err := s.readUnquoted()
 	return held.themeKeys(), err
 }
 

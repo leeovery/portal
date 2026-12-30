@@ -40,7 +40,9 @@ func (u themeUse) change(t theme.Row) func(theme.RawKeys) theme.RawKeys {
 		case fixTheme:
 			return saved.Fixed(t.Slug)
 		case unfixTheme:
-			saved = saved.Unfixed()
+			if saved.Theme == t.Slug {
+				saved = saved.Unfixed()
+			}
 		}
 		return saved.With(t.Theme.Mode(), t.Slug).WithStarters()
 	}
@@ -64,7 +66,7 @@ func (u themeUse) called(t theme.Row) string {
 // arrows, the first to go as the card narrows.
 func (m Model) themesKeys() []keymapEntry {
 	keys := []keymapEntry{{Key: "↑↓", Action: "move"}, {Key: "esc", Action: "done"}}
-	if t, on := m.themes.highlighted(); on {
+	if t, on := m.themes.highlighted(); on && t.Selectable() {
 		keys = append([]keymapEntry{{Key: "⏎", Action: useOf(m.themeState.keys, t).called(t)}}, keys...)
 	}
 	return keys
@@ -106,32 +108,23 @@ func (m *Model) setTheme(t theme.Row) {
 func (m *Model) saveThemes(slug string, to func(theme.RawKeys) theme.RawKeys) bool {
 	saved, err := m.themeState.persister.CommitThemes(slug, to)
 	if err != nil {
-		m.themeState.commitFailed = true
+		m.themeState.commitFailed, m.themeState.refused = true, true
 		return false
 	}
-	wasFixed := m.themeState.keys.Theme != ""
-	m.themeState.keys = saved
+	m.takeThemeKeys(saved)
 	m.themes.union = m.themeState.source.Reassemble(m.themes.enumeration, saved)
-	if resolution, err := m.themeState.source.Resolve(m.themes.enumeration, saved); err == nil {
-		m.themeState.nomination = resolution.Nomination
-	}
-	if wasFixed && saved.Theme == "" {
-		m.loadPair(slug)
-	}
+	m.resolveThemes(m.themes.enumeration)
 	return true
 }
 
-// loadPair has the terminal's answer, which one theme fixed had no use of, say which of
-// the pair is in force, and the log say that the half of it that wasn't slug was loaded.
-// That comes first, since which half is in force must not hang on whether the other's
-// file loads.
-func (m *Model) loadPair(slug string) {
-	m.themeState.adoptRetainedReply()
-	slot := theme.SlotLight
-	if m.themeState.keys.Light == slug {
-		slot = theme.SlotDark
+// takeThemeKeys has keys be what is set. The terminal's answer, which one theme fixed had
+// no use of, then says which of a pair is in force.
+func (m *Model) takeThemeKeys(keys theme.RawKeys) {
+	wasFixed := m.themeState.keys.Theme != ""
+	m.themeState.keys = keys
+	if wasFixed && keys.Theme == "" {
+		m.themeState.adoptRetainedReply()
 	}
-	_ = m.themeState.source.LoadSlot(m.themes.enumeration, slot, m.themeState.keys)
 }
 
 // keepStarters saves the starter of each mode with nothing saved, as a card that opened
@@ -172,13 +165,14 @@ const (
 	lightThemeWhy    = "Your terminal is light now. Pick a theme for it."
 )
 
-// askedThemes is the card come up by itself for want of a theme for mode in keys.
-func askedThemes(keys theme.RawKeys, mode theme.Member) themesCard {
+// askedThemes is what the card come up by itself for want of a theme for mode in keys is
+// titled, empty for its own title, and says.
+func askedThemes(keys theme.RawKeys, mode theme.Member) (title, why string) {
 	switch {
 	case !keys.Picked(mode.Opposite()):
-		return themesCard{title: firstThemesTitle, why: firstThemesWhy}
+		return firstThemesTitle, firstThemesWhy
 	case mode == theme.MemberLight:
-		return themesCard{why: lightThemeWhy}
+		return "", lightThemeWhy
 	}
-	return themesCard{why: darkThemeWhy}
+	return "", darkThemeWhy
 }

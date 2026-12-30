@@ -107,30 +107,6 @@ func ResolveSetting(keys RawKeys) (Setting, RawKeys) {
 	}, raw
 }
 
-// Slug is the slug one slot nominates, with its starter substituted for
-// an unset slot — the per-slot half of ResolveSetting's substitution, so a
-// single-slot caller cannot report a fallback of a slug nobody set. An unset
-// constant answers the empty string; a constant has no starter.
-func (s Setting) Slug(slot Slot) string {
-	switch slot {
-	case SlotLight:
-		return cmp.Or(s.Light, starterFor(SlotLight))
-	case SlotDark:
-		return cmp.Or(s.Dark, starterFor(SlotDark))
-	default:
-		return s.Constant
-	}
-}
-
-// SlugForSlot is the collapse from the persisted raw keys to the slug one slot
-// nominates: the tiebreak a constant wins, then the starter substituted
-// for an unset slot. The two halves are paired here rather than at a call site,
-// because pairing them there is what lets them drift apart.
-func SlugForSlot(keys RawKeys, slot Slot) string {
-	setting, _ := ResolveSetting(keys)
-	return setting.Slug(slot)
-}
-
 // InForceKey is one persisted value Portal is actually reading, and where in the
 // setting it sits. The value is as persisted, never validated, resolved or
 // substituted: a value the charset check rejects is still in force and still has

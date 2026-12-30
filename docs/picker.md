@@ -400,4 +400,4 @@ Opening a single session with `Enter`, picked or not, still works, since that ta
 
 Press `t` for the theme picker, a card over the middle of the list. The list behind it is drawn in each theme as you reach it. [Themes](theming.md#choosing-a-theme) says how to pick one for dark and one for light, and covers writing your own.
 
-The card opens by itself as a picker starts, while you've no theme picked for the mode your terminal is in.
+The card [opens by itself](theming.md#when-it-opens-by-itself) the first time of all, to ask which you want.

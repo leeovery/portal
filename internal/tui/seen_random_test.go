@@ -20,6 +20,7 @@ import (
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 var (
@@ -81,6 +82,7 @@ func newWalk(t *testing.T, seed uint64) *walk {
 	w := &walk{snoozer: &snoozerStub{}, restorer: &restorerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, headers: map[string]header{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
 	w.stored = &memoryProjects{catalog: orderedCatalog()}
 	w.themeDir = themesIn(t, t.TempDir())
+	themetest.WriteWithCanvas(t, w.themeDir.Dir, "broken"+theme.FileExtension, "nonsense")
 	w.dirs = []string{acmeAPI, acmeSite, lumenApp, notes, ""}
 	if w.IntN(2) == 0 { // Each in a project, one group can hold them all.
 		w.dirs = w.dirs[:4]
@@ -1476,7 +1478,7 @@ func (w *walk) inThemes() {
 	if w.modal != modalThemes || cmd != nil || w.Selected() != "" || is.high != was.high || !slices.Equal(is.lines, was.lines) {
 		w.failf("%s on the themes has modal %v up, %q opened, the highlight on %v, want it still on %v", key, w.modal, w.Selected(), is.high, was.high)
 	}
-	if row, on := w.themes.highlighted(); !on || row.Theme != w.themeState.active {
+	if row, on := w.themes.highlighted(); !on || row.Selectable() && row.Theme != w.themeState.active {
 		w.failf("%s left the highlight on %q, the screen in another theme", key, row.Slug)
 	}
 	w.viewed(was, is)
@@ -1729,7 +1731,7 @@ func (w *walk) requireStill(what string, was Model, before look) {
 
 // terminalTurns is the terminal telling of light or dark, or answering with its
 // background, whatever is up: it changes the colours and nothing else, and those not
-// while themes are tried on.
+// while a theme is tried on.
 func (w *walk) terminalTurns() {
 	if w.IntN(8) != 0 {
 		return
@@ -1751,7 +1753,8 @@ func (w *walk) terminalTurns() {
 	}
 	turned := member != was.themeState.inForceMode()
 	want := was.themeState.active
-	if turned && was.modal != modalThemes {
+	tried, on := was.themes.highlighted()
+	if tryingOn := was.modal == modalThemes && on && tried.Selectable(); turned && !tryingOn {
 		want = was.themeState.nomination.Select(member)
 	}
 	if w.themeState.active != want || w.themeState.inForceMode() != member {

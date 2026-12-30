@@ -574,8 +574,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	var themesUnread bool
 	var agents []config.Agent
 	if configStore != nil {
-		savedTheme, _ = configStore.LoadThemeKeys()
-		themesUnread = configStore.Readable() != nil
+		savedTheme, err = configStore.LoadThemeKeys()
+		themesUnread = err != nil
 		agents = listedAgents(configStore)
 	}
 	prefsStore, _ := loadPrefsStore()
@@ -625,6 +625,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Theme:          resolution.Nomination,
 		ThemeKeys:      themeKeys,
 		ThemesUnread:   themesUnread,
+		ThemesRefused:  untold.themesRefused,
 		ThemeSource:    newThemeSource(themeLoader),
 		CWD:            cwd,
 		Detector:       spawnSeams.Detector,
@@ -673,6 +674,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	failed, rest := model.SeeThrough(cmd.ErrOrStderr())
 	untold.add(failed...)
 	untold.rest = rest
+	untold.themesRefused = untold.themesRefused || model.ThemesRefused()
 	stops.finish(closed)
 	if window.hasClosed() || err != nil {
 		return err

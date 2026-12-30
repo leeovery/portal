@@ -60,7 +60,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: killKey, Action: "kill", HelpAction: "Kill session", OfSession: true, Destructive: true},
 		{Key: "e", Action: "edit project", HelpAction: "Set project name, aliases, group", OfSession: true},
 		{Key: "m", Action: "multi", HelpAction: "Multi-select mode", OfSession: true},
-		{Key: "t", Action: "theme", HelpAction: "Pick themes for dark and light, or fix one"},
+		{Key: "t", Action: "theme", HelpAction: "Pick themes for dark and light, or keep one fixed"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "esc", Action: "back", HelpAction: "Close the preview, clear, cancel or quit"},
 		{Key: helpKey, Action: "help", HelpAction: "Show this help"},

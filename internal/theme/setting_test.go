@@ -302,60 +302,6 @@ func TestResolveSetting_IsPureAndDeterministic(t *testing.T) {
 	})
 }
 
-func TestSetting_Slug(t *testing.T) {
-	tests := []struct {
-		name    string
-		setting theme.Setting
-		slot    theme.Slot
-		want    string
-	}{
-		{
-			name:    "the constant slot of a constant setting",
-			setting: theme.Setting{IsConstant: true, Constant: "nord"},
-			slot:    theme.SlotConstant,
-			want:    "nord",
-		},
-		{
-			name:    "the light slot of a pair",
-			setting: theme.Setting{Light: "nord", Dark: "tokyo-night"},
-			slot:    theme.SlotLight,
-			want:    "nord",
-		},
-		{
-			name:    "the dark slot of a pair",
-			setting: theme.Setting{Light: "nord", Dark: "tokyo-night"},
-			slot:    theme.SlotDark,
-			want:    "tokyo-night",
-		},
-		{
-			name:    "an unset light slot takes the starter",
-			setting: theme.Setting{Dark: "nord"},
-			slot:    theme.SlotLight,
-			want:    theme.StarterLightSlug,
-		},
-		{
-			name:    "an unset dark slot takes the starter",
-			setting: theme.Setting{Light: "nord"},
-			slot:    theme.SlotDark,
-			want:    theme.StarterDarkSlug,
-		},
-		{
-			name:    "an unset constant has no starter to substitute",
-			setting: theme.Setting{},
-			slot:    theme.SlotConstant,
-			want:    "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.setting.Slug(tt.slot); got != tt.want {
-				t.Errorf("Slug(%v) = %q, want %q", tt.slot, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestInForceKeys_SelectsTheKeysInForce(t *testing.T) {
 	tests := []struct {
 		name string

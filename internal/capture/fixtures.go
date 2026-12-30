@@ -170,7 +170,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ProgressReceiver: loadingReceiverOrNil(f.loadingEvents, f.fatalEvent),
 	}
 	if f.terminal != nil {
-		deps.ThemePersister = refusingThemePersister{}
+		deps.ThemePersister = refusingThemePersister{f.themeKeys}
 	}
 	return deps
 }

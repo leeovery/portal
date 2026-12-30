@@ -74,19 +74,8 @@ func (l Loader) ResolveNominationFrom(e Enumeration, s Setting) (Resolution, err
 	return l.resolveNomination(s, l.enumerationPass(e))
 }
 
-// ResolveSlot resolves one slot against a retained Enumeration, reading nothing,
-// and does emit `theme: loaded` — a commit is a genuine load, not a
-// re-derivation of one already reported, which is what the re-resolution passes
-// do. The slug must already have the starter substituted in, or an untouched
-// slot is reported as a fallback.
-func (l Loader) ResolveSlot(e Enumeration, slot Slot, slug string) (SlotResolution, error) {
-	return l.resolveSlot(slot, slug, l.commitPass(e))
-}
-
 // resolutionPass pairs where a slug loads from with how the resolved slot is
-// reported. The two are independent: a commit resolves from a retained
-// enumeration and still reports a genuine load. The three constructors below are
-// the only pairings.
+// reported. The two constructors below are the only pairings.
 type resolutionPass struct {
 	// load is the whole by-name ladder, so the fallback resolves through the
 	// identical route the nomination did.
@@ -104,10 +93,6 @@ func (l Loader) byNamePass(themesDir string) resolutionPass {
 
 func (l Loader) enumerationPass(e Enumeration) resolutionPass {
 	return resolutionPass{load: l.enumerationLoad(e), report: l.reportFallback}
-}
-
-func (l Loader) commitPass(e Enumeration) resolutionPass {
-	return resolutionPass{load: l.enumerationLoad(e), report: l.reportSlot}
 }
 
 func (l Loader) enumerationLoad(e Enumeration) slugLoader {

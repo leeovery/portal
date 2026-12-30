@@ -209,6 +209,11 @@ func (p *themePicker) wears(t *testing.T, slug string) bool {
 	return p.themeState.active == themetest.Builtin(t, slug)
 }
 
+// onCanvas is whether the screen is in the one theme of a canvas.
+func (p *themePicker) onCanvas(canvas string) bool {
+	return strings.EqualFold(p.themeState.active.Canvas.Value, canvas)
+}
+
 var (
 	pagesUp   = tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl}
 	pagesDown = tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}

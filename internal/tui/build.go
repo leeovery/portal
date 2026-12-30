@@ -124,11 +124,12 @@ type Deps struct {
 	Home        string
 	InitialMode prefs.SessionListMode
 	Theme       theme.Nomination
-	// ThemeKeys are config.json's keys as read, the zero value being nothing picked. A
-	// snapshot: re-reading config.json would import another instance's commit.
+	// ThemeKeys are config.json's keys as read, the zero value being nothing picked.
 	ThemeKeys theme.RawKeys
 	// ThemesUnread is that config.json is there and can't be read, so no theme is asked for.
 	ThemesUnread bool
+	// ThemesRefused is Model.ThemesRefused of an earlier picker of this run.
+	ThemesRefused bool
 
 	// Search nil means the picker was not reached by a search form.
 	Search *SearchForm
@@ -254,7 +255,7 @@ func Build(deps Deps) Model {
 	if deps.ThemePersister != nil {
 		opts = append(opts, WithThemePersister(deps.ThemePersister))
 	}
-	opts = append(opts, WithThemeKeys(deps.ThemeKeys), WithThemesUnread(deps.ThemesUnread))
+	opts = append(opts, WithThemeKeys(deps.ThemeKeys), WithThemesUnread(deps.ThemesUnread), WithThemesRefused(deps.ThemesRefused))
 	if deps.ThemeSource != nil {
 		opts = append(opts, WithThemeSource(deps.ThemeSource))
 	}

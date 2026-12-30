@@ -13,6 +13,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
+	"github.com/leeovery/portal/internal/themetest"
 )
 
 var (
@@ -209,6 +210,44 @@ func TestASingleThemeStaysAsTheTerminalTurns(t *testing.T) {
 		if got := m.View(); got.Content != before.Content || got.BackgroundColor != before.BackgroundColor {
 			t.Fatalf("a background of %v changed the screen", is)
 		}
+	}
+}
+
+func TestATurnUnderTheThemes(t *testing.T) {
+	t.Run("leaves what is tried on, and closing goes to the mode now in force", func(t *testing.T) {
+		p := themeStage{keys: starters}.card(t)
+		p.to(t, "horizon")
+		before := p.View().Content
+		if p.turned(t); !p.wears(t, "horizon") || p.View().Content != before {
+			t.Fatalf("the turn took it off, for %s", themeLabel(p.themeState.active))
+		}
+		p.press(keyEsc)
+		requireDrawnIn(t, p.Model, testLightTheme(t), testDarkTheme(t))
+	})
+	t.Run("is what the pair goes by once one fixed is so no more", func(t *testing.T) {
+		p := themeStage{keys: theme.RawKeys{Theme: "nord"}}.card(t)
+		p.turned(t)
+		p.press(keyEnter, keyEsc)
+		requireDrawnIn(t, p.Model, testLightTheme(t), testDarkTheme(t))
+	})
+	t.Run("is followed by the pair picked there", func(t *testing.T) {
+		p := themeStage{keys: starters, own: ownThemes}.card(t)
+		p.to(t, ownDay)
+		p.press(keyEnter, keyEsc)
+		if p.turned(t); !p.onCanvas(ownLight) {
+			t.Errorf("it turned to %s, want the one picked", themeLabel(p.themeState.active))
+		}
+	})
+}
+
+// A theme file edited as Portal runs is read again as the card opens, and what the
+// terminal turns to afterwards is of that reading.
+func TestATurnPaintsThePairAsLastRead(t *testing.T) {
+	p := themeStage{keys: theme.RawKeys{Light: "sunrise", Dark: "nord"}, own: map[string]string{"sunrise": "#f0f0f0"}}.open(t)
+	themetest.WriteWithCanvas(t, p.source.Dir, "sunrise.theme", "#e0e0e0")
+	p.press(press('t'), keyEsc)
+	if p.turned(t); !p.onCanvas("#e0e0e0") {
+		t.Errorf("it turned to a canvas of %s, want the edited #e0e0e0", p.themeState.active.Canvas.Value)
 	}
 }
 

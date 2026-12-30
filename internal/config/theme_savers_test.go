@@ -5,7 +5,6 @@ package config
 import (
 	"bytes"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/leeovery/portal/internal/fileutil"
@@ -72,7 +71,7 @@ func recordWrites(store *Store) func() [][]byte {
 }
 
 // What a change does to the file is jsonfile's, whose own tests hold it: here, that a
-// save goes through it, and that a file so left is told of.
+// save goes through it.
 func TestChangeThemes_LeavesAFileThatDoesNotDecodeAlone(t *testing.T) {
 	const content = `{"theme":"gruvbox"`
 	path := seedConfigFile(t, content)
@@ -82,21 +81,6 @@ func TestChangeThemes_LeavesAFileThatDoesNotDecodeAlone(t *testing.T) {
 	}
 	if got := string(readRaw(t, path)); got != content {
 		t.Errorf("config.json = %s, want it as it was", got)
-	}
-	if err := store.Readable(); !errors.Is(err, jsonfile.ErrInvalidJSON) {
-		t.Errorf("Readable = %v, want an error wrapping %q", err, jsonfile.ErrInvalidJSON)
-	}
-}
-
-func TestReadable(t *testing.T) {
-	for name, path := range map[string]string{
-		"no file":    filepath.Join(t.TempDir(), "config.json"),
-		"settings":   seedConfigFile(t, `{"theme":"nord"}`),
-		"wrong type": seedConfigFile(t, `{"theme":42}`),
-	} {
-		if err := NewStore(path).Readable(); err != nil {
-			t.Errorf("%s: Readable = %v, want nil", name, err)
-		}
 	}
 }
 

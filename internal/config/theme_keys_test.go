@@ -2,9 +2,12 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/leeovery/portal/internal/jsonfile"
 )
 
 func TestLoadThemeKeys_DecodesAllThree(t *testing.T) {
@@ -45,15 +48,13 @@ func TestLoadThemeKeys_DecodesAllThree(t *testing.T) {
 	}
 }
 
-func TestLoadThemeKeys_TolerantDecode(t *testing.T) {
+func TestLoadThemeKeys_OfAFileWithNoThemes(t *testing.T) {
 	cases := []struct {
 		name    string
 		missing bool
 		content string
 	}{
 		{name: "a missing file", missing: true},
-		{name: "an empty file", content: ""},
-		{name: "corrupt unparseable JSON", content: "{invalid json!!!"},
 		{name: "valid JSON carrying none of the three keys", content: `{"resume_mode":"eager"}`},
 		{name: "an empty object", content: `{}`},
 		{name: "the keys present but empty-string", content: `{"theme":"","theme_light":"","theme_dark":""}`},
@@ -75,6 +76,22 @@ func TestLoadThemeKeys_TolerantDecode(t *testing.T) {
 				t.Errorf("theme keys = %+v, want a zero ThemeKeys", got)
 			}
 		})
+	}
+}
+
+func TestLoadThemeKeys_KeepsWhatItCanTakeBesideWhatItCant(t *testing.T) {
+	store := NewStore(seedConfigFile(t, `{"theme":"nord","theme_light":["x"],"theme_dark":7}`))
+	if got, err := store.LoadThemeKeys(); err != nil || got != (ThemeKeys{Theme: "nord"}) {
+		t.Errorf("LoadThemeKeys = %+v, %v, want nord alone", got, err)
+	}
+}
+
+func TestLoadThemeKeys_SaysAFileDoesNotDecode(t *testing.T) {
+	for content, want := range map[string]error{"": jsonfile.ErrInvalidJSON, "{invalid": jsonfile.ErrInvalidJSON, "[]": jsonfile.ErrNotObject} {
+		got, err := NewStore(seedConfigFile(t, content)).LoadThemeKeys()
+		if !errors.Is(err, want) || got != (ThemeKeys{}) {
+			t.Errorf("LoadThemeKeys of %q = %+v, %v, want none and an error wrapping %q", content, got, err, want)
+		}
 	}
 }
 

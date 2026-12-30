@@ -29,12 +29,19 @@ type themeLine struct {
 	theme   *theme.Row
 }
 
-// key is empty for what the highlight can't rest on, a theme Portal can't use among it.
+// key is empty for what the highlight can't rest on. A theme's is its slug, which one
+// Portal can't use may share, so that is told by its file's name, or by what config.json
+// has for it: neither a slug nor a file's name has a / in it.
 func (l themeLine) key() string {
-	if l.theme == nil || !l.theme.Selectable() {
+	switch {
+	case l.theme == nil:
 		return ""
+	case l.theme.Selectable():
+		return l.theme.Slug
+	case l.theme.Filename != "":
+		return "/" + l.theme.Filename
 	}
-	return l.theme.Identity()
+	return "//" + l.theme.Identity()
 }
 
 const (
@@ -88,7 +95,8 @@ func themeKeys(lines []themeLine) []string {
 	return keys
 }
 
-// highlighted is the theme the highlight is on, false for none.
+// highlighted is the theme the highlight is on, one Portal can't use among them, false for
+// none.
 func (c themesCard) highlighted() (theme.Row, bool) {
 	lines := c.lines()
 	i := c.list.row(themeKeys(lines))
@@ -106,17 +114,30 @@ func (m Model) handleThemesKey() (tea.Model, tea.Cmd) {
 		cmd := m.setFlash(themesNoColourFlash)
 		return m, cmd
 	case m.themeState.source != nil:
-		m.openThemes(themesCard{})
+		m.openThemes(m.readThemes())
 	}
 	return m, nil
 }
 
-// openThemes opens c on the theme in force, as its file is now: the directory is read
-// each time, so an edit shows without a restart.
-func (m *Model) openThemes(c themesCard) {
-	c.enumeration, c.union = m.themeState.source.Open(m.themeState.keys)
+// readThemes is the card on the theme in force, which the screen is then drawn in, by
+// config.json and the themes directory as they are now: another Portal, or an editor, may
+// have changed either. Where config.json can't be read what was set stands.
+func (m *Model) readThemes() themesCard {
+	s := &m.themeState
+	if s.persister != nil {
+		keys, err := s.persister.Themes()
+		if s.unread = err != nil; !s.unread {
+			m.takeThemeKeys(keys)
+		}
+	}
+	var c themesCard
+	c.enumeration, c.union = s.source.Open(s.keys)
 	c.list.ask()
 	c.list.at = m.applyInForceTheme(c.enumeration)
+	return c
+}
+
+func (m *Model) openThemes(c themesCard) {
 	m.themes = c
 	m.openCard(modalThemes)
 }
@@ -141,7 +162,7 @@ func (m Model) updateThemes(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.leaveThemes()
 	}
 	row, ok := m.themes.highlighted()
-	if !ok || m.themes.list.rests(m.clock()) {
+	if !ok || !row.Selectable() || m.themes.list.rests(m.clock()) {
 		return m, nil
 	}
 	if keyIsCode(pressed, tea.KeyEnter) {
@@ -170,23 +191,23 @@ func (m Model) tapTheme() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// previewTheme draws the screen in the theme highlighted. The terminal's own background
-// follows by itself: View names it, and Bubble Tea sends what changes.
+// previewTheme draws the screen in the theme highlighted, or in the one in force where
+// Portal can't use that. The terminal's own background follows by itself: View names it,
+// and Bubble Tea sends what changes.
 func (m *Model) previewTheme() {
-	if row, ok := m.themes.highlighted(); ok && row.Theme != m.themeState.active {
+	row, ok := m.themes.highlighted()
+	switch {
+	case !ok || !row.Selectable():
+		m.applyInForceTheme(m.themes.enumeration)
+	case row.Theme != m.themeState.active:
 		m.ApplyTheme(row.Theme)
 	}
 }
 
 // applyInForceTheme applies the theme set for the mode in, returning its slug. It reads
-// e, never the disk, which may say other than the rows on screen. A broken built-in
-// leaves the screen as it is rather than end Portal.
+// e, never the disk, which may say other than the rows on screen.
 func (m *Model) applyInForceTheme(e theme.Enumeration) string {
-	resolution, err := m.themeState.source.Resolve(e, m.themeState.keys)
-	if err != nil {
-		return ""
-	}
-	inForce, ok := inForceSlot(resolution, m.themeState.inForceMode())
+	inForce, ok := inForceSlot(m.resolveThemes(e), m.themeState.inForceMode())
 	if !ok {
 		return ""
 	}
@@ -194,6 +215,18 @@ func (m *Model) applyInForceTheme(e theme.Enumeration) string {
 		m.ApplyTheme(inForce.Theme)
 	}
 	return inForce.Resolved
+}
+
+// resolveThemes is what is set, loaded from e. It is the nomination from then on, since a
+// later turn of the terminal paints that one's half, whether or not this card is ever
+// opened again. A broken built-in changes nothing rather than end Portal.
+func (m *Model) resolveThemes(e theme.Enumeration) theme.Resolution {
+	resolution, err := m.themeState.source.Resolve(e, m.themeState.keys)
+	if err != nil {
+		return theme.Resolution{}
+	}
+	m.themeState.nomination = resolution.Nomination
+	return resolution
 }
 
 // inForceSlot is r's slot for mode, false where it has none.
