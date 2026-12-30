@@ -103,9 +103,9 @@ func (r Rule) restoreUnfinished(name string) bool { return r.hydrating != nil &&
 // the rule reads it. Under a rule reading none, no session's may.
 func (r Rule) snoozeUnderWay(name string) bool { return r.snoozing != nil && r.snoozing(name) }
 
-// refusal says why a claim of the session named name, created at created, is
-// refused, nil when it isn't.
-func (r Rule) refusal(name string, created time.Time) error {
+// Refusal says why a claim of the session named name, created at created, would
+// be refused whatever the index holds, nil when it wouldn't.
+func (r Rule) Refusal(name string, created time.Time) error {
 	if r.names != nil {
 		if err := r.names(name); err != nil {
 			return nameRefusal{name: name, reason: err}
@@ -187,10 +187,12 @@ func (idx *Index) LookupLive(name string, created time.Time, pid int, rule Rule)
 // nothing, and an entry it takes over is owed a restore, which only the
 // session's helper repays (Hydrated). Nor does it repay an entry of the same
 // creation recorded as left asleep: that session has ended, or is about to,
-// whatever the claimer last saw of it (Wake). It reports whether it changed
-// the session's entry.
+// whatever the claimer last saw of it (Wake). One it takes over left asleep, with
+// rule reading a snooze of the session as under way, stays so too: a kill can end
+// a session without knowing its creation, marking the entry as it stood. It
+// reports whether it changed the session's entry.
 func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule) (bool, error) {
-	if err := rule.refusal(name, created); err != nil {
+	if err := rule.Refusal(name, created); err != nil {
 		return false, err
 	}
 	i := idx.indexOf(name)
@@ -209,9 +211,13 @@ func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule)
 	default:
 		if why := rule.adoption(idx.sessions[i]); why != "" {
 			idx.adopt(i, created, pid, "adopt", why)
-			if rule.restoreUnfinished(name) {
+			switch {
+			case idx.sessions[i].LeftAsleep() && rule.snoozeUnderWay(name):
+			case rule.restoreUnfinished(name):
+				idx.clearAsleep(i, madeAgain)
 				idx.owe(i, restoreUnfinished)
-			} else {
+			default:
+				idx.clearAsleep(i, madeAgain)
 				idx.repay(i, liveAgain)
 			}
 			idx.sessions[i].fillIn(dir, 0)
@@ -254,6 +260,7 @@ func (idx *Index) Restored(read Entry, created time.Time, pid int) bool {
 		return false
 	}
 	idx.adopt(i, created, pid, "restored", restoreMadeIt)
+	idx.clearAsleep(i, madeAgain)
 	idx.owe(i, restoreUnfinished)
 	return true
 }
@@ -291,15 +298,14 @@ func (e Entry) RecordsCreationOf(read Entry) bool {
 	return e.SameCreation(read.CreatedAt, read.PID)
 }
 
-// adopt makes the creation created, running pid, the entry at i's own, asleep no
-// more and with nothing known of what has its terminal. It records the change as
-// op, why it was adopted in its detail.
+// adopt makes the creation created, running pid, the entry at i's own, with nothing
+// known of what has its terminal. It records the change as op, why it was adopted
+// in its detail.
 func (idx *Index) adopt(i int, created time.Time, pid int, op, why string) {
 	e := &idx.sessions[i]
 	detail := fmt.Sprintf("%s; pid %d, in place of %s", why, pid, creationOf(*e))
 	e.CreatedAt, e.PID, e.Foreground = created, pid, Foreground{}
 	idx.changes = append(idx.changes, change{op: op, session: e.Name, value: created.UTC().Format(time.RFC3339), detail: detail})
-	idx.clearAsleep(i, madeAgain)
 }
 
 func creationOf(e Entry) string {

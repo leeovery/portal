@@ -25,8 +25,8 @@ type Killed struct {
 }
 
 // Past reports whether the session has been kept for as long as one is, at now.
-// One killed at a time still to come, as before a clock was set back, isn't past
-// until that long after it: kept for longer, and never for less.
+// Both times are the wall clock's, so a clock set back since the kill keeps it for
+// longer by as much, and one that was behind at the kill, put right since, for less.
 func (k Killed) Past(now time.Time) bool { return now.Sub(k.At) >= KilledFor }
 
 type killedFields Killed

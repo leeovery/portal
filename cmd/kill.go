@@ -97,24 +97,29 @@ type killing struct {
 // errWoken is a session taken for asleep that runs.
 var errWoken = errors.New("it has woken up")
 
+// run is the kill. Of its errors ErrNoSuchSession, but for a name held under another
+// spelling, is that no session of the name runs and nothing is saved of one.
 func (k *killing) run(ctx context.Context) error {
 	if k.s.Asleep {
 		return k.asleep(ctx)
 	}
-	err := k.by.Kill(ctx, k.s.Name)
-	if namesNone(err) {
-		return backend.ErrNoSuchSession
+	// One brought back as bootstrap.lock was waited for is killed as any running one
+	// is.
+	for range 2 {
+		err := k.by.Kill(ctx, k.s.Name)
+		if namesNone(err) {
+			return backend.ErrNoSuchSession
+		}
+		if !notRunning(err) {
+			return err
+		}
+		k.s.Asleep = true
+		if err = k.asleep(ctx); !errors.Is(err, errWoken) {
+			return err
+		}
+		k.s.Asleep = false
 	}
-	if !notRunning(err) {
-		return err
-	}
-	k.s.Asleep = true
-	if err = k.asleep(ctx); !errors.Is(err, errWoken) {
-		return err
-	}
-	// Brought back as the lock was waited for, it is killed as any running one is.
-	k.s.Asleep = false
-	return k.by.Kill(ctx, k.s.Name)
+	return errWoken
 }
 
 // namesNone reports whether err refused a name as one no session can have. One
@@ -136,47 +141,75 @@ func (k *killing) asleep(ctx context.Context) error {
 	case !notRunning(err):
 		return err
 	}
-	return k.by.KillAsleep(k.s.Name)
+	return k.by.KillAsleep(ctx, k.s.Name)
 }
 
-// alreadyKilledError is a session killed already, which is no session found to
-// all but whoever just asked for that.
-type alreadyKilledError struct{ error }
+// goneAlreadyError is a session with nothing left of it to kill, which is no
+// session found to all but whoever asked for it to go, seeing it there.
+type goneAlreadyError struct{ error }
 
 // notKilled words err, which kept the session s from being kept with the killed,
-// for the user: whether it runs still, sleeps or has ended with nothing kept.
+// for the user: whether it may yet end, has ended with nothing kept, sleeps or
+// runs still.
 func notKilled(s tui.Session, err error) error {
-	called, unanswered := s.DisplayName(), "the kill may still land"
-	if s.Asleep {
-		unanswered = "it was left as it is"
-	}
-	if fault, ok := sessionFault(called, err, unanswered); ok {
-		return fault
-	}
+	called := s.DisplayName()
 	switch {
-	case errors.Is(err, snooze.ErrKilled):
+	// Asked before anything of why, which it wraps: the kill has been sent.
+	case errors.Is(err, snooze.ErrUnconfirmed):
+		return notEndedYet(called, err)
+	case errors.Is(err, snooze.ErrKilled), errors.Is(err, backend.ErrNoSuchSession) && !heldUnderAnotherSpelling(err):
 		gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
-		return alreadyKilledError{gone}
-	case errors.Is(err, errWoken):
-		return fmt.Errorf("didn't kill %s: %w", called, errWoken)
+		return goneAlreadyError{gone}
 	case errors.Is(err, snooze.ErrReopened):
 		return fmt.Errorf("%s was opened again as it was killed, and is running.", called) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrNothingSaved):
 		return fmt.Errorf("Killed %s, but %w, so it can't be opened again.", called, snooze.ErrNothingSaved) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUnkept):
 		return fmt.Errorf("%s isn't running, but %w. It's asleep.", called, err) //nolint:staticcheck // user-facing message
-	case errors.Is(err, snooze.ErrUnconfirmed):
-		return fmt.Errorf("%s hasn't ended yet, and may still. It'll be asleep if it does.", called) //nolint:staticcheck // user-facing message
 	case errors.Is(err, errBeingEnded):
 		return fmt.Errorf("%s is being snoozed or killed already.", called) //nolint:staticcheck // user-facing message
+	case errors.Is(err, errWoken):
+		return fmt.Errorf("didn't kill %s: %w", called, errWoken)
 	case s.Asleep:
+		if fault, ok := sessionFault(called, err, "it was left as it is"); ok {
+			return fault
+		}
 		return leftAsItIs(s, err)
+	}
+	return leftRunning(called, err)
+}
+
+// notEndedYet words err, of a session told to end that was still there after, and
+// may end yet.
+func notEndedYet(called string, err error) error {
+	why, then := "", "It'll be asleep if it does."
+	if errors.Is(err, backend.ErrTimeout) {
+		why = "isn't answering, so it "
+	}
+	if errors.Is(err, snooze.ErrNothingSaved) {
+		then = "Nothing was saved of it, so it can't be opened again if it does."
+	}
+	return fmt.Errorf("%s %shasn't ended yet, and may still. %s", called, why, then) //nolint:staticcheck // user-facing message
+}
+
+// leftRunning words err, which left a session running, for all that can be told.
+// One Portal could never make again, and so never kills, is the user's to end.
+func leftRunning(called string, err error) error {
+	switch {
+	case heldUnderAnotherSpelling(err), errors.Is(err, zmx.ErrRefusing):
+		fault, _ := sessionFault(called, err, "")
+		return fault
+	case errors.Is(err, sessionindex.ErrNoCreation):
+		return fmt.Errorf("Couldn't kill %s: it doesn't say when it was made, so Portal could never restore it. %s", called, exitEndsIt) //nolint:staticcheck // user-facing message
+	case errors.Is(err, sessionindex.ErrNameRefused):
+		return fmt.Errorf("Couldn't kill %s: %w. %s", called, err, exitEndsIt) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUntold):
 		return fmt.Errorf("Couldn't kill %s: %w. Portal couldn't tell whether it's still running.", called, whyNotEnded(err)) //nolint:staticcheck // user-facing message
-	default:
-		return fmt.Errorf("Couldn't kill %s: %w. It's still running.", called, whyNotEnded(err)) //nolint:staticcheck // user-facing message
 	}
+	return fmt.Errorf("Couldn't kill %s: %w. It's still running.", called, whyNotEnded(err)) //nolint:staticcheck // user-facing message
 }
+
+const exitEndsIt = "It's still running. Type exit in it to end it."
 
 // leftAsItIs words err, which kept s from being killed before anything was done
 // to it, running or not.
@@ -254,7 +287,7 @@ func (k pickerKiller) KillSession(s tui.Session, asked bool) error {
 		refuse = nil
 	}
 	err := killSession(k.ctx, k.b, s, "tui", refuse)
-	if _, done := errors.AsType[alreadyKilledError](err); done {
+	if _, gone := errors.AsType[goneAlreadyError](err); gone {
 		return nil
 	}
 	return err

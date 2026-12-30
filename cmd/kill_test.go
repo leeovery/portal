@@ -238,7 +238,7 @@ func TestKillCommand(t *testing.T) {
 
 		stdout, _, err := runRootCmd(t, "kill", "wedged-Lp4s")
 
-		want := "session wedged-Lp4s is not answering; the kill may still land"
+		want := "wedged-Lp4s isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."
 		if err == nil || err.Error() != want || stdout.Len() != 0 {
 			t.Errorf("kill = %q, %v; want %q", stdout, err, want)
 		}
@@ -304,6 +304,31 @@ func TestKillCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("one Portal could never restore runs on, and how to end it is said", func(t *testing.T) {
+		unnamed, unmade := made("api-*"), made("api-x7Kd9a")
+		unmade.Created = time.Time{}
+		for _, tc := range []struct {
+			s    backend.Session
+			want string
+		}{
+			{unnamed, "Couldn't kill api-*: Portal could never restore this session: "},
+			{unmade, "Couldn't kill api-x7Kd9a: it doesn't say when it was made, so Portal could never restore it."},
+		} {
+			fake := backendtest.New(tc.s)
+			dir := stageKill(t, fake)
+
+			_, _, err := runRootCmd(t, "kill", tc.s.Name)
+
+			if err == nil || !hasEnds(err.Error(), tc.want, " It's still running. Type exit in it to end it.") {
+				t.Errorf("kill %s = %v, want it to start %q and say how to end it", tc.s.Name, err, tc.want)
+			}
+			if _, held := fake.Held(tc.s.Name); !held {
+				t.Errorf("%s was ended, with nothing to keep it by", tc.s.Name)
+			}
+			assertIndexed(t, dir, tc.s.Name, false)
+		}
+	})
+
 	t.Run("it asks for exactly one name", func(t *testing.T) {
 		fake := backendtest.New()
 		stageKill(t, fake)
@@ -320,7 +345,7 @@ func TestKillCommand(t *testing.T) {
 }
 
 func hasEnds(s, first, last string) bool {
-	return len(s) > len(first)+len(last) && s[:len(first)] == first && s[len(s)-len(last):] == last
+	return len(s) >= len(first)+len(last) && s[:len(first)] == first && s[len(s)-len(last):] == last
 }
 
 // bootstrapHold is bootstrap.lock's hold, staged: under runs once it is
@@ -439,6 +464,20 @@ func TestKillCommand_JudgesASessionNotRunningAgainUnderBootstrapLock(t *testing.
 	})
 }
 
+// endsOnceRead is the Fake, whose session name ends once it has been read running.
+type endsOnceRead struct {
+	*backendtest.Fake
+	name string
+}
+
+func (b endsOnceRead) Session(ctx context.Context, name string) (backend.Session, error) {
+	s, err := b.Fake.Session(ctx, name)
+	if err == nil {
+		b.Remove(b.name)
+	}
+	return s, err
+}
+
 func pickersKiller(t *testing.T, b backend.Backend) pickerKiller {
 	return pickerKiller{ctx: t.Context(), b: b}
 }
@@ -501,7 +540,7 @@ func TestPickerKiller(t *testing.T) {
 		}
 
 		err = pickersKiller(t, fake).KillSession(shown("wedged-Lp4s"), true)
-		if want := "session wedged-Lp4s · work is not answering; the kill may still land"; err == nil || err.Error() != want {
+		if want := "wedged-Lp4s · work isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."; err == nil || err.Error() != want {
 			t.Errorf("KillSession asked = %v, want %q", err, want)
 		}
 		assertIndexed(t, dir, "wedged-Lp4s", true)
@@ -518,12 +557,39 @@ func TestPickerKiller(t *testing.T) {
 		}
 	})
 
-	t.Run("one gone with nothing saved of it says so", func(t *testing.T) {
+	t.Run("one gone since, running or asleep, with nothing saved of it, is done", func(t *testing.T) {
 		stageKill(t, backendtest.New())
-		err := pickersKiller(t, backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a"}, false)
-		if want := "No session found: api-x7Kd9a"; err == nil || err.Error() != want {
+		for _, asleep := range []bool{false, true} {
+			if err := pickersKiller(t, backendtest.New()).KillSession(tui.Session{Name: "api-x7Kd9a", Asleep: asleep}, true); err != nil {
+				t.Errorf("KillSession of one seen asleep = %v, %v; want nil: there is nothing left to kill", asleep, err)
+			}
+		}
+	})
+
+	t.Run("one held under another spelling isn't", func(t *testing.T) {
+		fake := backendtest.New(made("API-x7Kd9a"))
+		stageKill(t, fake)
+		err := pickersKiller(t, fake).KillSession(tui.Session{Name: "api-x7Kd9a"}, true)
+		if want := "No session found: api-x7Kd9a; did you mean API-x7Kd9a?"; err == nil || err.Error() != want {
 			t.Errorf("KillSession = %v, want %q", err, want)
 		}
+	})
+
+	t.Run("one that ends as it is killed for the second time is kept, never called done", func(t *testing.T) {
+		fake := backendtest.New()
+		dir := stageKill(t, fake, "api-x7Kd9a")
+		locked := 0
+		stageBootstrapHold(t, "api-x7Kd9a", func() {
+			// Brought back as the lock was waited for, and ended again as it was let go.
+			if locked++; locked == 1 {
+				fake.Add(made("api-x7Kd9a"))
+			}
+		})
+		b := endsOnceRead{Fake: fake, name: "api-x7Kd9a"}
+		if err := pickersKiller(t, b).KillSession(shown("api-x7Kd9a"), true); err != nil || locked != 2 {
+			t.Errorf("KillSession = %v, bootstrap.lock taken %d times; want it judged under the lock again", err, locked)
+		}
+		assertKeptKilled(t, dir, "api-x7Kd9a")
 	})
 }
 
@@ -657,15 +723,21 @@ func TestNotKilled_Words(t *testing.T) {
 		err  error
 		want string
 	}{
-		"a kill never confirmed, the session silent": {fmt.Errorf("%w: %w", snooze.ErrUnconfirmed, backend.ErrTimeout), "session api work is not answering; the kill may still land"},
+		"a kill never confirmed, the session silent": {fmt.Errorf("%w: %w", snooze.ErrUnconfirmed, backend.ErrTimeout), "api work isn't answering, so it hasn't ended yet, and may still. It'll be asleep if it does."},
 		"a kill never confirmed":                     {fmt.Errorf("%w: hung up", snooze.ErrUnconfirmed), "api work hasn't ended yet, and may still. It'll be asleep if it does."},
+		"a kill never confirmed, with nothing saved": {fmt.Errorf("%w: %w: %w", snooze.ErrUnconfirmed, snooze.ErrNothingSaved, backend.ErrTimeout), "api work isn't answering, so it hasn't ended yet, and may still. Nothing was saved of it, so it can't be opened again if it does."},
+		"a kill never sent, the session silent":      {fmt.Errorf("%w: %w", backend.ErrKillUnsent, backend.ErrTimeout), "Couldn't kill api work: it isn't answering." + running},
+		"a kill turned away":                         {fmt.Errorf("%w: %w", backend.ErrKillUnsent, zmx.ErrRefusing), "session api work refuses connections: " + stillHeld},
+		"a silent session that may have ended":       {fmt.Errorf("%w: %w: %w", snooze.ErrUntold, backend.ErrKillUnsent, backend.ErrTimeout), "Couldn't kill api work: it isn't answering. Portal couldn't tell whether it's still running."},
 		"a session that may have ended":              {fmt.Errorf("%w: refused", snooze.ErrUntold), "Couldn't kill api work: nothing says whether it is still running: refused. Portal couldn't tell whether it's still running."},
 		"one that ended and couldn't be moved":       {fmt.Errorf("%w: disk full", snooze.ErrUnkept), "api work isn't running, but Portal couldn't put it under Killed: disk full. It's asleep."},
 		"one opened again as it ended":               {snooze.ErrReopened, "api work was opened again as it was killed, and is running."},
 		"one nothing was saved of":                   {snooze.ErrNothingSaved, "Killed api work, but nothing was saved of it, so it can't be opened again."},
 		"one being opened":                           {fmt.Errorf("%w: timed out", errBeingOpened), "Couldn't kill api work: another terminal is opening it." + running},
 		"one being snoozed or killed already":        {fmt.Errorf("%w: timed out", errBeingEnded), "api work is being snoozed or killed already."},
-		"one no restore could make":                  {fmt.Errorf("%w: ends with '*'", sessionindex.ErrNameRefused), "Couldn't kill api work: " + sessionindex.ErrNameRefused.Error() + ": ends with '*'." + running},
+		"one no restore could make":                  {fmt.Errorf("%w: ends with '*'", sessionindex.ErrNameRefused), "Couldn't kill api work: " + sessionindex.ErrNameRefused.Error() + ": ends with '*'." + running + " Type exit in it to end it."},
+		"one with no creation":                       {fmt.Errorf("session api-x7Kd9a: %w", sessionindex.ErrNoCreation), "Couldn't kill api work: it doesn't say when it was made, so Portal could never restore it." + running + " Type exit in it to end it."},
+		"one that keeps waking":                      {errWoken, "didn't kill api work: it has woken up"},
 		"anything else":                              {errors.New("disk full"), "Couldn't kill api work: disk full." + running},
 		"one gone before it began":                   {backend.ErrNoSuchSession, "No session found: api work"},
 		"one killed already":                         {snooze.ErrKilled, "No session found: api work"},

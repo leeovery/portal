@@ -140,13 +140,9 @@ func handedOver(command string, input io.Reader) (string, error) {
 }
 
 // liveSessionAskedTwice is liveSession, asking again for a session that didn't
-// answer: a loaded machine can keep one past a probe's ceiling, and the program
-// won't hand its command over again until it next starts or clears.
+// answer: the program won't hand its command over again until it next starts or
+// clears.
 func liveSessionAskedTwice(ctx context.Context, b backend.Backend, name string) (claimed, error) {
-	s, err := b.Session(ctx, name)
-	if errors.Is(err, backend.ErrTimeout) {
-		_ = backend.Pause(ctx, backend.RecheckAfter)
-		s, err = b.Session(ctx, name)
-	}
+	s, err := backend.AskTwice(ctx, b.Session, name)
 	return claimable(tui.Session{Name: name}, s, err, noHookSet)
 }

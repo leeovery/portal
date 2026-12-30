@@ -385,7 +385,7 @@ func TestSnooze_TwoAtOnceLeaveItAsleep(t *testing.T) {
 // A kill that found the session not running moves its entry with no take lock
 // held, so that may fall anywhere in a snooze.
 func TestSnooze_RacingAKillNeverBringsTheSessionBack(t *testing.T) {
-	move := func(w *world) { w.must(snooze.New(w.cfg).KillAsleep(work)) }
+	move := func(w *world) { w.must(snooze.New(w.cfg).KillAsleep(t.Context(), work)) }
 	for i, ends := range steps {
 		for _, moves := range slices.Concat(steps[i:], []step{onceReadAgain}) {
 			t.Run(fmt.Sprintf("ended %s, moved %s", ends, moves), func(t *testing.T) {
@@ -732,12 +732,27 @@ func TestSnooze_WhereItComesBack(t *testing.T) {
 	}
 }
 
+// The directory a session says it is in is a kill's to record, of one no poll has
+// come to. A snooze has only what a poll recorded, or its processes say.
+func TestSnooze_RecordsNoDirectoryWhereNoneIsKnown(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(idx *sessionindex.Index) { idx.RecordCwd(work, "") })
+	w.cfg.WorkDir = func(context.Context, string) (string, error) { return "", nil }
+
+	w.mustSnooze()
+
+	w.assertComesBackIn("")
+}
+
 func TestHold_CoversEverythingASnoozeOrAKillDoesUnderTheTakeLock(t *testing.T) {
 	judgedLeft := hooks.LockBound() + hooks.LockBound() + saverhost.ReadCeiling + hooks.LockBound()
 	workDirFound := hooks.LockBound() + saverhost.ReadCeiling + saverhost.ReadCeiling
 	marked := commitlock.Bound() + hooks.LockBound() + hooks.LockBound()
-	longest := saverhost.ReadCeiling + snooze.RefuseWait + saverhost.HistoryCeiling + judgedLeft + workDirFound + marked +
-		saverhost.KillCeiling + snooze.AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
+	askedTwice := saverhost.ReadCeiling + backend.RecheckAfter + saverhost.ReadCeiling
+	settled := snooze.AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
+	claimedMeanwhile := snooze.AnswerWait + saverhost.ReadCeiling + commitlock.Bound()
+	longest := askedTwice + snooze.RefuseWait + saverhost.HistoryCeiling + judgedLeft + workDirFound + marked +
+		saverhost.KillCeiling + settled + claimedMeanwhile
 	if got := snooze.Hold(); got < longest {
 		t.Errorf("Hold() = %s, want at least the %s a snooze or a kill takes with every call at its ceiling and every lock at its bound", got, longest)
 	}
@@ -792,7 +807,7 @@ func TestSnooze_AsksASessionThatIsGoingAgain(t *testing.T) {
 		w := newWorld(t)
 		going(w, asFindingWorkDir, func(name string) {
 			w.fake.TurnAway(name)
-			w.must(snooze.New(w.cfg).KillAsleep(name))
+			w.must(snooze.New(w.cfg).KillAsleep(t.Context(), name))
 		}, 3)
 
 		if err := w.snooze(); !errors.Is(err, snooze.ErrKilled) {

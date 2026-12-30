@@ -120,7 +120,7 @@ func TestDeletePast(t *testing.T) {
 		assertAPIKept(t, w, file)
 	})
 
-	t.Run("a clock set back keeps it for longer, never for less", func(t *testing.T) {
+	t.Run("a clock set back since keeps it for longer", func(t *testing.T) {
 		w, file := killedWorld(t)
 		w.clock.at = w.clock.at.Add(-30 * 24 * time.Hour)
 		if n := w.lookFor(2 * week); n != 0 {

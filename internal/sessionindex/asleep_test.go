@@ -121,6 +121,31 @@ func TestWake(t *testing.T) {
 	}
 }
 
+// A kill of a session that doesn't answer marks the entry as it stands, whichever
+// creation that records.
+func TestClaim_OfASessionMarkedByAnEarlierCreation(t *testing.T) {
+	marked := snoozed(keeping(earlierThisBoot, 1717))
+	for _, tc := range []struct {
+		name string
+		rule sessionindex.Rule
+		want sessionindex.Entry
+	}{
+		{"its kill able to land yet, it is taken over with its mark", ruleRestoring().ReadingSnoozing(hydrating("a")), snoozed(keeping(liveCreation, 4242))},
+		{"its restore unfinished too, the same", ruleRestoring().ReadingSnoozing(hydrating("a")).ReadingHydrating(hydrating("a")), snoozed(keeping(liveCreation, 4242))},
+		{"another's able to, it is awake", ruleRestoring().ReadingSnoozing(hydrating("b")), keeping(liveCreation, 4242)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idx := sessionindex.IndexOf([]sessionindex.Entry{marked})
+			if changed, err := idx.Claim("a", "", liveCreation, 4242, tc.rule); !changed || err != nil {
+				t.Errorf("Claim = %v, %v; want it taken over", changed, err)
+			}
+			if got, _ := idx.Lookup("a"); !sameEntry(got, tc.want) {
+				t.Errorf("entry = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // Whatever claims a session as it was before it ended, a hook set, a rename or
 // its own helper, leaves the entry to come back from.
 func TestAnEntryLeftAsleepOutlastsAClaimOfTheSessionThatEnded(t *testing.T) {
