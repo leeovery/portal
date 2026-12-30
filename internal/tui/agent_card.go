@@ -55,6 +55,15 @@ func startsAgent(pressed tea.KeyPressMsg) bool {
 	return pressed.Mod == tea.ModCtrl && (pressed.Code == tea.KeyEnter || pressed.Code == 'o')
 }
 
+// actsWithAgent is whether pressed starts an agent now, or asks which.
+func (m Model) actsWithAgent(pressed tea.KeyPressMsg) bool {
+	if m.modal != modalNewSession || !startsAgent(pressed) || len(m.offeredAgents()) == 0 {
+		return false
+	}
+	_, ok := m.chosenStart()
+	return ok
+}
+
 // startWithAgent starts the agent in the folder highlighted, or with several asks which.
 func (m Model) startWithAgent() (tea.Model, tea.Cmd) {
 	agents := m.offeredAgents()

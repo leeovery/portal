@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/prefs"
@@ -50,6 +51,7 @@ func TestLoadKeys(t *testing.T) {
 			want    error
 		}{
 			{`{"keys":{"detach":"alt+x"}`, prefs.ErrInvalidJSON},
+			{`{"keys":{"detach":"alt+x"},"agents":[{"name":"a","run":hush}]}`, prefs.ErrInvalidJSON},
 			{`not json`, prefs.ErrInvalidJSON},
 			{`[]`, prefs.ErrNotObject},
 			{`5`, prefs.ErrNotObject},
@@ -58,6 +60,8 @@ func TestLoadKeys(t *testing.T) {
 			got, err := prefs.NewStore(writePrefsFile(t, tc.content)).LoadKeys()
 			if !errors.Is(err, tc.want) || got != nil {
 				t.Errorf("%s: LoadKeys = (%s, %v); want (nil, an error wrapping %q)", tc.content, got, err, tc.want)
+			} else if said := err.Error(); !strings.HasSuffix(said, "prefs.json is "+tc.want.Error()) {
+				t.Errorf("%s: the error says %q, want which it is and no more", tc.content, said)
 			}
 		}
 	})

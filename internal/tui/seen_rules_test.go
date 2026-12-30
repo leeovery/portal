@@ -119,11 +119,12 @@ import (
 //     there in the last 300 ms, unless the user's own key has scrolled them since.
 //  16. A card over that one hides what changes, as in 2: as it closes, the folders as
 //     they were last drawn are replaced at that moment, whatever changed them.
-//     So is the card that asks which agent to start, which Control + Return opens where
-//     there are several, and is where one alone, or none, opens nothing: one starts, as
-//     Enter would start a shell. It is for the folder highlighted as it opened, whatever
-//     is offered since, and Enter or a tap on an agent starts that one there. Its rows
-//     never change, so nothing rests there but as in 15, the screen having changed size.
+//     Control + Return acts on the folder highlighted, and rests, as Enter does. With no
+//     agent it does nothing, and with one it starts that. With several it opens a card
+//     over this one that asks which. That card is for the folder highlighted as it
+//     opened, whatever is offered since, and Enter or a tap on an agent starts that one
+//     there. Its rows never change, so Enter rests there only as in 15, the screen
+//     having changed size.
 //  17. The groups card has such a list too. It opens on the group shown alone, or else
 //     on the one the highlighted line is of. Where the one highlighted has gone, the one
 //     now in its place is, or the last. Enter, h and d are the keys that act on it. A tap

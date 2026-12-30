@@ -828,9 +828,9 @@ func TestAttach_KeyConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("unreadable prefs keep the defaults, with a WARN", func(t *testing.T) {
+	t.Run("prefs that don't decode keep the defaults, with a WARN that quotes none of them", func(t *testing.T) {
 		sink := logtest.Install(t)
-		setPrefsFile(t, `{"keys":`)
+		path := setPrefsFile(t, `{"keys":{"detach":"alt+x"},"agents":[{"name":"scribe","run":hush}]}`)
 		_, rec := stageAttach(t, "api-x7Kd9a")
 
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
@@ -840,8 +840,8 @@ func TestAttach_KeyConfig(t *testing.T) {
 		if r.Level != slog.LevelWarn {
 			t.Errorf("level = %v, want WARN", r.Level)
 		}
-		if r.AttrString(t, "error") == "" {
-			t.Error("the record names no error")
+		if got, want := r.AttrString(t, "error"), "prefs: "+path+" is not valid JSON"; got != want {
+			t.Errorf("error = %q, want %q, and nothing the decoder says", got, want)
 		}
 		for read, want := range map[string]attachkeys.Action{altD: attachkeys.Detach, "\x1bD": attachkeys.DetachToShell, "\x1bq": attachkeys.Kill} {
 			if action, found := scans(t, rec.onlyRun(t), read); !found || action != want {

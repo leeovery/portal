@@ -64,8 +64,8 @@ func notStarted(err error) error {
 	return fmt.Errorf(MintFailedFlash, err) //nolint:staticcheck // user-facing message
 }
 
-// mintSession makes the session start asks for, running command. It begins at once, and is seen through
-// though the picker closes, so none is left half made.
+// mintSession makes the session start asks for, running command. It begins at once,
+// and is seen through though the picker closes, so none is left half made.
 func (m *Model) mintSession(start startAsked, command []string) tea.Cmd {
 	creator, dir, gen := m.sessionCreator, start.dir, start.gen
 	var name string

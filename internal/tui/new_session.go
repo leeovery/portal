@@ -215,11 +215,12 @@ func (m Model) startIn(dir string, agent prefs.Agent) (tea.Model, tea.Cmd) {
 func (m *Model) startAsked() tea.Cmd {
 	s := &m.newSession
 	s.start.staged = false
-	what, command := "a session", m.command
+	what, command, folder := "a session", m.command, oneLine(m.shortDir(s.start.dir))
 	if agent := s.start.agent; agent != (prefs.Agent{}) {
-		what, command = agent.Name, []string{agent.Run}
+		room := m.cardPen(newSessionWidth).room() - ansi.StringWidth(fmt.Sprintf(startingNote, "", folder))
+		what, command = cutCells(agent.Name, max(room, leastStartName), "…"), []string{agent.Run}
 	}
-	s.note = cardNote{text: fmt.Sprintf(startingNote, what, oneLine(m.shortDir(s.start.dir)))}
+	s.note = cardNote{text: fmt.Sprintf(startingNote, what, folder)}
 	return m.mintSession(s.start, command)
 }
 

@@ -3,8 +3,13 @@ package prefs
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/leeovery/portal/internal/printable"
 )
 
 // Agent is a program the new-session card starts: its name there, and the command
@@ -50,16 +55,53 @@ func parseAgent(entry json.RawMessage) (a Agent, wrong string) {
 	return a, ""
 }
 
-// textOf is value's text, empty where it is no string.
+// textOf is value's text, empty where it is no string, or one the decoder would change
+// to read: another command would run than was written.
 func textOf(value json.RawMessage) string {
 	var text string
-	if json.Unmarshal(value, &text) != nil {
+	if json.Unmarshal(value, &text) != nil || !utf8.Valid(value) || halfEscaped(value) {
 		return ""
 	}
 	return text
 }
 
-// blank is whether text holds nothing that shows.
-func blank(text string) bool {
-	return !strings.ContainsFunc(text, func(r rune) bool { return r != ' ' && unicode.IsPrint(r) })
+// halfEscaped is whether quoted, a valid JSON string, escapes half of a surrogate pair
+// without the other.
+func halfEscaped(quoted []byte) bool {
+	for i := 0; i < len(quoted); i++ {
+		if quoted[i] != '\\' {
+			continue
+		}
+		first := escapedUnit(quoted[i:])
+		i++
+		if !utf16.IsSurrogate(first) {
+			continue
+		}
+		i += len(`uXXXX`)
+		if utf16.DecodeRune(first, escapedUnit(quoted[i:])) == unicode.ReplacementChar {
+			return true
+		}
+		i += len(`\uXXXX`) - 1
+	}
+	return false
 }
+
+// escapedUnit is the code unit text begins by escaping, -1 where it begins with none.
+func escapedUnit(text []byte) rune {
+	if len(text) < len(`\uXXXX`) || text[0] != '\\' || text[1] != 'u' {
+		return -1
+	}
+	unit, err := strconv.ParseUint(string(text[2:6]), 16, 16)
+	if err != nil {
+		return -1
+	}
+	return rune(unit)
+}
+
+// blank is whether text holds nothing that is drawn, a joiner with nothing to join
+// among it.
+func blank(text string) bool {
+	return !strings.ContainsFunc(printable.Blanked(text), func(r rune) bool { return r != zeroWidthJoiner && !unicode.IsSpace(r) })
+}
+
+const zeroWidthJoiner = '\u200d'
