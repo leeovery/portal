@@ -87,9 +87,9 @@ func (f File[T]) ReadStrict() (T, error) {
 var changing sync.Mutex
 
 // Change makes the changes asked for of what the file holds now, in one write, and
-// leaves every byte of its other members as it was. An absent file is made, one that is
-// null is an empty one, one that does
-// not decode is an error and is left alone, and nothing is written where nothing changes.
+// leaves every byte of its other members as it was. An absent file is made, and one that
+// is null is an empty one. One that does not decode is an error and is left alone, and
+// nothing is written where nothing changes.
 func (f File[T]) Change(ask func(held T) []Member) error {
 	changing.Lock()
 	defer changing.Unlock()
