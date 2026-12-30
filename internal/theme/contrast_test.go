@@ -111,6 +111,9 @@ func TestTextRampStepsDown(t *testing.T) {
 // or their lightness alone.
 const leastApart = 0.05
 
+// What is lost is further still from what is picked, and from what only asks.
+const destructiveApart = 0.07
+
 // Each accent and state means a thing of its own, so none may be taken for another.
 func TestAccentsAndStatesAreToldApart(t *testing.T) {
 	themes := embeddedThemes(t)
@@ -119,8 +122,12 @@ func TestAccentsAndStatesAreToldApart(t *testing.T) {
 		marks := []theme.Token{th.AccentPrimary, th.AccentKey, th.AccentMode, th.AccentAttention, th.StatePositive, th.StateDestructive}
 		for i, a := range marks {
 			for _, b := range marks[i+1:] {
-				if got := oklabDistance(t, a.Value, b.Value); got < leastApart {
-					t.Errorf("%s: %s %s and %s %s are %.3f apart, want >= %.2f", slug, a.Name, a.Value, b.Name, b.Value, got, leastApart)
+				want := leastApart
+				if b.Name == th.StateDestructive.Name && (a.Name == th.AccentPrimary.Name || a.Name == th.AccentAttention.Name) {
+					want = destructiveApart
+				}
+				if got := oklabDistance(t, a.Value, b.Value); got < want {
+					t.Errorf("%s: %s %s and %s %s are %.3f apart, want >= %.2f", slug, a.Name, a.Value, b.Name, b.Value, got, want)
 				}
 			}
 		}

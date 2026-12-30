@@ -1,14 +1,16 @@
 # Rosé Pine Dawn — https://rosepinetheme.com/
 #
-# Rosé Pine's light variant, each role in the colour rose-pine has it in. Its
-# accents are soft, and none is dark enough to be text on base as it stands.
-# The palette names what each colour is for: text, subtle and muted to read,
-# overlay and the highlights for surfaces, gold to warn, love for errors. Rose
-# leads. It has no green, so state.positive takes leaf, the grey-green Rosé
-# Pine's own Neovim theme (https://github.com/rose-pine/neovim) adds for what
-# is well.
+# Rosé Pine's light variant. Its accents are soft, and only pine is dark enough
+# to be text on base as it stands. The palette names what each colour is for:
+# text, subtle and muted to read, overlay and the highlights for surfaces, gold
+# to warn, love for errors. Pine leads here, and the other accents, the states
+# and the surfaces are in the colours rose-pine has them in: rose, which leads
+# there, turns brick red once dark enough to read, and what is picked would
+# look about to be deleted. It has no green, so state.positive takes leaf, the
+# grey-green Rosé Pine's own Neovim theme (https://github.com/rose-pine/neovim)
+# adds for what is well.
 #
-# 6 values are as published, 9 corrected and 4 invented, each of those with its
+# 7 values are as published, 8 corrected and 4 invented, each of those with its
 # reason beside it. A correction moves the published colour in Oklab lightness,
 # as little as clears the contrast its role needs, its hue kept and its chroma
 # too as far as sRGB has it. Ratios are WCAG, against #FAF4ED unless the note
@@ -22,10 +24,10 @@ text.secondary = #575372
 # Invention 2 of 4. Halfway from text to subtle, the furthest that reads on the
 # selected row: 5.81, and 4.77 there.
 text.tertiary = #605C7A
-# Correction 1 of 9. subtle #797593 measures 4.02 on the canvas, under the 4.50
+# Correction 1 of 8. subtle #797593 measures 4.02 on the canvas, under the 4.50
 # floor. Lowered in Oklab lightness to 4.51, 0.027 away.
 text.muted = #716D8B
-# Correction 2 of 9. muted #9893A5 measures 2.73 on the canvas, under the 3.00
+# Correction 2 of 8. muted #9893A5 measures 2.73 on the canvas, under the 3.00
 # floor. Lowered in Oklab lightness to 3.02, 0.026 away.
 text.subtle = #908B9D
 # highlight high: 1.48.
@@ -33,23 +35,22 @@ text.faint = #CECACD
 text.on-selection = #464261
 
 # Accents and states.
-# Correction 3 of 9. rose #D7827E measures 2.14 on the selected row, under the
-# 3.00 floor. Lowered in Oklab lightness to 3.00, 0.086 away.
-accent.primary = #BA6865
-# Correction 4 of 9. foam #56949F measures 3.14 on the canvas, under the 4.50
+# pine: 5.59, and 4.59 on the selected row.
+accent.primary = #286983
+# Correction 3 of 8. foam #56949F measures 3.14 on the canvas, under the 4.50
 # floor. Lowered in Oklab lightness to 4.52, 0.089 away.
 accent.key = #3B7984
-# Correction 5 of 9. iris #907AA9 measures 3.47 on the canvas, under the 4.50
+# Correction 4 of 8. iris #907AA9 measures 3.47 on the canvas, under the 4.50
 # floor. Lowered in Oklab lightness to 4.53, 0.064 away.
 accent.mode = #7D6795
-# Correction 6 of 9. gold #EA9D34 measures 2.05 on the canvas, under the 4.50
+# Correction 5 of 8. gold #EA9D34 measures 2.05 on the canvas, under the 4.50
 # floor. Lowered in Oklab lightness to 4.54, 0.206 away, keeping 82% of its
 # chroma, all sRGB has there.
 accent.attention = #9E6300
-# Correction 7 of 9. leaf #6D8F89 measures 2.66 on the selected row, under the
+# Correction 6 of 8. leaf #6D8F89 measures 2.66 on the selected row, under the
 # 4.50 floor. Lowered in Oklab lightness to 4.53, 0.128 away.
 state.positive = #496964
-# Correction 8 of 9. love #B4637A measures 3.84 on the canvas, under the 4.50
+# Correction 7 of 8. love #B4637A measures 3.84 on the canvas, under the 4.50
 # floor. Lowered in Oklab lightness to 4.50, 0.038 away.
 state.destructive = #A7586F
 
@@ -61,7 +62,7 @@ canvas = #FAF4ED
 bg.selection = #E6DDE0
 # Invention 4 of 4. 18% of gold into base: a fill of 1.14.
 bg.attention = #F7E4CC
-# Correction 9 of 9. overlay #F2E9E1 measures 1.098 on the canvas, under the
+# Correction 8 of 8. overlay #F2E9E1 measures 1.098 on the canvas, under the
 # 1.10 floor. Lowered in Oklab lightness to 1.11, 0.003 away.
 bg.subtle = #F1E8E0
 # highlight med: 1.27.

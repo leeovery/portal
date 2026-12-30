@@ -43,11 +43,13 @@ canvas = #FAFAFF
 # Invention 5 of 8. 28% of the scheme's own selection violet, #AD95E9, into the
 # canvas: a fill of 1.25. Whole, it is too dark for the text on it.
 bg.selection = #E4DEF9
-# Invention 6 of 8. 12% of the scheme's orange into the canvas: a fill of 1.17.
-bg.attention = #F1E6E4
+# Invention 6 of 8. A pale tint near the hue of the scheme's orange: a fill of
+# 1.14. Mixed into this cool canvas the orange comes out a pink-grey, which
+# reads as an error.
+bg.attention = #FBE8DB
 # Invention 7 of 8. The canvas darkened: a fill of 1.16.
 bg.subtle = #E9E9EE
 # Invention 8 of 8. The canvas darkened further: 1.39.
 border = #D6D6DE
-# 10.80 on the band.
+# 11.10 on the band.
 text.on-attention = #303030

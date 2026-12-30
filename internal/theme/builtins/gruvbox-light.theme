@@ -1,9 +1,9 @@
 # gruvbox light — https://github.com/morhetz/gruvbox
 #
-# gruvbox at its medium contrast, each role in the colour gruvbox-dark has it
-# in, from the faded set, which is the one gruvbox uses on light. Yellow leads
-# and orange asks: faded yellow, dark enough to read as text, is hard to tell
-# from faded green.
+# gruvbox at its medium contrast, each accent and state in the colour
+# gruvbox-dark has it in, from the faded set, which is the one gruvbox uses on
+# light. Yellow leads and orange asks: faded yellow, dark enough to read as
+# text, is hard to tell from faded green.
 #
 # 15 values are as published, 3 corrected and 1 invented, each of those with
 # its reason beside it. A correction moves the published colour in Oklab

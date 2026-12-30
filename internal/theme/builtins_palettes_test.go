@@ -33,24 +33,23 @@ var palettePorts = []palettePort{
 		slug:   "nord-light",
 		credit: []string{"Nord Light", "https://www.nordtheme.com/", "https://github.com/mbadolato/iTerm2-Color-Schemes"},
 		values: `#2E3440 #3B4252 #4C566A #5E687D #778197 #A7B2C9 #2E3440
-			#916D8A #467070 #496B95 #816424 #4C6336 #A74C56
+			#916D8A #205867 #496B95 #816424 #4C6336 #A74C56
 			#E5E9F0 #C0D9E3 #E8DCC3 #D8DEE9 #CAD0DC #2E3440`,
 		corrected: map[string]string{
 			"accent.primary":    "#B48EAD",
-			"accent.key":        "#8FBCBB",
 			"accent.mode":       "#5E81AC",
 			"accent.attention":  "#EBCB8B",
 			"state.positive":    "#A3BE8C",
 			"state.destructive": "#BF616A",
 		},
-		invented: []string{"text.muted", "text.subtle", "text.faint", "bg.selection", "bg.attention", "border"},
+		invented: []string{"text.muted", "text.subtle", "text.faint", "accent.key", "bg.selection", "bg.attention", "border"},
 	},
 	{
 		slug:   "gitlab-light",
 		credit: []string{"GitLab Light", "https://github.com/mbadolato/iTerm2-Color-Schemes"},
 		values: `#303030 #434343 #565656 #707070 #8C8C8C #BDBDBD #303030
 			#583CAC #006CD8 #00798A #AF551D #007436 #A31700
-			#FAFAFF #E4DEF9 #F1E6E4 #E9E9EE #D6D6DE #303030`,
+			#FAFAFF #E4DEF9 #FBE8DB #E9E9EE #D6D6DE #303030`,
 		corrected: map[string]string{
 			"state.positive": "#0A7F3D",
 		},
@@ -69,7 +68,7 @@ var palettePorts = []palettePort{
 		credit: []string{"Catppuccin Latte", "https://github.com/catppuccin/catppuccin"},
 		values: `#4C4F69 #53566F #5B5E76 #6A6D82 #7C7F93 #ACB0BE #4C4F69
 			#8839EF #1B63F2 #0075A5 #9D6000 #1B6F00 #D20F39
-			#EFF1F5 #D8DAE1 #ECDFCE #DCE0E8 #BCC0CC #4C4F69`,
+			#EFF1F5 #D8DAE1 #ECDFCE #CCD0DA #BCC0CC #4C4F69`,
 		corrected: map[string]string{
 			"text.tertiary":    "#5C5F77",
 			"text.muted":       "#6C6F85",
@@ -85,7 +84,7 @@ var palettePorts = []palettePort{
 		credit: []string{"gruvbox dark", "https://github.com/morhetz/gruvbox"},
 		values: `#EBDBB2 #D5C4A1 #BDAE93 #A89984 #7C6F64 #665C54 #FBF1C7
 			#FABD2F #83A598 #D3869B #FE8019 #B8BB26 #FF4F39
-			#282828 #3C3836 #393429 #32302F #504945 #FBF1C7`,
+			#282828 #3C3836 #373228 #32302F #504945 #FBF1C7`,
 		corrected: map[string]string{
 			"state.destructive": "#FB4934",
 		},
@@ -116,12 +115,11 @@ var palettePorts = []palettePort{
 		slug:   "rose-pine-dawn",
 		credit: []string{"Rosé Pine Dawn", "https://rosepinetheme.com/"},
 		values: `#464261 #575372 #605C7A #716D8B #908B9D #CECACD #464261
-			#BA6865 #3B7984 #7D6795 #9E6300 #496964 #A7586F
+			#286983 #3B7984 #7D6795 #9E6300 #496964 #A7586F
 			#FAF4ED #E6DDE0 #F7E4CC #F1E8E0 #DFDAD9 #464261`,
 		corrected: map[string]string{
 			"text.muted":        "#797593",
 			"text.subtle":       "#9893A5",
-			"accent.primary":    "#D7827E",
 			"accent.key":        "#56949F",
 			"accent.mode":       "#907AA9",
 			"accent.attention":  "#EA9D34",
@@ -150,6 +148,10 @@ var palettePorts = []palettePort{
 		},
 		invented: []string{"bg.selection", "bg.attention"},
 	},
+}
+
+func isPalettePort(slug string) bool {
+	return slices.ContainsFunc(palettePorts, func(port palettePort) bool { return port.slug == slug })
 }
 
 func TestPalettePorts_ValuesArePinned(t *testing.T) {
@@ -206,10 +208,10 @@ func TestPalettePorts_HeaderCreditsThePaletteAndCountsWhatIsNotIts(t *testing.T)
 }
 
 // A colour that isn't as published is one that can't be, and is as near as its floors let
-// it be: in the same hue, and falling short again if moved any way back.
+// it be: moved in lightness alone, and falling short again if moved any way back.
 func TestPalettePorts_ACorrectionIsNeededAndNoMoreThanItTakes(t *testing.T) {
 	const (
-		hueKept  = 3.0   // Degrees. What rounding to six digits costs a greyish colour.
+		rounding = 0.003 // The distance in Oklab six digits can be from the colour they stand for.
 		stepBack = 0.005 // Oklab lightness.
 	)
 	for _, port := range palettePorts {
@@ -220,10 +222,11 @@ func TestPalettePorts_ACorrectionIsNeededAndNoMoreThanItTakes(t *testing.T) {
 					t.Fatalf("%s clears every floor as published, so it needs no correction", published.Hex())
 				}
 
-				wasL, _, wasHue := published.OkLch()
+				wasL, wasChroma, wasHue := published.OkLch()
 				l, chroma, hue := shipped.OkLch()
-				if turned := math.Abs(math.Remainder(hue-wasHue, 360)); turned > hueKept {
-					t.Errorf("%s is %.1f degrees of hue from %s, want its lightness alone moved", shipped.Hex(), turned, published.Hex())
+				moved := inSRGB(l, wasChroma, wasHue)
+				if off := oklabDistance(t, shipped.Hex(), moved.Hex()); off > rounding {
+					t.Errorf("%s is %.4f from %s, which is %s at its lightness, want no more than rounding", shipped.Hex(), off, moved.Hex(), published.Hex())
 				}
 				if math.Abs(l-wasL) <= stepBack {
 					return
@@ -235,6 +238,17 @@ func TestPalettePorts_ACorrectionIsNeededAndNoMoreThanItTakes(t *testing.T) {
 			})
 		}
 	}
+}
+
+// inSRGB is the colour of a lightness, chroma and hue, with only as much of the chroma
+// as sRGB has there.
+func inSRGB(l, chroma, hue float64) colorful.Color {
+	for ; chroma > 0; chroma -= 0.0005 {
+		if c := colorful.OkLch(l, chroma, hue); c.IsValid() {
+			return c
+		}
+	}
+	return colorful.OkLch(l, 0, hue).Clamped()
 }
 
 // withValue is the built-in as it would be with token in colour c.

@@ -4,8 +4,8 @@
 # palette's own two scales and its accents from the bright set, as gruvbox uses
 # them on dark. Yellow leads and orange asks: the other way round, gruvbox's
 # yellow beside its yellow-green would tell a session asking from one waiting
-# too faintly, above all in gruvbox-light, which has every role in the same
-# colour.
+# too faintly, above all in gruvbox-light, whose accents and states are in the
+# same colours.
 #
 # 17 values are as published, 1 corrected and 1 invented, each of those with
 # its reason beside it. A correction moves the published colour in Oklab
@@ -49,11 +49,12 @@ state.destructive = #FF4F39
 canvas = #282828
 # dark1, gruvbox's own cursor line: a fill of 1.27.
 bg.selection = #3C3836
-# Invention 1 of 1. 8% of bright yellow into the canvas: a fill of 1.19.
-bg.attention = #393429
+# Invention 1 of 1. 7% of bright yellow into the canvas: a fill of 1.16. A
+# terminal of 256 colours turns 8% bright olive.
+bg.attention = #373228
 # dark0 soft: 1.12.
 bg.subtle = #32302F
 # dark2: 1.67.
 border = #504945
-# light0, 10.91 on the band.
+# light0, 11.22 on the band.
 text.on-attention = #FBF1C7

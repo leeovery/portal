@@ -1,8 +1,9 @@
 # Catppuccin Latte — https://github.com/catppuccin/catppuccin
 #
-# Catppuccin's light flavour, each role in the colour catppuccin-mocha has it
-# in, by the same style guide. Latte's colours are vivid but light, and most
-# fall short as text on Base.
+# Catppuccin's light flavour, by the same style guide as catppuccin-mocha, its
+# accents, states and surfaces in the same colours. The text is taken from
+# higher up the scale, which has less room between Text and Base here. Latte's
+# colours are vivid but light, and most fall short as text on Base.
 #
 # 10 values are as published, 6 corrected and 3 invented, each of those with
 # its reason beside it. A correction moves the published colour in Oklab
@@ -57,8 +58,8 @@ canvas = #EFF1F5
 bg.selection = #D8DAE1
 # Invention 3 of 3. 18% of Yellow into Base: a fill of 1.16.
 bg.attention = #ECDFCE
-# Crust: 1.17.
-bg.subtle = #DCE0E8
+# Surface 0: 1.37.
+bg.subtle = #CCD0DA
 # Surface 1: 1.61.
 border = #BCC0CC
 # Text, 6.09 on the band.

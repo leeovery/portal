@@ -402,7 +402,7 @@ name:
 |---|---|---|
 | `tokyo-night`, `tokyo-night-day` | Tokyo Night — https://github.com/tokyo-night/tokyo-night-vscode-theme | MIT |
 | `nord`, `nord-light` | Nord — https://www.nordtheme.com/ | MIT |
-| `nord-wave`, `gitlab-dark-grey`, `gitlab-light`, `horizon`, and the canvas of `nord-light` | The terminal schemes of the same names in iTerm2-Color-Schemes — https://github.com/mbadolato/iTerm2-Color-Schemes (the set Ghostty ships) | MIT |
+| `nord-wave`, `gitlab-dark-grey`, `gitlab-light`, `horizon`, and the canvas of `nord-light` | The terminal schemes of the same names in iTerm2-Color-Schemes — https://github.com/mbadolato/iTerm2-Color-Schemes (the set Ghostty ships) | MIT for the collection; each scheme's own licence is its author's |
 | `catppuccin-mocha`, `catppuccin-latte` | Catppuccin — https://github.com/catppuccin/catppuccin | MIT |
 | `gruvbox-dark`, `gruvbox-light` | gruvbox — https://github.com/morhetz/gruvbox | MIT |
 | `rose-pine`, `rose-pine-dawn` | Rosé Pine — https://rosepinetheme.com/ and https://github.com/rose-pine/neovim | MIT |
@@ -429,14 +429,15 @@ that says something has to be readable, on the canvas and mostly on the selected
 |---|---|
 | `tokyo-night-day` | `text.tertiary`, `text.muted`, `text.subtle`, `accent.key`, `accent.mode`, `state.positive`, `state.destructive` |
 | `nord` | `state.positive`, `state.destructive` |
-| `nord-light` | every accent and state |
+| `nord-light` | every accent and state but `accent.key`, which is invented |
 | `nord-wave` | `state.destructive` |
 | `gitlab-light` | `state.positive` |
 | `catppuccin-latte` | `text.tertiary`, `text.muted`, `accent.key`, `accent.mode`, `accent.attention`, `state.positive` |
 | `gruvbox-dark` | `state.destructive` |
 | `gruvbox-light` | `text.muted`, `accent.primary`, `state.positive` |
-| `rose-pine-dawn` | `text.muted`, `text.subtle`, every accent and state, `bg.subtle` |
+| `rose-pine-dawn` | `text.muted`, `text.subtle`, every accent and state but `accent.primary`, `bg.subtle` |
 | `github-light` | `state.positive` |
 
-The rest have none. Each correction and invention has its reason as a `#` comment beside
-it, so `xctl theme export <slug>` prints them.
+The rest have none corrected. Each correction and invention has its reason as a `#`
+comment beside it, so `xctl theme export <slug>` prints them. `tokyo-night` alone has
+values of Portal's own, its darker canvas among them, with no comment to say which.
