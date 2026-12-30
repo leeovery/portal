@@ -149,6 +149,28 @@ var (
 	ErrNotObject = errors.New("not a JSON object")
 )
 
+// undecodable is a prefs.json that is, as is says, not one Portal can read. Its text
+// ends in the decoder's own, which quotes what it stopped at.
+type undecodable struct {
+	path        string
+	is, decoder error
+}
+
+func (e undecodable) Error() string { return fmt.Sprintf("%v: %v", e.unquoted(), e.decoder) }
+
+func (e undecodable) Unwrap() []error { return []error{e.is, e.decoder} }
+
+func (e undecodable) unquoted() error { return fmt.Errorf("prefs: %s is %w", e.path, e.is) }
+
+// Unquoted is err as the log may have it: of a prefs.json that does not decode, which
+// way, and nothing of what it holds, which may be what an agent runs.
+func Unquoted(err error) error {
+	if bad, ok := errors.AsType[undecodable](err); ok {
+		return bad.unquoted()
+	}
+	return err
+}
+
 // ThemeKeys carries the raw theme slugs from prefs.json verbatim — validation,
 // defaulting and the theme-wins tiebreak belong to the resolver.
 type ThemeKeys struct {
@@ -223,28 +245,21 @@ func (s *Store) readFileStrict() (prefsFile, error) {
 		if !errors.As(err, &typeErr) {
 			// Named, not bare: this aborts a commit, and the raw decode error
 			// tells the user nothing about which file to open.
-			return prefsFile{}, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrInvalidJSON, err)
+			return prefsFile{}, undecodable{s.path, ErrInvalidJSON, err}
 		}
 		if typeErr.Field != "" {
 			return f, nil
 		}
-		return prefsFile{}, fmt.Errorf("prefs: %s is %w: %w", s.path, ErrNotObject, err)
+		return prefsFile{}, undecodable{s.path, ErrNotObject, err}
 	}
 
 	return f, nil
 }
 
-// readFileUnquoted is readFileStrict for a read whose error is logged: without the
-// decoder's own, which quotes what it stopped at, and that may be of what an agent
-// runs.
+// readFileUnquoted is readFileStrict for a read whose error is logged.
 func (s *Store) readFileUnquoted() (prefsFile, error) {
 	f, err := s.readFileStrict()
-	for _, is := range []error{ErrInvalidJSON, ErrNotObject} {
-		if errors.Is(err, is) {
-			return prefsFile{}, fmt.Errorf("prefs: %s is %w", s.path, is)
-		}
-	}
-	return f, err
+	return f, Unquoted(err)
 }
 
 // changing holds each change in this process to its own turn, from its read to its

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/logtest"
@@ -71,8 +72,9 @@ func TestThemePersister_MemberToPrefsSlot(t *testing.T) {
 	}
 }
 
+// What the decoder stopped at may be of what an agent runs, so the log leaves it out.
 func TestThemePersister_FailedCommitLogsAndReturns(t *testing.T) {
-	const malformed = `{"session_list_mode":"by-group",`
+	const malformed = `{"session_list_mode":"by-group","agents":[{"name":"scribe","run":hush}]}`
 	path := setPrefsFile(t, malformed)
 	persister := newThemePersister(prefsStoreForTest(t))
 	sink := logtest.Install(t)
@@ -91,8 +93,12 @@ func TestThemePersister_FailedCommitLogsAndReturns(t *testing.T) {
 	if want := "commit failed"; rec.Msg != want {
 		t.Errorf("message = %q, want %q verbatim from the event catalogue", rec.Msg, want)
 	}
-	if got := rec.AttrString(t, "reason"); got != err.Error() {
-		t.Errorf("reason = %q, want the returned error %q — the log and the value must describe the same failure", got, err.Error())
+	want := "prefs: " + path + " is not valid JSON"
+	if got := rec.AttrString(t, "reason"); got != want {
+		t.Errorf("reason = %q, want %q, and nothing the decoder says", got, want)
+	}
+	if told := err.Error(); !strings.HasPrefix(told, want+": invalid character 'h'") {
+		t.Errorf("the error returned is %q, want %q with where the decoder stopped", told, want)
 	}
 }
 
