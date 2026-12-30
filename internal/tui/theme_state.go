@@ -37,7 +37,7 @@ type themeState struct {
 	// the palette in force is active.
 	nomination theme.Nomination
 
-	// A construction-time snapshot, never refreshed: re-reading prefs would let
+	// A construction-time snapshot, never refreshed: re-reading config.json would let
 	// another instance's commit change what this panel shows.
 	keys theme.RawKeys
 

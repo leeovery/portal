@@ -14,7 +14,7 @@ type RowSource int
 const (
 	SourceBuiltin RowSource = iota
 	SourceFile
-	// SourcePersisted is a slug named in prefs.json that resolves to neither —
+	// SourcePersisted is a slug named in config.json that resolves to neither —
 	// the row giving the `●` marker something to sit on when the theme it marks
 	// has gone.
 	SourcePersisted

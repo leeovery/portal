@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/printable"
 )
 
@@ -33,18 +33,18 @@ const (
 var agentPickKeys = []keymapEntry{{Key: "⏎", Action: "start"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "back"}}
 
 // WithAgents has the new-session card start agents, each named there on one line.
-func WithAgents(agents []prefs.Agent) Option {
+func WithAgents(agents []config.Agent) Option {
 	return func(m *Model) {
-		m.agents = make([]prefs.Agent, len(agents))
+		m.agents = make([]config.Agent, len(agents))
 		for i, a := range agents {
-			m.agents[i] = prefs.Agent{Name: strings.Join(strings.Fields(printable.Blanked(a.Name)), " "), Run: a.Run}
+			m.agents[i] = config.Agent{Name: strings.Join(strings.Fields(printable.Blanked(a.Name)), " "), Run: a.Run}
 		}
 	}
 }
 
 // offeredAgents are the agents the new-session card starts, none where every session it
 // makes runs the command given to the picker.
-func (m Model) offeredAgents() []prefs.Agent {
+func (m Model) offeredAgents() []config.Agent {
 	if len(m.command) > 0 {
 		return nil
 	}

@@ -419,6 +419,7 @@ func TestFakeThemeSource_NoIO(t *testing.T) {
 		missing := filepath.Join(t.TempDir(), "no-such-themes-dir")
 		t.Setenv("PORTAL_THEMES_DIR", missing)
 		t.Setenv("XDG_CONFIG_HOME", missing)
+		t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(missing, "config.json"))
 		t.Setenv("PORTAL_PREFS_FILE", filepath.Join(missing, "prefs.json"))
 
 		fx, err := FixtureByName("theme-panel-adaptive-pair")

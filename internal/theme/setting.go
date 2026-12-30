@@ -2,7 +2,7 @@ package theme
 
 import "cmp"
 
-// RawKeys are prefs.json's theme keys as read: no defaults substituted, no
+// RawKeys are config.json's theme keys as read: no defaults substituted, no
 // charset check, no state collapsed. They travel alongside the resolved Setting
 // because that collapse hides what surfaces still have to report — an unset
 // slot, and a slug the tiebreak left unread, are invisible in a Setting.
@@ -12,7 +12,7 @@ type RawKeys struct {
 	Dark  string
 }
 
-// NewRawKeys builds the raw keys from prefs.json's values, control-stripped. A
+// NewRawKeys builds the raw keys from config.json's values, control-stripped. A
 // value that is only control characters strips to empty and so counts as unset
 // rather than as an illegal slug; nothing else is normalised, so a merely wrong
 // value reaches the charset check as the user typed it.
@@ -59,7 +59,7 @@ type Setting struct {
 	Dark  string
 }
 
-// ResolveSetting collapses prefs.json's raw theme keys onto the two-state
+// ResolveSetting collapses config.json's raw theme keys onto the two-state
 // setting and returns the stripped raw keys alongside it. A non-empty `theme`
 // wins the tiebreak and the slots are not read at all — a hand-edited file may
 // legally carry all three, and the stale slots are left untouched on disk.
@@ -117,7 +117,7 @@ type InForceKey struct {
 	Both bool
 }
 
-// InForceKeys selects which of prefs.json's keys a surface reports on — those in
+// InForceKeys selects which of config.json's keys a surface reports on — those in
 // force, never every key present, since reporting a value Portal is not reading
 // would put the user to work fixing something with no effect. Under a pair only
 // slots with a non-empty raw value qualify: the raw value is what distinguishes

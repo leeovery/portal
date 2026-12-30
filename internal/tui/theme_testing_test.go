@@ -80,7 +80,7 @@ func requireCommitDoesNoOtherIO(
 	t.Helper()
 
 	configDir := t.TempDir()
-	t.Setenv("PORTAL_PREFS_FILE", filepath.Join(configDir, "prefs.json"))
+	t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(configDir, "config.json"))
 	dir := t.TempDir()
 	themetest.Write(t, dir, "sunset.theme", themetest.MonochromeLines("#101010"))
 
@@ -120,7 +120,7 @@ func requireCommitDoesNoOtherIO(
 
 	assertCommitted(t, persister)
 	if got := stores.calls(); got != 0 {
-		t.Errorf("%s made %d file-touching seam call(s) — the prefs write is the only one (project store %d, project editor %d, alias editor %d, mode persister %d, theme persister %d, history %d, lister %d)",
+		t.Errorf("%s made %d file-touching seam call(s) — the config write is the only one (project store %d, project editor %d, alias editor %d, mode persister %d, theme persister %d, history %d, lister %d)",
 			subject, got, stores.projectStore.calls, stores.projectEditor.calls, stores.aliasEditor.calls,
 			stores.modePersister.calls, stores.themePersister.calls, stores.history.calls, stores.lister.calls)
 	}
@@ -149,18 +149,18 @@ type panelReadOnlyPath struct {
 
 // act stages nothing of its own: it receives the staged themes directory and
 // the keys naming the theme in it, and differs only in model and keypresses.
-func requireNoPrefsOrThemesWrite(t *testing.T, readOnly panelReadOnlyPath, act func(t *testing.T, dir string, keys theme.RawKeys)) {
+func requireNoConfigOrThemesWrite(t *testing.T, readOnly panelReadOnlyPath, act func(t *testing.T, dir string, keys theme.RawKeys)) {
 	t.Helper()
 
 	const persisted = `{"session_list_mode":"by-project","theme":"sunset"}`
 	keys := theme.RawKeys{Theme: "sunset"}
 
-	t.Run("a present prefs.json survives byte for byte", func(t *testing.T) {
-		prefsFile := filepath.Join(t.TempDir(), "prefs.json")
-		if err := os.WriteFile(prefsFile, []byte(persisted), 0o644); err != nil {
-			t.Fatalf("write prefs: %v", err)
+	t.Run("a present config.json survives byte for byte", func(t *testing.T) {
+		configFile := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(configFile, []byte(persisted), 0o644); err != nil {
+			t.Fatalf("write config: %v", err)
 		}
-		t.Setenv("PORTAL_PREFS_FILE", prefsFile)
+		t.Setenv("PORTAL_CONFIG_FILE", configFile)
 		dir := t.TempDir()
 		// Deliberately invalid, so the path runs over the rejection fallback — the
 		// case where a write would overwrite the name the user set.
@@ -168,18 +168,18 @@ func requireNoPrefsOrThemesWrite(t *testing.T, readOnly panelReadOnlyPath, act f
 
 		act(t, dir, keys)
 
-		after, err := os.ReadFile(prefsFile)
+		after, err := os.ReadFile(configFile)
 		if err != nil {
-			t.Fatalf("read back prefs: %v", err)
+			t.Fatalf("read back config: %v", err)
 		}
 		if string(after) != persisted {
-			t.Errorf("prefs.json after %s =\n%s\nwant it byte-identical:\n%s", readOnly.verb, after, persisted)
+			t.Errorf("config.json after %s =\n%s\nwant it byte-identical:\n%s", readOnly.verb, after, persisted)
 		}
 	})
 
 	t.Run(readOnly.absentSubtest, func(t *testing.T) {
 		configDir := t.TempDir()
-		t.Setenv("PORTAL_PREFS_FILE", filepath.Join(configDir, "prefs.json"))
+		t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(configDir, "config.json"))
 		dir := t.TempDir()
 		themetest.Write(t, dir, "sunset.theme", themetest.MonochromeLines("#101010"))
 

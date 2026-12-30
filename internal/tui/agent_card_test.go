@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/project"
 )
 
 var (
-	scribe = prefs.Agent{Name: "scribe", Run: `scribe --name "$(portal current)"`}
-	mason  = prefs.Agent{Name: "mason", Run: "mason"}
-	porter = prefs.Agent{Name: "porter", Run: "porter --quiet"}
+	scribe = config.Agent{Name: "scribe", Run: `scribe --name "$(portal current)"`}
+	mason  = config.Agent{Name: "mason", Run: "mason"}
+	porter = config.Agent{Name: "porter", Run: "porter --quiet"}
 
 	tellsItsKeys = tea.KeyboardEnhancementsMsg{Flags: 1}
 )
@@ -23,7 +23,7 @@ var (
 const webFolder = "/home/user/code/harbour/web"
 
 // openWith is the new-session card open, on web, with agents to start.
-func (s cardStage) openWith(t *testing.T, agents ...prefs.Agent) Model {
+func (s cardStage) openWith(t *testing.T, agents ...config.Agent) Model {
 	t.Helper()
 	m := s.open(t)
 	WithAgents(agents)(&m)
@@ -80,7 +80,7 @@ func TestTheOneAgentStartsInTheFolderHighlighted(t *testing.T) {
 }
 
 func TestReturnStartsAShellWhateverAgentsThereAre(t *testing.T) {
-	for _, agents := range [][]prefs.Agent{nil, {scribe}, {scribe, mason}} {
+	for _, agents := range [][]config.Agent{nil, {scribe}, {scribe, mason}} {
 		s := newCardStage()
 		m, cmd := pressKeys(s.openWith(t, agents...), keyEnter)
 		if !strings.Contains(drawn(m), "Starting a session in ~/code/harbour/web") {
@@ -116,9 +116,9 @@ func TestTheAgentKeysDoNothingWithNoneToStart(t *testing.T) {
 }
 
 func TestTheBottomLineNamesTheKeyThatStartsAnAgent(t *testing.T) {
-	one, several := []prefs.Agent{scribe}, []prefs.Agent{scribe, mason}
+	one, several := []config.Agent{scribe}, []config.Agent{scribe, mason}
 	for _, tt := range []struct {
-		agents []prefs.Agent
+		agents []config.Agent
 		told   tea.KeyboardEnhancementsMsg
 		width  int
 		typed  string
@@ -148,7 +148,7 @@ func TestTheBottomLineNamesTheKeyThatStartsAnAgent(t *testing.T) {
 func TestAWordFromTheTerminalOfItsKeysIsNoneOfTheUsersDoing(t *testing.T) {
 	s := newCardStage()
 	m := s.open(t)
-	WithAgents([]prefs.Agent{scribe})(&m)
+	WithAgents([]config.Agent{scribe})(&m)
 	m = typeInCard(t, m, "harb")
 	m, _ = pressKeys(m, down())
 	if got := bottomLine(t, m); !strings.Contains(got, "^o start scribe") {
@@ -169,7 +169,7 @@ func TestAWordFromTheTerminalOfItsKeysIsNoneOfTheUsersDoing(t *testing.T) {
 }
 
 func TestAnAgentsNameIsShownOnOneLineCutToItsRoom(t *testing.T) {
-	unruly := prefs.Agent{Name: " quiet\n\x1b[31m\u202escribe\twith " + strings.Repeat("every plan ", 12), Run: "scribe"}
+	unruly := config.Agent{Name: " quiet\n\x1b[31m\u202escribe\twith " + strings.Repeat("every plan ", 12), Run: "scribe"}
 	for _, width := range []int{108, 73, 50} {
 		one := resizedTo(t, newCardStage().openWith(t, unruly), width, 44)
 		several, _ := pressKeys(resizedTo(t, newCardStage().openWith(t, unruly, mason), width, 44), keyCtrlEnter)
@@ -195,7 +195,7 @@ func TestAnAgentsNameIsShownOnOneLineCutToItsRoom(t *testing.T) {
 func TestSeveralAgentsAreAskedOf(t *testing.T) {
 	for name, tt := range map[string]struct {
 		pick func(Model) (Model, tea.Cmd)
-		want prefs.Agent
+		want config.Agent
 	}{
 		"the first":         {func(m Model) (Model, tea.Cmd) { return pressKeys(m, keyEnter) }, scribe},
 		"one moved to":      {func(m Model) (Model, tea.Cmd) { return pressKeys(m, down(), keyEnter) }, mason},
@@ -255,7 +255,7 @@ func TestTheAgentsAreForTheFolderHighlightedAsTheyWereAskedOf(t *testing.T) {
 }
 
 func TestTheAgentKeysRestAsReturnDoes(t *testing.T) {
-	for _, agents := range [][]prefs.Agent{{scribe}, {scribe, mason}} {
+	for _, agents := range [][]config.Agent{{scribe}, {scribe, mason}} {
 		s := newCardStage()
 		m := s.openWith(t, agents...)
 		s.store.catalog.Projects = slices.DeleteFunc(s.store.catalog.Projects, func(p project.Project) bool { return p.Path == webFolder })
@@ -287,9 +287,9 @@ func TestAnAgentStartsInAPathTypedOnceItIsKnownToBeAFolder(t *testing.T) {
 func TestAnAgentAskedForAsTheBootstrapRunsStartsOnceItHas(t *testing.T) {
 	for name, keys := range map[string][]tea.KeyPressMsg{"alone": {keyCtrlEnter}, "picked": {keyCtrlEnter, down(), keyEnter}} {
 		t.Run(name, func(t *testing.T) {
-			agents := []prefs.Agent{mason}
+			agents := []config.Agent{mason}
 			if name == "picked" {
-				agents = []prefs.Agent{scribe, mason}
+				agents = []config.Agent{scribe, mason}
 			}
 			s := newCardStage()
 			m := s.openWith(t, agents...)
@@ -389,9 +389,9 @@ func TestAnAgentKeyAnswersAFailureOnlyWhereItActs(t *testing.T) {
 }
 
 func TestMoreAgentsThanTheScreenHasRoomForAreScrolledTo(t *testing.T) {
-	var agents []prefs.Agent
+	var agents []config.Agent
 	for i := range 40 {
-		agents = append(agents, prefs.Agent{Name: fmt.Sprintf("agent %02d", i), Run: "run"})
+		agents = append(agents, config.Agent{Name: fmt.Sprintf("agent %02d", i), Run: "run"})
 	}
 	m, _ := pressKeys(resizedTo(t, newCardStage().openWith(t, agents...), 73, 20), keyCtrlEnter)
 	if !strings.Contains(drawn(m), "↓ more") {

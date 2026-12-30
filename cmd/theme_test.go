@@ -401,51 +401,52 @@ func assertNoThemeRecords(t *testing.T, run func()) []logtest.Record {
 	return records
 }
 
-func TestThemeExport_ReadsNoPrefs(t *testing.T) {
-	t.Run("it succeeds against an unreadable prefs.json", func(t *testing.T) {
-		prefsPath := filepath.Join(t.TempDir(), "prefs.json")
-		before := []byte(`{"session_list_mode":"by-group"}`)
-		if err := os.WriteFile(prefsPath, before, 0o600); err != nil {
-			t.Fatalf("seed prefs.json: %v", err)
+func TestThemeExport_ReadsNoConfig(t *testing.T) {
+	t.Run("it succeeds against an unreadable config.json", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "config.json")
+		before := []byte(`{"resume_mode":"eager"}`)
+		if err := os.WriteFile(configPath, before, 0o600); err != nil {
+			t.Fatalf("seed config.json: %v", err)
 		}
-		_ = themetest.DenyRead(t, prefsPath)
-		t.Setenv("PORTAL_PREFS_FILE", prefsPath)
+		_ = themetest.DenyRead(t, configPath)
+		t.Setenv("PORTAL_CONFIG_FILE", configPath)
 
 		run := execThemeExport(t, theme.DefaultDarkSlug)
 
 		if run.err != nil {
-			t.Fatalf("theme export %s returned %v — prefs.json must never be read", theme.DefaultDarkSlug, run.err)
+			t.Fatalf("theme export %s returned %v — config.json must never be read", theme.DefaultDarkSlug, run.err)
 		}
 
-		if err := os.Chmod(prefsPath, 0o600); err != nil {
-			t.Fatalf("chmod 0600 prefs.json: %v", err)
+		if err := os.Chmod(configPath, 0o600); err != nil {
+			t.Fatalf("chmod 0600 config.json: %v", err)
 		}
-		after, err := os.ReadFile(prefsPath)
+		after, err := os.ReadFile(configPath)
 		if err != nil {
-			t.Fatalf("read back prefs.json: %v", err)
+			t.Fatalf("read back config.json: %v", err)
 		}
 		if !bytes.Equal(after, before) {
-			t.Errorf("prefs.json = %q, want it untouched: %q", after, before)
+			t.Errorf("config.json = %q, want it untouched: %q", after, before)
 		}
 	})
 
-	t.Run("the export command names no prefs symbol", func(t *testing.T) {
+	t.Run("the export command names no config symbol", func(t *testing.T) {
 		source := sourceguardtest.PackageSource(t, ".", "theme.go")
 
 		banned := map[string]string{
-			"prefsFilePath":  "resolves the prefs.json path",
-			"loadPrefsStore": "opens the prefs store",
+			"configFilePath":  "resolves the config.json path",
+			"loadConfigStore": "opens the config store",
+			"loadPrefsStore":  "opens the prefs store",
 		}
 		ast.Inspect(source.File, func(n ast.Node) bool {
 			switch node := n.(type) {
 			case *ast.ImportSpec:
 				path, uerr := strconv.Unquote(node.Path.Value)
-				if uerr == nil && strings.HasSuffix(path, "/internal/prefs") {
-					t.Errorf("cmd/theme.go imports %s — export never reads prefs.json", path)
+				if uerr == nil && (strings.HasSuffix(path, "/internal/config") || strings.HasSuffix(path, "/internal/prefs")) {
+					t.Errorf("cmd/theme.go imports %s — export never reads config.json", path)
 				}
 			case *ast.Ident:
 				if why, isBanned := banned[node.Name]; isBanned {
-					t.Errorf("cmd/theme.go:%d names %s, which %s — export never reads prefs.json", source.Position(node.Pos()).Line, node.Name, why)
+					t.Errorf("cmd/theme.go:%d names %s, which %s — export never reads config.json", source.Position(node.Pos()).Line, node.Name, why)
 				}
 			}
 			return true
@@ -456,7 +457,7 @@ func TestThemeExport_ReadsNoPrefs(t *testing.T) {
 		root := t.TempDir()
 		t.Setenv("HOME", root)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
-		t.Setenv("PORTAL_PREFS_FILE", filepath.Join(root, "prefs.json"))
+		t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(root, "config.json"))
 		themes := themesDirIn(t, root, map[string][]byte{"nord-lee.theme": validThemeSource(t)})
 		t.Setenv("PORTAL_THEMES_DIR", themes)
 

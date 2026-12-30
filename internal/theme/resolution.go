@@ -5,12 +5,12 @@ package theme
 type Slot int
 
 const (
-	// SlotConstant is prefs.json's `theme`, and the zero value: the degenerate
+	// SlotConstant is config.json's `theme`, and the zero value: the degenerate
 	// one-slot case, not an unset sentinel.
 	SlotConstant Slot = iota
-	// SlotLight is prefs.json's `theme_light`.
+	// SlotLight is config.json's `theme_light`.
 	SlotLight
-	// SlotDark is prefs.json's `theme_dark`.
+	// SlotDark is config.json's `theme_dark`.
 	SlotDark
 )
 

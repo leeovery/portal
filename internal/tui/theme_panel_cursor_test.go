@@ -403,9 +403,9 @@ func TestPanelOpen_NoNewOSC11Query(t *testing.T) {
 }
 
 func TestPanelOpen_WritesNothing(t *testing.T) {
-	requireNoPrefsOrThemesWrite(t, panelReadOnlyPath{
+	requireNoConfigOrThemesWrite(t, panelReadOnlyPath{
 		verb:          "opening",
-		absentSubtest: "an absent prefs.json stays absent and the directory is untouched",
+		absentSubtest: "an absent config.json stays absent and the directory is untouched",
 	}, func(t *testing.T, dir string, keys theme.RawKeys) {
 		pressThemeKey(t, themeCursorModel(t, dir, keys, theme.MemberDark))
 	})

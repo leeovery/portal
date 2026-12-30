@@ -1,6 +1,6 @@
 // White-box: "one atomic write per save" is not observable from the
-// filesystem, so it is counted at the unexported atomicWrite seam.
-package prefs
+// filesystem, so it is counted at the file's Write.
+package config
 
 import (
 	"bytes"
@@ -9,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/leeovery/portal/internal/fileutil"
+	"github.com/leeovery/portal/internal/jsonfile"
 )
 
 // Asserted structurally: a "theme" substring would also match "theme_light".
@@ -29,7 +32,7 @@ func TestSaveTheme_ClearsBothSlots(t *testing.T) {
 	}{
 		{
 			name:    "a file holding the adaptive pair",
-			content: `{"session_list_mode":"by-state","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`,
+			content: `{"resume_mode":"eager","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`,
 		},
 		{
 			name:    "a hand-edited file holding a constant and both slots",
@@ -47,7 +50,7 @@ func TestSaveTheme_ClearsBothSlots(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, c.content)
+			path := seedConfigFile(t, c.content)
 			store := NewStore(path)
 
 			if err := store.SaveTheme("nord"); err != nil {
@@ -62,7 +65,7 @@ func TestSaveTheme_ClearsBothSlots(t *testing.T) {
 }
 
 func TestSaveThemeSlot_ClearsConstant(t *testing.T) {
-	path := seedPrefsFile(t, `{"theme":"gruvbox","theme_light":"tokyo-night-day"}`)
+	path := seedConfigFile(t, `{"theme":"gruvbox","theme_light":"tokyo-night-day"}`)
 	store := NewStore(path)
 
 	if err := store.SaveThemeSlot("nord", SlotDark); err != nil {
@@ -101,7 +104,7 @@ func TestSaveThemeSlot_OtherSlotUnaffected(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
+			path := seedConfigFile(t, `{"theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
 			store := NewStore(path)
 
 			if err := store.SaveThemeSlot("nord", c.slot); err != nil {
@@ -116,7 +119,7 @@ func TestSaveThemeSlot_OtherSlotUnaffected(t *testing.T) {
 }
 
 func TestSaveThemeSlot_LightThenDarkYieldsBoth(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox"}`)
+	path := seedConfigFile(t, `{"resume_mode":"eager","theme":"gruvbox"}`)
 	store := NewStore(path)
 
 	if err := store.SaveThemeSlot("nord", SlotLight); err != nil {
@@ -132,17 +135,13 @@ func TestSaveThemeSlot_LightThenDarkYieldsBoth(t *testing.T) {
 	assertKeysAbsent(t, decoded, "theme")
 }
 
-func recordWrites(t *testing.T) func() [][]byte {
-	t.Helper()
-
+// recordWrites is what store writes from now on, each written all the same.
+func recordWrites(store *Store) func() [][]byte {
 	var commits [][]byte
-	previous := atomicWrite
-	atomicWrite = func(path string, data []byte) error {
+	store.file.Write = func(path string, data []byte) error {
 		commits = append(commits, bytes.Clone(data))
-		return previous(path, data)
+		return fileutil.AtomicWrite(path, data)
 	}
-	t.Cleanup(func() { atomicWrite = previous })
-
 	return func() [][]byte { return commits }
 }
 
@@ -151,16 +150,17 @@ func recordWrites(t *testing.T) func() [][]byte {
 func TestSaveTheme_SingleAtomicWrite(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
-			commits := recordWrites(t)
+			path := seedConfigFile(t, `{"resume_mode":"eager","theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
+			store := NewStore(path)
+			commits := recordWrites(store)
 
-			if err := c.save(NewStore(path), "nord"); err != nil {
+			if err := c.save(store, "nord"); err != nil {
 				t.Fatalf("unexpected save error: %v", err)
 			}
 
 			made := commits()
 			if len(made) != 1 {
-				t.Fatalf("AtomicWrite called %d times, want exactly 1 — the commit and its clear must land together", len(made))
+				t.Fatalf("the file was written %d times, want exactly 1 — the commit and its clear must land together", len(made))
 			}
 
 			var committed map[string]any
@@ -174,28 +174,28 @@ func TestSaveTheme_SingleAtomicWrite(t *testing.T) {
 }
 
 func TestThemeSavers_PreserveUnrelatedFields(t *testing.T) {
-	const seeded = `{"session_list_mode":"by-group","theme_light":"tokyo-night-day"}`
+	const seeded = `{"resume_mode":"eager","theme_light":"tokyo-night-day"}`
 
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, seeded)
+			path := seedConfigFile(t, seeded)
 
 			if err := c.save(NewStore(path), "nord"); err != nil {
 				t.Fatalf("unexpected save error: %v", err)
 			}
 
 			decoded := decodeWritten(t, path)
-			assertWrittenValue(t, decoded, "session_list_mode", "by-group")
+			assertWrittenValue(t, decoded, "resume_mode", "eager")
 		})
 	}
 }
 
-// The rendered content differs from the bare by-state seed only in the given stale
+// The rendered content differs from the bare resume_mode seed only in the given stale
 // keys, so byte comparisons isolate the clear.
 func seedWithStaleKeys(t *testing.T, keys []string) string {
 	t.Helper()
 
-	content := map[string]string{"session_list_mode": "by-state"}
+	content := map[string]string{"resume_mode": "eager"}
 	for _, key := range keys {
 		content[key] = "gruvbox"
 	}
@@ -211,7 +211,7 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 	t.Run("a cleared key is omitted, never written as an empty string", func(t *testing.T) {
 		for _, c := range themeSaverCases() {
 			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
+				path := seedConfigFile(t, `{"theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
 
 				if err := c.save(NewStore(path), "nord"); err != nil {
 					t.Fatalf("unexpected save error: %v", err)
@@ -226,8 +226,8 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 	t.Run("clearing an already-absent key is not an error and lands the same bytes", func(t *testing.T) {
 		for _, c := range themeSaverCases() {
 			t.Run(c.name, func(t *testing.T) {
-				nothingToClear := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
-				somethingToClear := seedPrefsFile(t, seedWithStaleKeys(t, c.clearedKeys))
+				nothingToClear := seedConfigFile(t, `{"resume_mode":"eager"}`)
+				somethingToClear := seedConfigFile(t, seedWithStaleKeys(t, c.clearedKeys))
 
 				for _, path := range []string{nothingToClear, somethingToClear} {
 					if err := c.save(NewStore(path), "nord"); err != nil {
@@ -246,77 +246,34 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 	})
 }
 
-func TestThemeSavers_RepeatedCommitIsByteIdentical(t *testing.T) {
+// What a change does to the file is jsonfile's, whose own tests hold it: here, that a
+// save goes through it.
+func TestThemeSavers_LeaveAFileThatDoesNotDecodeAlone(t *testing.T) {
+	const content = `{"theme":"gruvbox"`
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox","theme_light":"tokyo-night-day"}`)
-			store := NewStore(path)
-
-			var first []byte
-			for i := range 3 {
-				if err := c.save(store, "nord"); err != nil {
-					t.Fatalf("unexpected save error on commit %d: %v", i+1, err)
-				}
-
-				data := readRaw(t, path)
-				if i == 0 {
-					first = data
-					continue
-				}
-				if !bytes.Equal(data, first) {
-					t.Fatalf("commit %d rewrote the file: got %q, want %q byte-identical", i+1, data, first)
-				}
+			path := seedConfigFile(t, content)
+			if err := c.save(NewStore(path), "nord"); !errors.Is(err, jsonfile.ErrInvalidJSON) {
+				t.Errorf("save = %v, want an error wrapping %q", err, jsonfile.ErrInvalidJSON)
+			}
+			if got := string(readRaw(t, path)); got != content {
+				t.Errorf("config.json = %s, want it as it was", got)
 			}
 		})
 	}
 }
 
-func TestThemeSavers_InheritWritePathRules(t *testing.T) {
-	t.Run("create-on-absent", func(t *testing.T) {
-		for _, c := range themeSaverCases() {
-			t.Run(c.name, func(t *testing.T) {
-				path := filepath.Join(t.TempDir(), "sub", "prefs.json")
-
-				if err := c.save(NewStore(path), "nord"); err != nil {
-					t.Fatalf("unexpected save error: %v", err)
-				}
-
-				assertWrittenValue(t, decodeWritten(t, path), c.writtenKey, "nord")
-				assertNoTempFiles(t, filepath.Dir(path))
-			})
-		}
-	})
-
-	t.Run("abort-on-undecodable", func(t *testing.T) {
-		for _, saver := range themeSaverCases() {
-			t.Run(saver.name, func(t *testing.T) {
-				for _, c := range undecodablePrefsCases() {
-					t.Run(c.name, func(t *testing.T) {
-						path := seedPrefsFile(t, c.content)
-						before := readRaw(t, path)
-
-						err := saver.save(NewStore(path), "nord")
-						if err == nil {
-							t.Fatalf("save returned nil, want an abort error")
-						}
-						c.assertErr(t, err)
-
-						assertUntouched(t, path, before)
-					})
-				}
-			})
-		}
-	})
-}
-
 func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
+			path := seedConfigFile(t, `{"resume_mode":"eager"}`)
 
 			instanceA := NewStore(path)
-			if err := NewStore(path).Save(ModeByGroup); err != nil {
-				t.Fatalf("unexpected Save error from the other writer: %v", err)
+			if _, err := instanceA.LoadThemeKeys(); err != nil {
+				t.Fatalf("unexpected load error: %v", err)
+			}
+			if err := os.WriteFile(path, []byte(`{"resume_mode":"lazy"}`), 0o644); err != nil {
+				t.Fatalf("edit the file from outside: %v", err)
 			}
 			if err := c.save(instanceA, "nord"); err != nil {
 				t.Fatalf("unexpected save error: %v", err)
@@ -324,7 +281,49 @@ func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
 
 			decoded := decodeWritten(t, path)
 			assertWrittenValue(t, decoded, c.writtenKey, "nord")
-			assertWrittenValue(t, decoded, "session_list_mode", "by-group")
+			assertWrittenValue(t, decoded, "resume_mode", "lazy")
+		})
+	}
+}
+
+// A person keeps this file in their dotfiles, so what a save leaves is as they wrote it:
+// everything else, members Portal doesn't know among it, is theirs byte for byte.
+func TestThemeSavers_ChangeOneLineOfAHandFormattedFile(t *testing.T) {
+	const above = "{\r\n\t\"$schema\" : \"mine\",\r\n\r\n\t\"keys\": { \"kill\":[],  \"detach\": \"alt+<\" },\r\n"
+	const below = "\r\n\t\"agents\": [ {\"name\": \"scribe\", \"run\": \"scribe --theme \\\"theme\\\"\", \"mine\": 2.50} ],\r\n\t\"RESUME_MODE\": \"eager\"}"
+
+	for _, c := range themeSaverCases() {
+		for _, before := range append([]string{c.writtenKey}, c.clearedKeys[:1]...) {
+			t.Run(c.name+" over "+before, func(t *testing.T) {
+				path := seedConfigFile(t, above+"\t\""+before+"\" :  \"gruvbox\","+below)
+
+				if err := c.save(NewStore(path), "nord"); err != nil {
+					t.Fatalf("unexpected save error: %v", err)
+				}
+
+				if got, want := string(readRaw(t, path)), above+"\t\""+c.writtenKey+"\" :  \"nord\","+below; got != want {
+					t.Errorf("config.json is\n%q, want\n%q", got, want)
+				}
+			})
+		}
+	}
+}
+
+// One of the three of a type no load takes would keep the others from being read.
+func TestThemeSavers_ASavedThemeIsReadWhateverTheThreeHeld(t *testing.T) {
+	for _, c := range themeSaverCases() {
+		t.Run(c.name, func(t *testing.T) {
+			store := NewStore(seedConfigFile(t, `{"theme":1,"theme_light":2,"theme_dark":[3],"resume_mode":"eager"}`))
+
+			if err := c.save(store, "nord"); err != nil {
+				t.Fatalf("unexpected save error: %v", err)
+			}
+
+			keys, err := store.LoadThemeKeys()
+			want := map[string]ThemeKeys{"theme": {Theme: "nord"}, "theme_light": {Light: "nord"}, "theme_dark": {Dark: "nord"}}[c.writtenKey]
+			if err != nil || keys != want {
+				t.Errorf("LoadThemeKeys = %+v, %v, want %+v", keys, err, want)
+			}
 		})
 	}
 }
@@ -335,15 +334,15 @@ func TestSaveThemeSlot_InvalidSlotWritesNothing(t *testing.T) {
 		slot    ThemeSlot
 		wantErr string
 	}{
-		{name: "the zero value", slot: ThemeSlot(0), wantErr: "prefs: invalid theme slot 0"},
-		{name: "one past the pair", slot: ThemeSlot(3), wantErr: "prefs: invalid theme slot 3"},
-		{name: "a negative value", slot: ThemeSlot(-1), wantErr: "prefs: invalid theme slot -1"},
+		{name: "the zero value", slot: ThemeSlot(0), wantErr: "config: invalid theme slot 0"},
+		{name: "one past the pair", slot: ThemeSlot(3), wantErr: "config: invalid theme slot 3"},
+		{name: "a negative value", slot: ThemeSlot(-1), wantErr: "config: invalid theme slot -1"},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Run("a present file is left byte-identical", func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox"}`)
+				path := seedConfigFile(t, `{"resume_mode":"eager","theme":"gruvbox"}`)
 				before := readRaw(t, path)
 
 				err := NewStore(path).SaveThemeSlot("nord", c.slot)
@@ -354,12 +353,13 @@ func TestSaveThemeSlot_InvalidSlotWritesNothing(t *testing.T) {
 					t.Errorf("error = %q, want %q", err, c.wantErr)
 				}
 
-				assertUntouched(t, path, before)
+				if after := readRaw(t, path); !bytes.Equal(after, before) {
+					t.Errorf("config.json = %s, want it as it was: %s", after, before)
+				}
 			})
 
 			t.Run("an absent file is not created", func(t *testing.T) {
-				dir := t.TempDir()
-				path := filepath.Join(dir, "prefs.json")
+				path := filepath.Join(t.TempDir(), "config.json")
 
 				if err := NewStore(path).SaveThemeSlot("nord", c.slot); err == nil {
 					t.Fatalf("SaveThemeSlot returned nil, want an error naming the invalid slot")
@@ -368,7 +368,6 @@ func TestSaveThemeSlot_InvalidSlotWritesNothing(t *testing.T) {
 				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 					t.Errorf("os.Stat error = %v, want the file still absent", err)
 				}
-				assertNoTempFiles(t, dir)
 			})
 		})
 	}
@@ -388,7 +387,7 @@ func TestThemeSavers_NoSlugKnowledge(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		for _, slug := range slugs {
 			t.Run(c.name+" "+slug.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
+				path := seedConfigFile(t, `{"resume_mode":"eager"}`)
 
 				if err := c.save(NewStore(path), slug.raw); err != nil {
 					t.Fatalf("unexpected save error: %v", err)

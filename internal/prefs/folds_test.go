@@ -23,7 +23,7 @@ func writtenPrefs(t *testing.T, content string) string {
 }
 
 func TestFoldsRoundTripBesideEveryOtherKey(t *testing.T) {
-	path := writtenPrefs(t, `{"session_list_mode":"by-group","theme":"nord"}`)
+	path := writtenPrefs(t, `{"session_list_mode":"by-group"}`)
 	store := prefs.NewStore(path)
 	want := prefs.Folds{Folded: []string{"harbour"}, States: []string{"asleep", "waiting"}}
 
@@ -36,9 +36,6 @@ func TestFoldsRoundTripBesideEveryOtherKey(t *testing.T) {
 	}
 	if mode, err := store.Load(); err != nil || mode != prefs.ModeByGroup {
 		t.Errorf("Load after ChangeFolds = %v, %v, want by group", mode, err)
-	}
-	if keys, err := store.LoadThemeKeys(); err != nil || keys.Theme != "nord" {
-		t.Errorf("LoadThemeKeys after ChangeFolds = %+v, %v, want nord", keys, err)
 	}
 }
 

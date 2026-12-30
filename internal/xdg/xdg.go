@@ -28,7 +28,7 @@ func Variables() []string {
 
 // Files is every Portal config file.
 func Files() []ConfigFileID {
-	return []ConfigFileID{ProjectsFile, AliasesFile, HooksFile, PrefsFile, TerminalsFile}
+	return []ConfigFileID{ProjectsFile, AliasesFile, HooksFile, ConfigFile, PrefsFile, TerminalsFile}
 }
 
 // Dirs is every Portal directory under the config base.

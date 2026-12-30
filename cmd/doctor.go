@@ -16,10 +16,11 @@ import (
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hooksweep"
+	"github.com/leeovery/portal/internal/jsonfile"
 	"github.com/leeovery/portal/internal/log"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/saver"
@@ -80,7 +81,7 @@ type DoctorDeps struct {
 	Names        restore.Names
 	HookStore    *hooks.Store
 	ProjectStore *project.Store
-	PrefsStore   *prefs.Store
+	ConfigStore  *config.Store
 	Detector     TerminalDetector
 	Resolve      spawn.AdapterResolver
 	// Saver reads the saver session and its daemon. Unset, it is read over
@@ -162,9 +163,9 @@ func resolveDoctorDeps() *DoctorDeps {
 			deps.ProjectStore = projectStore
 		}
 	}
-	if deps.PrefsStore == nil {
-		if prefsStore, err := loadPrefsStore(); err == nil {
-			deps.PrefsStore = prefsStore
+	if deps.ConfigStore == nil {
+		if configStore, err := loadConfigStore(); err == nil {
+			deps.ConfigStore = configStore
 		}
 	}
 	if deps.ThemesDir == "" {
@@ -449,13 +450,13 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 		checkAsleep(ctx, dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail, deps.Names, saverRead),
 		checkReportedStates(dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail),
 		checkResumeCommands(stored, storeErr),
-		checkKeyConfig(deps.PrefsStore),
-		checkAgents(deps.PrefsStore),
+		checkKeyConfig(deps.ConfigStore),
+		checkAgents(deps.ConfigStore),
 	}
 	if deps.Detector != nil && deps.Resolve != nil {
 		results = append(results, checkHostTerminal(deps.Detector, deps.Resolve))
 	}
-	results = append(results, checkResumeMode(deps.PrefsStore))
+	results = append(results, checkResumeMode(deps.ConfigStore))
 	return results
 }
 
@@ -574,26 +575,26 @@ func unansweredReason(ctx context.Context, protocolVersion func(context.Context,
 	}
 }
 
-func checkResumeMode(store *prefs.Store) checkResult {
+func checkResumeMode(store *config.Store) checkResult {
 	const name = "resume mode"
 	return checkResult{name: name, status: checkInfo, detail: installResumeModeOf(store).String()}
 }
 
-// prefsReadStandDownPhrase words a prefs.json the key-config and agents checks could
+// configReadStandDownPhrase words a config.json the key-config and agents checks could
 // not read.
-const prefsReadStandDownPhrase = "could not read prefs.json"
+const configReadStandDownPhrase = "could not read config.json"
 
 // checkKeyConfig reads the attach runner's keys as an attach does. A fallback
 // or a default lost to another action's key is reported, never failed: the runner
 // binds what is left.
-func checkKeyConfig(store *prefs.Store) checkResult {
+func checkKeyConfig(store *config.Store) checkResult {
 	const name = "key config"
 	if store == nil {
-		return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
+		return checkResult{name: name, status: checkNotEvaluable, detail: configReadStandDownPhrase}
 	}
 	raw, err := store.LoadKeys()
 	if err != nil {
-		return prefsUnread(name, err, "keys keep their defaults")
+		return configUnread(name, err, "keys keep their defaults")
 	}
 	bindings, warnings := attachkeys.Parse(raw)
 	if len(warnings) == 0 {
@@ -608,15 +609,15 @@ func checkKeyConfig(store *prefs.Store) checkResult {
 
 // checkAgents reads the agents as the picker does. One left out is reported, never
 // failed, and nothing any holds is quoted. With none listed there is nothing to pass.
-func checkAgents(store *prefs.Store) checkResult {
+func checkAgents(store *config.Store) checkResult {
 	const name = "agents"
 	if store == nil {
-		return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
+		return checkResult{name: name, status: checkNotEvaluable, detail: configReadStandDownPhrase}
 	}
 	agents, leftOut, err := store.LoadAgents()
 	switch {
 	case err != nil:
-		return prefsUnread(name, err, "no agents are read")
+		return configUnread(name, err, "no agents are read")
 	case len(leftOut) > 0:
 		return checkResult{name: name, status: checkInfo, detail: strings.Join(leftOut, "; ")}
 	case len(agents) == 0:
@@ -625,16 +626,16 @@ func checkAgents(store *prefs.Store) checkResult {
 	return checkResult{name: name, status: checkPass, detail: fmt.Sprintf("%d listed", len(agents))}
 }
 
-// prefsUnread is the check name of a prefs.json that err kept from being read, so being
+// configUnread is the check name of a config.json that err kept from being read, so being
 // what becomes of its setting where the file can't be made sense of.
-func prefsUnread(name string, err error, so string) checkResult {
+func configUnread(name string, err error, so string) checkResult {
 	switch {
-	case errors.Is(err, prefs.ErrInvalidJSON):
-		return checkResult{name: name, status: checkInfo, detail: "prefs.json is not valid JSON; " + so}
-	case errors.Is(err, prefs.ErrNotObject):
-		return checkResult{name: name, status: checkInfo, detail: "prefs.json is not a JSON object; " + so}
+	case errors.Is(err, jsonfile.ErrInvalidJSON):
+		return checkResult{name: name, status: checkInfo, detail: "config.json is not valid JSON; " + so}
+	case errors.Is(err, jsonfile.ErrNotObject):
+		return checkResult{name: name, status: checkInfo, detail: "config.json is not a JSON object; " + so}
 	}
-	return checkResult{name: name, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
+	return checkResult{name: name, status: checkNotEvaluable, detail: configReadStandDownPhrase}
 }
 
 // An unsupported, remote or unsettled host is an environmental state, not a

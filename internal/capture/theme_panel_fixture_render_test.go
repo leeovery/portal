@@ -46,6 +46,7 @@ func stageDecoyConfig(t *testing.T) (configDir string) {
 	}
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("PORTAL_THEMES_DIR", themes)
+	t.Setenv("PORTAL_CONFIG_FILE", filepath.Join(dir, "config.json"))
 	t.Setenv("PORTAL_PREFS_FILE", filepath.Join(dir, "prefs.json"))
 	return dir
 }

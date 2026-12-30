@@ -24,7 +24,7 @@ func TestEachPickerReadsTheAgentsAfresh(t *testing.T) {
 	card := []pickerStep{rested, typed('n')}
 	pickers := stageRealPickers(t, fake, append(slices.Clone(card), typedCode(tea.KeyEscape), typedCode(tea.KeyEnter)), card)
 	list := func(name string) {
-		if err := os.WriteFile(os.Getenv("PORTAL_PREFS_FILE"), []byte(`{"theme":"nord","agents":[{"name":"`+name+`","run":"true"}]}`), 0o600); err != nil {
+		if err := os.WriteFile(os.Getenv("PORTAL_CONFIG_FILE"), []byte(`{"theme":"nord","agents":[{"name":"`+name+`","run":"true"}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,8 +50,8 @@ func TestEachPickerReadsTheAgentsAfresh(t *testing.T) {
 func TestAgentsLeftOutAreLoggedAndNoneIsQuoted(t *testing.T) {
 	const secret = "s3cret-token"
 	for name, tt := range map[string]struct {
-		prefs string
-		want  []string
+		config string
+		want   []string
 	}{
 		"left out":  {`{"agents":[{"name":"` + secret + `","run":"` + secret + `"},{"name":"` + secret + `"},7]}`, []string{"entry 2 has no usable run, so it is left out", "entry 3 is not an object, so it is left out"}},
 		"no list":   {`{"agents":"` + secret + `"}`, []string{"the setting is not a list, so there are none"}},
@@ -64,7 +64,7 @@ func TestAgentsLeftOutAreLoggedAndNoneIsQuoted(t *testing.T) {
 			sink := logtest.Install(t)
 			fake, _ := stageAttach(t, "api-x7Kd9a")
 			stageRealPickers(t, fake, []pickerStep{typed('q')})
-			setPrefsFile(t, tt.prefs)
+			setConfigFile(t, tt.config)
 
 			if _, err := reopenPicker(contextCommand(), fake, pickerLanding{}); err != nil {
 				t.Fatalf("the picker: %v", err)
@@ -78,7 +78,7 @@ func TestAgentsLeftOutAreLoggedAndNoneIsQuoted(t *testing.T) {
 					t.Errorf("record %d is at %v, want WARN", i, r.Level)
 				}
 				if strings.HasPrefix(tt.want[i], "not ") {
-					if got, want := r.AttrString(t, "error"), "prefs: "+os.Getenv("PORTAL_PREFS_FILE")+" is "+tt.want[i]; got != want {
+					if got, want := r.AttrString(t, "error"), "config: "+os.Getenv("PORTAL_CONFIG_FILE")+" is "+tt.want[i]; got != want {
 						t.Errorf("record %d says %q, want %q, and nothing the decoder says", i, got, want)
 					}
 				} else if got := r.AttrString(t, "detail"); got != tt.want[i] {
@@ -110,7 +110,7 @@ func TestAnAgentStartedIsNotQuotedInTheLog(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			setPrefsFile(t, string(listed))
+			setConfigFile(t, string(listed))
 
 			_, stderr, err := runRootCmd(t, "open")
 

@@ -341,7 +341,7 @@ func reopenPicker(cmd *cobra.Command, b backend.Backend, landing pickerLanding) 
 	return picked, err
 }
 
-// attachBindings reads the attach keys from prefs.json at each attach, so an
+// attachBindings reads the attach keys from config.json at each attach, so an
 // edit applies from the next one. Whatever can't be used keeps its default,
 // with a WARN.
 func attachBindings(session string) attachkeys.Bindings {
@@ -358,7 +358,7 @@ func attachBindings(session string) attachkeys.Bindings {
 }
 
 func loadAttachKeys() (json.RawMessage, error) {
-	store, err := loadPrefsStore()
+	store, err := loadConfigStore()
 	if err != nil {
 		return nil, err
 	}

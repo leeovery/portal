@@ -18,7 +18,7 @@
 //	capturetool --frames testdata/vhs/frames sessions-few loading-screen
 //
 // --theme names either a built-in slug or a path to a theme file. Both are an
-// input rather than config discovery: nothing here reads prefs, resolves the
+// input rather than config discovery: nothing here reads config.json, resolves the
 // themes directory or looks at XDG.
 package main
 

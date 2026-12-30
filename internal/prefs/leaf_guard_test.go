@@ -8,13 +8,12 @@ import (
 
 const prefsPkg = "github.com/leeovery/portal/internal/prefs"
 
-// prefs stays a leaf over stdlib plus internal/fileutil, internal/printable and
-// internal/resumemode so internal/tui can import it without a cycle — which rules out internal/log
-// and the store logging built on it.
+// prefs stays a leaf over stdlib plus internal/fileutil and internal/jsonfile so
+// internal/tui can import it without a cycle — which rules out internal/log and the store
+// logging built on it.
 var prefsMayImport = []string{
 	"github.com/leeovery/portal/internal/fileutil",
-	"github.com/leeovery/portal/internal/printable",
-	"github.com/leeovery/portal/internal/resumemode",
+	"github.com/leeovery/portal/internal/jsonfile",
 }
 
 func TestPrefsIsALeaf(t *testing.T) {

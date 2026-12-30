@@ -35,16 +35,16 @@ func requireAdvisoryLines(t *testing.T, got []themeAdvisory, want ...string) {
 func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 	requireDropInSlug(t, "nord-frost")
 
-	cases := []struct{ name, prefs, want string }{
+	cases := []struct{ name, config, want string }{
 		{
-			name:  "a slot names the invalid file",
-			prefs: `{"theme_dark":"nord-frost"}`,
-			want:  "⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue",
+			name:   "a slot names the invalid file",
+			config: `{"theme_dark":"nord-frost"}`,
+			want:   "⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue",
 		},
 		{
-			name:  "a constant names the invalid file",
-			prefs: `{"theme":"nord-frost"}`,
-			want:  "⚠ theme nord-frost does not resolve: bad colour — canvas = blue",
+			name:   "a constant names the invalid file",
+			config: `{"theme":"nord-frost"}`,
+			want:   "⚠ theme nord-frost does not resolve: bad colour — canvas = blue",
 		},
 	}
 
@@ -56,12 +56,12 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 			loader := theme.NewSilentLoader()
 			requireAdvisoryLines(t, scanThemesDirectory(loader.OpenEnumeration(dir)), fileLine)
 
-			got := requireOneAdvisory(t, unionAdvisoriesFor(t, tc.prefs, dir))
+			got := requireOneAdvisory(t, unionAdvisoriesFor(t, tc.config, dir))
 			if got.line != tc.want {
 				t.Errorf("advisory line = %q; want %q — the file line %q is the one that must be dropped", got.line, tc.want, fileLine)
 			}
-			if !got.fromPrefs {
-				t.Error("advisory fromPrefs = false; the surviving line is the persisted one")
+			if !got.fromConfig {
+				t.Error("advisory fromConfig = false; the surviving line is the persisted one")
 			}
 		})
 	}
@@ -70,7 +70,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 		t.Setenv("PORTAL_THEMES_DIR", themesDirWith(t, map[string][]byte{
 			"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"}),
 		}))
-		setPrefsFile(t, `{"theme_dark":"nord-frost"}`)
+		setConfigFile(t, `{"theme_dark":"nord-frost"}`)
 
 		outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
 		if err != nil {
@@ -89,9 +89,9 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 		}
 	})
 
-	t.Run("the rank is the fromPrefs field, not the argument position", func(t *testing.T) {
+	t.Run("the rank is the fromConfig field, not the argument position", func(t *testing.T) {
 		// Only a hand-built value can separate rank-by-field from
-		// rank-by-argument-position: the real producer always sets fromPrefs.
+		// rank-by-argument-position: the real producer always sets fromConfig.
 		file := themeAdvisory{line: "⚠ theme nord-frost: bad colour — canvas = blue", slug: "nord-frost"}
 		unranked := themeAdvisory{line: "⚠ theme nord-frost does not resolve: bad colour — canvas = blue", slug: "nord-frost"}
 
@@ -156,7 +156,7 @@ func TestThemeAdvisoryUnion_BadNameFileNeverCollides(t *testing.T) {
 		// an ordinary key matching every bad-name row and the directory line.
 		directory := themeAdvisory{line: "⚠ themes directory unreadable: /themes"}
 		badName := themeAdvisory{line: "⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens"}
-		slugless := themeAdvisory{line: "⚠ theme  does not resolve: not found", fromPrefs: true}
+		slugless := themeAdvisory{line: "⚠ theme  does not resolve: not found", fromConfig: true}
 
 		requireAdvisoryLines(t, assembleThemeAdvisories([]themeAdvisory{directory, badName}, []themeAdvisory{slugless}),
 			directory.line, badName.line, slugless.line)
@@ -172,8 +172,8 @@ func TestThemeAdvisoryUnion_ReservedNameResolvesToBuiltin(t *testing.T) {
 	if want := reservedNameLine("nord.theme", "nord"); got.line != want {
 		t.Errorf("advisory line = %q; want %q", got.line, want)
 	}
-	if got.fromPrefs {
-		t.Error("advisory fromPrefs = true; the surviving line is the file's — the persisted slug resolved to the built-in")
+	if got.fromConfig {
+		t.Error("advisory fromConfig = true; the surviving line is the file's — the persisted slug resolved to the built-in")
 	}
 	if strings.Contains(got.line, "does not resolve") {
 		t.Errorf("advisory line = %q; a slug that resolves to the built-in earns no persisted line at all", got.line)
@@ -271,13 +271,13 @@ func TestThemeAdvisoryUnion_OrderIsDeterministic(t *testing.T) {
 		// The region boundary is the producers', not a coincidence of how these
 		// particular slugs happen to sort.
 		for i, a := range got {
-			if wantFromPrefs := i >= 3; a.fromPrefs != wantFromPrefs {
-				t.Errorf("advisory[%d] (%q) fromPrefs = %t; want %t — every file line precedes every persisted line", i, a.line, a.fromPrefs, wantFromPrefs)
+			if wantFromConfig := i >= 3; a.fromConfig != wantFromConfig {
+				t.Errorf("advisory[%d] (%q) fromConfig = %t; want %t — every file line precedes every persisted line", i, a.line, a.fromConfig, wantFromConfig)
 			}
 		}
 	})
 
-	t.Run("repeat runs over an unchanged directory and prefs are byte-identical", func(t *testing.T) {
+	t.Run("repeat runs over an unchanged directory and config are byte-identical", func(t *testing.T) {
 		deps, want := everyRegionFixture(t)
 
 		var first string
@@ -351,35 +351,35 @@ func TestThemeAdvisoryUnion_CountMatchesRenderedLines(t *testing.T) {
 	requireDropInSlug(t, "nord-frost")
 
 	cases := []struct {
-		name  string
-		prefs string
-		files map[string][]byte
-		want  []string
+		name   string
+		config string
+		files  map[string][]byte
+		want   []string
 	}{
 		{
-			name:  "nothing to report",
-			prefs: `{}`,
-			files: map[string][]byte{"nord-frost.theme": validThemeSource(t)},
+			name:   "nothing to report",
+			config: `{}`,
+			files:  map[string][]byte{"nord-frost.theme": validThemeSource(t)},
 		},
 		{
-			name:  "a persisted line covering a file line",
-			prefs: `{"theme_dark":"nord-frost"}`,
-			files: map[string][]byte{"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"})},
-			want:  []string{"⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue"},
+			name:   "a persisted line covering a file line",
+			config: `{"theme_dark":"nord-frost"}`,
+			files:  map[string][]byte{"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"})},
+			want:   []string{"⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue"},
 		},
 		{
-			name:  "two lines sharing the empty slug",
-			prefs: `{}`,
-			files: map[string][]byte{"A-Nord.theme": validThemeSource(t), "B_Nord.theme": validThemeSource(t)},
+			name:   "two lines sharing the empty slug",
+			config: `{}`,
+			files:  map[string][]byte{"A-Nord.theme": validThemeSource(t), "B_Nord.theme": validThemeSource(t)},
 			want: []string{
 				"⚠ theme file A-Nord.theme: slug must be lowercase letters, digits and hyphens",
 				"⚠ theme file B_Nord.theme: slug must be lowercase letters, digits and hyphens",
 			},
 		},
 		{
-			name:  "a file line and a persisted line for different slugs",
-			prefs: `{"theme":"gone"}`,
-			files: map[string][]byte{"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"})},
+			name:   "a file line and a persisted line for different slugs",
+			config: `{"theme":"gone"}`,
+			files:  map[string][]byte{"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"})},
 			want: []string{
 				"⚠ theme nord-frost: bad colour — canvas = blue",
 				"⚠ theme gone does not resolve: not found",
@@ -389,7 +389,7 @@ func TestThemeAdvisoryUnion_CountMatchesRenderedLines(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := persistedThemeDeps(t, tc.prefs, themesDirWith(t, tc.files))
+			deps := persistedThemeDeps(t, tc.config, themesDirWith(t, tc.files))
 			advisories := themeAdvisoryUnion(deps)
 			requireAdvisoryLines(t, advisories, tc.want...)
 

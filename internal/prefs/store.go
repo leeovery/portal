@@ -1,20 +1,15 @@
-// Package prefs persists UI preferences to prefs.json. Deliberately a leaf —
-// stdlib plus internal/fileutil, internal/printable and internal/resumemode only —
-// so internal/tui can import it without a cycle.
+// Package prefs is prefs.json: what Portal notes for its own ease, the list's order, its
+// folds and the preview. Delete it, and Portal carries on with each at its default; what
+// the user sets is config.json's. Deliberately a leaf — stdlib plus internal/fileutil and
+// internal/jsonfile only — so internal/tui can import it without a cycle.
 package prefs
 
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"os"
 	"slices"
-	"strconv"
-	"sync"
 
-	"github.com/leeovery/portal/internal/fileutil"
-	"github.com/leeovery/portal/internal/resumemode"
+	"github.com/leeovery/portal/internal/jsonfile"
 )
 
 // SessionListMode is the order the picker lists the sessions in.
@@ -84,8 +79,6 @@ func (f Folds) equal(o Folds) bool {
 // zero the tolerant load's whole record.
 type foldsValue Folds
 
-func (v foldsValue) IsZero() bool { return Folds(v).empty() }
-
 func (v *foldsValue) UnmarshalJSON(data []byte) error {
 	var f Folds
 	if json.Unmarshal(data, &f) != nil {
@@ -104,247 +97,48 @@ func (f *flag) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (f flag) MarshalJSON() ([]byte, error) {
-	return strconv.AppendBool(nil, bool(f)), nil
-}
+// orderValue is an order's name kept. It decodes any JSON value without error: Portal
+// leaves a member it isn't changing as it is, so an error here would keep what is saved
+// beside it from ever being read.
+type orderValue string
 
-// Decodes any JSON value without error: a field-level error would zero the
-// tolerant load's whole record. A non-string value carries no mode and is not
-// preserved through the next write.
-type resumeModeValue string
-
-func (v *resumeModeValue) UnmarshalJSON(data []byte) error {
+func (v *orderValue) UnmarshalJSON(data []byte) error {
 	var s string
-	if err := json.Unmarshal(data, &s); err != nil {
-		*v = ""
-		return nil
-	}
-	*v = resumeModeValue(s)
+	_ = json.Unmarshal(data, &s)
+	*v = orderValue(s)
 	return nil
 }
 
 type prefsFile struct {
-	SessionListMode string     `json:"session_list_mode,omitempty"`
-	Folds           foldsValue `json:"folds,omitzero"`
-	// PreviewOpen is kept only while the preview is open beside the list.
-	PreviewOpen flag            `json:"preview_open,omitempty"`
-	Theme       string          `json:"theme,omitempty"`
-	ThemeLight  string          `json:"theme_light,omitempty"`
-	ThemeDark   string          `json:"theme_dark,omitempty"`
-	ResumeMode  resumeModeValue `json:"resume_mode,omitempty"`
-	// Kept raw, never decoded here, so a value the attach runner can't parse
-	// survives every other write: its entries, their order and every value as
-	// written. Only its whitespace is re-indented.
-	Keys json.RawMessage `json:"keys,omitempty"`
-	// Agents is kept raw as Keys is.
-	Agents json.RawMessage `json:"agents,omitempty"`
+	SessionListMode orderValue `json:"session_list_mode"`
+	Folds           foldsValue `json:"folds"`
+	PreviewOpen     flag       `json:"preview_open"`
 }
 
-// A strict read of a prefs.json that does not decode wraps one of these
-// beside the decoder's own error.
-var (
-	// ErrInvalidJSON is a prefs.json that is not JSON at all.
-	ErrInvalidJSON = errors.New("not valid JSON")
-	// ErrNotObject is a prefs.json that is JSON, but not an object.
-	ErrNotObject = errors.New("not a JSON object")
-)
-
-// undecodable is a prefs.json that is, as is says, not one Portal can read. Its text
-// ends in the decoder's own, which quotes what it stopped at.
-type undecodable struct {
-	path        string
-	is, decoder error
-}
-
-func (e undecodable) Error() string { return fmt.Sprintf("%v: %v", e.unquoted(), e.decoder) }
-
-func (e undecodable) Unwrap() []error { return []error{e.is, e.decoder} }
-
-func (e undecodable) unquoted() error { return fmt.Errorf("prefs: %s is %w", e.path, e.is) }
-
-// Unquoted is err as the log may have it: of a prefs.json that does not decode, which
-// way, and nothing of what it holds, which may be what an agent runs.
-func Unquoted(err error) error {
-	if bad, ok := errors.AsType[undecodable](err); ok {
-		return bad.unquoted()
-	}
-	return err
-}
-
-// ThemeKeys carries the raw theme slugs from prefs.json verbatim — validation,
-// defaulting and the theme-wins tiebreak belong to the resolver.
-type ThemeKeys struct {
-	Theme string
-	Light string
-	Dark  string
-}
-
-// ThemeSlot names one half of the adaptive pair; the zero value is deliberately
-// invalid so a forgotten argument cannot silently write the light slot.
-type ThemeSlot int
-
-const (
-	SlotLight ThemeSlot = iota + 1
-	SlotDark
-)
-
+// Store is prefs.json at one path.
 type Store struct {
-	path string
+	file jsonfile.File[prefsFile]
 }
 
+// NewStore is the store of the prefs.json at path. It reads nothing.
 func NewStore(path string) *Store {
-	return &Store{path: path}
-}
-
-func (s *Store) readBytes() (data []byte, present bool, err error) {
-	data, err = os.ReadFile(s.path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, false, nil
-		}
-		return nil, false, err
-	}
-
-	return data, true, nil
-}
-
-// Tolerant load-path decode. Never route a writer through it: corrupt content
-// collapses to a zero record with no error, which a merge would then commit.
-func (s *Store) readFile() (prefsFile, error) {
-	data, present, err := s.readBytes()
-	if err != nil {
-		return prefsFile{}, err
-	}
-	if !present {
-		return prefsFile{}, nil
-	}
-
-	var f prefsFile
-	if err := json.Unmarshal(data, &f); err != nil {
-		return prefsFile{}, nil
-	}
-
-	return f, nil
-}
-
-// Strict write-path decode: malformed content aborts rather than merges. The
-// Field != "" carve-out separates a wrong-typed declared field (rest of the
-// record still populated) from a top-level mismatch (wholly zero record).
-func (s *Store) readFileStrict() (prefsFile, error) {
-	data, present, err := s.readBytes()
-	if err != nil {
-		return prefsFile{}, err
-	}
-	if !present {
-		return prefsFile{}, nil
-	}
-
-	var f prefsFile
-	if err := json.Unmarshal(data, &f); err != nil {
-		var typeErr *json.UnmarshalTypeError
-		if !errors.As(err, &typeErr) {
-			// Named, not bare: this aborts a commit, and the raw decode error
-			// tells the user nothing about which file to open.
-			return prefsFile{}, undecodable{s.path, ErrInvalidJSON, err}
-		}
-		if typeErr.Field != "" {
-			return f, nil
-		}
-		return prefsFile{}, undecodable{s.path, ErrNotObject, err}
-	}
-
-	return f, nil
-}
-
-// readFileUnquoted is readFileStrict for a read whose error is logged.
-func (s *Store) readFileUnquoted() (prefsFile, error) {
-	f, err := s.readFileStrict()
-	return f, Unquoted(err)
-}
-
-// changing holds each change in this process to its own turn, from its read to its
-// write: the picker makes some off its update loop.
-var changing sync.Mutex
-
-// The strict re-read happens at write time, not load: a stale snapshot would
-// silently revert another instance's commit.
-func (s *Store) mutate(fn func(f *prefsFile) bool) error {
-	changing.Lock()
-	defer changing.Unlock()
-	f, err := s.readFileStrict()
-	if err != nil {
-		return err
-	}
-	if !fn(&f) {
-		return nil
-	}
-	return s.write(f)
+	return &Store{file: jsonfile.File[prefsFile]{Owner: "prefs", Path: path}}
 }
 
 // Load reads the persisted session list mode; every degenerate file yields
 // ModeAll with no error, and only a non-ErrNotExist read error propagates.
 func (s *Store) Load() (SessionListMode, error) {
-	f, err := s.readFile()
+	f, err := s.file.ReadTolerant()
 	if err != nil {
 		return ModeAll, err
 	}
-	return parseMode(f.SessionListMode), nil
-}
-
-// LoadResumeMode reads the install-wide resume mode under the same tolerant
-// policy as Load: every value it cannot recognise yields resumemode.Default,
-// and a non-ErrNotExist read error propagates alongside that default rather
-// than leaving the mode undecided.
-func (s *Store) LoadResumeMode() (resumemode.Mode, error) {
-	f, err := s.readFile()
-	if err != nil {
-		return resumemode.Default, err
-	}
-	if mode, ok := resumemode.Parse(string(f.ResumeMode)); ok {
-		return mode, nil
-	}
-	return resumemode.Default, nil
-}
-
-// LoadKeys reads the attach runner's keys object verbatim; nil when prefs.json
-// sets none. Unlike the other loads it reads strictly, so its caller can say
-// why the keys keep their defaults: a prefs.json that does not decode is an
-// error wrapping ErrInvalidJSON or ErrNotObject, and saying no more. It writes
-// nothing, so it is safe on doctor's read-only path.
-func (s *Store) LoadKeys() (json.RawMessage, error) {
-	f, err := s.readFileUnquoted()
-	if err != nil {
-		return nil, err
-	}
-	return f.Keys, nil
-}
-
-// LoadAgents reads the agents the new-session card starts, in the order listed, and
-// why each entry left out was. It reads strictly and writes nothing, as LoadKeys
-// does, and its errors are the same.
-func (s *Store) LoadAgents() (agents []Agent, leftOut []string, err error) {
-	f, err := s.readFileUnquoted()
-	if err != nil {
-		return nil, nil, err
-	}
-	agents, leftOut = parseAgents(f.Agents)
-	return agents, leftOut, nil
-}
-
-// LoadThemeKeys reads the raw theme slugs verbatim, under the same tolerant
-// policy as Load.
-func (s *Store) LoadThemeKeys() (ThemeKeys, error) {
-	f, err := s.readFile()
-	if err != nil {
-		return ThemeKeys{}, err
-	}
-	return ThemeKeys{Theme: f.Theme, Light: f.ThemeLight, Dark: f.ThemeDark}, nil
+	return parseMode(string(f.SessionListMode)), nil
 }
 
 // LoadFolds reads what the picker has folded, under the same tolerant
 // policy as Load.
 func (s *Store) LoadFolds() (Folds, error) {
-	f, err := s.readFile()
+	f, err := s.file.ReadTolerant()
 	return Folds(f.Folds), err
 }
 
@@ -352,88 +146,41 @@ func (s *Store) LoadFolds() (Folds, error) {
 // so what another picker folded stays. Every other key is left untouched, as
 // Save leaves it, and with nothing changed so is the file.
 func (s *Store) ChangeFolds(change func(Folds) Folds) error {
-	return s.mutate(func(f *prefsFile) bool {
+	return s.file.Change(func(f prefsFile) []jsonfile.Member {
 		kept := Folds(f.Folds)
 		folds := change(kept)
-		if folds.equal(kept) {
-			return false
+		switch {
+		case folds.equal(kept):
+			return nil
+		case folds.empty():
+			return []jsonfile.Member{{Name: "folds"}}
 		}
-		f.Folds = foldsValue(folds)
-		return true
+		return []jsonfile.Member{{Name: "folds", Value: folds}}
 	})
 }
 
 // LoadPreviewOpen reads whether the preview was left open beside the list, under
 // the same tolerant policy as Load.
 func (s *Store) LoadPreviewOpen() (bool, error) {
-	f, err := s.readFile()
+	f, err := s.file.ReadTolerant()
 	return bool(f.PreviewOpen), err
 }
 
-// SavePreviewOpen keeps whether the preview is open beside the list. Every other
-// key is left untouched, as Save leaves it.
+// SavePreviewOpen keeps whether the preview is open beside the list, by a member there
+// only while it is. Every other key is left untouched, as Save leaves it.
 func (s *Store) SavePreviewOpen(open bool) error {
-	return s.mutate(func(f *prefsFile) bool {
-		f.PreviewOpen = flag(open)
-		return true
-	})
+	kept := jsonfile.Member{Name: "preview_open"}
+	if open {
+		kept.Value = true
+	}
+	return s.file.Change(func(prefsFile) []jsonfile.Member { return []jsonfile.Member{kept} })
 }
 
-// Save persists the sessions' order, leaving every other key untouched; a
-// malformed prefs.json aborts the write rather than overwriting it.
+// Save persists the sessions' order, leaving every other key untouched, one this version
+// doesn't know among them; a malformed prefs.json aborts the write rather than being
+// overwritten.
 func (s *Store) Save(mode SessionListMode) error {
-	return s.mutate(func(f *prefsFile) bool {
-		f.SessionListMode = mode.String()
-		return true
+	return s.file.Change(func(prefsFile) []jsonfile.Member {
+		return []jsonfile.Member{{Name: "session_list_mode", Value: mode.String()}}
 	})
-}
-
-// SaveTheme persists slug verbatim as the constant theme, clearing the adaptive
-// slots in the same atomic write.
-func (s *Store) SaveTheme(slug string) error {
-	return s.mutate(func(f *prefsFile) bool {
-		f.Theme = slug
-		f.ThemeLight = ""
-		f.ThemeDark = ""
-		return true
-	})
-}
-
-// SaveThemeSlot writes slug into one adaptive slot and clears the constant in
-// the same write, leaving the other slot untouched; an invalid slot writes
-// nothing.
-func (s *Store) SaveThemeSlot(slug string, slot ThemeSlot) error {
-	if slot != SlotLight && slot != SlotDark {
-		return fmt.Errorf("prefs: invalid theme slot %d", slot)
-	}
-
-	return s.mutate(func(f *prefsFile) bool {
-		switch slot {
-		case SlotLight:
-			f.ThemeLight = slug
-		case SlotDark:
-			f.ThemeDark = slug
-		}
-		f.Theme = ""
-		return true
-	})
-}
-
-// Substitutable so the write can be intercepted without a filesystem;
-// production never reassigns it. prefs logs nothing, so a directory sync that
-// fails after the rename goes unreported, the write landed all the same.
-var atomicWrite = func(path string, data []byte) error { return fileutil.AtomicWrite(path, data) }
-
-// HTML escaping stays off so a raw value keeps its bytes: it would rewrite a
-// "<" or "&" inside one as a \u escape.
-func (s *Store) write(f prefsFile) error {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(f); err != nil {
-		return fmt.Errorf("failed to marshal prefs: %w", err)
-	}
-
-	return atomicWrite(s.path, buf.Bytes())
 }

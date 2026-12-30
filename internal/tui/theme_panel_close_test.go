@@ -268,9 +268,9 @@ func TestPanelClose_WritesNothing(t *testing.T) {
 		}
 	})
 
-	requireNoPrefsOrThemesWrite(t, panelReadOnlyPath{
+	requireNoConfigOrThemesWrite(t, panelReadOnlyPath{
 		verb:          "closing",
-		absentSubtest: "an absent prefs.json stays absent and the themes directory is untouched",
+		absentSubtest: "an absent config.json stays absent and the themes directory is untouched",
 	}, func(t *testing.T, dir string, keys theme.RawKeys) {
 		m, _, _ := newClosePanelModel(t, dir, keys)
 		closeThemePanelForTest(t, pressPanelKey(t, pressThemeKey(t, m), arrowDown))

@@ -73,7 +73,7 @@ func (w Warning) String() string {
 	return fmt.Sprintf("%s falls back to %s: %s %s", w.Action, defaultKeys[w.Action], w.Value, w.Reason)
 }
 
-// Parse reads prefs.json's keys object. A missing entry keeps its action's
+// Parse reads config.json's keys object. A missing entry keeps its action's
 // default, and an unknown one is ignored. An entry that doesn't parse, or
 // binds a key the runner refuses, falls back to its action's default; so does
 // each of two actions configured with one key. A key configured for one action

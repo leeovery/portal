@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -450,7 +451,7 @@ func buildThemeLoader() theme.Loader {
 // themeResolution resolves the theme keys name. A non-nil error means even the
 // fallback theme did not load: nothing is honest to paint, so the caller must
 // construct nothing.
-func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolution, theme.RawKeys, error) {
+func themeResolution(keys config.ThemeKeys, loader theme.Loader) (theme.Resolution, theme.RawKeys, error) {
 	setting, raw := theme.ResolveSetting(themeRawKeys(keys))
 
 	// A themes dir that will not resolve degrades to "" rather than blocking the
@@ -565,20 +566,23 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		return fmt.Errorf("failed to determine working directory: %w", err)
 	}
 
-	// A prefs path-resolution failure must not block opening the picker: degrade to
-	// a nil persister, zero keys (the shipped pair) and the default order.
+	// A path that can't be resolved must not block opening the picker: degrade to a nil
+	// persister, zero keys (the shipped pair), no agents and the default order.
+	configStore, _ := loadConfigStore()
+	var savedTheme config.ThemeKeys
+	var agents []config.Agent
+	if configStore != nil {
+		savedTheme, _ = configStore.LoadThemeKeys()
+		agents = listedAgents(configStore)
+	}
 	prefsStore, _ := loadPrefsStore()
-	var savedTheme prefs.ThemeKeys
 	var initialMode prefs.SessionListMode
 	var folds prefs.Folds
 	var previewOpen bool
-	var agents []prefs.Agent
 	if prefsStore != nil {
-		savedTheme, _ = prefsStore.LoadThemeKeys()
 		initialMode, _ = prefsStore.Load()
 		folds, _ = prefsStore.LoadFolds()
 		previewOpen, _ = prefsStore.LoadPreviewOpen()
-		agents = listedAgents(prefsStore)
 	}
 	themeLoader := buildThemeLoader()
 	resolution, themeKeys, err := themeResolution(savedTheme, themeLoader)
@@ -633,14 +637,16 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	if pipe != nil {
 		deps.ProgressReceiver = pipe.receiver()
 	}
-	// A typed-nil *prefs.Store boxed into the interface reads as non-nil, defeating
+	// A typed-nil store boxed into the interface reads as non-nil, defeating
 	// tui.Build's nil check, and the theme persister wrapping it would panic on
 	// every write. Wire only when the store actually loaded.
+	if configStore != nil {
+		deps.ThemePersister = newThemePersister(configStore)
+	}
 	if prefsStore != nil {
 		deps.ModePersister = prefsStore
 		deps.FoldPersister = prefsStore
 		deps.PreviewPersister = prefsStore
-		deps.ThemePersister = newThemePersister(prefsStore)
 	}
 
 	deps.CurrentSession = b.Current()
@@ -675,10 +681,10 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	return finishTUI(model, connector, cmd.ErrOrStderr())
 }
 
-// listedAgents reads the agents prefs.json lists as each picker is built, so an edit
+// listedAgents reads the agents config.json lists as each picker is built, so an edit
 // applies from the next one. What can't be used is left out, with a WARN that quotes
 // none of it.
-func listedAgents(store *prefs.Store) []prefs.Agent {
+func listedAgents(store *config.Store) []config.Agent {
 	agents, leftOut, err := store.LoadAgents()
 	if err != nil {
 		indexLogger.Warn("agent config", "error", err)

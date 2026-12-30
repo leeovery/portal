@@ -246,7 +246,7 @@ NO_COLOR=1 go run ./cmd/capturetool --fixture sessions-few
 `--theme` defaults to `tokyo-night` and takes either a built-in slug or a path to a `.theme` file.
 Slug versus path is decided by a path separator **or** the `.theme` suffix, so `nord` is a slug and
 `nord.theme`, `./nord.theme` and `/abs/anything.txt` are all paths. A path is an input, not config
-discovery: nothing here reads prefs or resolves the themes directory, which is what keeps the
+discovery: nothing here reads `config.json` or resolves the themes directory, which is what keeps the
 harness's no-real-config guarantee intact.
 
 Invalid input is a hard error with a non-zero exit, never a fallback: silently rendering the wrong

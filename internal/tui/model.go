@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
@@ -54,9 +55,9 @@ type ModePersister interface {
 	Save(prefs.SessionListMode) error
 }
 
-// The production implementation is cmd-owned, not *prefs.Store — cmd logs the
+// The production implementation is cmd-owned, not *config.Store — cmd logs the
 // failure; the model logs nothing. The method names deliberately differ from the
-// store's savers so *prefs.Store cannot accidentally satisfy this seam. Errors
+// store's savers so *config.Store cannot accidentally satisfy this seam. Errors
 // are returned as well as logged: the panel renders its failure state from them.
 type ThemePersister interface {
 	CommitTheme(slug string) error
@@ -254,7 +255,7 @@ type Model struct {
 	command []string
 	// agents are those the new-session card starts, and tellsKeys that the terminal
 	// tells Control + Return from Return.
-	agents    []prefs.Agent
+	agents    []config.Agent
 	tellsKeys bool
 
 	minElapsed        bool

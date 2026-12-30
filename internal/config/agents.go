@@ -1,4 +1,4 @@
-package prefs
+package config
 
 import (
 	"encoding/json"

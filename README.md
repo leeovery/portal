@@ -207,7 +207,7 @@ Every command and flag is in [Commands](docs/commands.md).
 - [Resume hooks](docs/resume.md): the command a session runs as it comes back, and keeping an agent's conversation
 - [How it works](docs/how-it-works.md): what Portal does with zmx, how it saves your sessions and hears your agents, and what comes back after a restart
 - [Commands](docs/commands.md): every command, flag and exit status, and having your agent run Portal
-- [Configuration](docs/configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy
+- [Configuration](docs/configuration.md): the config files and their paths, your settings in `config.json`, the attach keys, logging and privacy
 - [Themes](docs/theming.md): choosing one, writing your own, and the light and dark pair
 - [Custom terminals](docs/custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
 - [Coming from an older version](docs/upgrading.md): what changed since 1.1.5, and the tmux version

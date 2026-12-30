@@ -1,0 +1,142 @@
+// White-box: the seeding and written-file helpers the rest of the write-path
+// suites share are unexported.
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/leeovery/portal/internal/resumemode"
+	"github.com/leeovery/portal/internal/themetest"
+)
+
+func TestLoadResumeMode_ReadsThePersistedKey(t *testing.T) {
+	t.Run("it reads eager and lazy from the persisted key", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			content string
+			want    resumemode.Mode
+		}{
+			{name: "eager", content: `{"resume_mode":"eager"}`, want: resumemode.Eager},
+			{name: "lazy", content: `{"resume_mode":"lazy"}`, want: resumemode.Lazy},
+			{name: "eager beside the other keys", content: `{"keys":{"kill":"alt+x"},"theme":"nord","resume_mode":"eager"}`, want: resumemode.Eager},
+		}
+
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				got, err := NewStore(seedConfigFile(t, c.content)).LoadResumeMode()
+				if err != nil {
+					t.Fatalf("unexpected LoadResumeMode error: %v", err)
+				}
+				if got != c.want {
+					t.Errorf("resume mode = %q, want %q", got, c.want)
+				}
+			})
+		}
+	})
+}
+
+func TestLoadResumeMode_FallsBackToTheShippedDefault(t *testing.T) {
+	t.Run("it answers lazy when the key is missing, empty, unrecognised or wrong-typed", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			content string
+		}{
+			{name: "the key is missing", content: `{"theme":"nord"}`},
+			{name: "an empty object", content: `{}`},
+			{name: "an empty value", content: `{"resume_mode":""}`},
+			{name: "wrong case", content: `{"resume_mode":"LAZY"}`},
+			{name: "a leading space", content: `{"resume_mode":" lazy"}`},
+			{name: "an unrecognised word", content: `{"resume_mode":"off"}`},
+			{name: "a number", content: `{"resume_mode":7}`},
+			{name: "a boolean", content: `{"resume_mode":true}`},
+			{name: "null", content: `{"resume_mode":null}`},
+			{name: "an array", content: `{"resume_mode":["eager"]}`},
+			{name: "an object", content: `{"resume_mode":{"mode":"eager"}}`},
+		}
+
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				got, err := NewStore(seedConfigFile(t, c.content)).LoadResumeMode()
+				if err != nil {
+					t.Fatalf("unexpected LoadResumeMode error: %v", err)
+				}
+				if got != resumemode.Default {
+					t.Errorf("resume mode = %q, want the shipped default %q", got, resumemode.Default)
+				}
+			})
+		}
+	})
+
+	t.Run("it answers lazy for an absent config.json and for a corrupt one", func(t *testing.T) {
+		for _, path := range []string{filepath.Join(t.TempDir(), "config.json"), seedConfigFile(t, `{"resume_mode":"eager"`)} {
+			if got, err := NewStore(path).LoadResumeMode(); err != nil || got != resumemode.Default {
+				t.Errorf("LoadResumeMode = %q, %v, want the shipped default and no error", got, err)
+			}
+		}
+	})
+
+	t.Run("it answers lazy for a config.json that cannot be read at all", func(t *testing.T) {
+		path := seedConfigFile(t, `{"resume_mode":"eager"}`)
+		_ = themetest.DenyRead(t, path)
+
+		got, err := NewStore(path).LoadResumeMode()
+		if !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("LoadResumeMode error = %v, want the OS permission error propagated", err)
+		}
+		if got != resumemode.Default {
+			t.Errorf("resume mode = %q, want the shipped default %q beside the error", got, resumemode.Default)
+		}
+	})
+}
+
+func TestLoadResumeMode_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
+	t.Run("it keeps the rest of the record when resume_mode is wrong-typed", func(t *testing.T) {
+		store := NewStore(seedConfigFile(t, `{"theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night","resume_mode":7}`))
+
+		keys, err := store.LoadThemeKeys()
+		if err != nil {
+			t.Fatalf("unexpected LoadThemeKeys error: %v", err)
+		}
+		want := ThemeKeys{Theme: "nord", Light: "tokyo-night-day", Dark: "tokyo-night"}
+		if keys != want {
+			t.Errorf("theme keys = %+v, want %+v — the record was zeroed by resume_mode", keys, want)
+		}
+	})
+}
+
+func TestResumeMode_SurvivesEveryWriter(t *testing.T) {
+	t.Run("it leaves resume_mode as it was written across a theme commit", func(t *testing.T) {
+		for _, c := range themeSaverCases() {
+			for _, written := range []string{`"eager"`, `"lazy"`, `"off"`, `7`} {
+				t.Run(c.name+" "+written, func(t *testing.T) {
+					path := seedConfigFile(t, `{"resume_mode":`+written+`,"theme":"gruvbox"}`)
+
+					if err := c.save(NewStore(path), "nord"); err != nil {
+						t.Fatalf("unexpected save error: %v", err)
+					}
+
+					if got, want := string(readRaw(t, path)), `{"resume_mode":`+written+`,"`+c.writtenKey+`":"nord"}`; got != want {
+						t.Errorf("config.json = %s, want %s", got, want)
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("it omits resume_mode from a file that never set it", func(t *testing.T) {
+		for _, c := range themeSaverCases() {
+			t.Run(c.name, func(t *testing.T) {
+				path := seedConfigFile(t, `{"theme":"gruvbox"}`)
+
+				if err := c.save(NewStore(path), "nord"); err != nil {
+					t.Fatalf("unexpected write error: %v", err)
+				}
+
+				assertKeysAbsent(t, decodeWritten(t, path), "resume_mode")
+			})
+		}
+	})
+}

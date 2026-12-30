@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sourceguardtest"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
@@ -424,7 +424,7 @@ func fallbackCauses() []fallbackCause {
 			wantReason: theme.ReasonNotFound,
 		},
 		{
-			name:       "a typo in prefs.json",
+			name:       "a typo in config.json",
 			slug:       "nrod-lee",
 			stage:      dirWith("nord-lee.theme", themetest.Lines()),
 			wantReason: theme.ReasonNotFound,
@@ -698,7 +698,7 @@ func TestResolveNomination_NeverOverwritesPrefs(t *testing.T) {
 	resolveThrough := func(t *testing.T, path string) theme.Resolution {
 		t.Helper()
 
-		keys, err := prefs.NewStore(path).LoadThemeKeys()
+		keys, err := config.NewStore(path).LoadThemeKeys()
 		if err != nil {
 			t.Fatalf("LoadThemeKeys(%s): %v", path, err)
 		}
@@ -712,7 +712,7 @@ func TestResolveNomination_NeverOverwritesPrefs(t *testing.T) {
 
 	t.Run("a persisted name survives the fallback byte for byte", func(t *testing.T) {
 		const persisted = `{"session_list_mode":"by-group","theme_light":"gone-light","theme_dark":"gone-dark"}`
-		path := writeFile(t, t.TempDir(), "prefs.json", persisted)
+		path := writeFile(t, t.TempDir(), "config.json", persisted)
 
 		got := resolveThrough(t, path)
 
@@ -729,13 +729,13 @@ func TestResolveNomination_NeverOverwritesPrefs(t *testing.T) {
 			t.Fatalf("read back %s: %v", path, err)
 		}
 		if string(after) != persisted {
-			t.Errorf("prefs.json =\n%s\nwant it byte-identical:\n%s\n— fixing the theme file must restore the theme on the next launch, with no re-selection", after, persisted)
+			t.Errorf("config.json =\n%s\nwant it byte-identical:\n%s\n— fixing the theme file must restore the theme on the next launch, with no re-selection", after, persisted)
 		}
 	})
 
-	t.Run("an absent prefs.json stays absent", func(t *testing.T) {
+	t.Run("an absent config.json stays absent", func(t *testing.T) {
 		configDir := t.TempDir()
-		path := filepath.Join(configDir, "prefs.json")
+		path := filepath.Join(configDir, "config.json")
 
 		got := resolveThrough(t, path)
 
@@ -747,7 +747,7 @@ func TestResolveNomination_NeverOverwritesPrefs(t *testing.T) {
 			t.Fatalf("read %s: %v", configDir, err)
 		}
 		if len(entries) != 0 {
-			t.Errorf("resolution left %d entries in the config directory, want none — prefs.json stays absent on a virgin install and nothing here seeds it", len(entries))
+			t.Errorf("resolution left %d entries in the config directory, want none — config.json stays absent on a virgin install and nothing here seeds it", len(entries))
 		}
 	})
 

@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/xdg"
 )
 
 // offers has every picker of w's from here on offer the project at dir, by name, and
 // agents to start in it.
-func (w *bootWorld) offers(t *testing.T, name, dir string, agents ...prefs.Agent) {
+func (w *bootWorld) offers(t *testing.T, name, dir string, agents ...config.Agent) {
 	t.Helper()
 	var listed []map[string]string
 	for _, a := range agents {
@@ -25,15 +25,15 @@ func (w *bootWorld) offers(t *testing.T, name, dir string, agents ...prefs.Agent
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := t.TempDir()
-	settings, projects := filepath.Join(config, "prefs.json"), filepath.Join(config, "projects.json")
+	files := t.TempDir()
+	settings, projects := filepath.Join(files, "config.json"), filepath.Join(files, "projects.json")
 	if err := os.WriteFile(settings, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := project.NewStore(projects).Upsert(dir, name, "internal"); err != nil {
 		t.Fatal(err)
 	}
-	w.env = append(w.env, xdg.PrefsFile.EnvVar+"="+settings, xdg.ProjectsFile.EnvVar+"="+projects)
+	w.env = append(w.env, xdg.ConfigFile.EnvVar+"="+settings, xdg.ProjectsFile.EnvVar+"="+projects)
 }
 
 // An agent picked on the new-session card runs in a session of the folder's, read by the
@@ -44,7 +44,7 @@ func TestAnAgentPickedOnTheCardRunsAndLeavesAShellAgainstZmx(t *testing.T) {
 	w.portal(t, "list")
 	a := w.standIn(t, "")
 	a.tell(t, "support")
-	w.offers(t, "proj", a.work, prefs.Agent{Name: "mason", Run: "exit 3"}, prefs.Agent{Name: "scribe", Run: `true "$(printf %s here)" && ` + a.line})
+	w.offers(t, "proj", a.work, config.Agent{Name: "mason", Run: "exit 3"}, config.Agent{Name: "scribe", Run: `true "$(printf %s here)" && ` + a.line})
 
 	p := w.terminal(t, "open")
 	p.awaitAfter(t, 0, "No sessions yet")

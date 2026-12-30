@@ -78,8 +78,9 @@ func TestPortalBinaryRefusedLeavesTheHomeDirectoryAsItWas(t *testing.T) {
 	env, _ := portaltest.IsolateStateForTest(t)
 	home := t.TempDir()
 	for path, data := range map[string]string{
-		".config/portal/aliases":    "api=/srv/api\n",
-		".config/portal/prefs.json": "{}\n",
+		".config/portal/aliases":     "api=/srv/api\n",
+		".config/portal/config.json": "{}\n",
+		".config/portal/prefs.json":  "{}\n",
 	} {
 		path = filepath.Join(home, path)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

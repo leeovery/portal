@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/themetest"
 )
 
@@ -13,11 +13,11 @@ const keyConfigCheckName = "key config"
 // defaultKeyConfigLine is the key-config line of an install that sets no keys.
 const defaultKeyConfigLine = "  ✓ key config: detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z"
 
-// doctorKeyConfigReport runs doctor over a healthy install whose prefs.json
+// doctorKeyConfigReport runs doctor over a healthy install whose config.json
 // holds content, and returns the rendered key-config line and the summary.
 func doctorKeyConfigReport(t *testing.T, content string) (line, summary string) {
 	t.Helper()
-	setPrefsFile(t, content)
+	setConfigFile(t, content)
 	outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
 	if err != nil {
 		t.Fatalf("Execute err = %v; want nil — the key config never fails doctor", err)
@@ -33,15 +33,15 @@ func doctorKeyConfigReport(t *testing.T, content string) (line, summary string) 
 }
 
 func TestDoctorKeyConfig(t *testing.T) {
-	t.Run("it passes with the defaults when prefs.json sets no keys", func(t *testing.T) {
+	t.Run("it passes with the defaults when config.json sets no keys", func(t *testing.T) {
 		for _, content := range []string{"", `{"theme":"nord"}`, `{"keys":null}`} {
 			if line, _ := doctorKeyConfigReport(t, content); line != defaultKeyConfigLine {
-				t.Errorf("prefs.json %q: key-config line = %q; want %q", content, line, defaultKeyConfigLine)
+				t.Errorf("config.json %q: key-config line = %q; want %q", content, line, defaultKeyConfigLine)
 			}
 		}
 	})
 
-	t.Run("it says so when prefs.json does not decode, and how", func(t *testing.T) {
+	t.Run("it says so when config.json does not decode, and how", func(t *testing.T) {
 		const notJSON, notObject = "not valid JSON", "not a JSON object"
 		for _, tc := range []struct{ content, problem string }{
 			{`{"keys":{"detach":"alt+d"`, notJSON},
@@ -51,12 +51,12 @@ func TestDoctorKeyConfig(t *testing.T) {
 			{`"x"`, notObject},
 		} {
 			line, summary := doctorKeyConfigReport(t, tc.content)
-			want := "  " + checkMarker(checkInfo) + " key config: prefs.json is " + tc.problem + "; keys keep their defaults"
+			want := "  " + checkMarker(checkInfo) + " key config: config.json is " + tc.problem + "; keys keep their defaults"
 			if line != want {
-				t.Errorf("prefs.json %q: key-config line = %q; want %q", tc.content, line, want)
+				t.Errorf("config.json %q: key-config line = %q; want %q", tc.content, line, want)
 			}
 			if want := "  10 checks passed"; summary != want {
-				t.Errorf("prefs.json %q: summary = %q; want %q", tc.content, summary, want)
+				t.Errorf("config.json %q: summary = %q; want %q", tc.content, summary, want)
 			}
 		}
 	})
@@ -110,13 +110,13 @@ func TestDoctorKeyConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("it stands down when prefs.json can't be read", func(t *testing.T) {
-		path := setPrefsFile(t, `{"keys":{"detach":"alt+x"}}`)
+	t.Run("it stands down when config.json can't be read", func(t *testing.T) {
+		path := setConfigFile(t, `{"keys":{"detach":"alt+x"}}`)
 		if err := themetest.DenyRead(t, path); err == nil {
-			t.Skip("prefs.json stayed readable at mode 0000 (running as root?)")
+			t.Skip("config.json stayed readable at mode 0000 (running as root?)")
 		}
-		for name, store := range map[string]*prefs.Store{"no store": nil, "unreadable file": prefs.NewStore(path)} {
-			want := checkResult{name: keyConfigCheckName, status: checkNotEvaluable, detail: prefsReadStandDownPhrase}
+		for name, store := range map[string]*config.Store{"no store": nil, "unreadable file": config.NewStore(path)} {
+			want := checkResult{name: keyConfigCheckName, status: checkNotEvaluable, detail: configReadStandDownPhrase}
 			if got := checkKeyConfig(store); got != want {
 				t.Errorf("%s: checkKeyConfig = %+v; want %+v", name, got, want)
 			}

@@ -1,11 +1,33 @@
 # Coming from an older version
 
+- [From 2.5.0 or earlier](#from-250-or-earlier)
 - [From 1.1.5](#from-115)
 - [From the tmux version](#from-the-tmux-version)
 
+## From 2.5.0 or earlier
+
+Your settings have a file of their own now, [`config.json`](configuration.md#configjson), and Portal no longer reads them from [`prefs.json`](configuration.md#prefsjson). Nothing copies them for you. Until you do, Portal has its default attach keys and resume mode, and no agents to start, and its theme goes back to the default until you copy it or choose it again with `t`.
+
+Make `config.json` beside your `prefs.json`, [where Portal keeps its files](configuration.md#where-portal-keeps-its-files). If you set `PORTAL_PREFS_FILE`, set `PORTAL_CONFIG_FILE` to the new file too, or Portal looks for it in its config directory. Copy into it whichever of these your `prefs.json` has, each as it is written there: `theme`, `theme_light`, `theme_dark`, `resume_mode`, `keys` and `agents`. For example:
+
+```json
+{
+  "theme": "nord",
+  "resume_mode": "eager",
+  "keys": {
+    "detach": ["alt+d", "ctrl+o"]
+  },
+  "agents": [
+    { "name": "claude", "run": "claude --name \"$(portal current)\"" }
+  ]
+}
+```
+
+Copy them rather than move them: a Portal left open from before still reads them from `prefs.json`, and what stays there does no harm. If you kept `prefs.json` in your dotfiles, `config.json` is the one to keep there now.
+
 ## From 1.1.5
 
-Your running sessions, labels, aliases, themes and resume hooks all carry on.
+Your running sessions, labels, aliases, theme files and resume hooks all carry on. Your settings don't, until you [copy them to `config.json`](#from-250-or-earlier).
 
 **Before you upgrade,** answer any session still waiting on the old resume panel. This version doesn't know the panel, so one left waiting can end as you open it, and not come back.
 

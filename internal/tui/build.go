@@ -5,6 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/spawn"
@@ -23,7 +24,7 @@ type Deps struct {
 	Labeller SessionLabeller
 	Creator  SessionCreator
 	// Agents are those the new-session card starts, in the order it lists them.
-	Agents []prefs.Agent
+	Agents []config.Agent
 	// CreateFatal is the fatal a mint's failure is, nil for one that is none
 	// and so flashes. Nil maps none.
 	CreateFatal func(error) error
@@ -123,9 +124,9 @@ type Deps struct {
 	Home        string
 	InitialMode prefs.SessionListMode
 	Theme       theme.Nomination
-	// ThemeKeys are prefs.json's keys as read — post-translation, with no
+	// ThemeKeys are config.json's keys as read — post-translation, with no
 	// defaults substituted (the zero value is the shipped adaptive pair). A
-	// snapshot: re-reading prefs.json would import another instance's commit.
+	// snapshot: re-reading config.json would import another instance's commit.
 	ThemeKeys theme.RawKeys
 
 	// Search nil means the picker was not reached by a search form.

@@ -414,13 +414,13 @@ func TestPanelSlotCommit_RepeatIsIdempotent(t *testing.T) {
 }
 
 func TestPanelSlotCommit_TypedSlotOnly(t *testing.T) {
-	members, conversions, prefsSlots := themeSlotUsagesInPackage(t)
+	members, conversions, configSlots := themeSlotUsagesInPackage(t)
 
 	if len(conversions) != 0 {
 		t.Errorf("%v convert a value to theme.Member; the half is the typed value threaded through the seam, never one minted here", conversions)
 	}
-	if len(prefsSlots) != 0 {
-		t.Errorf("%v name a prefs slot; the persistence type is the persister's, and this layer carries the domain's light/dark type end to end", prefsSlots)
+	if len(configSlots) != 0 {
+		t.Errorf("%v name a config slot; the persistence type is the persister's, and this layer carries the domain's light/dark type end to end", configSlots)
 	}
 	if want := []string{"MemberDark", "MemberLight"}; !slices.Equal(members, want) {
 		t.Errorf("the package names theme members %v, want exactly %v — a third half must not be nameable", members, want)
@@ -435,7 +435,7 @@ func TestPanelSlotCommit_TypedSlotOnly(t *testing.T) {
 	}
 }
 
-func themeSlotUsagesInPackage(t *testing.T) (members, conversions, prefsSlots []string) {
+func themeSlotUsagesInPackage(t *testing.T) (members, conversions, configSlots []string) {
 	t.Helper()
 
 	for name, file := range parsePackageFilesByName(t) {
@@ -449,19 +449,19 @@ func themeSlotUsagesInPackage(t *testing.T) (members, conversions, prefsSlots []
 				if isPackageSelector(node, "theme", "") && isThemeMemberValue(node.Sel.Name) {
 					members = append(members, node.Sel.Name)
 				}
-				if (isPackageSelector(node, "prefs", "") && strings.HasPrefix(node.Sel.Name, "Slot")) ||
-					isPackageSelector(node, "prefs", "ThemeSlot") {
-					prefsSlots = append(prefsSlots, name)
+				if (isPackageSelector(node, "config", "") && strings.HasPrefix(node.Sel.Name, "Slot")) ||
+					isPackageSelector(node, "config", "ThemeSlot") {
+					configSlots = append(configSlots, name)
 				}
 			}
 			return true
 		})
 	}
-	for _, found := range []*[]string{&members, &conversions, &prefsSlots} {
+	for _, found := range []*[]string{&members, &conversions, &configSlots} {
 		slices.Sort(*found)
 		*found = slices.Compact(*found)
 	}
-	return members, conversions, prefsSlots
+	return members, conversions, configSlots
 }
 
 // Member-prefixed VALUES only: a signature names the type without naming a half.

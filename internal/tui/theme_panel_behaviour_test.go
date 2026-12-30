@@ -569,7 +569,7 @@ const behaviourSuiteFile = "theme_panel_behaviour_test.go"
 var behaviourBannedImports = []string{"os", "io/fs", "path", "path/filepath"}
 
 // These reach the filesystem or env with no bannable import: t.TempDir and
-// t.Setenv are testing's own, NewStore arrives through the prefs package.
+// t.Setenv are testing's own, NewStore arrives through the prefs and config packages.
 var behaviourBannedCalls = []string{
 	"TempDir", "Setenv", "MkdirTemp", "WriteFile", "ReadFile", "ReadDir", "NewStore",
 }
@@ -609,7 +609,7 @@ func TestThemePanelBehaviour_NoConfigAccess(t *testing.T) {
 				return true
 			}
 			if slices.Contains(behaviourBannedCalls, sel.Sel.Name) {
-				t.Errorf("%s calls %s; this suite opens no directory, reads no prefs.json and constructs no real store", behaviourSuiteFile, sel.Sel.Name)
+				t.Errorf("%s calls %s; this suite opens no directory, reads no prefs.json or config.json and constructs no real store", behaviourSuiteFile, sel.Sel.Name)
 			}
 			return true
 		})

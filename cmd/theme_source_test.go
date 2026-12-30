@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 	"github.com/leeovery/portal/internal/tui"
@@ -90,7 +90,7 @@ func TestThemeSource_SharesTheConstructionReadsDedupScope(t *testing.T) {
 		sink := logtest.Install(t)
 		construction := newThemeLoader()
 
-		if _, _, err := themeResolution(prefs.ThemeKeys{Theme: dropIn}, construction); err != nil {
+		if _, _, err := themeResolution(config.ThemeKeys{Theme: dropIn}, construction); err != nil {
 			t.Fatalf("construction-time resolution: %v", err)
 		}
 		if got := themeEventCount(t, sink, "directory unusable"); got != 1 {
@@ -195,7 +195,7 @@ func TestThemePanelOpen_WiredThroughBuildTUIModel(t *testing.T) {
 func TestThemePanelOpen_ExecPathUntouched(t *testing.T) {
 	_ = themetest.DenyDir(t, useThemesDir(t))
 	// A drop-in slug: a built-in would never touch the poison.
-	setPrefsFile(t, `{"theme":"a-drop-in"}`)
+	setConfigFile(t, `{"theme":"a-drop-in"}`)
 
 	loud := logtest.Install(t)
 	newThemeSource(newThemeLoader()).Open(theme.RawKeys{Theme: "a-drop-in"})

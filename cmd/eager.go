@@ -1,12 +1,12 @@
 package cmd
 
 import (
+	"github.com/leeovery/portal/internal/config"
 	"github.com/leeovery/portal/internal/hooks"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/resumemode"
 )
 
-// eagerSessions reads hooks.json and prefs.json, once, for which sessions a
+// eagerSessions reads hooks.json and config.json, once, for which sessions a
 // restart brings back: those whose resume command is eager, by its own mode or
 // the install's.
 func eagerSessions() (func(session string) bool, error) {
@@ -25,12 +25,12 @@ func eagerSessions() (func(session string) bool, error) {
 	}, nil
 }
 
-// installResumeMode is the install's resume mode. A prefs store that cannot be
+// installResumeMode is the install's resume mode. A config store that cannot be
 // built, and a read that fails, both take the shipped default: an asleep
 // session comes back in a keystroke, while a command the user did not want run
 // cannot be taken back.
 func installResumeMode() resumemode.Mode {
-	store, err := loadPrefsStore()
+	store, err := loadConfigStore()
 	if err != nil {
 		return installResumeModeOf(nil)
 	}
@@ -38,7 +38,7 @@ func installResumeMode() resumemode.Mode {
 }
 
 // The read error is discarded: LoadResumeMode answers resumemode.Default beside it.
-func installResumeModeOf(store *prefs.Store) resumemode.Mode {
+func installResumeModeOf(store *config.Store) resumemode.Mode {
 	if store == nil {
 		return resumemode.Default
 	}
