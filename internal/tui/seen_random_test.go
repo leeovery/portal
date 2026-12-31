@@ -829,7 +829,7 @@ func (w *walk) opened(m Model, cmd tea.Cmd) lineID {
 	}
 	switch msg := opened(cmd).(type) {
 	case broughtBackMsg:
-		return w.lineCalled(msg.name)
+		return w.lineCalled(msg.back.session.Name)
 	default:
 		w.failf("an open ran %T", msg)
 	}

@@ -153,7 +153,7 @@ func TestSnooze_Z(t *testing.T) {
 		m, _ = land(t, m, first)
 
 		_, cmd := pressKeys(m, keyEnter)
-		if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "bravo-d4e5f6" {
+		if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.back.session.Name != "bravo-d4e5f6" {
 			t.Errorf("Enter led to %+v, want the session brought back", msg)
 		}
 	})

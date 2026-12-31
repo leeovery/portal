@@ -139,10 +139,9 @@ type terminalCounter interface {
 }
 
 // terminalWatch tells which sessions a terminal somebody sees is on as terminals come and
-// go. To count
-// them lists every process, so it does only as the runners' directory changes, which
-// each of Portal's own attaches changes as it begins, switches and ends. A terminal on
-// zmx itself is told at the next listing.
+// go. To count them lists every process, so it does only as the runners' directory
+// changes, which each of Portal's own attaches changes as it begins, switches and ends. A
+// terminal on zmx itself is told at the next listing.
 type terminalWatch struct {
 	b  terminalCounter
 	mu sync.Mutex

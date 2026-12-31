@@ -78,10 +78,13 @@ func TestAgentWokenFromTheListIsHeardAgainstZmx(t *testing.T) {
 	p.awaitClients(t, a.session, 1)
 }
 
-// What tells a woken agent that it is heard goes on once the picker has closed.
+// What tells an agent that it is heard goes on once the picker has closed, though it was
+// an open left since that brought it back.
 func TestAgentWokenAsThePickerClosesIsHeardAgainstZmx(t *testing.T) {
 	for how, closes := range map[string]func(t *testing.T, p *portalTerm){
 		"quit straight after":        func(t *testing.T, p *portalTerm) { p.typeIn(t, "zq") },
+		"quit on its open":           func(t *testing.T, p *portalTerm) { p.typeIn(t, "\rq") },
+		"woken as it opened":         func(t *testing.T, p *portalTerm) { p.typeIn(t, "\rzq") },
 		"its window closed on the z": func(t *testing.T, p *portalTerm) { p.closeWindow(t, "z") },
 	} {
 		t.Run(how, func(t *testing.T) {

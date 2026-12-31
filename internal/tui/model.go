@@ -484,6 +484,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	next.askAsOpened()
 	next.dropOpenLeft(m, msg)
+	left := next.wakeLeft(m)
 	next.placePreview()
 	next.outdateSignpost(m)
 	// A failure coming or going moves the list, so before that is noted.
@@ -494,7 +495,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	asks := next.settleCard(msg)
 	follows := next.followSignpost(m)
 	spins := next.followSpinner()
-	return next, tea.Batch(cmd, lasting, reads, asks, follows, spins)
+	return next, tea.Batch(cmd, left, lasting, reads, asks, follows, spins)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {

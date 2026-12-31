@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,6 +26,8 @@ import (
 type wakeWorld struct {
 	fake *backendtest.Fake
 	rec  *attachRecorder
+	dir  string
+	api  backend.Session
 	// asks is how long api's program takes to be told that it is heard, and stood when an
 	// unseen terminal stood in for a user's there, and until when.
 	asks         time.Duration
@@ -34,11 +37,11 @@ type wakeWorld struct {
 func newWakeWorld(t *testing.T, asks time.Duration) *wakeWorld {
 	t.Helper()
 	w := &wakeWorld{asks: asks}
-	var dir string
-	w.fake, dir, w.rec = stageSnoozable(t)
+	w.fake, w.dir, w.rec = stageSnoozable(t)
 	api, _ := w.fake.Held("api-x7Kd9a")
+	w.api = api
 	w.fake.Remove(api.Name)
-	saveIndex(t, dir, sessionindex.Entry{
+	saveIndex(t, w.dir, sessionindex.Entry{
 		Name: api.Name, Label: "api work", CreatedAt: api.Created, PID: api.PID,
 		Owed: true, Asleep: sessionindex.Asleep{At: api.Created, By: sessionindex.AsleepBySnooze},
 	})
@@ -63,10 +66,17 @@ func newWakeWorld(t *testing.T, asks time.Duration) *wakeWorld {
 	return w
 }
 
-// open runs portal open, waking api, the first of its list, and then over keys, and is what it said, and how long it took.
+// open is openWith, api woken first.
 func (w *wakeWorld) open(t *testing.T, keys ...pickerStep) (said string, took time.Duration) {
 	t.Helper()
-	stageRealPickers(t, w.fake, thenKeys([]pickerStep{typed('z')}, keys))
+	return w.openWith(t, thenKeys([]pickerStep{typed('z')}, keys)...)
+}
+
+// openWith runs portal open over keys, api the first of its list and coming back by them,
+// and is what it said, and how long it took.
+func (w *wakeWorld) openWith(t *testing.T, keys ...pickerStep) (said string, took time.Duration) {
+	t.Helper()
+	stageRealPickers(t, w.fake, keys)
 	began := time.Now()
 	_, stderr, err := runRootCmd(t, "open")
 	took = time.Since(began)
@@ -126,15 +136,104 @@ func TestOpen_AWokenSessionsAgentIsHeardWhateverThePickerDoes(t *testing.T) {
 			t.Errorf("%d execs, want one", len(w.rec.execs))
 		}
 	})
-	runInBubble(t, "an exec that opens the session woken doesn't, as its user's terminal is there instead", func(t *testing.T) {
-		w := newWakeWorld(t, 5*time.Second)
+	// What takes Portal's place is zmx itself, with nothing of Portal's to answer an agent.
+	runInBubble(t, "an exec that opens the session woken waits for it too", func(t *testing.T) {
+		w := newWakeWorld(t, 750*time.Millisecond)
 		w.rec.answer(runResult{err: runner.ErrNoTerminal})
-		enter := typedCode(tea.KeyEnter)
-		enter.lands = true
-		if said, took := w.open(t, rested, enter); len(w.rec.execs) != 1 || said != "" || took != pickerRest {
-			t.Errorf("%d execs after %v, saying %q; want one at once", len(w.rec.execs), took, said)
+		w.rec.onExec = func() {
+			if w.until.Sub(w.stood) != w.asks {
+				t.Errorf("the exec came with the terminal there for %v, want %v", w.until.Sub(w.stood), w.asks)
+			}
+		}
+		if said, _ := w.open(t, rested, opensLanded); len(w.rec.execs) != 1 || said != "" {
+			t.Errorf("%d execs, saying %q; want one, and nothing said", len(w.rec.execs), said)
 		}
 	})
+}
+
+// opensLanded is Enter, and the open it asks for done.
+var opensLanded = pickerStep{key: tea.KeyPressMsg{Code: tea.KeyEnter}, lands: true}
+
+// Two woken, one opened by an exec: neither is cut short for the other.
+func TestOpen_AnExecWaitsForEverySessionWoken(t *testing.T) {
+	runInBubble(t, "both there until each is heard", func(t *testing.T) {
+		w := newWakeWorld(t, 0)
+		blog, _ := w.fake.Held("blog-c3d4")
+		w.fake.Remove(blog.Name)
+		saveIndex(t, w.dir,
+			sessionindex.Entry{Name: w.api.Name, Label: "api work", CreatedAt: w.api.Created, PID: w.api.PID, Owed: true},
+			sessionindex.Entry{Name: blog.Name, CreatedAt: joinCreated, PID: 4343, Owed: true})
+		seedHooksFile(t, `{"api-x7Kd9a":{"on-resume":"agent --resume 41"},"blog-c3d4":{"on-resume":"agent --resume 42"}}`)
+		withFuncSeam(t, &bringBackWokenFunc, func(_ context.Context, name string) (restore.Brought, error) {
+			w.fake.Add(map[string]backend.Session{w.api.Name: w.api, blog.Name: blog}[name])
+			return restore.BroughtBack, nil
+		})
+		asks := map[string]time.Duration{w.api.Name: 500 * time.Millisecond, blog.Name: 900 * time.Millisecond}
+		var mu sync.Mutex
+		heard := map[string]bool{}
+		withFuncSeam(t, &attachUnseenFunc, func(ctx context.Context, u runner.Unseen) (bool, error) {
+			select {
+			case <-time.After(asks[u.Session]):
+				mu.Lock()
+				defer mu.Unlock()
+				heard[u.Session] = true
+				return true, nil
+			case <-ctx.Done():
+				return false, ctx.Err()
+			}
+		})
+		w.rec.answer(runResult{err: runner.ErrNoTerminal})
+		w.rec.onExec = func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if !heard[w.api.Name] || !heard[blog.Name] {
+				t.Errorf("the exec came with %v heard, want both", heard)
+			}
+		}
+
+		w.openWith(t, typed('z'), typedCode(tea.KeyDown), typed('z'), rested, opensLanded)
+
+		if len(w.rec.execs) != 1 {
+			t.Errorf("%d execs, want one", len(w.rec.execs))
+		}
+	})
+}
+
+// A session an open made waits for its user's terminal, so one the user is not opening
+// after all has the unseen one, whatever else was asked of it.
+func TestOpen_ASessionItsOpenMadeIsHeardThoughNobodyOpensIt(t *testing.T) {
+	enter, quit := typedCode(tea.KeyEnter), typed('q')
+	for name, tt := range map[string]struct {
+		keys    []pickerStep
+		brought restore.Brought
+		stands  bool
+	}{
+		"woken before the open lands":  {[]pickerStep{enter, typed('z'), quit}, restore.BroughtBack, true},
+		"dropped as the user moves on": {[]pickerStep{enter, typedCode(tea.KeyDown), quit}, restore.BroughtBack, true},
+		"the picker quit on it":        {[]pickerStep{enter, quit}, restore.BroughtBack, true},
+		"found running by the open":    {[]pickerStep{enter, typedCode(tea.KeyDown), quit}, restore.AlreadyLive, false},
+		"opened":                       {[]pickerStep{opensLanded}, restore.BroughtBack, false},
+	} {
+		runInBubble(t, name, func(t *testing.T) {
+			w := newWakeWorld(t, 750*time.Millisecond)
+			made := make(chan struct{})
+			withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) {
+				defer close(made)
+				w.fake.Add(w.api)
+				return tt.brought, nil
+			})
+			withFuncSeam(t, &bringBackWokenFunc, func(context.Context, string) (restore.Brought, error) {
+				<-made
+				return restore.AlreadyLive, nil
+			})
+
+			said, _ := w.openWith(t, tt.keys...)
+
+			if said != "" || w.stood.IsZero() == tt.stands || w.until.Sub(w.stood) != w.asks && tt.stands {
+				t.Errorf("saying %q, an unseen terminal was there for %v; want one there %v, for the %v", said, w.until.Sub(w.stood), tt.stands, w.asks)
+			}
+		})
+	}
 }
 
 func TestPickerRestorer_Wake(t *testing.T) {

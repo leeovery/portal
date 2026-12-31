@@ -26,7 +26,7 @@ type underWay struct {
 	// ended closes once it is over, and err is why it failed.
 	ended chan struct{}
 	err   error
-	// made is the session a start made, once it has ended.
+	// made is the session a start or an open made, once it has ended.
 	made string
 	// late is that it has taken long enough to say so.
 	late bool

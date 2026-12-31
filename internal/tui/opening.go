@@ -23,6 +23,8 @@ type waitingOpen struct {
 	gen uint64
 	// name is the session's, "" with no open under way.
 	name string
+	// back is what it is bringing back, nil for nothing.
+	back *bringing
 	// said is whether it has taken long enough for the page to say so.
 	said bool
 }
@@ -40,7 +42,7 @@ type openingLateMsg struct{ gen uint64 }
 
 // beginOpen has the open of the session name wait for what work ends in, a
 // message carrying the open's number, in place of any before it.
-func (m Model) beginOpen(name string, work func(gen uint64) tea.Msg) (tea.Model, tea.Cmd) {
+func (m Model) beginOpen(name string, work func(gen uint64) tea.Msg) (Model, tea.Cmd) {
 	gen := m.opening.gen + 1
 	m.opening = waitingOpen{gen: gen, name: name}
 	return m, tea.Batch(
@@ -49,7 +51,8 @@ func (m Model) beginOpen(name string, work func(gen uint64) tea.Msg) (tea.Model,
 	)
 }
 
-// dropOpen leaves the open under way to end with no one waiting on it.
+// dropOpen leaves the open under way to end with no one waiting on it: what it was
+// bringing back is woken (wakeLeft).
 func (m *Model) dropOpen() { m.opening.name = "" }
 
 // landOpen takes in that the open numbered gen is done, reporting whether it is

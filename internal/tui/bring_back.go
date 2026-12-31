@@ -11,7 +11,10 @@ import (
 // name. A session found running already is no failure. Its error is the user's
 // to read.
 type SessionRestorer interface {
-	BringBack(s Session) error
+	// BringBack brings s back to be opened, and reports whether it made it.
+	BringBack(s Session) (made bool, err error)
+	// Unopened has s, which BringBack made, go on without the terminal it waits for.
+	Unopened(s Session)
 	// Wake is BringBack of an asleep session that nobody is about to open: it returns as
 	// soon as that runs.
 	Wake(s Session) error
@@ -26,35 +29,82 @@ func WithSessionRestorer(r SessionRestorer) Option {
 	}
 }
 
-// broughtBackMsg is the end of bringing back the session name, which an open asked for.
+// bringing is an open's bringing back of its session.
+type bringing struct {
+	underWay
+	session Session
+}
+
+// broughtBackMsg is the end of what the open numbered gen was bringing back.
 type broughtBackMsg struct {
 	gen  uint64
-	name string
-	err  error
+	back *bringing
 }
 
 // bringBack makes the session s again, off the update loop, which a
-// restore under way elsewhere would hold.
+// restore under way elsewhere would hold. Asked again meanwhile, it goes on.
 func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
+	if m.opening.name == s.Name && m.opening.back != nil {
+		return m, nil
+	}
 	restorer := m.sessionRestorer
-	return m.beginOpen(s.Name, func(gen uint64) tea.Msg {
-		return broughtBackMsg{gen: gen, name: s.Name, err: restorer.BringBack(s)}
+	back := &bringing{session: s}
+	back.begin(nil, func() error {
+		made, err := restorer.BringBack(s)
+		if made {
+			back.made = s.Name
+		}
+		return err
 	})
+	next, cmd := m.beginOpen(s.Name, func(gen uint64) tea.Msg {
+		<-back.ended
+		return broughtBackMsg{gen: gen, back: back}
+	})
+	next.opening.back = back
+	return next, cmd
 }
 
 // landBroughtBack attaches the session an open brought back, or has why it
-// couldn't be told, with the rows read again. Once the user has moved on it says
-// nothing: one that comes back runs all the same, and its row shows which it is.
+// couldn't be told, with the rows read again. Once the user has moved on it is left
+// (wakeLeft).
 func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 	if !m.landOpen(msg.gen) {
+		return m, nil
+	}
+	m.opening.back = nil
+	name := msg.back.session.Name
+	if msg.back.err != nil {
+		m.failedToOpen(name, msg.back.err)
 		return m, m.fetchSessionsCmd()
 	}
-	if msg.err != nil {
-		m.failedToOpen(msg.name, msg.err)
-		return m, m.fetchSessionsCmd()
-	}
-	m.selected = msg.name
+	m.selected = name
 	return m.quit()
+}
+
+// wakeLeft has the session was's open was bringing back woken instead, where the user
+// has left that open since, whatever took them from it: another open or the way out
+// included. They asked for no wake, so one that fails is told of nowhere: its row
+// shows it asleep.
+func (m *Model) wakeLeft(was Model) tea.Cmd {
+	left := was.opening.back
+	landed := m.opening.gen == was.opening.gen && m.opening.back == nil
+	stands := m.opening.back == left && m.opening.name != "" && !m.leaving
+	if left == nil || landed || stands {
+		return nil
+	}
+	if m.opening.back == left {
+		m.opening.back = nil
+	}
+	restorer := m.sessionRestorer
+	a := waking(left.session, func() error {
+		if left.made != "" {
+			restorer.Unopened(left.session)
+		}
+		return nil
+	})
+	a.begin(&left.underWay, a.do)
+	m.acts = append([]*sessionAct{a}, m.acts...) // Before what was asked as it was left.
+	return m.awaitAct(a)
 }
 
 // rowOf is the row of the session name as last listed, and the zero Session

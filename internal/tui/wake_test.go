@@ -13,8 +13,9 @@ import (
 )
 
 // BringBack and Wake have slowActs a SessionRestorer too.
-func (a *slowActs) BringBack(s Session) error { return a.do("open " + s.Name) }
-func (a *slowActs) Wake(s Session) error      { return a.do("wake " + s.Name) }
+func (a *slowActs) BringBack(s Session) (bool, error) { return true, a.do("open " + s.Name) }
+func (a *slowActs) Unopened(s Session)                { _ = a.do("leave " + s.Name) }
+func (a *slowActs) Wake(s Session) error              { return a.do("wake " + s.Name) }
 
 // wakePicker is snoozePicker with bravo asleep and the cursor on it, waking through the
 // restorer returned, which has it running in the next listing.

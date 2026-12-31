@@ -29,7 +29,7 @@ type openRun struct {
 	// its next asks for one.
 	themesRefused bool
 	// unseen are the terminals standing in for a user's in the sessions the run's pickers
-	// woke, which outlive those pickers.
+	// made and nobody is opening, which outlive those pickers.
 	unseen *unseenTerminals
 	// window is the one the run is in, listened to once a picker has been up in it.
 	window pickerWindow
@@ -91,12 +91,4 @@ func (r *openRun) write(w io.Writer) {
 	if r.unseen != nil {
 		r.unseen.seeThrough(w, time.Until(over))
 	}
-}
-
-// writeFor is write as the terminal is handed to the session name, which needs no other.
-func (r *openRun) writeFor(name string, w io.Writer) {
-	if r.unseen != nil {
-		r.unseen.leave(name)
-	}
-	r.write(w)
 }

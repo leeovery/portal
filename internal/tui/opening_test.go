@@ -15,16 +15,24 @@ import (
 type slowRestorer struct {
 	takes time.Duration
 	err   error
-	done  []string
+	// running has it find each session running already, made by another.
+	running               bool
+	done, unopened, woken []string
 }
 
-func (r *slowRestorer) BringBack(s Session) error {
+func (r *slowRestorer) BringBack(s Session) (bool, error) {
 	time.Sleep(r.takes)
 	r.done = append(r.done, s.Name)
-	return r.err
+	return r.err == nil && !r.running, r.err
 }
 
-func (r *slowRestorer) Wake(s Session) error { return r.BringBack(s) }
+func (r *slowRestorer) Unopened(s Session) { r.unopened = append(r.unopened, s.Name) }
+
+func (r *slowRestorer) Wake(s Session) error {
+	time.Sleep(r.takes)
+	r.woken = append(r.woken, s.Name)
+	return r.err
+}
 
 // slowReader finds each session answering, after a while.
 type slowReader struct{ takes time.Duration }
@@ -110,8 +118,7 @@ func TestOpening_IsDroppedAsItsSessionIsSnoozed(t *testing.T) {
 	t.Run("asked again as it lands", func(t *testing.T) {
 		stage(t, func(p *livePicker) {
 			p.press(press('z'))
-			opening, _ := p.beginOpen("alpha", nil)
-			p.Model = opening.(Model)
+			p.Model, _ = p.beginOpen("alpha", nil)
 			if p.send(openReadMsg{gen: p.opening.gen, name: "alpha", session: Session{Name: "alpha"}, found: true}); p.Selected() != "" {
 				t.Errorf("%q was opened, on its way asleep", p.Selected())
 			}
@@ -164,6 +171,9 @@ func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
 					if !slices.Equal(restorer.done, []string{"alpha"}) {
 						t.Errorf("brought back %v, want alpha left to come back", restorer.done)
 					}
+					if (len(restorer.unopened) == 1) != (failing == nil) {
+						t.Errorf("%q are gone on with unopened, alpha having come back %v", restorer.unopened, failing == nil)
+					}
 					if p.flashText != "" || p.says("Opening") {
 						t.Errorf("it says %q of it, want nothing:\n%s", p.flashText, strings.Join(screen(p.Model), "\n"))
 					}
@@ -208,6 +218,63 @@ func TestOpening_EscDropsItOnceItIsSaid(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A program is told as it starts that it is heard, by its user's terminal or by one that
+// stands in for it, so a session an open made goes on with the second wherever its user
+// isn't after all, and with that alone.
+func TestOpening_ASessionItMadeThatNobodyOpensIsGoneOnWithUnopened(t *testing.T) {
+	for name, tt := range map[string]struct {
+		keys              []tea.KeyPressMsg
+		running, unopened bool
+		picks             string
+	}{
+		"opened":                             {keys: nil, picks: "alpha"},
+		"asked for twice":                    {keys: []tea.KeyPressMsg{keyEnter}, picks: "alpha"},
+		"woken meanwhile":                    {keys: []tea.KeyPressMsg{keyZ}, unopened: true},
+		"left for another that runs":         {keys: []tea.KeyPressMsg{keyDown, keyEnter}, unopened: true, picks: "bravo"},
+		"left for another that is asleep":    {keys: []tea.KeyPressMsg{keyDown, keyDown, keyEnter}, unopened: true, picks: "charlie"},
+		"left as the picker quits":           {keys: []tea.KeyPressMsg{press('q')}, unopened: true},
+		"moved on from, found running by it": {keys: []tea.KeyPressMsg{keyDown}, running: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opensSlowly(t, 120, nil, func(p *livePicker, restorer *slowRestorer) {
+				p.sessions = slices.Clone(p.sessions)
+				p.sessions[2].Asleep = true
+				p.rebuildSessionList()
+				p.moveSessionCursor("alpha")
+				restorer.takes, restorer.running = 900*time.Millisecond, tt.running
+				p.press(append([]tea.KeyPressMsg{keyEnter}, tt.keys...)...)
+				p.wait(time.Second)
+				var says strings.Builder
+				told, rest := p.SeeThrough(&says)
+
+				if told = append(told, rest.SeeThrough(&says)...); p.Selected() != tt.picks || len(told) != 0 || says.String() != "" {
+					t.Errorf("it opened %q, saying %q and %v; want %q, and nothing said", p.Selected(), says.String(), told, tt.picks)
+				}
+				if got := slices.Equal(restorer.unopened, []string{"alpha"}); got != tt.unopened || !got && len(restorer.unopened) != 0 {
+					t.Errorf("%q are gone on with unopened, want alpha alone %v", restorer.unopened, tt.unopened)
+				}
+				if made := slices.DeleteFunc(slices.Clone(restorer.done), func(name string) bool { return name != "alpha" }); len(made) != 1 {
+					t.Errorf("alpha was brought back %d times, want once", len(made))
+				}
+			})
+		})
+	}
+}
+
+// Left, it is on its way back as one woken is.
+func TestOpening_OneLeftIsSaidToBeWoken(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, restorer *slowRestorer) {
+		p.press(keyEnter, keyDown, keyUp, keyZ)
+		if !p.says("reading notes is being woken.") {
+			t.Errorf("z on it says:\n%s", strings.Join(screen(p.Model), "\n"))
+		}
+		p.wait(5 * time.Second) // It is back, and nothing ticks.
+		if len(restorer.woken) != 0 || len(p.acts) != 0 || p.flashText != "" {
+			t.Errorf("woke %q too, %d still under way, saying %q", restorer.woken, len(p.acts), p.flashText)
+		}
+	})
 }
 
 // What the user does that takes them nowhere leaves it be.

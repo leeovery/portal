@@ -20,7 +20,9 @@ import (
 // shows it, and one woken alone is woken here.
 type playedRestorer struct{ on *stage }
 
-func (playedRestorer) BringBack(tui.Session) error { return nil }
+func (playedRestorer) BringBack(tui.Session) (made bool, err error) { return true, nil }
+
+func (r playedRestorer) Unopened(s tui.Session) { r.on.wake(s.Name) }
 
 func (r playedRestorer) Wake(s tui.Session) error {
 	r.on.wake(s.Name)

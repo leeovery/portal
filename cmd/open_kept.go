@@ -121,13 +121,12 @@ func noticingWaits(cmd *cobra.Command) context.Context {
 
 // bringBackShown brings back, to be opened, the asleep session s as a surface lists it,
 // or the killed one.
-func bringBackShown(ctx context.Context, s tui.Session) error {
+func bringBackShown(ctx context.Context, s tui.Session) (restore.Brought, error) {
 	bring := bringBackFunc
 	if !s.Killed.IsZero() {
 		bring = bringBackKilledFunc
 	}
-	_, err := broughtBackShown(ctx, s, bring)
-	return err
+	return broughtBackShown(ctx, s, bring)
 }
 
 // broughtBackShown brings back s, as a surface lists it, through bring, and is what
@@ -151,18 +150,26 @@ func broughtBackShown(ctx context.Context, s tui.Session, bring func(context.Con
 // killed one it opens: the one way any of those comes back.
 type pickerRestorer struct {
 	ctx context.Context
-	// unseen stands in for a terminal in each session woken.
+	// unseen stands in for a terminal in each session made that nobody is opening.
 	unseen *unseenTerminals
 }
 
-func (r pickerRestorer) BringBack(s tui.Session) error { return bringBackShown(r.ctx, s) }
+func (r pickerRestorer) BringBack(s tui.Session) (made bool, err error) {
+	brought, err := bringBackShown(r.ctx, s)
+	return brought == restore.BroughtBack, err
+}
 
-// Wake is BringBack with nobody about to attach, so an unseen terminal does, for the
-// program the session starts. That goes on once Wake returns, whatever the picker does.
+// Unopened has an unseen terminal attach to s, just made, for the program it starts.
+// That goes on once Unopened returns, whatever the picker does.
+func (r pickerRestorer) Unopened(s tui.Session) {
+	r.unseen.attachResuming(r.ctx, s.Name, s.DisplayName())
+}
+
+// Wake is BringBack of a session known from the start to be Unopened.
 func (r pickerRestorer) Wake(s tui.Session) error {
 	brought, err := broughtBackShown(r.ctx, s, bringBackWokenFunc)
 	if brought == restore.BroughtBack {
-		r.unseen.attachResuming(r.ctx, s.Name, s.DisplayName())
+		r.Unopened(s)
 	}
 	return err
 }

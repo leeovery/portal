@@ -419,7 +419,7 @@ func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("the tap on mast's row did nothing, the picker's pick %q", m.Selected())
 	}
-	if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "mast" {
+	if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.back.session.Name != "mast" {
 		t.Errorf("the tap brought back %+v, want mast, drawn there as the finger came down", msg)
 	}
 }

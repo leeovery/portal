@@ -15,14 +15,16 @@ import (
 )
 
 // restorerStub brings back or wakes whatever it is asked to, or fails with err,
-// recording each session asked for. woke runs as a wake ends.
+// recording each session asked for. woke runs as a wake ends. One it finds running
+// already it didn't make.
 type restorerStub struct {
-	err   error
-	asked []Session
-	woke  func(name string)
+	err     error
+	running bool
+	asked   []Session
+	woke    func(name string)
 
-	mu    sync.Mutex
-	wakes []string
+	mu              sync.Mutex
+	wakes, unopened []string
 }
 
 func (r *restorerStub) Wake(s Session) error {
@@ -43,9 +45,17 @@ func (r *restorerStub) woken(m Model) []string {
 	return slices.Sorted(slices.Values(r.wakes))
 }
 
-func (r *restorerStub) BringBack(s Session) error {
+func (r *restorerStub) BringBack(s Session) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.asked = append(r.asked, s)
-	return r.err
+	return r.err == nil && !r.running, r.err
+}
+
+func (r *restorerStub) Unopened(s Session) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.unopened = append(r.unopened, s.Name)
 }
 
 var asleepRows = []Session{
@@ -89,8 +99,8 @@ func TestOpen_BringsBackAnAsleepSession(t *testing.T) {
 		m, _ := bringBackModel(t, asleepRows, restorer)
 
 		m, cmd := pressKeys(m, keyEnter)
-		if m.Selected() != "" || len(restorer.asked) != 0 {
-			t.Fatalf("selected %q, asked for %+v at once; want it left to the command", m.Selected(), restorer.asked)
+		if m.Selected() != "" {
+			t.Fatalf("selected %q at once, want it once it is back", m.Selected())
 		}
 		m, next := landBringBack(t, m, cmd)
 

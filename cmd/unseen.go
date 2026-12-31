@@ -26,11 +26,10 @@ type unseenTerminals struct {
 	all      []*unseenTerminal
 }
 
-// unseenTerminal is one of them: the session it is for, and as that is shown.
+// unseenTerminal is one of them, and how the session it is for is shown.
 type unseenTerminal struct {
-	session, shown string
-	leave          context.CancelFunc
-	left           chan struct{}
+	shown string
+	left  chan struct{}
 }
 
 func newUnseenTerminals(b backend.Backend) *unseenTerminals {
@@ -40,14 +39,12 @@ func newUnseenTerminals(b backend.Backend) *unseenTerminals {
 // attach begins to attach an unseen terminal to the session name, shown as shown,
 // just made and waiting for one before it starts its command.
 func (u *unseenTerminals) attach(ctx context.Context, name, shown string) {
-	ctx, leave := context.WithCancel(ctx)
-	t := &unseenTerminal{session: name, shown: shown, leave: leave, left: make(chan struct{})}
+	t := &unseenTerminal{shown: shown, left: make(chan struct{})}
 	u.mu.Lock()
 	u.all = append(u.all, t)
 	u.mu.Unlock()
 	go func() {
 		defer close(t.left)
-		defer leave()
 		u.standIn(ctx, name)
 	}()
 }
@@ -109,16 +106,6 @@ func (t *unseenTerminal) goneBy(ctx context.Context) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-// leave has any unseen terminal of the session name go, as a user's is about to
-// have it.
-func (u *unseenTerminals) leave(name string) {
-	for _, t := range u.attached() {
-		if t.session == name {
-			t.leave()
-		}
 	}
 }
 

@@ -113,7 +113,7 @@ The list can move just as you press a key or tap. What you press still goes to t
 
 Opening a session that sleeps brings it back, alone or among those picked with `m`. To bring one back and stay in the picker, [wake it](#waking-a-session).
 
-- **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, pressing `m`, or `Esc` once it says so, drops the open. A session already on its way back still comes back, but the picker stays.
+- **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, pressing `m`, or `Esc` once it says so, drops the open. A session already on its way back is [woken](#waking-a-session) instead, and the picker stays.
 - **One that isn't answering** is asked again before it is opened.
 - **One that can't be brought back, or still doesn't answer,** leaves the list up. The reason stays until you've had time to read it and pressed a key. An `Esc` then only answers it: the next one quits.
 
@@ -176,7 +176,7 @@ It asks first when a snooze would end something: a program running there, which 
 
 Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal [sees it through](#quitting-straight-after) first.
 
-After a snooze that didn't ask, a second `z` within 600 ms does nothing, and starts the wait again. So one pressed twice, or held down, doesn't wake the session it has just put to sleep. Move the highlight yourself and it works at once, so `z`, `↓`, `z` snoozes two as fast as you can press them.
+After a snooze that didn't ask, or a [wake](#waking-a-session), a second `z` within 600 ms does nothing, and starts the wait again. So one pressed twice, or held down, doesn't undo what it has just done. Move the highlight yourself and it works at once, so `z`, `↓`, `z` snoozes two as fast as you can press them.
 
 ## Waking a session
 

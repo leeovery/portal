@@ -305,7 +305,7 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 // opened.
 func (c attachConnector) exec(name string, command backend.Command) error {
 	c.left.write(c.cmd.Context())
-	openRunOf(c.cmd).writeFor(name, c.cmd.ErrOrStderr())
+	openRunOf(c.cmd).write(c.cmd.ErrOrStderr())
 	if c.windowClosed() {
 		return nil
 	}

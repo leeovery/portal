@@ -201,7 +201,8 @@ func (b *Backend) holder(ctx context.Context, name string) (string, error) {
 // soon as the daemon is up, before it says anything to it, and returns what it
 // printed on stdout. That stdin is also what keeps Attached from taking the
 // client for a terminal while it is there, since it keeps the caller's
-// controlling terminal: zmx sizes the session it makes by that. The run drops
+// controlling terminal, which zmx sizes the session it makes by, but where the
+// Backend is AwayFromTerminal. The run drops
 // ZMX_SESSION, which would turn the attach into a switch of the caller's
 // session, ZMX_SESSION_PREFIX, which zmx would prepend to the name, and tmux's
 // variables (see env). extra's entries are set over the rest: exec keeps the

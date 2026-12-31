@@ -399,7 +399,7 @@ func TestAPickerOnItsWayOutTakesNothingMoreIn(t *testing.T) {
 				m := listModel(t, prefs.ModeMostRecent, 120, 30, stepSessions("alpha", "bravo"), project.Catalog{})
 				m.moveSessionCursor("alpha")
 				waits, _ := m.beginOpen("bravo", nil)
-				if quit, cmd := pressKeys(waits.(Model), tt.key); !quits(cmd) || too(t, quit).Selected() != tt.picks {
+				if quit, cmd := pressKeys(waits, tt.key); !quits(cmd) || too(t, quit).Selected() != tt.picks {
 					t.Errorf("quit %v, it goes to %q, want %q", quits(cmd), too(t, quit).Selected(), tt.picks)
 				}
 			})
