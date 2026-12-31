@@ -31,7 +31,7 @@ var (
 		tea.KeyPressMsg{Code: tea.KeyDown},
 	}
 	snoozePreviewed = previewKey{
-		keymapEntry{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze this session", OfSession: true},
+		keymapEntry{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze or wake this session", OfSession: true},
 		tea.KeyPressMsg{Code: 'z', Text: "z"},
 	}
 	leavePreview = previewKey{
@@ -63,7 +63,16 @@ func (m Model) wholePreviewKeys() []previewKey {
 	case m.multiSelectMode:
 		return []previewKey{stepPreviewed, m.openMarked(), leavePreview}
 	}
-	return []previewKey{stepPreviewed, openPreviewed, leavePreview, snoozePreviewed}
+	return []previewKey{stepPreviewed, openPreviewed, leavePreview, m.snoozeShown()}
+}
+
+// snoozeShown is the snooze's key, called what it does to the session previewed.
+func (m Model) snoozeShown() previewKey {
+	key := snoozePreviewed
+	if m.wakesHere() {
+		key.Action = wakeWord
+	}
+	return key
 }
 
 // placedKey is one of the footer's keys where it is drawn, from from up to to.
@@ -191,10 +200,19 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleMultiSelectEnter()
 	case keyIsCode(key, tea.KeyEnter):
 		return m.openPreviewed()
-	case isRuneKey(key, snoozeKey) && !m.signpost.watching && !m.multiSelectMode:
-		return m.handleSnoozeKey()
+	case isRuneKey(key, snoozeKey):
+		return m.snoozeFromPreview(m.seen())
 	}
 	return m, nil
+}
+
+// snoozeFromPreview is the snooze's key over the whole screen, whose footer names it
+// neither in a pick nor on the watch of a signpost's session.
+func (m Model) snoozeFromPreview(seen picture) (tea.Model, tea.Cmd) {
+	if m.signpost.watching || m.multiSelectMode {
+		return m, nil
+	}
+	return m.handleSnoozeKey(seen)
 }
 
 // openPreviewed opens the session previewed. A signpost's own is opened from the

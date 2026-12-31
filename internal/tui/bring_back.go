@@ -12,11 +12,14 @@ import (
 // to read.
 type SessionRestorer interface {
 	BringBack(s Session) error
+	// Wake is BringBack of an asleep session that nobody is about to open: it returns as
+	// soon as that runs.
+	Wake(s Session) error
 }
 
 // WithSessionRestorer has the picker bring a session back through r as it is opened,
-// asleep or killed. Without it, one asleep opens as a running one does, and one killed
-// doesn't.
+// asleep or killed, or woken by z. Without it, one asleep opens as a running one does and
+// can't be woken, and one killed doesn't open.
 func WithSessionRestorer(r SessionRestorer) Option {
 	return func(m *Model) {
 		m.sessionRestorer = r

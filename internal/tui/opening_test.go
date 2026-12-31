@@ -24,6 +24,8 @@ func (r *slowRestorer) BringBack(s Session) error {
 	return r.err
 }
 
+func (r *slowRestorer) Wake(s Session) error { return r.BringBack(s) }
+
 // slowReader finds each session answering, after a while.
 type slowReader struct{ takes time.Duration }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,11 +14,33 @@ import (
 	"github.com/leeovery/portal/internal/prefs"
 )
 
-// restorerStub brings back whatever it is asked to, or fails with err,
-// recording each session asked for.
+// restorerStub brings back or wakes whatever it is asked to, or fails with err,
+// recording each session asked for. woke runs as a wake ends.
 type restorerStub struct {
 	err   error
 	asked []Session
+	woke  func(name string)
+
+	mu    sync.Mutex
+	wakes []string
+}
+
+func (r *restorerStub) Wake(s Session) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.wakes = append(r.wakes, s.Name)
+	if r.woke != nil && r.err == nil {
+		r.woke(s.Name)
+	}
+	return r.err
+}
+
+// woken is each session m has had it wake, once those are done, by name.
+func (r *restorerStub) woken(m Model) []string {
+	done(m)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(slices.Values(r.wakes))
 }
 
 func (r *restorerStub) BringBack(s Session) error {

@@ -101,6 +101,7 @@ func foldedList(t *testing.T, w int) Model {
 	m.groupEditor, m.projectStore = &groupHiderStub{}, stubProjectStore{}
 	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
 	m.sessionSnoozer, m.sessionKiller, m.sessionLabeller, m.sessionCreator = &snoozerStub{}, &killerStub{}, &recordingLabeller{}, quietCreator{}
+	m.sessionRestorer = &restorerStub{}
 	m.history, m.themeState.source = newPreviewHistory(keymapParityHistory{}), themesIn(t, t.TempDir())
 	return m
 }
@@ -237,20 +238,22 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 	}
 }
 
-// No footer names a key on a session it is of no use to: z on one asleep, nor, on one on
-// its way out, what only says so. What follows closes up.
+// No footer names a key on a session it is of no use to, as on one on its way out what only
+// says so, and what follows closes up. z is called what it does there.
 func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
-	const open, snooze, between = "⏎ attach", "z snooze", "  "
-	keys := map[string]tea.KeyPressMsg{open: keyEnter, snooze: press('z')}
+	const open, snooze, wake, between = "⏎ attach", "z snooze", "z wake", "  "
+	keys := map[string]tea.KeyPressMsg{open: keyEnter, snooze: press('z'), wake: press('z')}
 	sessions := map[string]struct {
 		name  string
 		fate  fate
 		noUse []string
+		z     string
 	}{
-		"asleep":             {"bravo", stays, []string{snooze}},
-		"on its way asleep":  {"spare", sleeps, []string{open, snooze}},
-		"on its way out":     {"spare", dies, []string{open, snooze}},
-		"only being renamed": {"spare", stays, nil},
+		"asleep":             {"bravo", stays, nil, wake},
+		"on its way asleep":  {"spare", sleeps, []string{open, snooze}, ""},
+		"waking":             {"spare", wakes, []string{snooze}, ""},
+		"on its way out":     {"spare", dies, []string{open, snooze}, ""},
+		"only being renamed": {"spare", stays, nil, snooze},
 	}
 	for name, tt := range map[string]struct {
 		width int
@@ -289,12 +292,15 @@ func TestSessionsFooter_NamesNoKeyOfNoUseOnTheSession(t *testing.T) {
 				}
 				m, named := on(t, session.name, session.fate)
 				want := slices.DeleteFunc(slices.Clone(awake), func(hint string) bool { return slices.Contains(session.noUse, hint) })
+				if i := slices.Index(want, snooze); i >= 0 {
+					want[i] = session.z
+				}
 				if len(named) < len(want) || !slices.Equal(named[:len(want)], want) || tt.wide && len(named) != len(want) {
 					t.Errorf("the footer goes from %q to %q, want %q", awake, named, want)
 				}
 				for hint, key := range keys {
 					after, _ := pressKeys(m, key)
-					does := after.Selected() != "" || after.modal != modalNone || len(after.acts) != len(m.acts)
+					does := after.Selected() != "" || after.opening.name != "" || after.modal != modalNone || len(after.acts) != len(m.acts)
 					if slices.Contains(named, hint) && !does {
 						t.Errorf("it names %q, which only says %q", hint, after.flashText)
 					}

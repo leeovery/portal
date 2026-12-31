@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 )
@@ -19,21 +21,50 @@ type SessionSnoozer interface {
 	Snooze(s Session, asked bool) error
 }
 
-// WithSessionSnoozer has the picker snooze a session through z. Without it, z
-// does nothing.
+// WithSessionSnoozer has the picker snooze a session that runs through z. Without it, z
+// does nothing to one.
 func WithSessionSnoozer(z SessionSnoozer) Option {
 	return func(m *Model) {
 		m.sessionSnoozer = z
 	}
 }
 
-func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
+// handleSnoozeKey snoozes the sessions picked or the one highlighted, or wakes what sleeps
+// of either, each as the user saw it in seen.
+func (m Model) handleSnoozeKey(seen picture) (tea.Model, tea.Cmd) {
+	next, cmd := m.snoozesHere(seen)
+	next.restActed(snoozeKey, m)
+	return next, cmd
+}
+
+func (m Model) snoozesHere(seen picture) (Model, tea.Cmd) {
 	if m.multiSelectMode {
-		return m.actOnPicked(snoozing)
+		return m.actOnPicked(func(m Model, picked []Session) (Model, tea.Cmd) { return m.snoozePicked(seen, picked) })
 	}
-	si, ok := m.chosenSession()
+	si, ok := m.chosenFor(snoozeKey)
 	if !ok {
 		return m, nil
 	}
-	return m.askEnd(snoozing, si.Session, SessionAsk{})
+	return m.snoozeOrWake(seen, si.Session)
+}
+
+// snoozeOrWake snoozes s, where the user saw it running, and otherwise wakes it.
+func (m Model) snoozeOrWake(seen picture, s Session) (Model, tea.Cmd) {
+	if seen.sawAsleep(s) {
+		return m.wake(s)
+	}
+	return m.askEnd(snoozing, s, SessionAsk{})
+}
+
+// snoozePicked snoozes those of picked the user saw running, asking first of more than
+// one, or, where they saw each asleep, wakes them all.
+func (m Model) snoozePicked(seen picture, picked []Session) (Model, tea.Cmd) {
+	running := slices.DeleteFunc(slices.Clone(picked), seen.sawAsleep)
+	switch {
+	case len(picked) == 1:
+		return m.snoozeOrWake(seen, picked[0])
+	case len(running) == 0:
+		return m.wakeAll(picked)
+	}
+	return m.askSeveral(snoozing, running)
 }

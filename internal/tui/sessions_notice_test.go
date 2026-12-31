@@ -104,7 +104,7 @@ func TestEachBandIsInTheColoursOfItsKind(t *testing.T) {
 			return m
 		}, says: "This Mac restarted", in: informs},
 		"one opening":        {m: flat(func(m *Model) { m.opening.name, m.opening.said = "s00", true }), says: "Opening s00…", in: informs},
-		"what was done":      {m: flat(func(m *Model) { m.setDoneFlash(noticeOf("", "s00", " is snoozed.")) }), says: "s00 is snoozed.", in: informs},
+		"what is under way":  {m: flat(func(m *Model) { m.setInfoFlash(noticeOf("", "s00", " is being killed.")) }), says: "s00 is being killed.", in: informs},
 		"a flash":            {m: flat(func(m *Model) { m.setFlash("a flash") }), says: "a flash", in: warns},
 		"a failure":          {m: flat(func(m *Model) { m.failures.add(errors.New("a failure")) }), says: "a failure", in: warns},
 		"a start-up warning": {m: flat(func(m *Model) { m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"a warning"}}} }), says: "a warning", in: warns},

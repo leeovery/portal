@@ -296,7 +296,7 @@ func TestAFilterThatLostItsLastMatchGoesBackToTheMatchTheUserLeft(t *testing.T) 
 	}{
 		"arrowed from the box":                     {arrowedInTheBox, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
 		"arrowed after tab":                        {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
-		"taken there by a snooze":                  {[]tea.KeyPressMsg{keyTab, press('z')}, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"taken there by a kill":                    {[]tea.KeyPressMsg{keyTab, press('k')}, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
 		"arrowed nowhere, where tab left it":       {[]tea.KeyPressMsg{keyTab}, []func([]Session) []Session{unlabelled(all...)}, nil, "s01", false},
 		"typed on since":                           {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, []tea.KeyPressMsg{press('x')}, "s02", false},
 		"the one arrowed to losing it first":       {arrowedAfterTab, []func([]Session) []Session{unlabelled("s02"), unlabelled(all...)}, nil, "s02", false},
@@ -309,7 +309,7 @@ func TestAFilterThatLostItsLastMatchGoesBackToTheMatchTheUserLeft(t *testing.T) 
 				sessions[i+1].Label = "ledger " + sessions[i+1].Name
 			}
 			p := watchedList(t, sessions...)
-			p.sessionSnoozer = &snoozerStub{}
+			p.sessionSnoozer, p.sessionKiller = &snoozerStub{}, &killerStub{}
 			p.moveSessionCursor("s04")
 			p.Model, _ = pressKeys(p.Model, slices.Concat([]tea.KeyPressMsg{keySlash, press('l'), press('e'), press('d')}, tt.keys)...)
 			for _, lose := range tt.lose {

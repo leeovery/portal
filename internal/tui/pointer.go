@@ -47,7 +47,7 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		switch {
 		case press.press != (tea.KeyPressMsg{}):
-			return m.keyTapped(press.place)
+			return m.keyTapped(press.place, press.seen)
 		case press.order != (namedOrder{}):
 			return m.orderTapped(press.order)
 		}
@@ -68,16 +68,24 @@ func (m Model) tapAt(x, y int) *tapTarget {
 // keyTapped does what a key of the whole-screen preview's footer does, to the
 // session that showed as the finger came down, and nothing once another does. The
 // way back is of no session, and in a pick opening is of those marked. A tap on a key
-// that acts on the session chooses it, as one on its row would.
-func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
+// that acts on the session chooses it, as one on its row would, and one on the snooze's is
+// for it as it was in seen, as the finger came down.
+func (m Model) keyTapped(tapped place, seen picture) (tea.Model, tea.Cmd) {
 	switch {
 	case !m.previewCovers():
 		return m, nil
 	case tapped.press == leavePreview.press, tapped.press == openPreviewed.press && m.multiSelectMode:
 	case idOf(m.highlighted()) != tapped.id:
 		return m, nil
+	case m.pressAtRest(tapped.press):
+		m.restPress(tapped.press.Text)
+		return m, nil
 	case tapped.press != stepPreviewed.press:
 		m.resting = time.Time{}
+	}
+	if tapped.press == snoozePreviewed.press {
+		m.clearFlash()
+		return m.snoozeFromPreview(seen)
 	}
 	return m.updateSessionList(tapped.press) // No key, so heard as a screen has come up.
 }

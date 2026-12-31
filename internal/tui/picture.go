@@ -129,7 +129,7 @@ const (
 	// the lines that are none.
 	sessionAbove
 	sessionBelow
-	// onward is the move off a session on its way out.
+	// onward is the move off a session being killed.
 	onward
 )
 

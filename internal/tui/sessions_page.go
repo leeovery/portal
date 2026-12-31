@@ -282,7 +282,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case isRuneKey(msg, killKey):
 			return m.handleKillKey()
 		case isRuneKey(msg, snoozeKey):
-			return m.handleSnoozeKey()
+			return m.handleSnoozeKey(m.seen())
 		// A pick suppresses r, n and e: none is for more than one session, and n would
 		// quit the picker, silently discarding what is marked. The arms stay present so
 		// default-mode dispatch is unchanged.

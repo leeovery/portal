@@ -26,8 +26,6 @@ type underWay struct {
 	// ended closes once it is over, and err is why it failed.
 	ended chan struct{}
 	err   error
-	// givenUp is that Portal stopped waiting for it, and has said so.
-	givenUp bool
 	// made is the session a start made, once it has ended.
 	made string
 	// late is that it has taken long enough to say so.
@@ -186,7 +184,6 @@ func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
 		begun = append(begun, underWayOf(m.acts)...)
 		failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
 		m.tellStarted(w)
-		tellLate(w, m.acts)
 		return failed, Unfinished{}
 	}
 	from := time.Now()
@@ -235,15 +232,11 @@ func (u *underWay) seenThrough(w io.Writer, late, over <-chan struct{}) error {
 	if closed(u.ended) {
 		return u.err
 	}
-	u.givenUp = true
 	if u.taken.CompareAndSwap(false, true) {
 		return FailureOf(u.of, fmt.Errorf("Portal stopped waiting before it could begin on %s, so it won't be %s.", u.what, u.done)) //nolint:staticcheck // user-facing message
 	}
 	return FailureOf(u.of, fmt.Errorf("Portal stopped waiting for %s to be %s, and doesn't know whether it was.", u.what, u.done)) //nolint:staticcheck // user-facing message
 }
-
-// isDone is whether u is over and done, as far as Portal has told.
-func (u *underWay) isDone() bool { return !u.givenUp && closed(u.ended) && u.err == nil }
 
 func closed(c <-chan struct{}) bool {
 	select {

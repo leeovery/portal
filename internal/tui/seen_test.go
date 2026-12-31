@@ -515,7 +515,7 @@ func TestAnArrowHeldOverAShortListReachesANewSession(t *testing.T) {
 	}
 }
 
-// z z z puts to sleep the sessions that stood one under another as the user
+// z ↓ z puts to sleep the sessions that stood one under another as the user
 // began, and none that came between them.
 func TestSnoozingDownTheListTheUserSaw(t *testing.T) {
 	sessions := workingSessions(5)
@@ -524,7 +524,7 @@ func TestSnoozingDownTheListTheUserSaw(t *testing.T) {
 	p.sessionSnoozer = snoozer
 	p.moveSessionCursor("s01")
 	p.Model = listed(t, p.Model, at(sessions, "s04", agents.Working, 150*time.Second))
-	m, _ := pressKeys(p.Model, press('z'), press('z'))
+	m, _ := pressKeys(p.Model, press('z'), keyDown, press('z'))
 	if got := strings.Join(snoozer.snoozed(m), " "); got != "s01 s02" {
 		t.Errorf("snoozed %q, want s01 and s02", got)
 	}
@@ -695,7 +695,7 @@ func TestTheListLastSeenBehindACover(t *testing.T) {
 	}
 }
 
-// Each y steps on to the next session, which is no change behind the prompt.
+// Each asks of the session it is on, one after another.
 func TestSnoozingSeveralThatAskFirst(t *testing.T) {
 	p := watchedList(t, workingSessions(4)...)
 	snoozer := &snoozerStub{working: []string{"s01"}, untold: []string{"s02"}}
@@ -705,10 +705,10 @@ func TestSnoozingSeveralThatAskFirst(t *testing.T) {
 	for range 2 {
 		m, _ = pressKeys(m, press('z'))
 		*p.now = p.now.Add(moveSettle)
-		m, _ = pressKeys(m, press('y'))
+		m, _ = pressKeys(m, press('y'), keyDown)
 	}
 	if got := strings.Join(snoozer.snoozed(m), " "); got != "s01 s02" {
-		t.Errorf("z y z y snoozed %q, want s01 and s02", got)
+		t.Errorf("z y ↓ z y snoozed %q, want s01 and s02", got)
 	}
 }
 

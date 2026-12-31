@@ -130,9 +130,10 @@ type Model struct {
 	resting   time.Time
 	restBegan time.Time
 	unheard   time.Time
-	// killRests is until when the kill's key does nothing, having killed unasked.
-	killRests time.Time
-	lastDrawn *look
+	// pressRests is until when the kill's key and the snooze's each do nothing, having done
+	// something unasked. The map is never changed: earlier models share it.
+	pressRests map[string]time.Time
+	lastDrawn  *look
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last good one of each to land; the stamps are
 	// what the files each reads stood at then.
@@ -732,8 +733,8 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
 		return m, nil
 	}
-	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.passesOverKill(keyMsg) {
-		m.restKill()
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.pressAtRest(keyMsg) {
+		m.restPress(keyMsg.Text)
 		return m, nil
 	}
 

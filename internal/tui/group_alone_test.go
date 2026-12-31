@@ -666,7 +666,7 @@ func TestABandLightsItsLabelAlone(t *testing.T) {
 		{noticeOf("Showing ", "in", " only."), 60, "in only."},
 		{noticeOf("Showing ", "in", " only."), 11, "in"},
 		{noticeOf("Showing ", "in", " only."), 9, "in only."},
-		{noticeOf("Snoozed ", "zed", ". Open it to bring it back."), 60, "zed. Open it to bring it back."},
+		{noticeOf("", "zed", " is being killed."), 60, "zed is being killed."},
 		{noticeOf("Opening ", "a very long one", "…"), 18, ""},
 	} {
 		b := bandRows{rows: wrappedLines(tt.said.text, tt.width), before: tt.said.before, label: tt.said.label}
@@ -681,8 +681,8 @@ func TestABandLightsItsLabelAlone(t *testing.T) {
 		}
 	}
 	var m Model
-	said := noticeOf("Snoozed ", "zed", ".")
-	m.setDoneFlash(said)
+	said := noticeOf("", "zed", " is being killed.")
+	m.setInfoFlash(said)
 	if _, flashed, _ := m.flashClaim(); flashed != said {
 		t.Errorf("flashed, %+v is %+v", said, flashed)
 	}

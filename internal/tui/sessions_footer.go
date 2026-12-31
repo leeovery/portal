@@ -114,9 +114,14 @@ func (m Model) counted(entries []keymapEntry) []keymapEntry {
 	return reworded(entries, words)
 }
 
-// working is entries but for those that do nothing on the line under the cursor.
+// working is entries but for those that do nothing on the line under the cursor, the
+// snooze's called what it does there.
 func (m Model) working(entries []keymapEntry) []keymapEntry {
-	return slices.DeleteFunc(slices.Clone(entries), func(e keymapEntry) bool { return !m.worksHere(e) })
+	entries = slices.DeleteFunc(slices.Clone(entries), func(e keymapEntry) bool { return !m.worksHere(e) })
+	if m.wakesHere() {
+		entries = reworded(entries, map[string]string{snoozeKey: wakeWord})
+	}
+	return entries
 }
 
 // workingHere is working where the line may be a heading, which ⏎ folds or opens.

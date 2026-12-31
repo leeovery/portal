@@ -31,8 +31,9 @@ func isActionableKey(msg tea.KeyPressMsg) bool {
 // an empty text too, so a clear of the flash before can't take down this one.
 func (m *Model) setFlash(text string) tea.Cmd { return m.raiseFlash(bandWarning, notice{text: text}) }
 
-// setDoneFlash is setFlash for what warns of nothing: what was done.
-func (m *Model) setDoneFlash(done notice) tea.Cmd { return m.raiseFlash(bandInfo, done) }
+// setInfoFlash is setFlash for what warns of nothing: that something is under way already,
+// or that nothing is left to do.
+func (m *Model) setInfoFlash(said notice) tea.Cmd { return m.raiseFlash(bandInfo, said) }
 
 func (m *Model) raiseFlash(role noticeBandRole, said notice) tea.Cmd {
 	m.flashGen++

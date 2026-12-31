@@ -100,7 +100,13 @@ func openKilled(t *testing.T, m Model) Model {
 
 func highlightedLine(m Model) lineID { return idOf(m.highlighted()) }
 
-const killedChecklist = "Killed build checklist. It's under Killed for a week."
+// requireNothingSaid holds m to no band: the list shows what was done.
+func requireNothingSaid(t *testing.T, m Model) {
+	t.Helper()
+	if _, band, up := m.activeNoticeBand(); up {
+		t.Errorf("it says %q, want nothing", band.text)
+	}
+}
 
 func TestK(t *testing.T) {
 	t.Run("a session with nothing at work is killed as k is pressed, the highlight moving to the next", func(t *testing.T) {
@@ -112,9 +118,8 @@ func TestK(t *testing.T) {
 		if got := selectedSessionName(t, m); got != "charlie" {
 			t.Errorf("the highlight is on %q, want the next session", got)
 		}
-		if m, _ = land(t, m, cmd); m.flashText != killedChecklist || m.flashRole != bandInfo {
-			t.Errorf("it says %q, want %q", m.flashText, killedChecklist)
-		}
+		m, _ = land(t, m, cmd)
+		requireNothingSaid(t, m)
 		if m.sessionList.VisibleItems()[len(m.sessionList.VisibleItems())-1].(HeadingItem).away() != 3 {
 			t.Error("the heading at the foot doesn't count it")
 		}
@@ -146,9 +151,8 @@ func TestK(t *testing.T) {
 		if got := kills.told(m); !slices.Equal(got, []string{"kill bravo asked"}) || selectedSessionName(t, m) != "charlie" {
 			t.Fatalf("asked for %q, the highlight on %q", got, selectedSessionName(t, m))
 		}
-		if m, _ = land(t, m, cmd); m.flashText != killedChecklist {
-			t.Errorf("it says %q, want %q", m.flashText, killedChecklist)
-		}
+		m, _ = land(t, m, cmd)
+		requireNothingSaid(t, m)
 	})
 
 	t.Run("Esc keeps it, the highlight on it", func(t *testing.T) {
@@ -272,9 +276,9 @@ func TestAKAfterOneThatKilled(t *testing.T) {
 	t.Run("it leaves what is said", func(t *testing.T) {
 		h := stage(t, 0)
 		press(h, 0, keyK)
-		_ = h.setDoneFlash(killing.notice(killRows[1]))
-		if press(h, 0, keyK); h.flashText != killedChecklist {
-			t.Errorf("it says %q, want %q", h.flashText, killedChecklist)
+		_ = h.setFlash("a flash")
+		if press(h, 0, keyK); h.flashText != "a flash" {
+			t.Errorf("it says %q, want what was said still", h.flashText)
 		}
 	})
 	t.Run("it is no answer to a failure", func(t *testing.T) {
@@ -285,11 +289,11 @@ func TestAKAfterOneThatKilled(t *testing.T) {
 			t.Error("a k that does nothing answers it, or another key doesn't")
 		}
 	})
-	t.Run("the other keys work meanwhile, z as ever", func(t *testing.T) {
+	t.Run("the other keys work meanwhile, z among them", func(t *testing.T) {
 		h := stage(t, 0)
-		press(h, 0, keyK, keyZ, keyZ)
-		if len(h.acts) != 3 || h.acts[1].fate != sleeps || h.acts[2].fate != sleeps {
-			t.Errorf("%d things are under way, want two snoozes with the kill", len(h.acts))
+		press(h, 0, keyK, keyZ, keyK, keyZ)
+		if len(h.acts) != 2 || h.acts[1].fate != sleeps {
+			t.Errorf("%d things are under way, want one snooze with the kill", len(h.acts))
 		}
 	})
 	t.Run("one that asked first rests nothing", func(t *testing.T) {
@@ -389,9 +393,8 @@ func TestDeletingAKilledSession(t *testing.T) {
 		if got := kills.told(m); !slices.Equal(got, []string{"delete zulu"}) || highlightedLine(m) != (lineID{lineKilledSession, "yankee"}) {
 			t.Fatalf("asked for %q, the highlight on %v", got, highlightedLine(m))
 		}
-		if m, _ = land(t, m, cmd); m.flashText != "Deleted zulu." {
-			t.Errorf("it says %q", m.flashText)
-		}
+		m, _ = land(t, m, cmd)
+		requireNothingSaid(t, m)
 	})
 	t.Run("the last of them, the highlight goes to the one above", func(t *testing.T) {
 		m, _ := on(t, "yankee")
@@ -429,15 +432,6 @@ func TestDeletingOneKilledNoMore(t *testing.T) {
 			}
 		})
 	}
-	t.Run("the picker yet to hear of it, it says nothing once it does", func(t *testing.T) {
-		m, kills := asks(t)
-		m, cmd := pressKeys(m, keyY)
-		done(m)
-		kills.sessions = append(slices.Clone(killRows[:5]), Session{Name: "zulu"})
-		if m, _ = land(t, m, cmd); m.flashText != "" {
-			t.Errorf("of one that runs it says %q", m.flashText)
-		}
-	})
 }
 
 // Every row of those killed says that what it ends in is left, or none does, and one whose
@@ -525,11 +519,11 @@ func TestUnfinishedKill(t *testing.T) {
 	end := func(snoozer *snoozerStub, killer SessionKiller, s Session) (Unfinished, bool) {
 		return (Unfinished{}).End(SessionAsk{Session: s.Name, Kill: true, ToShell: true}, s, snoozer, killer)
 	}
-	t.Run("one with nothing at work is killed, and where it went said once it has", func(t *testing.T) {
+	t.Run("one with nothing at work is killed, and nothing said of it", func(t *testing.T) {
 		kills := &killsOf{rowActionLister: &rowActionLister{sessions: killRows}}
 		u, begun := end(&snoozerStub{}, kills, killRows[1])
 		var says strings.Builder
-		if failed := u.SeeThrough(&says); !begun || len(failed) != 0 || !strings.HasSuffix(says.String(), killedChecklist+"\n") || !slices.Equal(kills.asked, []string{"kill bravo"}) {
+		if failed := u.SeeThrough(&says); !begun || len(failed) != 0 || says.String() != "" || !slices.Equal(kills.asked, []string{"kill bravo"}) {
 			t.Errorf("begun %v, failed %v, asked for %q, saying %q", begun, failed, kills.asked, says.String())
 		}
 	})
@@ -547,45 +541,17 @@ func TestUnfinishedKill(t *testing.T) {
 	})
 }
 
-// One Portal has said it stopped waiting for isn't said to be killed too, though it ends
-// before Portal has gone: one never begun ends as well, with nothing done.
-func TestAKillGivenUpOnIsNotToldOf(t *testing.T) {
-	for name, begun := range map[string]bool{"as it was killed": true, "before it began": false} {
-		t.Run(name, func(t *testing.T) {
-			over, begins, ends := make(chan struct{}), make(chan struct{}), make(chan struct{})
-			close(over)
-			a := (enders{killer: &killerStub{}}).act(killing, killRows[1], false)
-			a.turn = make(chan struct{})
-			a.begin(nil, func() error { close(begins); <-ends; return nil })
-			if begun {
-				close(a.turn)
-				<-begins
-			}
-			failed := a.seenThrough(io.Discard, nil, over)
-			if !begun {
-				close(a.turn)
-			}
-			close(ends)
-			<-a.ended
-			var says strings.Builder
-			if tellLate(&says, []*sessionAct{a}); failed == nil || says.String() != "" {
-				t.Errorf("it says %q, having told of %v; want that alone", says.String(), failed)
-			}
-		})
-	}
-}
-
-// A kill still under way as the picker quits is told of as Portal goes, several by one
-// line, and a snooze isn't.
-func TestAKillThePickerQuitOnIsToldOf(t *testing.T) {
+// What was under way as the picker quit is waited for, and nothing said of it once it is
+// done.
+func TestWhatThePickerQuitOnIsNotToldOf(t *testing.T) {
 	for name, tt := range map[string]struct {
 		picked []string
 		key    tea.KeyPressMsg
-		want   string
 	}{
-		"one":      {[]string{"bravo"}, keyK, killedChecklist},
-		"several":  {[]string{"alpha", "bravo", "delta"}, keyK, "Killed 3 sessions. They're under Killed for a week."},
-		"a snooze": {[]string{"bravo"}, keyZ, ""},
+		"a kill":   {[]string{"bravo"}, keyK},
+		"several":  {[]string{"alpha", "bravo", "delta"}, keyK},
+		"a snooze": {[]string{"bravo"}, keyZ},
+		"a wake":   {[]string{"delta"}, keyZ},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := killPicker(t, prefs.ModeByState, killRows, &snoozerStub{}, "alpha")
@@ -593,9 +559,8 @@ func TestAKillThePickerQuitOnIsToldOf(t *testing.T) {
 			m, _ = pressKeys(m, tt.key)
 			m, _ = m.quit()
 			var says strings.Builder
-			_, _ = m.SeeThrough(&says)
-			if tt.want == "" && strings.Contains(says.String(), "nooze") || !strings.Contains(says.String(), tt.want) {
-				t.Errorf("it says %q, want %q", says.String(), tt.want)
+			if failed, _ := m.SeeThrough(&says); len(m.acts) != len(tt.picked) || len(failed) != 0 || says.String() != "" {
+				t.Errorf("of %d things under way it says %q, having to tell of %v", len(m.acts), says.String(), failed)
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 
@@ -76,7 +77,7 @@ func (m Model) look() look {
 func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
 	if now.highlighted != was.highlighted && movesHighlight(msg) {
-		m.killRests = time.Time{}
+		m.pressRests = nil
 	}
 	switch {
 	case own:
@@ -329,22 +330,38 @@ func (m Model) asSeen(s Session) Session {
 	return s
 }
 
-// killSettle is how long the kill's key must be let go of, once it has killed unasked,
-// before it does anything again.
-const killSettle = 600 * time.Millisecond
+// sawAsleep is whether p had s asleep, or, having no line of it, whether it is.
+func (p picture) sawAsleep(s Session) bool {
+	return slices.Contains(p.asleep, s.Name) || s.Asleep && !p.holds(s.line())
+}
 
-// restKill has the kill's key do nothing until it has been quiet for a while: held down,
-// it would go on to sessions the user never chose. It is counted from when each press is
-// taken up, not from when it was made, which nothing tells.
-func (m *Model) restKill() { m.killRests = m.clock().Add(killSettle) }
+// pressSettle is how long the key of a kill or a snooze must be let go of, once it has done
+// something unasked, before it does anything again.
+const pressSettle = 600 * time.Millisecond
 
-func (m Model) killAtRest() bool { return m.clock().Before(m.killRests) }
+// restPress has key, a kill's or a snooze's, do nothing until it has been quiet for a while:
+// held down, k would go on to sessions the user never chose, and z undo what it had just
+// done. It is counted from when each press is taken up, not from when it was made, which
+// nothing tells.
+func (m *Model) restPress(key string) {
+	rests := map[string]time.Time{}
+	maps.Copy(rests, m.pressRests)
+	rests[key] = m.clock().Add(pressSettle)
+	m.pressRests = rests
+}
 
-// passesOverKill reports whether msg is the kill's key, pressed on the list, where it does
-// nothing: too soon after the last.
-func (m Model) passesOverKill(msg tea.KeyPressMsg) bool {
-	onList := m.activePage == PageSessions && m.modal == modalNone && m.previewForm() != previewWhole && !m.sessionList.SettingFilter()
-	return onList && isRuneKey(msg, killKey) && m.killAtRest()
+// restActed is restPress for key where it has begun anything since was, nothing asked.
+func (m *Model) restActed(key string, was Model) {
+	if len(m.acts) > len(was.acts) {
+		m.restPress(key)
+	}
+}
+
+// pressAtRest reports whether msg is a key that rests so, pressed on the list or on the
+// preview over the whole screen: too soon after the last, so it does nothing.
+func (m Model) pressAtRest(msg tea.KeyPressMsg) bool {
+	onList := m.activePage == PageSessions && m.modal == modalNone && !m.sessionList.SettingFilter()
+	return onList && msg.Mod == 0 && m.clock().Before(m.pressRests[msg.Text])
 }
 
 // movesHighlight is whether msg is an arrow, or a tap: the user choosing a line. A wheel's
@@ -384,12 +401,12 @@ func (m *Model) step(by move) {
 	m.stepBy(by, func(p picture, from lineID) lineID { return p.after(from, by) })
 }
 
-// stepOff is step, onward, off the session highlighted, past every other on its way out,
+// stepOff is step, onward, off the session highlighted, past every other being killed,
 // whatever asked for that, and back up, where back is, with none left below.
 func (m *Model) stepOff(back bool) {
 	var going []string
 	for _, a := range m.acts {
-		if a.fate != stays {
+		if a.fate == dies {
 			going = append(going, a.session.Name)
 		}
 	}

@@ -36,10 +36,12 @@ import (
 //     anything but the user has moved it: a change, or one behind a cover, from when that
 //     closes. Enter in a pick opens those marked, whatever is highlighted, and rested or
 //     not, and z and k on the list act on those too, but for any the key is no use on.
-//     Of one marked they ask, or don't, as of one highlighted outside a pick, and of
-//     more z always asks, and k where any of them is at work, or may be. Esc there goes
-//     back to the pick as it was, and y ends it. Those ended unasked end it too, and the
-//     keys rest from then: another z or k was for them, not for what is highlighted.
+//     Of one marked they ask, or don't, as of one highlighted outside a pick. Of more z
+//     snoozes those that run, which it always asks first, or where every one is asleep
+//     wakes them all, asking nothing, and k asks where any of them is at work, or may be.
+//     Esc there goes back to the pick as it was, and y ends it. Those acted on unasked end
+//     it too, and the keys rest from then: another z or k was for them, not for what is
+//     highlighted.
 //     Space is one that rests, to close the preview beside the list too. They rest too as
 //     the first list is drawn of a picker that opens on the session just left, whose
 //     highlight the picker put there, unless it opens on a prompt that names it.
@@ -64,12 +66,13 @@ import (
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
-//     there is none. A snooze or a kill steps so too, down to the next session (24), past
-//     any on its way out already, whatever asked for that, and never round, but only from
-//     the session it is of: with the highlight moved off it already, it stays, as it does
-//     on a session snoozed from inside it. Where several go at once, with none left below,
-//     it goes up to the last that isn't going, or nowhere. It then goes with that session,
-//     and once that is folded away, with the line it folded into.
+//     there is none. A kill steps so too, down to the next session (24), past any being
+//     killed already, whatever asked for that, and never round, but only from the session
+//     it is of: with the highlight moved off it already, it stays. Where several are killed
+//     at once, with none left below, it goes up to the last that isn't, or nowhere. It then
+//     goes with that session, and once that is folded away, with the line it folded into. A
+//     snooze or a wake moves it nowhere, whatever asked for either, since the session is on
+//     the list still: it goes with that one, as 22 has it.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -82,9 +85,9 @@ import (
 //     showed: with another showing as the finger lifts, however long that takes, it does
 //     nothing. The way back is of no session, and always works. In a pick Enter
 //     there, and a tap on it, is for those marked, as it is on the list, and neither for
-//     the session that shows nor rested with it. A tap on open otherwise, or on
-//     snooze, puts the highlight on the session, as one on its row does; one on the
-//     arrows is an arrow.
+//     the session that shows nor rested with it. A tap on open otherwise, or on snooze or
+//     wake, which are one key (26), puts the highlight on the session, as one on its row
+//     does; one on the arrows is an arrow.
 //  11. The watch a signpost opens is of its session, and shows that, whether or not the
 //     list has its line, until an arrow goes to another, and again once one comes back.
 //     Where it has no line, an arrow goes from the list's own cursor, as 7 has it: from
@@ -179,14 +182,19 @@ import (
 //     anything there, nor is it marked by a tap, which only puts the highlight on it. What
 //     is found, and a group alone, have none of them. Only Enter there, or a tap, brings
 //     one back: anything else the user asks to open by its name is of the session it was.
-//  25. A k that kills unasked, one session or several, may be held down or pressed twice,
-//     and the session highlighted by the next was never chosen. So k does nothing, whatever
-//     it is on, until none has come for 600 ms, counted from when each is taken up: Work
-//     can keep those pressed as it looks waiting. The user's own arrow, wheel or tap ends
-//     that once it moves the highlight. No other key is any different for it.
+//  25. A k that kills unasked, or a z that snoozes or wakes so, one session or several, may
+//     be held down or pressed twice. The session highlighted by the next k was never chosen,
+//     and the next z would undo what the last did. So that key does nothing, whatever it is
+//     on, until none of it has come for 600 ms, a tap on it over the whole-screen preview
+//     being one, counted from when each is taken up: Work can keep those pressed as it looks
+//     waiting. The user's own arrow, wheel or tap ends that once it moves the highlight. No
+//     other key is any different for it, z for k's and k for z's among them.
 //  26. A kill is of the session as the user saw it: one asleep in the picture is told to
 //     the killer as asleep, though it runs by now, so nothing is looked at or asked of it,
-//     and the killer leaves it.
+//     and the killer leaves it. So is z: on a session seen running it is to snooze it, and
+//     on one seen asleep to wake it, in the picture, or for a tap as it was when the finger
+//     came down. Where it is so by now z does nothing, and in a pick nothing to that one.
+//     One that is on no line of the picture is as it is now.
 //  27. In the order by group a hidden group's heading is a line, where its name puts it, and
 //     says that it is hidden. It is folded in every picker until the user opens it there, by
 //     18 or 21, for that picker alone: its own fold, which 21 changes of one that isn't
@@ -424,9 +432,10 @@ type hand struct {
 	unseen bool
 	// moved is whether a key of the user's has moved its rows since, and no more.
 	moved bool
-	// deaf is until when a screen that came up by itself takes no key, and killed until when
-	// k does nothing.
-	deaf, killed time.Time
+	// deaf is until when a screen that came up by itself takes no key, and quiet until when
+	// k and z each do nothing.
+	deaf  time.Time
+	quiet map[string]time.Time
 }
 
 func (h *hand) pass(d time.Duration) {
@@ -455,10 +464,15 @@ func (h *hand) spent() bool {
 	return h.rested.Equal(h.began.Add(2*moveSettle)) && h.now.Sub(h.arrowed) < moveSettle
 }
 
-// restsK is a k having killed unasked, or come too soon after one that did.
-func (h *hand) restsK()        { h.killed = h.now.Add(killSettle) }
-func (h *hand) killsNo() bool  { return h.now.Before(h.killed) }
-func (h *hand) chosenAnother() { h.killed = time.Time{} }
+// quiets is k or z having done something unasked, or come too soon after one that did.
+func (h *hand) quiets(key string) {
+	if h.quiet == nil {
+		h.quiet = map[string]time.Time{}
+	}
+	h.quiet[key] = h.now.Add(pressSettle)
+}
+func (h *hand) quieted(key string) bool { return h.now.Before(h.quiet[key]) }
+func (h *hand) chosenAnother()          { h.quiet = nil }
 
 // pictured is the list as the user saw it as they reached for a key, and underFinger as
 // they reached for a line of it: one whose rows they have moved since says nothing there.
@@ -480,6 +494,12 @@ func (h *hand) underFinger(is frame) frame {
 // key.
 func (h *hand) sawAsleep(s Session) bool {
 	return s.Asleep || len(h.frames) > 0 && slices.Contains(h.frames[0].asleep, s.Name)
+}
+
+// asleepIn is whether the user saw s asleep in f, as it is now where that has no line of
+// it.
+func (f frame) asleepIn(s Session) bool {
+	return slices.Contains(f.asleep, s.Name) || s.Asleep && !f.has(lineID{lineSession, s.Name})
 }
 
 func (h *hand) cameUp()     { h.deaf = h.now.Add(moveSettle) }
@@ -634,8 +654,8 @@ func (h *hand) aimAt(id lineID) {
 	}
 }
 
-// leaving is what a move onward is off: the sessions on their way out, and whether it may
-// go back with none left below.
+// leaving is what a move onward is off: the sessions being killed, and whether it may go
+// back with none left below.
 type leaving struct {
 	going []string
 	back  bool
