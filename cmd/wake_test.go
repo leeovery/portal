@@ -42,13 +42,11 @@ func newWakeWorld(t *testing.T, asks time.Duration) *wakeWorld {
 		Name: api.Name, Label: "api work", CreatedAt: api.Created, PID: api.PID,
 		Owed: true, Asleep: sessionindex.Asleep{At: api.Created, By: sessionindex.AsleepBySnooze},
 	})
-	withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
-		if _, live := w.fake.Held(name); live {
-			return restore.AlreadyLive, nil
-		}
+	withFuncSeam(t, &bringBackWokenFunc, func(context.Context, string) (restore.Brought, error) {
 		w.fake.Add(api)
 		return restore.BroughtBack, nil
 	})
+	withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return restore.AlreadyLive, nil })
 	withFuncSeam(t, &attachUnseenFunc, func(ctx context.Context, u runner.Unseen) (bool, error) {
 		if u.Session != api.Name || !w.stood.IsZero() {
 			t.Errorf("an unseen terminal on %s, want one on api alone", u.Session)
@@ -158,7 +156,7 @@ func TestPickerRestorer_Wake(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, _ := stageAttach(t, "figures")
 				seedHooksFile(t, tt.hooks)
-				withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return tt.brought, tt.cause })
+				withFuncSeam(t, &bringBackWokenFunc, func(context.Context, string) (restore.Brought, error) { return tt.brought, tt.cause })
 				var stood []string
 				withFuncSeam(t, &attachUnseenFunc, func(_ context.Context, u runner.Unseen) (bool, error) {
 					stood = append(stood, u.Session)

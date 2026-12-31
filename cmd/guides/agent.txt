@@ -29,10 +29,6 @@ deploy, or an agent Portal can't hear, at work or waiting, so never take it for 
 going on. Nor is shell proof of that: it is a session at its prompt, or one running
 something Portal can't read, as top or anything under sudo, or is yet to look at.
 
-A session just started in the background can say attached for some seconds with nobody
-there: a terminal of Portal's own has it until its program is up, for 10 seconds at most.
-Look again after that before you take it for somebody.
-
 A - is a column that isn't known. Leave a session that says not answering alone, and
 tell the user.
 

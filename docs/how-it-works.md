@@ -88,8 +88,8 @@ Most programs report nothing. A session running one shows `›` and the program'
 Whenever you run a command that needs your sessions, Portal checks that its save daemon is running, and starts it if it is not. After a reboot, or a logout or crash that ended the daemon too, your sessions are in the list, [asleep](sessions.md#sleeping-sessions), but for those that come back by themselves. The picker [says when they stopped](picker.md#after-a-restart).
 
 - **Those come back in that same first step,** with nobody opening them: the ones whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
-- **Every other session comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
-- **It runs its [resume hook](resume.md)** once your terminal is attached. With none, it opens at a login shell.
+- **Every other session comes back as you open it, or [wake it](picker.md#waking-a-session),** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
+- **It runs its [resume hook](resume.md)** once your terminal is attached, or straight away as you wake it. With none, it opens at a login shell.
 - **It starts in its last working directory.** If that has gone, it starts in the one it was made in, or in your home directory if that has gone too.
 - **If the directory is on a disk that isn't connected,** the session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares. A disk mounted anywhere else reads as gone while it is away.
 
@@ -99,7 +99,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 |---|---|
 | You detach from it | It runs on |
 | You log out, shut down or restart | It is asleep, unless its hook is [eager](resume.md#lazy-or-eager) |
-| You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it or [start](commands.md#xctl-start) it |
+| You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it, [wake](picker.md#waking-a-session) it or [start](commands.md#xctl-start) it |
 | You kill it in Portal, running or asleep | It ends at once, and is under Killed in the picker for a week, [for you to open again](commands.md#xctl-kill) |
 | Its shell exits, or you `zmx kill` it | It goes for good about two minutes later, with its scrollback and resume hook |
 
@@ -110,7 +110,7 @@ A snooze cut short at any point loses nothing. Portal saves the scrollback and t
 Portal waits the two minutes because a shutdown can take a while to end every session, and none of those is one you ended. Six exceptions err towards keeping it:
 
 - **Ended just before a shutdown.** A session that ends within about two minutes of a shutdown, a restart or a logout is asleep after it.
-- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. They are [asleep](sessions.md#sleeping-sessions) until you open them. Kill any you meant to end.
+- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. They are [asleep](sessions.md#sleeping-sessions) until you open or wake them. Kill any you meant to end.
 - **No save daemon running.** A session that ends then is asleep from the next command on.
 - **Ended as a snooze or a kill goes wrong.** Portal may not be able to tell whether a session it was snoozing or killing ended, as when the session stops answering. If it ends within about a minute, it is asleep, whatever ended it. After that it is an ordinary session again.
 - **Closed as it comes back.** A session closed before Portal has put its scrollback back is asleep again.

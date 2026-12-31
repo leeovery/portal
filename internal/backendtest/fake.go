@@ -407,6 +407,9 @@ type keepingEnv struct {
 
 func (f *Fake) KeepingEnv(keep func(name string) bool) backend.Backend { return keepingEnv{f, keep} }
 
+// AwayFromTerminal is the Fake itself: no terminal has a part in what it makes.
+func (f *Fake) AwayFromTerminal() backend.Backend { return f }
+
 func (k keepingEnv) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
 	return k.create(ctx, Call{Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env), Keeps: k.keeps})
 }

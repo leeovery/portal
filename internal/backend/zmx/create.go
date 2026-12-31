@@ -210,6 +210,8 @@ func (b *Backend) attach(ctx context.Context, name, dir string, command, extra [
 	cmd := exec.CommandContext(ctx, b.binary, append([]string{"attach", name}, command...)...)
 	cmd.Env = append(b.sessionEnv(), extra...)
 	cmd.Dir = dir
+	// zmx opens /dev/tty, which waits for ever on a terminal whose window has closed.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: b.away}
 	cmd.WaitDelay = pipeGrace
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

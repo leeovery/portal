@@ -7,6 +7,7 @@ This page covers the TUI that `x` opens: its keys, its list and orders, what eac
 - [The session list](#the-session-list)
 - [Finding a session](#finding-a-session)
 - [Snoozing a session](#snoozing-a-session)
+- [Waking a session](#waking-a-session)
 - [Killing a session](#killing-a-session)
 - [Starting a session](#starting-a-session)
 - [Editing a project](#editing-a-project)
@@ -33,10 +34,10 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Shift+Tab` | Go back an order (not while finding) |
 | `h` | [By group](#by-group), hide the group, or show a hidden one again |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
-| `m` | [Pick several](#multi-select-and-new-windows) to open, snooze or kill, starting with the highlighted session, or with none from a heading |
+| `m` | [Pick several](#multi-select-and-new-windows) to open, snooze, wake or kill, starting with the highlighted session, or with none from a heading |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
-| `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session |
+| `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session, or [wake](#waking-a-session) one asleep |
 | `k` | [Kill](#killing-a-session) the highlighted session, or delete one already killed |
 | `e` | Edit the highlighted session's project: [name, aliases, group](#editing-a-project) |
 | `n` | [Start a session](#starting-a-session) |
@@ -110,9 +111,9 @@ The list follows your sessions while it is open: a row changes its mark as its s
 
 The list can move just as you press a key or tap. What you press still goes to the session you saw there, or to none at all. If that session has just ended, keys do nothing for a third of a second.
 
-Opening a session that sleeps brings it back, alone or among those picked with `m`.
+Opening a session that sleeps brings it back, alone or among those picked with `m`. To bring one back and stay in the picker, [wake it](#waking-a-session).
 
-- **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, pressing `m`, or `Esc` once it says so, drops the open. A session already on its way back still wakes, but the picker stays.
+- **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, pressing `m`, or `Esc` once it says so, drops the open. A session already on its way back still comes back, but the picker stays.
 - **One that isn't answering** is asked again before it is opened.
 - **One that can't be brought back, or still doesn't answer,** leaves the list up. The reason stays until you've had time to read it and pressed a key. An `Esc` then only answers it: the next one quits.
 
@@ -169,21 +170,30 @@ In [multi-select](#multi-select-and-new-windows) you can pick among the matches 
 
 ## Snoozing a session
 
-`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It stays in the list, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. To snooze several at once, [pick them](#snoozing-or-killing-several) first.
+`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it or [wake it](#waking-a-session). It stays in the list, with the highlight on it still, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as the session comes back; with none, it comes back at a shell. To snooze several at once, [pick them](#snoozing-or-killing-several) first.
 
 It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, waiting or asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
 Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal [sees it through](#quitting-straight-after) first.
 
+After a snooze that didn't ask, a second `z` within 600 ms does nothing, and starts the wait again. So one pressed twice, or held down, doesn't wake the session it has just put to sleep. Move the highlight yourself and it works at once, so `z`, `↓`, `z` snoozes two as fast as you can press them.
+
+## Waking a session
+
+`z` on a sleeping session wakes it, and leaves you in the picker with the highlight on it. The session comes back as it does when you open it: under its own name, in its last working directory, with its scrollback. Its [resume hook](resume.md) runs straight away. The last line says which `z` does, `z snooze` or `z wake`.
+
+- **A coding agent is heard,** though nobody is in its session: Portal tells it as it starts that its reports are read, as [`xctl start`](commands.md#xctl-start) does. Nothing shows the session as open in a terminal meanwhile.
+- **It never asks,** and says nothing once the session is back: its row shows that. One that can't be brought back stays asleep, and a line [says why](troubleshooting.md#a-session-wont-wake).
+- **While it wakes,** `Enter` opens it, and `z` or `k` only says that it is being woken.
+- **Quit straight after,** and Portal goes once the agent has been told. That is under a second for most, and [six at most](#quitting-straight-after) for a command that never asks.
+
+`z` is for the session as the list showed it when you reached for the key. If it was running there and has gone to sleep since, `z` leaves it asleep, and if it was asleep and runs by now, `z` leaves it running.
+
+A [killed session](#what-youve-killed) isn't asleep, and `z` does nothing on one.
+
 ## Killing a session
 
-`k` on the list kills the highlighted session, running or asleep, at once. It goes from the list, and a line says where it went:
-
-```text
-Killed duplicate invoices. It's under Killed for a week.
-```
-
-The highlight moves to the next session. Until the one killed has gone, a key on it only says that it is being killed.
+`k` on the list kills the highlighted session, running or asleep, at once. It goes from its place in the list to [`KILLED`](#what-youve-killed), at the foot. The highlight moves to the next session. Until the one killed has gone, a key on it only says that it is being killed.
 
 After a kill that didn't ask, a second `k` within 600 ms does nothing, and starts the wait again. So a `k` pressed twice kills one session and no more, and so does one held down, as most keyboards repeat a held key sooner than that. Move the highlight yourself and it works at once, so `k`, `↓`, `k` is as quick as you are.
 
@@ -211,7 +221,7 @@ A session that ends by itself, as when its shell exits, isn't killed, and isn't 
 
 ### Quitting straight after
 
-Quit straight after a kill, a snooze or a rename, or close the window, and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. A kill no picker was up to tell of has its line printed as Portal goes. Open another session instead, and it goes on beside that. If it is still going when you're next in the picker, the picker says so and tells you if it fails.
+Quit straight after a kill, a snooze, a [wake](#waking-a-session) or a rename, or close the window, and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. What worked it says nothing of. Open another session instead, and it goes on beside that. If it is still going when you're next in the picker, the picker says so and tells you if it fails.
 
 ## Starting a session
 
@@ -357,12 +367,12 @@ Over the whole screen it has these too, and the list's other keys do nothing unt
 |---|---|
 | `↑` / `↓` | Previous / next session in the list (wraps) |
 | `Enter` | Open this session, or in [multi-select](#multi-select-and-new-windows) every one you've picked |
-| `z` | Snooze this session, and go on to the next. Not in multi-select |
+| `z` | Snooze this session, or wake it if it's asleep. Not in multi-select |
 | `Space` / `Esc` | Back to the list |
 
 It shows the session's screen as its own terminal has it, from its left edge and its foot. A session at work in a wider terminal is cut at the edge of the box, never wrapped or scaled. Above the screen is up to 10,000 lines of history, all that zmx keeps. The box is drawn in a colour no other frame has. Its title is `◉ preview`, the session's label, what it is doing, and how long it has been so.
 
-A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it, and previewing it doesn't bring it back. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
+A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it, and previewing it doesn't bring it back, though `z` there does. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
 
 - A sleeping session with nothing saved renders `(nothing saved to preview)`.
 - A session still being read renders `(reading history…)`.
@@ -378,9 +388,9 @@ Each stays only until there is something to show. The preview keeps reading, so 
 
 ## Multi-select and new windows
 
-Press **`m`** on the list to pick several sessions, to open, snooze or kill together. It starts with the highlighted one, or on a heading with none. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`. It works in every terminal, over SSH too; only opening several needs [one Portal can open windows in](#which-terminals).
+Press **`m`** on the list to pick several sessions, to open, snooze, wake or kill together. It starts with the highlighted one, or on a heading with none. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`. It works in every terminal, over SSH too; only opening several needs [one Portal can open windows in](#which-terminals).
 
-While you pick, every session has a box at its left: `■` once it is picked, its name in the same colour, and `□` until then. The lines under the header and over the footer take the colour of a picked one's. The footer leads with open, snooze and kill, each with how many sessions it would act on: with four picked and one of them asleep, `⏎ open 4 · z snooze 3 · k kill 4`. It leaves out any that would do nothing, as opening is while one of those picked is being killed.
+While you pick, every session has a box at its left: `■` once it is picked, its name in the same colour, and `□` until then. The lines under the header and over the footer take the colour of a picked one's. The footer leads with open, snooze and kill, each with how many sessions it would act on: with four picked and one of them asleep, `⏎ open 4 · z snooze 3 · k kill 4`. With only sleeping ones picked it is `z wake 4`. It leaves out any that would do nothing, as opening is while one of those picked is being killed.
 
 Press **`Enter`** to open all you've picked at once, each in its own window. The picker's own window takes one of them, so no empty picker is left behind. `Esc` unpicks them all and leaves the mode.
 
@@ -391,7 +401,7 @@ Press **`Enter`** to open all you've picked at once, each in its own window. The
 | `Space` | Open or close the preview, or [fold or open](#headings) a heading |
 | `/` | [Find](#finding-a-session) |
 | `Enter` | Open every session picked. One alone opens in this window, and with none you leave the mode |
-| `z` | [Snooze every session picked](#snoozing-or-killing-several) |
+| `z` | [Snooze every session picked](#snoozing-or-killing-several), or wake them where they're all asleep |
 | `k` | [Kill every session picked](#snoozing-or-killing-several) |
 | `Esc` | Close the preview, or with it closed, unpick them all and leave the mode |
 | `r`, `n`, `e` | Nothing, until you leave the mode |
@@ -408,12 +418,13 @@ The command line's [several targets](sessions.md#several-sessions-at-once) treat
 
 ### Snoozing or killing several
 
-With several picked, `z` and `k` are for them all, and a question is asked once, before anything ends. It lists the sessions by name, one to a bullet, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
+With several picked, `z` and `k` are for them all, and where a question is asked it is asked once, before anything ends. It lists the sessions by name, one to a bullet, and `↑` / `↓` scroll it where there are too many to show. `y` goes ahead and ends the pick. `Esc` goes back to it as it was.
 
-- **`z`** always asks, even when nothing would be cut short. Beside each session it says what the snooze [would end](sessions.md#snoozing-a-session): `its agent is working`, `make is running`, or `can't tell`. It leaves out those asleep already.
+- **`z`** snoozes those running, and always asks, even when nothing would be cut short. Beside each session it says what the snooze [would end](sessions.md#snoozing-a-session): `its agent is working`, `make is running`, or `can't tell`. It leaves out those asleep already.
+- **`z` with every one of them asleep** [wakes](#waking-a-session) them all, asking nothing.
 - **`k`** asks only when one of them is at work, or Portal can't tell. The question then names them all, saying which is at work and which are asleep.
 
-Either leaves out a session already on its way out, and says so when that leaves none. One that was at rest as you pressed the key, and has begun something by the time its turn comes, is left running, and Portal says so. So is one that was asleep as you killed it and has been opened since.
+Each leaves out a session already on its way out, or on its way back, and says so when that leaves none. One that was at rest as you pressed the key, and has begun something by the time its turn comes, is left running, and Portal says so. So is one that was asleep as you killed it and has been opened since.
 
 A few are done at a time. Each that can't be done is named with why, and the rest go ahead. Quit meanwhile, and Portal [sees them through](#quitting-straight-after) for as long as it does one, and names any it hadn't begun, which it then leaves alone.
 
@@ -428,7 +439,7 @@ macOS must allow windows to be opened in Ghostty, under System Settings → Priv
 - On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`.
 - No banner shows for a remote or mosh client, which has no local window to name. Nor does one for a session when Portal can't tell which terminal it is shown in, as with several raw `zmx attach` windows on it.
 
-On any of these, **`m`** still picks, and `z` and `k` snooze and kill what you've picked. `Enter` with two or more picked opens nothing, and the bottom line doesn't name it. Press it all the same, and Portal says nothing opened and why: `over a remote connection`, `can't tell which terminal Portal is running in`, or the terminal's name. Every session stays picked.
+On any of these, **`m`** still picks, and `z` and `k` snooze, wake and kill what you've picked. `Enter` with two or more picked opens nothing, and the bottom line doesn't name it. Press it all the same, and Portal says nothing opened and why: `over a remote connection`, `can't tell which terminal Portal is running in`, or the terminal's name. Every session stays picked.
 
 Opening a single session with `Enter`, picked or not, still works, since that takes the window you're in. Run `xctl doctor` to see what Portal detects.
 

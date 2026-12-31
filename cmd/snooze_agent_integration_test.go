@@ -32,7 +32,7 @@ func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm, asks string) {
 	if asks != "" {
 		p.answer(t, at, asks)
 	}
-	p.awaitAfter(t, at, "Snoozed "+a.session+". Open it to bring it back.")
+	p.awaitAfter(t, at, zWakes)
 	a.w.assertGone(t, a.session)
 	if e, held := a.w.entry(a.session); !held || !e.Snoozed() {
 		t.Fatalf("entry for %s = %+v, %v; want it snoozed\n--- portal.log ---\n%s", a.session, e, held, a.w.log())

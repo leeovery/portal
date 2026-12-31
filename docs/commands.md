@@ -204,7 +204,7 @@ The first five can be repeated and mixed. Targets with no flag are started first
 - **Don't count on a new session having your environment.** It starts as a new terminal window does, from what a login has and your profile. Put a variable for the command in the command: `-- env NAME=value program`. Never put a secret there, since `ps` shows it to other programs: set it in your profile, or in a file the program reads.
 - **A session brought back** runs its [resume command](resume.md) in the environment `start` was run in. Only the shell after it starts afresh.
 - **A program is heard with nobody watching.** A coding agent asks once, as it starts, whether its terminal reads what it says it's doing. Portal attaches a terminal nobody sees, answers, and leaves. That takes until the program asks, or 10 seconds if it never does, and `start` waits for it.
-- **For those seconds** `xctl list --long` shows the session `attached`. Open it meanwhile and it is yours at once. A raw `zmx attach` you switch into it is drawn at 120 by 24 until you press a key.
+- **That terminal counts for nobody**, so `xctl list --long` shows the session `detached`. Open it meanwhile and it is yours at once. A raw `zmx attach` you switch into it is drawn at 120 by 24 until you press a key.
 
 ### `xctl snooze`
 

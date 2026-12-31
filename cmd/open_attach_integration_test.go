@@ -358,7 +358,7 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		if !p.ends(t, name) {
 			t.Fatal("the session outlived the kill key")
 		}
-		p.awaitAfter(t, mark, "Killed "+name+".")
+		p.awaitAfter(t, mark, "KILLED")
 		if shown := p.shownSince(mark); strings.Contains(shown, killPrompt) {
 			t.Errorf("it asked about a shell at its prompt:\n%s", shown)
 		}
@@ -409,7 +409,7 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		}
 	})
 
-	t.Run("the kill key to the shell ends the session, says where it went and exits 0, with no picker up", func(t *testing.T) {
+	t.Run("the kill key to the shell ends the session and exits 0, saying nothing, with no picker up", func(t *testing.T) {
 		p, name := openOnTerminal(t, binary)
 		p.echoes(t, 6, 7)
 		mark := p.mark()
@@ -422,9 +422,8 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		if p.alive(t, name) {
 			t.Error("the session outlived the kill key")
 		}
-		p.awaitAfter(t, mark, "Killed "+name+". It's under Killed for a week.")
-		if shown := p.shownSince(mark); strings.Contains(shown, pickerMark) {
-			t.Errorf("a picker came up:\n%s", shown)
+		if shown := p.shownSince(mark); strings.Contains(shown, pickerMark) || strings.Contains(shown, name) {
+			t.Errorf("a picker came up, or the kill was told of:\n%s", shown)
 		}
 	})
 

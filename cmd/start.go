@@ -397,7 +397,7 @@ func (s *starter) bringBack(name string) error {
 
 // bringBackUnopened is bringBack for a session nobody is opening.
 var bringBackUnopened = func(ctx context.Context, name string) (restore.Brought, error) {
-	return bringBackFor(ctx, name, true)
+	return bringBackBy(ctx, name, forNobody, (*restore.Restorer).BringBack)
 }
 
 // make makes a new session in the folder dir. A signal leaves it to finish: one

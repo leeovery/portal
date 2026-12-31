@@ -353,6 +353,10 @@ type Backend interface {
 	// by name. What Create is handed, and what the session is reached by, are
 	// set in it all the same.
 	KeepingEnv(keep func(name string) bool) Backend
+	// AwayFromTerminal is this backend, but that each session its Create makes is
+	// made with nothing of the caller's terminal: neither its size, nor its closing,
+	// which can hold up for good a session being made at that moment.
+	AwayFromTerminal() Backend
 	// AttachCommand is the process that attaches the caller's terminal to the
 	// live session of exactly this name, or, run inside a session, switches
 	// that session's clients to it, as its Switches says.

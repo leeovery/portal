@@ -85,6 +85,8 @@ type Backend struct {
 	// keeps, when set, judges by name each variable of environ that a session
 	// Create makes inherits.
 	keeps func(name string) bool
+	// away has a session Create makes kept from the caller's terminal.
+	away bool
 	// processes is the process table everything that isn't asked of a session
 	// is read from.
 	processes processTable
@@ -132,6 +134,12 @@ func New(cfg Config) (*Backend, error) {
 func (b *Backend) KeepingEnv(keep func(name string) bool) backend.Backend {
 	c := *b
 	c.keeps = keep
+	return &c
+}
+
+func (b *Backend) AwayFromTerminal() backend.Backend {
+	c := *b
+	c.away = true
 	return &c
 }
 

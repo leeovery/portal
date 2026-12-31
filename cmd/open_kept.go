@@ -49,6 +49,7 @@ func killedNotBroughtBack(s tui.Session, err error) error {
 var (
 	bringBackFunc       = bringBack
 	bringBackKilledFunc = bringBackKilled
+	bringBackWokenFunc  = bringBackWoken
 )
 
 // openOr opens result as openResolved does, but for a kept session, which is
@@ -118,17 +119,24 @@ func noticingWaits(cmd *cobra.Command) context.Context {
 	return bootstrap.WithProgressEmitter(cmd.Context(), waitNotice(cmd.ErrOrStderr()))
 }
 
-// bringBackShown brings back the asleep session s as a surface lists it, or the
-// killed one. One found running already is no failure, and one kept no longer is
-// gone.
-func bringBackShown(ctx context.Context, s tui.Session) (restore.Brought, error) {
-	killed, bring := !s.Killed.IsZero(), bringBackFunc
-	if killed {
+// bringBackShown brings back, to be opened, the asleep session s as a surface lists it,
+// or the killed one.
+func bringBackShown(ctx context.Context, s tui.Session) error {
+	bring := bringBackFunc
+	if !s.Killed.IsZero() {
 		bring = bringBackKilledFunc
 	}
+	_, err := broughtBackShown(ctx, s, bring)
+	return err
+}
+
+// broughtBackShown brings back s, as a surface lists it, through bring, and is what
+// became of it, or why it couldn't be, worded for the user. One found running already is
+// no failure, and one kept no longer is gone.
+func broughtBackShown(ctx context.Context, s tui.Session, bring func(context.Context, string) (restore.Brought, error)) (restore.Brought, error) {
 	brought, err := bring(ctx, s.Name)
 	switch {
-	case err != nil && killed:
+	case err != nil && !s.Killed.IsZero():
 		return 0, killedNotBroughtBack(s, err)
 	case err != nil:
 		return 0, notBroughtBack(s.DisplayName(), err)
@@ -147,15 +155,12 @@ type pickerRestorer struct {
 	unseen *unseenTerminals
 }
 
-func (r pickerRestorer) BringBack(s tui.Session) error {
-	_, err := bringBackShown(r.ctx, s)
-	return err
-}
+func (r pickerRestorer) BringBack(s tui.Session) error { return bringBackShown(r.ctx, s) }
 
 // Wake is BringBack with nobody about to attach, so an unseen terminal does, for the
 // program the session starts. That goes on once Wake returns, whatever the picker does.
 func (r pickerRestorer) Wake(s tui.Session) error {
-	brought, err := bringBackShown(r.ctx, s)
+	brought, err := broughtBackShown(r.ctx, s, bringBackWokenFunc)
 	if brought == restore.BroughtBack {
 		r.unseen.attachResuming(r.ctx, s.Name, s.DisplayName())
 	}
@@ -186,30 +191,44 @@ func openPresence(ctx context.Context, live func(string) spawn.Presence) func(st
 // by a run that died, restoring would stand the saver down until the next
 // bootstrap, which a warm command never runs.
 func bringBack(ctx context.Context, name string) (restore.Brought, error) {
-	return bringBackFor(ctx, name, false)
-}
-
-// bringBackFor is bringBack for a session somebody is opening, or, unopened,
-// for one nobody is.
-func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brought, error) {
-	return bringBackBy(ctx, name, unopened, (*restore.Restorer).BringBack)
+	return bringBackBy(ctx, name, forItsUser, (*restore.Restorer).BringBack)
 }
 
 // bringBackKilled is bringBack for a killed session, opened from among those.
 func bringBackKilled(ctx context.Context, name string) (restore.Brought, error) {
-	return bringBackBy(ctx, name, false, (*restore.Restorer).BringBackKilled)
+	return bringBackBy(ctx, name, forItsUser, (*restore.Restorer).BringBackKilled)
 }
+
+// bringBackWoken is bringBack for a session its user wakes and doesn't open.
+func bringBackWoken(ctx context.Context, name string) (restore.Brought, error) {
+	return bringBackBy(ctx, name, forItsUserLater, (*restore.Restorer).BringBack)
+}
+
+// broughtFor is who a session is brought back for, which says what of its caller it is
+// made with.
+type broughtFor int
+
+const (
+	// forItsUser is one about to be opened: with all of it.
+	forItsUser broughtFor = iota
+	// forItsUserLater is one woken: without its terminal, which has no part in it and may
+	// close meanwhile.
+	forItsUserLater
+	// forNobody is one an agent may have asked for: without its environment, but for the
+	// resume command.
+	forNobody
+)
 
 // bringBackBy brings the session name back by by, under bootstrap.lock. Any snooze or
 // kill of it is waited out and its folder looked at before the lock is taken, and once
 // more where another has begun by then, or that look found nothing of it, its entry
 // unread then or naming another folder since.
-func bringBackBy(ctx context.Context, name string, unopened bool, by func(*restore.Restorer, context.Context, string) (restore.Brought, error)) (restore.Brought, error) {
+func bringBackBy(ctx context.Context, name string, whom broughtFor, by func(*restore.Restorer, context.Context, string) (restore.Brought, error)) (restore.Brought, error) {
 	dir, err := state.Dir()
 	if err != nil {
 		return 0, err
 	}
-	restorer, err := keptRestorer(dir, unopened)
+	restorer, err := keptRestorer(dir, whom)
 	if err != nil {
 		return 0, err
 	}
@@ -233,14 +252,17 @@ func bringBackBy(ctx context.Context, name string, unopened bool, by func(*resto
 // keptRestorer is the restorer over the state directory dir that brings back
 // a kept session in the backend that creates, running bootstrapExe as its
 // helper, as the bootstrap's restore runs it.
-func keptRestorer(dir string, unopened bool) (*restore.Restorer, error) {
+func keptRestorer(dir string, whom broughtFor) (*restore.Restorer, error) {
 	b, err := attachingBackend()
 	if err != nil {
 		return nil, err
+	}
+	if whom == forItsUserLater {
+		b = b.AwayFromTerminal()
 	}
 	exe, err := bootstrapExe()
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Unopened: unopened, Logger: restoreLogger})
+	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Unopened: whom == forNobody, Logger: restoreLogger})
 }
