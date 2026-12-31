@@ -132,7 +132,7 @@ func TestDoingOfEachReport(t *testing.T) {
 		state programstatus.State
 		want  agents.Mark
 	}{{working, agents.Working}, {idle, agents.Waiting}, {blocked, agents.Asking}} {
-		t.Run("done ends as its program says it is "+next.state.String(), func(t *testing.T) {
+		t.Run("done gives way, and its time with it, as its program says it is "+next.state.String(), func(t *testing.T) {
 			held := record(at(done, ""), at(next.state, ""))
 			assertDoing(t, doing(t, held, time.Time{}, programRuns()), next.want, minute(1))
 		})
