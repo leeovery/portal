@@ -107,7 +107,7 @@ what the user has there.
 
 Never run portal kill unless the user asks you to kill that session. It ends what runs
 there without asking, and neither you nor portal start can bring the session back: only
-the user can, from Killed in the picker, and only for a week.
+the user can, from Killed in the picker, and only for 30 days.
 
 
 Names and groups

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	week = 7 * 24 * time.Hour
+	kept = sessionindex.KilledFor
 	look = time.Hour
 )
 
@@ -80,14 +80,14 @@ func assertAPIKept(t *testing.T, w *world, file string) {
 }
 
 func TestDeletePast(t *testing.T) {
-	t.Run("a killed session goes with all it owned, at the second look to find its week up", func(t *testing.T) {
+	t.Run("a killed session goes with all it owned, at the second look to find its time up", func(t *testing.T) {
 		w, file := killedWorld(t)
 		if err := state.Hydrating.Set(w.dir, "api"); err != nil {
 			t.Fatal(err)
 		}
 
-		if n := w.lookFor(week); n != 0 {
-			t.Fatalf("deleted %d by the look that first finds its week up, want none yet", n)
+		if n := w.lookFor(kept); n != 0 {
+			t.Fatalf("deleted %d by the look that first finds its time up, want none yet", n)
 		}
 		assertAPIKept(t, w, file)
 
@@ -122,22 +122,22 @@ func TestDeletePast(t *testing.T) {
 
 	t.Run("a clock set back since keeps it for longer", func(t *testing.T) {
 		w, file := killedWorld(t)
-		w.clock.at = w.clock.at.Add(-30 * 24 * time.Hour)
-		if n := w.lookFor(2 * week); n != 0 {
+		w.clock.at = w.clock.at.Add(-2 * kept)
+		if n := w.lookFor(2 * kept); n != 0 {
 			t.Errorf("deleted %d, want none", n)
 		}
 		assertAPIKept(t, w, file)
 	})
 
-	t.Run("one opened and killed again since the first look has its own week", func(t *testing.T) {
+	t.Run("one opened and killed again since the first look has its own time", func(t *testing.T) {
 		w, file := killedWorld(t)
-		w.lookFor(week)
+		w.lookFor(kept)
 		w.update(func(idx *sessionindex.Index) {
 			k, _ := idx.LookupKilled("api")
 			idx.Reopen(k)
 			idx.Kill(k.Entry, w.clock.now())
 		})
-		if n := w.lookFor(week - look); n != 0 {
+		if n := w.lookFor(kept - look); n != 0 {
 			t.Errorf("deleted %d, want none", n)
 		}
 		assertAPIKept(t, w, file)
@@ -145,7 +145,7 @@ func TestDeletePast(t *testing.T) {
 
 	t.Run("one opened as the look that would delete it begins is left", func(t *testing.T) {
 		w, file := killedWorld(t)
-		w.lookFor(week)
+		w.lookFor(kept)
 		w.update(func(idx *sessionindex.Index) {
 			k, _ := idx.LookupKilled("api")
 			idx.Reopen(k)
@@ -170,7 +170,7 @@ func TestDeletePast(t *testing.T) {
 
 	t.Run("one it can't delete yet goes at the look after", func(t *testing.T) {
 		w, _ := killedWorld(t)
-		w.lookFor(week)
+		w.lookFor(kept)
 		w.clock.at = w.clock.at.Add(look)
 		w.unwritable(func() {
 			if n, err := w.saver.DeletePast(); err == nil || n != 0 {

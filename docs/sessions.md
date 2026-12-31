@@ -35,7 +35,7 @@ Nothing of a sleeping session runs, so it isn't in `zmx list`. It stays, however
 
 It is in the picker, dimmed and marked `⏾`, and in `xctl list` after the running ones. You open it as you open any session. It is made again under its own name, in its last working directory, with its scrollback put back. Its [resume hook](resume.md) runs once your terminal is attached.
 
-- `k` in the picker and `xctl kill` kill one, as they do a running session: it is [kept for a week](#killing-a-session).
+- `k` in the picker and `xctl kill` kill one, as they do a running session: it is [kept for 30 days](#killing-a-session).
 - If its folder is on a disk that isn't connected, it stays asleep, and a line names the disk. Connect the disk, then open the session again. A disk that takes more than 2 seconds to answer counts as not connected. This holds for a session with an eager hook too.
 - One that can't be brought back stays asleep, and one line says why; see [A session won't wake](troubleshooting.md#a-session-wont-wake).
 - While another Portal is starting, bringing a session back waits for it.
@@ -164,7 +164,7 @@ Kill a session when you're done with it:
 | In the session | `Alt+Q`, which lands you in the picker, or `Alt+Shift+Q`, which lands you in the shell |
 | Anywhere else | [`xctl kill`](commands.md#xctl-kill) and its name |
 
-It ends there and then, and leaves your list. A stray kill loses only what was running: for a week the session is under [`KILLED`](picker.md#what-youve-killed), at the foot of the picker's list, where opening it brings it back as a [sleeping one](#sleeping-sessions) comes back. After that it goes for good.
+It ends there and then, and leaves your list. A stray kill loses only what was running: for 30 days the session is under [`KILLED`](picker.md#what-youve-killed), at the foot of the picker's list, where opening it brings it back as a [sleeping one](#sleeping-sessions) comes back. After that it goes for good.
 
 The keys ask first only when [a snooze would](#snoozing-a-session), and in the same way. `y` kills it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Q` or `Alt+Shift+Q`. `xctl kill` never asks.
 
@@ -218,11 +218,11 @@ The terminal must send Option as Alt, or `Option+D` types `∂`:
 On terminals that send keys the older way, without the newer keyboard encoding:
 
 - **Caps Lock adds Shift.** `Alt+D` arrives as `Alt+Shift+D`, and detaches to the shell. `Alt+Q` arrives as `Alt+Shift+Q`, and kills to the shell. `Alt+Z` arrives as `Alt+Shift+Z`, and snoozes to the shell.
-- **Escape then a letter can count as Alt.** `Alt+<key>` is sent as Escape then the key, and over a slow link the two you type can look the same. Escape then `q` kills the session, Escape then `z` snoozes it, and a capital does the same and goes to the shell. In vim, that is Escape then `ZZ` or `ZQ`. It asks first with an editor there, and a session killed is kept for a week. If it catches you, [bind those actions to other keys](configuration.md#rebinding-the-attach-keys).
+- **Escape then a letter can count as Alt.** `Alt+<key>` is sent as Escape then the key, and over a slow link the two you type can look the same. Escape then `q` kills the session, Escape then `z` snoozes it, and a capital does the same and goes to the shell. In vim, that is Escape then `ZZ` or `ZQ`. It asks first with an editor there, and a session killed is kept for 30 days. If it catches you, [bind those actions to other keys](configuration.md#rebinding-the-attach-keys).
 
 ### Portal over ssh from a Portal session
 
-These keys act on the local session: your own Portal catches them before ssh sees them. Nothing is lost, since a detach only detaches, a snoozed session comes back as you open it, and a killed one is [kept for a week](#killing-a-session). To drive the Portal on the other machine, bind other keys in its `config.json`, and yours passes them through.
+These keys act on the local session: your own Portal catches them before ssh sees them. Nothing is lost, since a detach only detaches, a snoozed session comes back as you open it, and a killed one is [kept for 30 days](#killing-a-session). To drive the Portal on the other machine, bind other keys in its `config.json`, and yours passes them through.
 
 ## One terminal at a time
 

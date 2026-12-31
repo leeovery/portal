@@ -92,7 +92,7 @@ func TestKilledSessionComesBackOnlyAsItIsOpenedAgainstZmx(t *testing.T) {
 	command := "touch " + mark
 	w.hook(t, name, command, "eager")
 
-	if got, want := w.portal(t, "kill", name), "Killed night shift. It's under Killed in the picker for a week.\n"; got != want {
+	if got, want := w.portal(t, "kill", name), "Killed night shift. It's under Killed in the picker for 30 days.\n"; got != want {
 		t.Errorf("portal kill printed %q, want %q", got, want)
 	}
 	w.assertKilledAsItWas(t, name, workDir)

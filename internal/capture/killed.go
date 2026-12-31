@@ -23,7 +23,7 @@ func killedSessions() []tui.Session {
 	return append(livingSessions(),
 		killed("marlow", "reading list", 3*day+5*time.Hour),
 		killed("harbour/api", "duplicate invoices", 2*time.Hour),
-		killed("loom", "old exports", 6*day+21*time.Hour),
+		killed("loom", "old exports", tui.KilledFor-3*time.Hour),
 	)
 }
 

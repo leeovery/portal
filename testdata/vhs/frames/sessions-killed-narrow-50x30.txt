@@ -17,8 +17,8 @@
     ⏾ email templates                       7d
 
     ▼ KILLED  3
-    ✕ duplicate invoices               6d left
-    ✕ reading list                     3d left
+    ✕ duplicate invoices              29d left
+    ✕ reading list                    26d left
     ✕ old exports                      3h left
 
 

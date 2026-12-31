@@ -10,7 +10,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | [Sessions](#sessions) | [`xctl list`](#xctl-list) | Lists your sessions, running and asleep. |
 | | [`xctl start`](#xctl-start) | Gets sessions running in the background, leaving your terminal where it is. |
 | | [`xctl snooze`](#xctl-snooze) | Puts sessions to sleep, to come back when they're opened. |
-| | [`xctl kill`](#xctl-kill) | Kills a session, keeping it for a week in case you want it back. |
+| | [`xctl kill`](#xctl-kill) | Kills a session, keeping it for 30 days in case you want it back. |
 | | [`xctl rename`](#xctl-rename) | Sets the current session's label. |
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
 | [Paths](#paths) | [`xctl alias`](#xctl-alias) | Sets, removes and lists path aliases. |
@@ -233,9 +233,9 @@ Kills a session by name, running or [asleep](sessions.md#sleeping-sessions).
 xctl kill api-Rf4TmZ
 ```
 
-What runs in it ends at once, and the command never asks first. Portal keeps the session for a week, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for a week.`
+What runs in it ends at once, and the command never asks first. Portal keeps the session for 30 days, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for 30 days.`
 
-Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the week it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
+Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After that it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
 
 - **It takes the exact name**, never a label or a pattern. To every command, one you've killed is no session found.
 - **A session Portal can't keep is left running,** and the line says why, as when Portal can't write to its state directory. One it could never restore, such as a session whose name ends in `*`, is yours to end: type `exit` in it.

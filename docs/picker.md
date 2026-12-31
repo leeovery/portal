@@ -90,7 +90,7 @@ The top right counts what is running and what is asleep. While a [group is hidde
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
 | `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |
 | `⏾` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
-| `✕` | Was [killed](#what-youve-killed) in the last week: opening it brings it back |
+| `✕` | Was [killed](#what-youve-killed) in the last 30 days: opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
@@ -202,7 +202,7 @@ It asks first only when [a snooze would](sessions.md#snoozing-a-session): when a
 
 ### What you've killed
 
-A killed session is kept for a week, then goes for good. Until then it is under `KILLED`, the last heading in the list, which is there only while something is under it. It is folded each time a picker opens: `Enter`, `Space` or a tap opens it. The newest killed is first, and each says how long it has left, as `6d left`.
+A killed session is kept for 30 days, then goes for good. Until then it is under `KILLED`, the last heading in the list, which is there only while something is under it. It is folded each time a picker opens: `Enter`, `Space` or a tap opens it. The newest killed is first, and each says how long it has left, as `26d left`.
 
 | Key | On a killed session |
 |---|---|

@@ -80,7 +80,7 @@ func assertNotKilled(t *testing.T, dir, name string) {
 }
 
 func killedLine(called string) string {
-	return "Killed " + called + ". It's under Killed in the picker for a week.\n"
+	return "Killed " + called + ". It's under Killed in the picker for 30 days.\n"
 }
 
 func TestKillCommand(t *testing.T) {

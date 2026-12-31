@@ -9,8 +9,8 @@
     ⠋ shape the importer                     personal/tessera               working                   1m
 
     ▼ KILLED  3
-    ✕ duplicate invoices                     harbour/api                                         6d left
-    ✕ reading list                           personal/marlow                                     3d left
+    ✕ duplicate invoices                     harbour/api                                        29d left
+    ✕ reading list                           personal/marlow                                    26d left
     ✕ old exports                            personal/loom                                       3h left
 
 

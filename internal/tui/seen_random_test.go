@@ -568,7 +568,7 @@ func (w *walk) change() {
 			}
 		case 2:
 			w.stops()
-		case 3: // Killed elsewhere, or by a week gone by no more.
+		case 3: // Killed elsewhere, or by its time gone by no more.
 			if s := &w.sessions[i]; !s.killed() {
 				w.kills(s)
 			} else if len(w.sessions) > 1 {
