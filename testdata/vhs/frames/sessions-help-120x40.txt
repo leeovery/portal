@@ -16,7 +16,7 @@
                           │  g            Show one group, hide or edit them                  │
                           │  n            Start a new session                                │
                           │  /            Filter sessions                                    │
-                          │  z            Snooze session                                     │
+                          │  z            Snooze session, or wake one asleep                 │
                           │  r            Rename session                                     │
                           │  k            Kill session, or delete one killed                 │
                           │  e            Set project name, aliases, group                   │

@@ -18,10 +18,10 @@ const pickedThemeSlug = "nord-wave"
 
 // picked are the frames the list and its cards were signed off by, each kept as the
 // design drew it. Unlike a golden frame, none is ever drawn again: a screen
-// that comes to differ from one has left the design. By group and finding were since
-// decided anew from top to bottom, so their golden frames alone hold them.
+// that comes to differ from one has left the design. By group, finding and a session just
+// snoozed were since decided anew from top to bottom, so their golden frames alone hold them.
 var picked = []string{
-	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group", "sessions-most-recent", "sessions-snoozed",
+	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group", "sessions-most-recent",
 	"new-session", "new-session-typing", "project-card", "groups", "group-card",
 	"preview-beside", "preview-beside-tablet", "preview-phone",
 }
@@ -29,14 +29,12 @@ var picked = []string{
 // redrawn are the rows of each that a later decision changed, held by their golden frames
 // alone: the header, which names every session too; a heading, which has an arrow and
 // folds; what is typed in a box, and what more it finds; and the footer, which names
-// other keys. The highlight a snooze steps down goes to another
-// session now that they stand by name, so those two rows of sessions-snoozed are there too.
+// other keys.
 var redrawn = map[string][]int{
 	"sessions-by-state":       {2, 5, 10, 16, 22, 28, 31, 44},
 	"sessions-by-state-phone": {2, 5, 10, 16, 22, 28, 31, 36},
 	"sessions-one-group":      {2, 7, 10, 13, 17, 20, 44},
 	"sessions-most-recent":    {2, 44},
-	"sessions-snoozed":        {2, 7, 12, 18, 24, 29, 32, 44, 26, 27},
 	"new-session":             {14},
 	"new-session-typing":      {14, 32},
 	"preview-beside":          {2, 10, 16, 22, 28, 31, 53},
@@ -72,7 +70,7 @@ func ofANewColour(diff difference, th theme.Theme) bool {
 // ages is the column each list's ages end in, from 1. They have since moved a cell to the
 // left, for the dot of a session open in a terminal, two cells past them.
 var ages = map[string]int{
-	"sessions-by-state": 105, "sessions-by-state-phone": 70, "sessions-one-group": 105, "sessions-most-recent": 105, "sessions-snoozed": 105,
+	"sessions-by-state": 105, "sessions-by-state-phone": 70, "sessions-one-group": 105, "sessions-most-recent": 105,
 	"preview-beside": 63, "preview-beside-tablet": 45,
 }
 
@@ -81,7 +79,7 @@ func ofTheAge(diff difference, ends int) bool { return diff.col > ends-4 && diff
 // rebanded are those with a band that warns of nothing, whose colours have since gone back
 // to 1.1.5's, by the row it is on, from 1. Its text stays as it was, and its golden frame
 // alone holds its colours.
-var rebanded = map[string]int{"sessions-one-group": 5, "sessions-snoozed": 5}
+var rebanded = map[string]int{"sessions-one-group": 5}
 
 func ofTheNewBand(diff difference, band int) bool {
 	return diff.row == band && diff.drawn.glyph == diff.frame.glyph
@@ -147,7 +145,7 @@ func spells(row []cell, col int, text string) bool {
 // byName are those whose sessions, by the newest change under each heading as they were
 // picked, have since stood by name there.
 var byName = []string{
-	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group", "sessions-snoozed",
+	"sessions-by-state", "sessions-by-state-phone", "sessions-one-group",
 	"preview-beside", "preview-beside-tablet",
 }
 

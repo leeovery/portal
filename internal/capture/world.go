@@ -355,6 +355,14 @@ func sessionsKillSeveralLongFixture() *Fixture {
 	return fx
 }
 
+// A pick of sleeping sessions alone, which z would wake.
+func sessionsPickedAsleepFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialMultiSelect = "sessions-picked-asleep", []string{"cost alert overnight", "new laptop"}
+	fx.initialCursor = "cost alert overnight"
+	return fx
+}
+
 // pickedAsking is the fixture name, key pressed over a pick of the sessions named.
 func pickedAsking(name string, key rune, picked ...string) *Fixture {
 	fx := sessionsByStateFixture()
@@ -363,8 +371,8 @@ func pickedAsking(name string, key rune, picked ...string) *Fixture {
 	return fx
 }
 
-// A session just snoozed: the band saying so and how it comes back, the session
-// among the asleep ones by name, and the cursor on the one that was below it.
+// A session just snoozed: it stands among the asleep ones by name, the highlight on it
+// still, and the footer says that z wakes it.
 func sessionsSnoozedFixture() *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.initialCursor = "sessions-snoozed", "pick the icons"

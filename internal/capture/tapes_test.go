@@ -140,7 +140,7 @@ var held = map[string]holding{
 			{at: 17.4, shows: shows{says: []string{"─ ◉ preview api-Rf4TmZ", "31 tests passed"}}},
 			{at: 18.6, shows: shows{says: []string{"─ ◉ preview docs-2nVbLw", "Refunds aren't in it yet."}}},
 			{at: 19.5, shows: shows{says: []string{"▌ ← docs-2nVbLw"}, not: []string{"─ ◉ preview"}}},
-			{at: 22, shows: shows{says: []string{"Snoozed docs-2nVbLw. Open it to bring it back.", "▌ ← refund emails", "10 running · 9 asleep"}}},
+			{at: 22, shows: shows{says: []string{"▌ ⏾ docs-2nVbLw", "10 running · 9 asleep", "z wake"}}},
 			{at: 23.7, shows: shows{says: []string{"/ docs-2", "1 of 19", "⏾ docs-2nVbLw"}}},
 			{at: 25.1, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
 			{at: 26.8, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
