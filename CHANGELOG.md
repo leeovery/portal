@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-12-31
+
+Hidden groups now stay in view when the list goes by group, so you can look inside them or show them again.
+
+🔧 Changed
+- Hidden groups now appear by group as grey, folded headings marked as hidden — press `h` to show one again, or press Enter or Space or tap to look inside for that picker only.
+
+🐛 Fixed
+- Folding or opening a heading that another picker has just changed now does what the list you saw implied, rather than the reverse.
+
 ## [2.8.1] - 2026-12-30
 
 🔧 Changed
