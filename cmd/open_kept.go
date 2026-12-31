@@ -121,7 +121,7 @@ func noticingWaits(cmd *cobra.Command) context.Context {
 // bringBackShown brings back the asleep session s as a surface lists it, or the
 // killed one. One found running already is no failure, and one kept no longer is
 // gone.
-func bringBackShown(ctx context.Context, s tui.Session) error {
+func bringBackShown(ctx context.Context, s tui.Session) (restore.Brought, error) {
 	killed, bring := !s.Killed.IsZero(), bringBackFunc
 	if killed {
 		bring = bringBackKilledFunc
@@ -129,21 +129,38 @@ func bringBackShown(ctx context.Context, s tui.Session) error {
 	brought, err := bring(ctx, s.Name)
 	switch {
 	case err != nil && killed:
-		return killedNotBroughtBack(s, err)
+		return 0, killedNotBroughtBack(s, err)
 	case err != nil:
-		return notBroughtBack(s.DisplayName(), err)
+		return 0, notBroughtBack(s.DisplayName(), err)
 	case brought == restore.NoLongerKept:
 		gone, _ := sessionGoneError(s.DisplayName(), backend.ErrNoSuchSession)
-		return gone
+		return 0, gone
 	}
-	return nil
+	return brought, nil
 }
 
-// pickerRestorer brings an asleep session back as the picker opens it, or a killed
-// one: the one way any of those comes back.
-type pickerRestorer struct{ ctx context.Context }
+// pickerRestorer brings an asleep session back as the picker opens or wakes it, or a
+// killed one it opens: the one way any of those comes back.
+type pickerRestorer struct {
+	ctx context.Context
+	// unseen stands in for a terminal in each session woken.
+	unseen *unseenTerminals
+}
 
-func (r pickerRestorer) BringBack(s tui.Session) error { return bringBackShown(r.ctx, s) }
+func (r pickerRestorer) BringBack(s tui.Session) error {
+	_, err := bringBackShown(r.ctx, s)
+	return err
+}
+
+// Wake is BringBack with nobody about to attach, so an unseen terminal does, for the
+// program the session starts. That goes on once Wake returns, whatever the picker does.
+func (r pickerRestorer) Wake(s tui.Session) error {
+	brought, err := bringBackShown(r.ctx, s)
+	if brought == restore.BroughtBack {
+		r.unseen.attachResuming(r.ctx, s.Name, s.DisplayName())
+	}
+	return err
+}
 
 // openPresence is what the picker's burst asks of each session marked: live's
 // answer, but that one asleep is there to open, its window bringing it back.

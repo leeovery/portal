@@ -179,16 +179,18 @@ const SeeThroughWait = project.LockWait + time.Second
 // that isn't waited for, and is rest.
 func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
 	m.failures.dropAloneGone()
-	failed, begun := slices.Clone(m.failures.untold), slices.Concat(m.saves, m.starts)
-	if m.selected == "" {
+	begun, from := slices.Concat(m.saves, m.starts), time.Now()
+	if m.selected != "" {
+		rest.acts = m.acts
+	} else {
 		begun = append(begun, underWayOf(m.acts)...)
-		failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
-		m.tellStarted(w)
-		return failed, Unfinished{}
 	}
-	from := time.Now()
-	failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
-	return failed, Unfinished{acts: m.acts, left: SeeThroughWait - time.Since(from)}
+	failed = AddFailures(m.failures.untold, seeThrough(w, SeeThroughWait, begun)...)
+	if m.selected == "" {
+		m.tellStarted(w)
+	}
+	rest.left = SeeThroughWait - time.Since(from)
+	return failed, rest
 }
 
 // tellStarted names on w each session the picker started and left before it could be

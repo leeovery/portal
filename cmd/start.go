@@ -12,7 +12,6 @@ import (
 
 	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
-	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/session"
@@ -390,9 +389,7 @@ func (s *starter) bringBack(name string) error {
 	case brought == restore.AlreadyLive:
 		return s.already(name)
 	}
-	if hasResumeCommand(name) {
-		s.unseen.attach(s.cmd.Context(), name)
-	}
+	s.unseen.attachResuming(s.cmd.Context(), name, name)
 	shown, _ := readShownIndex()
 	entry, _ := shown.idx.Lookup(name)
 	return s.say(name, shownFolder(asleepSession(entry)), startedAgain)
@@ -401,17 +398,6 @@ func (s *starter) bringBack(name string) error {
 // bringBackUnopened is bringBack for a session nobody is opening.
 var bringBackUnopened = func(ctx context.Context, name string) (restore.Brought, error) {
 	return bringBackFor(ctx, name, true)
-}
-
-// hasResumeCommand reports whether the session name has a command to start as it
-// is brought back. A store that can't be read may hold one.
-func hasResumeCommand(name string) bool {
-	store, err := loadHookStore()
-	if err != nil {
-		return true
-	}
-	onResume, err := store.LookupOnResume(name, hooks.ViaCLI)
-	return err != nil || onResume.Found
 }
 
 // make makes a new session in the folder dir. A signal leaves it to finish: one
@@ -429,7 +415,7 @@ func (s *starter) make(dir string) error {
 		return fmt.Errorf("start a session in %s: %w", dir, err)
 	}
 	if len(s.line.command) > 0 {
-		s.unseen.attach(s.cmd.Context(), created.Name)
+		s.unseen.attach(s.cmd.Context(), created.Name, created.Name)
 	}
 	err = s.say(created.Name, created.Dir, startedNew)
 	if unrecorded != nil && s.line.label != "" {

@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/programstatus"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 // hearing bounds the wait for what a listener should hear or end at.
@@ -25,10 +26,10 @@ func attachedContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		s.Hold(t, "work", Answering)
 		s.Hold(t, "other", Answering)
 		b := s.Backend()
-		assertAttached(t, b, map[string]int{})
+		assertAttached(t, b, map[string]backend.Terminals{})
 
 		s.Lead(t, "work", "PORTAL_ATTACH", "tok123")
-		assertAttached(t, b, map[string]int{"work": 1})
+		assertAttached(t, b, map[string]backend.Terminals{"work": {Seen: 1}})
 		assertHeld(t, b, "work", true)
 		assertHeld(t, b, "other", false)
 
@@ -41,8 +42,16 @@ func attachedContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			attached, err := b.Attached()
 			return err != nil || len(attached) == 0
 		})
-		assertAttached(t, b, map[string]int{})
+		assertAttached(t, b, map[string]backend.Terminals{})
 		assertHeld(t, b, "work", false)
+	})
+
+	t.Run("one of Portal's own that nobody sees holds it, and is told from any other", func(t *testing.T) {
+		s := newSubject(t)
+		s.Hold(t, "work", Answering)
+		s.Lead(t, "work", runnertoken.Var, runnertoken.Unseen)
+		assertAttached(t, s.Backend(), map[string]backend.Terminals{"work": {Unseen: 1}})
+		assertHeld(t, s.Backend(), "work", true)
 	})
 
 	t.Run("none holds one as Create makes it", func(t *testing.T) {
@@ -73,7 +82,7 @@ func attachedContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			}
 			assertHeld(t, b, name, false)
 		}
-		assertAttached(t, b, map[string]int{})
+		assertAttached(t, b, map[string]backend.Terminals{})
 	})
 
 	t.Run("a zmx run connected to it is none", func(t *testing.T) {
@@ -84,7 +93,7 @@ func attachedContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		s.Hold(t, "work", Answering)
 		s.RunConnected(t, "work")
 
-		assertAttached(t, s.Backend(), map[string]int{})
+		assertAttached(t, s.Backend(), map[string]backend.Terminals{})
 		assertHeld(t, s.Backend(), "work", false)
 	})
 }
@@ -117,14 +126,14 @@ func listenContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		l := listenTo(t, t.Context(), b, "work")
 		assertHears(t, l, printed)
 
-		assertAttached(t, b, map[string]int{})
+		assertAttached(t, b, map[string]backend.Terminals{})
 		assertHeld(t, b, "work", false)
 		if env, err := b.LeaderEnv(t.Context(), "work"); err != nil || len(env) != 0 {
 			t.Errorf("LeaderEnv = %+v, %v; want none with a listener alone", env, err)
 		}
 
 		s.Lead(t, "work", "PORTAL_ATTACH", "tok123")
-		assertAttached(t, b, map[string]int{"work": 1})
+		assertAttached(t, b, map[string]backend.Terminals{"work": {Seen: 1}})
 		assertHears(t, l, printed)
 	})
 
@@ -350,7 +359,7 @@ func assertHears(t *testing.T, l *listener, printed func(string)) {
 	t.Fatal("the listener heard nothing the session printed")
 }
 
-func assertAttached(t *testing.T, b backend.Backend, want map[string]int) {
+func assertAttached(t *testing.T, b backend.Backend, want map[string]backend.Terminals) {
 	t.Helper()
 	if got, err := b.Attached(); err != nil || !maps.Equal(got, want) {
 		t.Errorf("Attached = %v, %v; want %v", got, err, want)

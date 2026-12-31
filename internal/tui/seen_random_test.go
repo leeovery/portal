@@ -1592,7 +1592,7 @@ func (w *walk) snooze() {
 	if on := w.frame().high; on.kind == lineSession && w.IntN(4) == 0 { // It turns with the key on its way.
 		w.napsElsewhere(on.key)
 	}
-	if w.refused(key, noZ...) {
+	if w.frame().high.kind != lineKilledSession && w.refused(key, noZ...) {
 		return
 	}
 	is := w.frame()

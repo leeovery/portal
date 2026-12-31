@@ -603,7 +603,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		SessionReader:  lister,
 		SignpostReader: signpostReader{ctx: cmd.Context(), b: b, runners: openRunners()},
 		Killer:         pickerKiller{ctx: cmd.Context(), b: b},
-		Restorer:       pickerRestorer{ctx: cmd.Context()},
+		Restorer:       pickerRestorer{ctx: cmd.Context(), unseen: untold.standIns(b)},
 		Snoozer:        pickerSnoozer{ctx: cmd.Context(), b: b},
 		Labeller:       pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:   store,

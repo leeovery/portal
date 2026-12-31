@@ -58,7 +58,8 @@ const (
 // u.Within has passed, or once zmx moves it to another session, detaching
 // nothing but itself. A terminal that takes the session drops it at once, which
 // ends it as the session's own end does. It never touches the caller's
-// terminal, and types nothing but answers.
+// terminal, and types nothing but answers. A SIGHUP, which is the caller's window
+// closing, is the caller's to act on.
 func AttachUnseen(ctx context.Context, u Unseen) (asked bool, err error) {
 	terminal, err := openUnseen()
 	if err != nil {
@@ -78,6 +79,7 @@ func AttachUnseen(ctx context.Context, u Unseen) (asked bool, err error) {
 		Out:     terminal.tty,
 		Scanner: noKeys{},
 		Began:   u.Began,
+		unseen:  true,
 		Answered: func() {
 			if answered.CompareAndSwap(false, true) {
 				time.AfterFunc(askedLinger, func() { leave(leftAnswered) })

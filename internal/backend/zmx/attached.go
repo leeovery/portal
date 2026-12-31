@@ -8,6 +8,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 // Attached asks the kernel which session each zmx attach process on a terminal
@@ -19,13 +20,13 @@ import (
 // that is yet to exit, and one that reads no terminal, as Create's own reads
 // none even where Portal runs on one, are attached to nothing. One connected
 // that can't be told from those, or from a zmx run or tail, is left out, and is
-// the error.
-func (b *Backend) Attached() (map[string]int, error) {
+// the error. One nobody sees is told by the environment UnseenAttach gave it.
+func (b *Backend) Attached() (map[string]backend.Terminals, error) {
 	procs, err := b.processes.list()
 	if err != nil {
 		return nil, fmt.Errorf("find the terminals attached: %w", err)
 	}
-	attached := map[string]int{}
+	attached := map[string]backend.Terminals{}
 	var unread error
 	home := CanonicalDir(b.dir)
 	for _, p := range procs {
@@ -37,9 +38,10 @@ func (b *Backend) Attached() (map[string]int, error) {
 			continue
 		}
 		if err == nil {
-			var attach bool
-			if attach, err = b.attachesTerminal(p.PID); attach {
-				attached[session]++
+			var attaches backend.Terminals
+			attaches, err = b.attachesTerminal(p.PID)
+			if on := attached[session]; attaches != (backend.Terminals{}) {
+				attached[session] = backend.Terminals{Seen: on.Seen + attaches.Seen, Unseen: on.Unseen + attaches.Unseen}
 			}
 		}
 		if err != nil && !errors.Is(err, proctable.ErrGone) {
@@ -64,16 +66,21 @@ func (b *Backend) connectedTo(pid int, home string) (string, error) {
 	return "", nil
 }
 
-// attachesTerminal reports whether pid was exec'd as zmx attach and reads a
-// terminal.
-func (b *Backend) attachesTerminal(pid int) (bool, error) {
+// attachesTerminal is the one terminal pid attaches, exec'd as zmx attach and reading
+// one, and none otherwise.
+func (b *Backend) attachesTerminal(pid int) (backend.Terminals, error) {
 	if reads, err := b.processes.readsTerminal(pid); err != nil || !reads {
-		return false, err
+		return backend.Terminals{}, err
 	}
 	args, err := b.processes.args(context.Background(), pid)
 	if err != nil {
-		return false, err
+		return backend.Terminals{}, err
 	}
-	_, attach := attachedName(args.Argv)
-	return attach, nil
+	if _, attach := attachedName(args.Argv); !attach {
+		return backend.Terminals{}, nil
+	}
+	if lookup(args.Env, runnertoken.Var) == runnertoken.Unseen {
+		return backend.Terminals{Unseen: 1}, nil
+	}
+	return backend.Terminals{Seen: 1}, nil
 }

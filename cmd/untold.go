@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -25,6 +27,9 @@ type untoldFailures struct {
 	// themesRefused is that a theme couldn't be saved from a picker of the run, so none of
 	// its next asks for one.
 	themesRefused bool
+	// unseen are the terminals standing in for a user's in the sessions the run's pickers
+	// woke, which outlive those pickers.
+	unseen *unseenTerminals
 	// window is the one the run is in, listened to once a picker has been up in it.
 	window pickerWindow
 }
@@ -35,6 +40,14 @@ func (u *untoldFailures) listen() pickerWindow {
 		u.window = watchWindow()
 	}
 	return u.window
+}
+
+// standIns is unseen, over b.
+func (u *untoldFailures) standIns(b backend.Backend) *unseenTerminals {
+	if u.unseen == nil {
+		u.unseen = newUnseenTerminals(b)
+	}
+	return u.unseen
 }
 
 // withUntoldFailures hands cmd's context, for this run, the untoldFailures it
@@ -67,10 +80,23 @@ func (u *untoldFailures) take() (failed []error, rest tui.Unfinished) {
 }
 
 // write sees what is still under way through, one that takes a while named on w, and
-// says each failure there, a line each.
+// says each failure there, a line each. What is left of that wait is for the unseen
+// terminals, which a wake seen through may have just begun.
 func (u *untoldFailures) write(w io.Writer) {
 	failed, rest := u.take()
+	over := time.Now().Add(rest.Left())
 	for _, err := range tui.AddFailures(failed, rest.SeeThrough(w)...) {
 		_, _ = fmt.Fprintln(w, err)
 	}
+	if u.unseen != nil {
+		u.unseen.seeThrough(w, time.Until(over))
+	}
+}
+
+// writeFor is write as the terminal is handed to the session name, which needs no other.
+func (u *untoldFailures) writeFor(name string, w io.Writer) {
+	if u.unseen != nil {
+		u.unseen.leave(name)
+	}
+	u.write(w)
 }

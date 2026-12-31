@@ -11,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 func TestAttached(t *testing.T) {
@@ -41,9 +42,14 @@ func TestAttached(t *testing.T) {
 	exitedMeanwhile := attachedTo(17, at("dev"), "dev")
 	exitedMeanwhile.InputErr = fmt.Errorf("read the input of process 17: %w", proctable.ErrGone)
 
+	unseen := attachedTo(18, at("dev"), "dev")
+	unseen.Args.Env = []string{runnertoken.Var + "=" + runnertoken.Unseen}
+	runners := attachedTo(19, at("moved-to"), "moved-to")
+	runners.Args.Env = []string{runnertoken.Var + "=tok123"}
+
 	b := newBackend(t, dir)
 	zmx.FakeProcesses(b, []zmx.Process{
-		attachedTo(10, at("dev"), "dev"),
+		attachedTo(10, at("dev"), "dev"), unseen, runners,
 		attachedTo(11, filepath.Join(link, "dev"), "dev"),
 		detached, creating, exitedMeanwhile,
 		attachedTo(13, at("moved-to"), "left"),
@@ -55,9 +61,9 @@ func TestAttached(t *testing.T) {
 	// 10 and 11 are on dev, its directory spelt either way, and 13 where zmx
 	// moved it. 12 has no terminal, as Create's own has none in the daemon, 16
 	// reads none, as Create's never does, 14's session dropped it, and 15 is in
-	// another directory. No run, create, daemon, process of another program,
+	// another directory. 18 is Portal's own that nobody sees, and 19 a runner's. No run, create, daemon, process of another program,
 	// whatever it calls itself, or one that exited as it was read is a terminal.
-	want := map[string]int{"dev": 2, "moved-to": 1}
+	want := map[string]backend.Terminals{"dev": {Seen: 2, Unseen: 1}, "moved-to": {Seen: 2}}
 	if got, err := b.Attached(); err != nil || !maps.Equal(got, want) {
 		t.Errorf("Attached = %v, %v; want %v", got, err, want)
 	}
@@ -80,7 +86,7 @@ func TestAttachedSaysWhatItCouldNotRead(t *testing.T) {
 			zmx.FakeProcesses(b, []zmx.Process{unread, known}, nil)
 
 			got, err := b.Attached()
-			if !errors.Is(err, backend.ErrUnreadableClient) || !errors.Is(err, refused) || !maps.Equal(got, map[string]int{"dev": 1}) {
+			if !errors.Is(err, backend.ErrUnreadableClient) || !errors.Is(err, refused) || !maps.Equal(got, map[string]backend.Terminals{"dev": {Seen: 1}}) {
 				t.Errorf("Attached = %v, %v; want dev's terminal, and ErrUnreadableClient for the other", got, err)
 			}
 		})
@@ -101,7 +107,7 @@ func TestAttachedReadsAgainATerminalWhoseReadsFailAWhile(t *testing.T) {
 	b := newBackend(t, dir)
 	zmx.FakeProcesses(b, []zmx.Process{settling(attachedTo(10, dir+"/dev", "dev"))}, nil)
 
-	if got, err := b.Attached(); err != nil || got["dev"] != 1 {
+	if got, err := b.Attached(); err != nil || got["dev"] != (backend.Terminals{Seen: 1}) {
 		t.Errorf("Attached = %v, %v; want dev's terminal", got, err)
 	}
 }

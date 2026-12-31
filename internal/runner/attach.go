@@ -181,7 +181,10 @@ func (a *attach) reopen(f *os.File) (int, error) {
 // catchSignals catches the signals that end an attach until it is released,
 // keeping the one caught and not yet acted on, if any, in caught.
 func (a *attach) catchSignals() error {
-	signal.Notify(a.signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	signal.Notify(a.signals, syscall.SIGTERM, syscall.SIGINT)
+	if !a.cfg.unseen {
+		signal.Notify(a.signals, syscall.SIGHUP)
+	}
 	signal.Notify(a.winch, syscall.SIGWINCH)
 	a.onRelease(func() {
 		signal.Stop(a.signals)

@@ -53,7 +53,7 @@ func terminalsOn(t *testing.T, b backend.Backend, name string) int {
 	if err != nil {
 		t.Fatalf("Attached = %v", err)
 	}
-	return attached[name]
+	return attached[name].Seen
 }
 
 // reconnecting is a Fake whose terminal connects again after each of its

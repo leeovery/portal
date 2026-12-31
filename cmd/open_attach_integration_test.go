@@ -274,7 +274,7 @@ func awaitClientsOn(t *testing.T, b *zmx.Backend, name string, want int) {
 	var got int
 	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
 		attached, err := b.Attached()
-		got = attached[name]
+		got = attached[name].Seen
 		return err == nil && got == want
 	}) {
 		t.Fatalf("session %s has %d clients, want %d", name, got, want)

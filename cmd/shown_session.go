@@ -82,13 +82,13 @@ func recordedSession(name string) tui.Session {
 	return shown.showSilent(name)
 }
 
-// all is running and asleep, each session marked with whether a terminal is
-// attached to it: none is, where the terminals can't be told.
+// all is running and asleep, each session marked with whether a terminal somebody
+// sees is attached to it: none is, where the terminals can't be told.
 func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
 	sessions := s.runningAndAsleep(ctx, b, live)
 	attached, _ := b.Attached()
 	for i, shown := range sessions {
-		sessions[i].Attached = !shown.NotAnswering && attached[shown.Name] > 0
+		sessions[i].Attached = !shown.NotAnswering && attached[shown.Name].Seen > 0
 	}
 	return sessions
 }

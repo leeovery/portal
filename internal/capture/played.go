@@ -16,11 +16,16 @@ import (
 // What a scenario's picker does to its sessions, which stay so while it plays, and
 // the screen of one it opens, as the terminal shows it once Portal has attached.
 
-// playedRestorer has every asleep session come back: the scenario wakes it as it
-// shows it.
-type playedRestorer struct{}
+// playedRestorer has every asleep session come back: one opened wakes as the scenario
+// shows it, and one woken alone is woken here.
+type playedRestorer struct{ on *stage }
 
 func (playedRestorer) BringBack(tui.Session) error { return nil }
+
+func (r playedRestorer) Wake(s tui.Session) error {
+	r.on.wake(s.Name)
+	return nil
+}
 
 // madeID ends the name of every session a scenario starts, as Portal's own end.
 const madeID = "-x7Kd9a"
@@ -77,23 +82,31 @@ type openedSession struct {
 
 // opened is the session the picker has just picked: its script, or its scrollback, or a
 // shell's prompt for one that has neither. It is awake from now on, and on no terminal but
-// this, and its script goes on to what waking brings if it was asleep.
+// this.
 func (st *stage) opened(name string) *openedSession {
+	st.wake(name)
 	screen, ok := st.histories[name]
-	script := st.scripts[name]
 	st.sessions.change(name, func(session *tui.Session) {
 		if !ok {
 			screen = "~" + strings.TrimPrefix(session.Dir, fixtureHome) + " $ " + blockCursor
 		}
-		if session.Asleep {
-			session.Asleep, session.Doing = false, being(agents.Idle, 0)
-			if script != nil {
-				script.hears(wakes, "")
-			}
-		}
 		session.Attached = false
 	})
-	return &openedSession{name: name, screen: screen, script: script}
+	return &openedSession{name: name, screen: screen, script: st.scripts[name]}
+}
+
+// wake has the session name run, its script going on to what waking brings, where it was
+// asleep.
+func (st *stage) wake(name string) {
+	st.sessions.change(name, func(session *tui.Session) {
+		if !session.Asleep {
+			return
+		}
+		session.Asleep, session.Snoozed, session.Doing = false, false, being(agents.Idle, 0)
+		if script := st.scripts[name]; script != nil {
+			script.hears(wakes, "")
+		}
+	})
 }
 
 // view is the session's screen, filling a terminal of the size given.

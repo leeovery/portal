@@ -160,12 +160,15 @@ func (m Model) sayEnding(a *sessionAct) (Model, tea.Cmd) {
 
 // Unfinished is what a picker that closed on a pick was still doing to sessions. It
 // goes on beside the attach of it, and in the picker after, whose own it then is
-// (WithUnfinished). The zero value is nothing.
+// (WithUnfinished). The zero value is no picker's.
 type Unfinished struct {
 	acts []*sessionAct
 	// left is how much of the picker's wait for what it left is to come.
 	left time.Duration
 }
+
+// Left is how long Portal waits yet, in all, for what a picker that closed began.
+func (u Unfinished) Left() time.Duration { return u.left }
 
 // SeeThrough is Model.SeeThrough for what u holds, over what was left of its wait,
 // for Portal to call as it goes.

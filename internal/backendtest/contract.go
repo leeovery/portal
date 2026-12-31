@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 // ShellShape is what the shell of a session HoldShell holds has.
@@ -738,6 +739,9 @@ func switchContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 				}
 				if err != nil || len(cmd.Argv) == 0 || cmd.Switches {
 					t.Fatalf("UnseenAttach(work) = %+v, %v; want an attach that never switches", cmd, err)
+				}
+				if marked := values(cmd.Env, runnertoken.Var); !slices.Equal(marked, []string{runnertoken.Unseen}) {
+					t.Errorf("Env %s = %q, want it to say that nobody sees the terminal", runnertoken.Var, marked)
 				}
 				if s.Lacks(AttachEnvironment) == "" && len(values(cmd.Env, "ZMX_SESSION")) != 0 {
 					t.Errorf("Env ZMX_SESSION = %q, want none: with it zmx switches the caller's session", values(cmd.Env, "ZMX_SESSION"))
