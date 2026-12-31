@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0] - 2026-12-31
+
+Press z to wake a snoozed session without opening it.
+
+✨ Added
+- Wake snoozed sessions with `z` from the list or full-screen preview, including several picked at once, so their agents resume while you stay in the picker.
+
+🔧 Changed
+- The highlight now stays on a session you snooze instead of moving to the next one.
+- Snoozing, killing and deleting sessions no longer show a confirmation message when they succeed.
+
+🐛 Fixed
+- Sessions started in the background no longer show as attached when only Portal itself is connected to them.
+- Leaving the picker or backing out while a sleeping or killed session is still opening now lets its agent start up as though a terminal were there.
+- Closing the terminal window while a session is being brought back can no longer leave Portal hanging.
+
 ## [2.9.0] - 2026-12-31
 
 Hidden groups now stay in view when the list goes by group, so you can look inside them or show them again.
