@@ -176,8 +176,12 @@ const SeeThroughWait = project.LockWait + time.Second
 // returns every failure the picker hasn't told of, and what it gave up on. One that
 // takes a while is named on w, the terminal showing nothing meanwhile. Portal lives on
 // beside the attach of a session picked, and so does what is being done to others:
-// that isn't waited for, and is rest.
+// that isn't waited for, and is rest. So is what an open was bringing back, where that
+// isn't the session picked: the user left it as the picker closed, whatever closed it.
 func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
+	if back := m.opening.back; back != nil && back.session.Name != m.selected {
+		m.leave()
+	}
 	m.failures.dropAloneGone()
 	begun, from := slices.Concat(m.saves, m.starts), time.Now()
 	if m.selected != "" {
@@ -191,6 +195,12 @@ func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
 	}
 	rest.left = SeeThroughWait - time.Since(from)
 	return failed, rest
+}
+
+// Unpicked is m with any session it picked not to be opened after all.
+func (m Model) Unpicked() Model {
+	m.selected = ""
+	return m
 }
 
 // tellStarted names on w each session the picker started and left before it could be

@@ -214,6 +214,9 @@ import (
 //     the user has the list they asked for, so by 3 it forgets every picture, though no line
 //     changes: h pressed twice hides the group and shows it. h on the groups card is for the
 //     row as it is.
+//  29. An open of a sleeping session that its user leaves goes on as a wake. So z and k are
+//     of no use on that session until it is back, and Enter there takes the open up again.
+//     The walk has no open under way: the cases written by hand hold it to this.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows

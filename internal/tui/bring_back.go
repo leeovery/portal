@@ -42,38 +42,37 @@ type broughtBackMsg struct {
 }
 
 // bringBack makes the session s again, off the update loop, which a
-// restore under way elsewhere would hold. Asked again meanwhile, it goes on.
+// restore under way elsewhere would hold. One on its way back already goes on.
 func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
-	if m.opening.name == s.Name && m.opening.back != nil {
-		return m, nil
+	back, left := m.replaceOpen(s.Name)
+	if back == nil {
+		back = &bringing{session: s}
+		restorer := m.sessionRestorer
+		back.begin(nil, func() error {
+			made, err := restorer.BringBack(s)
+			if made {
+				back.made = s.Name
+			}
+			return err
+		})
 	}
-	restorer := m.sessionRestorer
-	back := &bringing{session: s}
-	back.begin(nil, func() error {
-		made, err := restorer.BringBack(s)
-		if made {
-			back.made = s.Name
-		}
-		return err
-	})
-	next, cmd := m.beginOpen(s.Name, func(gen uint64) tea.Msg {
+	m, cmd := m.beginOpen(s.Name, func(gen uint64) tea.Msg {
 		<-back.ended
 		return broughtBackMsg{gen: gen, back: back}
 	})
-	next.opening.back = back
-	return next, cmd
+	m.opening.back = back
+	return m, tea.Batch(cmd, left)
 }
 
 // landBroughtBack attaches the session an open brought back, or has why it
-// couldn't be told, with the rows read again. Once the user has moved on it is left
-// (wakeLeft).
+// couldn't be told, with the rows read again.
 func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 	if !m.landOpen(msg.gen) {
 		return m, nil
 	}
-	m.opening.back = nil
 	name := msg.back.session.Name
 	if msg.back.err != nil {
+		m.opening.back = nil
 		m.failedToOpen(name, msg.back.err)
 		return m, m.fetchSessionsCmd()
 	}
@@ -81,30 +80,52 @@ func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 	return m.quit()
 }
 
-// wakeLeft has the session was's open was bringing back woken instead, where the user
-// has left that open since, whatever took them from it: another open or the way out
-// included. They asked for no wake, so one that fails is told of nowhere: its row
-// shows it asleep.
-func (m *Model) wakeLeft(was Model) tea.Cmd {
-	left := was.opening.back
-	landed := m.opening.gen == was.opening.gen && m.opening.back == nil
-	stands := m.opening.back == left && m.opening.name != "" && !m.leaving
-	if left == nil || landed || stands {
+// A session an open made waits for its user's terminal. So once they have left that open
+// what it was bringing back goes on as a wake, in which something stands in for them.
+// Whether they have is judged by wakeLeft while the picker is up, and by SeeThrough as it
+// closes, however it does.
+
+// wakeLeft is leave where the open has been dropped.
+func (m *Model) wakeLeft() tea.Cmd {
+	if m.opening.back == nil || m.opening.name != "" || m.leaving {
 		return nil
 	}
-	if m.opening.back == left {
-		m.opening.back = nil
-	}
-	restorer := m.sessionRestorer
-	a := waking(left.session, func() error {
-		if left.made != "" {
-			restorer.Unopened(left.session)
+	return m.awaitAct(m.leave())
+}
+
+// leave has what the open was bringing back go on without its user. They asked for no
+// wake, so one that fails is told of nowhere: its row shows it asleep.
+func (m *Model) leave() *sessionAct {
+	back, restorer := m.opening.back, m.sessionRestorer
+	m.opening.back = nil
+	a := actOf(back.session, "bringing back", "brought back", wakes, nil)
+	a.left = back
+	a.begin(nil, func() error {
+		<-back.ended
+		if back.made != "" && a.settled.CompareAndSwap(false, true) {
+			restorer.Unopened(back.session)
 		}
 		return nil
 	})
-	a.begin(&left.underWay, a.do)
 	m.acts = append([]*sessionAct{a}, m.acts...) // Before what was asked as it was left.
-	return m.awaitAct(a)
+	return a
+}
+
+// replaceOpen has an open of the session name take the place of any other, and is what
+// was bringing that session back already, left or not, nil for nothing.
+func (m *Model) replaceOpen(name string) (back *bringing, left tea.Cmd) {
+	if b := m.opening.back; b != nil && b.session.Name == name {
+		back, m.opening.back = b, nil
+	}
+	m.acts = slices.DeleteFunc(slices.Clone(m.acts), func(a *sessionAct) bool {
+		again := a.left != nil && a.session.Name == name && a.settled.CompareAndSwap(false, true)
+		if again {
+			back = a.left
+		}
+		return again
+	})
+	m.dropOpen()
+	return back, m.wakeLeft()
 }
 
 // rowOf is the row of the session name as last listed, and the zero Session

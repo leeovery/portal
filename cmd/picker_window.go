@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -77,6 +79,21 @@ func (w pickerWindow) release() {
 	if w.stop != nil && !w.hasClosed() {
 		w.stop()
 	}
+}
+
+// inWindow makes each session as Backend does for as long as the window is open, and away
+// from its terminal once it has closed: zmx would open that, which never returns then, and
+// Portal couldn't end while it waits.
+type inWindow struct {
+	backend.Backend
+	window pickerWindow
+}
+
+func (b inWindow) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	if b.window.hasClosed() {
+		return b.AwayFromTerminal().Create(ctx, name, dir, command, env...)
+	}
+	return b.Backend.Create(ctx, name, dir, command, env...)
 }
 
 // runProgram runs the picker on the terminal until it quits, or closed closes.

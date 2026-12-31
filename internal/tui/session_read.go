@@ -44,21 +44,23 @@ func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
 	if a := m.ending(name, openKeyGlyph); a != nil {
 		return m.sayEnding(a)
 	}
-	if m.opensAtOnce(name) {
-		m.selected = name
-		return m.quit()
-	}
 	if row := m.rowOf(name); m.bringsBack(row) {
 		return m.bringBack(row)
+	}
+	back, left := m.replaceOpen(name)
+	if m.opensAtOnce(name) {
+		m.opening.back, m.selected = back, name
+		return m.quit()
 	}
 	if m.sessionReader == nil {
 		return m.refuseNotAnswering(name)
 	}
 	reader := m.sessionReader
-	return m.beginOpen(name, func(gen uint64) tea.Msg {
+	m, cmd := m.beginOpen(name, func(gen uint64) tea.Msg {
 		s, found, err := reader.ReadSession(name)
 		return openReadMsg{gen: gen, name: name, session: s, found: found, err: err}
 	})
+	return m, tea.Batch(cmd, left)
 }
 
 // landOpenRead acts on the read an open asked for while that is still the

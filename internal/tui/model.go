@@ -484,7 +484,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	next.askAsOpened()
 	next.dropOpenLeft(m, msg)
-	left := next.wakeLeft(m)
+	left := next.wakeLeft()
 	next.placePreview()
 	next.outdateSignpost(m)
 	// A failure coming or going moves the list, so before that is noted.

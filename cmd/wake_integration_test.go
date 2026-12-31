@@ -9,6 +9,7 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/state"
 )
 
 // asleepAgent is an agent whose session has been snoozed as it waited for a reply, and
@@ -81,11 +82,20 @@ func TestAgentWokenFromTheListIsHeardAgainstZmx(t *testing.T) {
 // What tells an agent that it is heard goes on once the picker has closed, though it was
 // an open left since that brought it back.
 func TestAgentWokenAsThePickerClosesIsHeardAgainstZmx(t *testing.T) {
-	for how, closes := range map[string]func(t *testing.T, p *portalTerm){
-		"quit straight after":        func(t *testing.T, p *portalTerm) { p.typeIn(t, "zq") },
-		"quit on its open":           func(t *testing.T, p *portalTerm) { p.typeIn(t, "\rq") },
-		"woken as it opened":         func(t *testing.T, p *portalTerm) { p.typeIn(t, "\rzq") },
-		"its window closed on the z": func(t *testing.T, p *portalTerm) { p.closeWindow(t, "z") },
+	for how, closes := range map[string]func(t *testing.T, w *bootWorld, p *portalTerm){
+		"quit straight after":        func(t *testing.T, _ *bootWorld, p *portalTerm) { p.typeIn(t, "zq") },
+		"quit on its open":           func(t *testing.T, _ *bootWorld, p *portalTerm) { p.typeIn(t, "\rq") },
+		"woken as it opened":         func(t *testing.T, _ *bootWorld, p *portalTerm) { p.typeIn(t, "\rzq") },
+		"its window closed on the z": func(t *testing.T, _ *bootWorld, p *portalTerm) { p.closeWindow(t, "z") },
+		"its window closed on enter": func(t *testing.T, w *bootWorld, p *portalTerm) {
+			release, err := state.AcquireBootstrapLock(t.Context(), w.dir.StateDir, attachSettle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release() // The open begins only once the picker has gone.
+			p.closeWindow(t, "\r")
+			time.Sleep(500 * time.Millisecond)
+		},
 	} {
 		t.Run(how, func(t *testing.T) {
 			w := newBootWorld(t)
@@ -93,7 +103,7 @@ func TestAgentWokenAsThePickerClosesIsHeardAgainstZmx(t *testing.T) {
 			p := w.terminal(t, "open")
 			p.awaitAfter(t, 0, zWakes)
 
-			closes(t, p)
+			closes(t, w, p)
 
 			if code := p.exitCode(t); code != 0 {
 				t.Errorf("Portal exited %d, want 0", code)

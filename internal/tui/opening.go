@@ -23,7 +23,8 @@ type waitingOpen struct {
 	gen uint64
 	// name is the session's, "" with no open under way.
 	name string
-	// back is what it is bringing back, nil for nothing.
+	// back is what it is bringing back, nil for nothing. It outlasts the name, for whoever
+	// judges whether the user has left it.
 	back *bringing
 	// said is whether it has taken long enough for the page to say so.
 	said bool
@@ -51,8 +52,7 @@ func (m Model) beginOpen(name string, work func(gen uint64) tea.Msg) (Model, tea
 	)
 }
 
-// dropOpen leaves the open under way to end with no one waiting on it: what it was
-// bringing back is woken (wakeLeft).
+// dropOpen leaves the open under way to end with no one waiting on it.
 func (m *Model) dropOpen() { m.opening.name = "" }
 
 // landOpen takes in that the open numbered gen is done, reporting whether it is

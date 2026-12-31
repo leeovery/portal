@@ -3,6 +3,7 @@ package tui
 import (
 	"io"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,6 +17,11 @@ type sessionAct struct {
 	session Session
 	fate    fate
 	do      func() error
+	// left is what an open the user left was bringing back, nil but for a wake of that,
+	// and settled is set by whichever comes first, something standing in for them there
+	// or they opening the session again, and the other then doesn't happen.
+	left    *bringing
+	settled atomic.Bool
 }
 
 // actOf is do, an act on s, told of as doing and done.

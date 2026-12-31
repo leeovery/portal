@@ -235,7 +235,7 @@ func bringBackBy(ctx context.Context, name string, whom broughtFor, by func(*res
 	if err != nil {
 		return 0, err
 	}
-	restorer, err := keptRestorer(dir, whom)
+	restorer, err := keptRestorer(ctx, dir, whom)
 	if err != nil {
 		return 0, err
 	}
@@ -259,13 +259,15 @@ func bringBackBy(ctx context.Context, name string, whom broughtFor, by func(*res
 // keptRestorer is the restorer over the state directory dir that brings back
 // a kept session in the backend that creates, running bootstrapExe as its
 // helper, as the bootstrap's restore runs it.
-func keptRestorer(dir string, whom broughtFor) (*restore.Restorer, error) {
+func keptRestorer(ctx context.Context, dir string, whom broughtFor) (*restore.Restorer, error) {
 	b, err := attachingBackend()
 	if err != nil {
 		return nil, err
 	}
 	if whom == forItsUserLater {
 		b = b.AwayFromTerminal()
+	} else if run, ok := ctx.Value(openRunKey).(*openRun); ok {
+		b = inWindow{b, run.window}
 	}
 	exe, err := bootstrapExe()
 	if err != nil {

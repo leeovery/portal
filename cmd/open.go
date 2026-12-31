@@ -667,6 +667,9 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	tui.RestoreTerminal(os.Stdout, model)
 	model.StopWatching()
 	model.StopBurst()
+	if window.hasClosed() {
+		model = model.Unpicked()
+	}
 	// Before the pick is connected, whose attach may exec over this process, and
 	// before Portal exits: either would cut what is under way short, or lose what was
 	// dismissed.

@@ -139,7 +139,7 @@ func TestOpen_AWokenSessionsAgentIsHeardWhateverThePickerDoes(t *testing.T) {
 	// What takes Portal's place is zmx itself, with nothing of Portal's to answer an agent.
 	runInBubble(t, "an exec that opens the session woken waits for it too", func(t *testing.T) {
 		w := newWakeWorld(t, 750*time.Millisecond)
-		w.rec.answer(runResult{err: runner.ErrNoTerminal})
+		w.fake.SetCurrent("blog-c3d4") // So the terminal is switched, by an exec that takes nothing first.
 		w.rec.onExec = func() {
 			if w.until.Sub(w.stood) != w.asks {
 				t.Errorf("the exec came with the terminal there for %v, want %v", w.until.Sub(w.stood), w.asks)
@@ -182,7 +182,8 @@ func TestOpen_AnExecWaitsForEverySessionWoken(t *testing.T) {
 				return false, ctx.Err()
 			}
 		})
-		w.rec.answer(runResult{err: runner.ErrNoTerminal})
+		w.fake.Add(backend.Session{Name: "home-e5f6", Dir: "/work", Created: joinCreated})
+		w.fake.SetCurrent("home-e5f6") // As above.
 		w.rec.onExec = func() {
 			mu.Lock()
 			defer mu.Unlock()
@@ -207,12 +208,15 @@ func TestOpen_ASessionItsOpenMadeIsHeardThoughNobodyOpensIt(t *testing.T) {
 		keys    []pickerStep
 		brought restore.Brought
 		stands  bool
+		closed  bool
 	}{
-		"woken before the open lands":  {[]pickerStep{enter, typed('z'), quit}, restore.BroughtBack, true},
-		"dropped as the user moves on": {[]pickerStep{enter, typedCode(tea.KeyDown), quit}, restore.BroughtBack, true},
-		"the picker quit on it":        {[]pickerStep{enter, quit}, restore.BroughtBack, true},
-		"found running by the open":    {[]pickerStep{enter, typedCode(tea.KeyDown), quit}, restore.AlreadyLive, false},
-		"opened":                       {[]pickerStep{opensLanded}, restore.BroughtBack, false},
+		"woken before the open lands":   {[]pickerStep{enter, typed('z'), quit}, restore.BroughtBack, true, false},
+		"dropped as the user moves on":  {[]pickerStep{enter, typedCode(tea.KeyDown), quit}, restore.BroughtBack, true, false},
+		"the picker quit on it":         {[]pickerStep{enter, quit}, restore.BroughtBack, true, false},
+		"found running by the open":     {[]pickerStep{enter, typedCode(tea.KeyDown), quit}, restore.AlreadyLive, false, false},
+		"opened":                        {[]pickerStep{opensLanded}, restore.BroughtBack, false, false},
+		"its window closed":             {[]pickerStep{enter}, restore.BroughtBack, true, true},
+		"its window closed as it lands": {[]pickerStep{opensLanded}, restore.BroughtBack, true, true},
 	} {
 		runInBubble(t, name, func(t *testing.T) {
 			w := newWakeWorld(t, 750*time.Millisecond)
@@ -227,7 +231,24 @@ func TestOpen_ASessionItsOpenMadeIsHeardThoughNobodyOpensIt(t *testing.T) {
 				return restore.AlreadyLive, nil
 			})
 
-			said, _ := w.openWith(t, tt.keys...)
+			window := stageSignalledWindow(t)
+			stageRealPickers(t, w.fake, tt.keys)
+			run := runProgramFunc
+			withFuncSeam(t, &runProgramFunc, func(m tui.Model, closed <-chan struct{}) (tea.Model, error) {
+				defer func() {
+					if tt.closed {
+						window.hangUp()
+						synctest.Wait()
+					}
+				}()
+				return run(m, closed)
+			})
+			_, stderr, err := runRootCmd(t, "open")
+			said := stderr.String()
+			if err != nil || tt.closed && len(w.rec.runs) != 0 {
+				t.Errorf("open = %v, after %d attaches", err, len(w.rec.runs))
+			}
+			time.Sleep(time.Minute) // Portal ends by its window within that.
 
 			if said != "" || w.stood.IsZero() == tt.stands || w.until.Sub(w.stood) != w.asks && tt.stands {
 				t.Errorf("saying %q, an unseen terminal was there for %v; want one there %v, for the %v", said, w.until.Sub(w.stood), tt.stands, w.asks)

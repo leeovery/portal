@@ -42,11 +42,7 @@ func (m Model) wakeAll(picked []Session) (Model, tea.Cmd) {
 
 func (m Model) waking(s Session) *sessionAct {
 	restorer := m.sessionRestorer
-	return waking(s, func() error { return restorer.Wake(s) })
-}
-
-func waking(s Session, do func() error) *sessionAct {
-	return actOf(s, "waking", "woken", wakes, do)
+	return actOf(s, "waking", "woken", wakes, func() error { return restorer.Wake(s) })
 }
 
 // wakeWord is what the snooze's key does where it wakes.
