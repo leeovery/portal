@@ -11,7 +11,8 @@ import (
 
 // In a pick the snooze's key and the kill's act on every session picked, wherever the
 // highlight is: on one as outside a pick, and on more once one prompt for them all has
-// been answered, which a snooze always asks and a kill only where one of them is at work.
+// been answered, which a snooze always asks, a kill only where one of them is at work, and
+// a wake, of those picked where each is asleep, never.
 
 // several is what that prompt asks: to end each of sessions so, their names scrolled down
 // by top.
@@ -66,18 +67,26 @@ func (m Model) sessionNamed(name string) (Session, bool) {
 	return m.sessions[i], true
 }
 
-// worksOn reports whether key, one for a session, is of any use on s: none on one on its
-// way out by an act that leaves it none.
+// worksOn reports whether key, one for a session, is of any use on s: none on one under an
+// act that leaves it none.
 func (m Model) worksOn(key string, s Session) bool {
 	return m.ending(s.Name, key) == nil && s.takes(key)
 }
 
+// canEnd is whether ending s so is of any use now.
+func (m Model) canEnd(way endWay, s Session) bool {
+	return way.isFor(s) && m.worksOn(way.words().key, s)
+}
+
 // worksOnPicked is how many of the sessions picked key would act on now. Enter opens every
 // one or none: none with one on its way out, nor where two or more need windows that Portal
-// can't open. Neither of the others acts while windows open.
+// can't open. Neither of the others acts while windows open. A snooze is of those running,
+// and only where none is does its key wake the rest.
 func (m Model) worksOnPicked(key string) int {
-	picked := m.pickedSessions()
-	useful := len(slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.worksOn(key, s) }))
+	picked, wakes := m.pickedSessions(), m.wakesHere()
+	useful := len(slices.DeleteFunc(slices.Clone(picked), func(s Session) bool {
+		return !m.worksOn(key, s) || key == snoozeKey && !wakes && !snoozing.isFor(s)
+	}))
 	blocked := m.burstPending
 	if key == openKeyGlyph {
 		blocked = useful < len(picked) || useful > 1 && m.DetectUnsupported()
@@ -88,39 +97,42 @@ func (m Model) worksOnPicked(key string) int {
 	return useful
 }
 
-// actOnPicked ends the sessions picked so. A burst still to begin is dropped, or its
+// actOnPicked does act to the sessions picked. A burst still to begin is dropped, or its
 // windows would open behind the prompt. Once that ends the pick unasked the keys rest: a
 // second press was for those picked too, not for the one highlighted.
-func (m Model) actOnPicked(way endWay) (Model, tea.Cmd) {
+func (m Model) actOnPicked(act func(m Model, picked []Session) (Model, tea.Cmd)) (Model, tea.Cmd) {
 	m.pendingBurstEnter = false
 	picked := m.pickedSessions()
-	if way == killing {
-		for i, s := range picked {
-			picked[i] = m.asSeen(s)
-		}
-	}
-	if len(picked) == 0 || !m.enders().can(way) {
+	if len(picked) == 0 {
 		return m, nil
 	}
-	var cmd tea.Cmd
-	if len(picked) == 1 {
-		m, cmd = m.askEnd(way, picked[0], SessionAsk{})
-	} else {
-		m, cmd = m.askSeveral(way, picked)
-	}
+	m, cmd := act(m, picked)
 	if !m.multiSelectMode {
 		m.restKeys()
 	}
 	return m, cmd
 }
 
+// killPicked kills each of picked as the user saw it.
+func (m Model) killPicked(picked []Session) (Model, tea.Cmd) {
+	for i, s := range picked {
+		picked[i] = m.asSeen(s)
+	}
+	if len(picked) == 1 {
+		return m.askEnd(killing, picked[0], SessionAsk{})
+	}
+	return m.askSeveral(killing, picked)
+}
+
 // askSeveral ends so each of picked that it is of use on, asking first but for a kill that
 // cuts nothing short.
 func (m Model) askSeveral(way endWay, picked []Session) (Model, tea.Cmd) {
-	key := way.words().key
-	left := slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.worksOn(key, s) })
+	if !m.enders().can(way) {
+		return m, nil
+	}
+	left := slices.DeleteFunc(slices.Clone(picked), func(s Session) bool { return !m.canEnd(way, s) })
 	if len(left) == 0 {
-		return m.sayNoneLeft(way)
+		return m.sayNoneLeft(way.words().does)
 	}
 	asked := several{way: way, sessions: make([]severalOf, len(left))}
 	for i, work := range m.enders().workOf(left...) {
@@ -138,8 +150,9 @@ func (a several) cutsShort() bool {
 	return slices.ContainsFunc(a.sessions, func(of severalOf) bool { return of.work != agents.NotAtWork })
 }
 
-func (m Model) sayNoneLeft(way endWay) (Model, tea.Cmd) {
-	cmd := m.setDoneFlash(notice{text: "Nothing picked is left to " + way.words().does + "."})
+// sayNoneLeft says that none of the sessions picked is one to do what does says to.
+func (m Model) sayNoneLeft(does string) (Model, tea.Cmd) {
+	cmd := m.setInfoFlash(notice{text: "Nothing picked is left to " + does + "."})
 	return m, cmd
 }
 
@@ -171,17 +184,17 @@ func (m Model) closeSeveral() Model {
 // any may have gone, or changed, while the prompt was up. Each is ended as the user saw
 // it, and as asked about only where the prompt said that cuts anything short.
 func (m Model) actOnSeveral(asked several) (Model, tea.Cmd) {
-	through, key := m.enders(), asked.way.words().key
+	through := m.enders()
 	var acts []*sessionAct
 	for _, of := range asked.sessions {
-		if s, listed := m.sessionNamed(of.Name); listed && m.worksOn(key, s) {
+		if s, listed := m.sessionNamed(of.Name); listed && m.canEnd(asked.way, s) {
 			acts = append(acts, through.act(asked.way, of.Session, of.work != agents.NotAtWork))
 		}
 	}
 	if len(acts) == 0 {
-		return m.exitMultiSelect().sayNoneLeft(asked.way)
+		return m.exitMultiSelect().sayNoneLeft(asked.way.words().does)
 	}
-	return m.actOnAll(actedTogether{acts: acts, said: asked.way.severalNotice})
+	return m.actOnAll(acts)
 }
 
 func (m *Model) scrollSeveral(by int) {

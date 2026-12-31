@@ -264,6 +264,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsUnsupportedTerminalFixture,
 		sessionsPickingRemoteFixture,
 		sessionsPickingRemoteRefusedFixture,
+		sessionsPickedAsleepFixture,
 		sessionsSnoozeSeveralFixture,
 		sessionsKillSeveralFixture,
 		sessionsKillSeveralLongFixture,

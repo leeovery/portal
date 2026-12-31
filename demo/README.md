@@ -82,7 +82,7 @@ A `restart` cuts to black at its moment, whatever is on the screen, then shows a
 its cues counted from that key.
 
 A scenario's sessions change as the keys change them (`internal/capture/played.go`): one snoozed is
-asleep, one opened is awake, and one started is on the list. Opening one shows a screen of the
+asleep, one opened or woken is awake, and one started is on the list. Opening one shows a screen of the
 scenario's own where Portal would attach: its script's screen, or the session's scrollback, or a
 shell's prompt for one that has neither. `Alt+D` there goes back to the picker, on that session, and
 `Ctrl+C` ends the play. The preview is open in the next picker if it was left open, as in Portal.

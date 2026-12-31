@@ -187,9 +187,9 @@ func oneByte(r rune) rune {
 	return r
 }
 
-// The way back stays where it is as its session falls asleep and z goes, so a tap on its
+// The way back stays where it is as its session falls asleep and z wakes it, so a tap on its
 // way there still means it.
-func TestWholePreview_TheWayBackStaysPutAsTheSnoozeGoes(t *testing.T) {
+func TestWholePreview_TheWayBackStaysPutAsItsSessionFallsAsleep(t *testing.T) {
 	m, _, now := previewedList(t, 73, 36, false)
 	m = openPreviewOn(t, m)
 	*now = now.Add(time.Second)
@@ -197,7 +197,7 @@ func TestWholePreview_TheWayBackStaysPutAsTheSnoozeGoes(t *testing.T) {
 	asleep := slices.Clone(m.sessions)
 	asleep[0].Asleep = true
 	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: asleep})))
-	if got := footerOf(m); got+"  z snooze" != foot {
+	if got := footerOf(m); strings.Replace(got, "z wake", "z snooze", 1) != foot || got == foot {
 		t.Fatalf("with its session asleep the footer reads %q, after %q", got, foot)
 	}
 	if m, _ = tapAtColumn(t, m, footerColumn(m, "back"), 35); previewing(m) {
@@ -274,7 +274,7 @@ func TestWholePreview_HelpNamesItsKeysAlone(t *testing.T) {
 	m, _, _ := previewedList(t, 73, 36, false)
 	m, _ = pressKeys(openPreviewOn(t, m), keyRune('?'))
 	text := strings.Join(screen(m), "\n")
-	for _, want := range []string{"⇧↑/↓", "^↑/↓", "PgUp/PgDn", "as b/f do", "u/d", "Home/End", "Prev / next session", "Attach this session", "Back to sessions", "esc", "Snooze this session"} {
+	for _, want := range []string{"⇧↑/↓", "^↑/↓", "PgUp/PgDn", "as b/f do", "u/d", "Home/End", "Prev / next session", "Attach this session", "Back to sessions", "esc", "Snooze or wake this session"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("its help doesn't say %q:\n%s", want, text)
 		}
@@ -287,14 +287,22 @@ func TestWholePreview_HelpNamesItsKeysAlone(t *testing.T) {
 	}
 }
 
-// Snoozing from it goes on to the next session, as from the list.
-func TestWholePreview_SnoozeGoesOnToTheNextSession(t *testing.T) {
-	m, _, _ := previewedList(t, 73, 36, false)
-	snoozer := &snoozerStub{}
-	m.sessionSnoozer = snoozer
+// Snoozing from it stays on the session, as from the list, and so does waking it.
+func TestWholePreview_ZStaysOnItsSession(t *testing.T) {
+	m, _, now := previewedList(t, 73, 36, false)
+	snoozer, restorer := &snoozerStub{}, &restorerStub{}
+	m.sessionSnoozer, m.sessionRestorer = snoozer, restorer
 	m, _ = pressKeys(openPreviewOn(t, m), keyRune('z'))
-	if len(snoozer.snoozed(m)) != 1 || m.preview.session != "bravo" || !previewing(m) {
-		t.Errorf("snoozed %v, now previewing %q; want alpha snoozed and bravo shown", snoozer.snoozed(m), m.preview.session)
+	if !slices.Equal(snoozer.snoozed(m), []string{"alpha"}) || m.preview.session != "alpha" || !previewing(m) {
+		t.Fatalf("snoozed %v, now previewing %q; want alpha snoozed and shown still", snoozer.snoozed(m), m.preview.session)
+	}
+	asleep := slices.Clone(m.sessions)
+	asleep[0].Asleep = true
+	m = asModel(t, dropCmd(m.Update(sessionActedMsg{act: m.acts[0], listing: SessionsMsg{Sessions: asleep}})))
+	*now = now.Add(time.Second)
+	m, _ = pressKeys(m, keyRune('z'))
+	if !slices.Equal(restorer.woken(m), []string{"alpha"}) || m.preview.session != "alpha" || !previewing(m) {
+		t.Errorf("woke %v, now previewing %q; want alpha woken and shown still", restorer.woken(m), m.preview.session)
 	}
 }
 
@@ -393,7 +401,7 @@ func TestSignpost_ATapActsAsItsWatchTurns(t *testing.T) {
 	if stepped, _ := pressKeys(m, keyDown); idOf(stepped.highlighted()).key != "chart" {
 		t.Fatalf("the arrow stepped to %v, want it unheard", idOf(stepped.highlighted()))
 	}
-	if stepped := asModel(t, dropCmd(m.keyTapped(place{id: idOf(m.highlighted()), press: stepPreviewed.press}))); idOf(stepped.highlighted()).key == "chart" {
+	if stepped := asModel(t, dropCmd(m.keyTapped(place{id: idOf(m.highlighted()), press: stepPreviewed.press}, m.seen()))); idOf(stepped.highlighted()).key == "chart" {
 		t.Error("the tap on next did nothing")
 	}
 }

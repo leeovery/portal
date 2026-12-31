@@ -84,18 +84,17 @@ func assertRenamed(t *testing.T, _ *backendtest.Fake, dir string) {
 	}
 }
 
-// doneToSessions is each thing a picker does to a session, how it is told of, what is said
-// of one no picker was up to tell of, and the keys that then open blog, the only other.
+// doneToSessions is each thing a picker does to a session, the one word its wait is told
+// by, and the keys that then open blog, the only other. Nothing is said of it once done.
 var doneToSessions = map[string]struct {
 	keys []pickerStep
 	done string
-	told string
 	is   func(t *testing.T, fake *backendtest.Fake, dir string)
 	open []pickerStep
 }{
-	"a kill":   {killKeys, "killed", "Killed api work. It's under Killed for a week.\n", assertKilled, []pickerStep{typedCode(tea.KeyEnter)}},
-	"a rename": {renameKeys, "renamed", "", assertRenamed, []pickerStep{typedCode(tea.KeyDown), typedCode(tea.KeyEnter)}},
-	"a snooze": {snoozeKeys, "snoozed", "", assertSnoozed, []pickerStep{typedCode(tea.KeyEnter)}},
+	"a kill":   {killKeys, "killed", assertKilled, []pickerStep{typedCode(tea.KeyEnter)}},
+	"a rename": {renameKeys, "renamed", assertRenamed, []pickerStep{typedCode(tea.KeyDown), typedCode(tea.KeyEnter)}},
+	"a snooze": {snoozeKeys, "snoozed", assertSnoozed, []pickerStep{typedCode(tea.KeyDown), typedCode(tea.KeyEnter)}},
 }
 
 func TestOpen_SeesWhatItDoesToASessionThroughAsItsPickerIsQuit(t *testing.T) {
@@ -118,8 +117,8 @@ func TestOpen_SeesWhatItDoesToASessionThroughAsItsPickerIsQuit(t *testing.T) {
 		t.Run(name+", saying nothing of the wait for one that takes a moment", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, dir, said, _ := quit(t, tt.keys, 100*time.Millisecond)
-				if tt.is(t, fake, dir); said != tt.told {
-					t.Errorf("stderr = %q, want %q", said, tt.told)
+				if tt.is(t, fake, dir); said != "" {
+					t.Errorf("stderr = %q, want nothing", said)
 				}
 			})
 		})
@@ -127,7 +126,7 @@ func TestOpen_SeesWhatItDoesToASessionThroughAsItsPickerIsQuit(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake, dir, said, _ := quit(t, tt.keys, 4*time.Second)
 				tt.is(t, fake, dir)
-				if want := "Waiting for api work to be " + tt.done + "…\n" + tt.told; said != want {
+				if want := "Waiting for api work to be " + tt.done + "…\n"; said != want {
 					t.Errorf("stderr = %q, want %q", said, want)
 				}
 			})
@@ -205,7 +204,7 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 				a.pickers.landed = func() { next = time.Since(start) }
 				said := open(t)
 				tt.is(t, a.fake, a.dir)
-				if said != tt.told || a.began != 0 || a.rec.onlyRun(t).Session != "blog-c3d4" || len(a.pickers.opened) != 2 || next != attached {
+				if said != "" || a.began != 0 || a.rec.onlyRun(t).Session != "blog-c3d4" || len(a.pickers.opened) != 2 || next != attached {
 					t.Errorf("attached %q after %v, saying %q, the last of %d pickers up after %v; want blog at once, no wait told of, and another picker as it is left", ranSessions(a.rec), a.began, said, len(a.pickers.opened), next)
 				}
 			})
@@ -213,8 +212,8 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 		t.Run(name+", seen through before Portal exits", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := stage(t, thenKeys(tt.keys, tt.open), outcome(attachkeys.DetachToShell))
-				if said := open(t); said != tt.told || a.began != 0 {
-					t.Errorf("attached after %v, saying %q; want at once, and %q said", a.began, said, tt.told)
+				if said := open(t); said != "" || a.began != 0 {
+					t.Errorf("attached after %v, saying %q; want at once, and nothing said", a.began, said)
 				}
 				tt.is(t, a.fake, a.dir)
 			})
@@ -223,8 +222,8 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := stage(t, thenKeys(tt.keys, tt.open), runResult{err: runner.ErrNoTerminal})
 				a.rec.onExec = func() { tt.is(t, a.fake, a.dir) }
-				if said := open(t); len(a.rec.execs) != 1 || said != tt.told {
-					t.Errorf("%d execs ran, saying %q; want one, and %q said", len(a.rec.execs), said, tt.told)
+				if said := open(t); len(a.rec.execs) != 1 || said != "" {
+					t.Errorf("%d execs ran, saying %q; want one, and nothing said", len(a.rec.execs), said)
 				}
 			})
 		})

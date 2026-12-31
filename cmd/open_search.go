@@ -224,7 +224,7 @@ func runSearchForm(cmd *cobra.Command, term string) error {
 		return openTUIFunc(cmd, landing, nil)
 	}
 	if match.Asleep {
-		if err := bringBackShown(ctx, match); err != nil {
+		if _, err := bringBackShown(ctx, match); err != nil {
 			return err
 		}
 	}

@@ -536,7 +536,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	runInBubble(t, "another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
-		rec, pickers := stage(t, []pickerStep{typed('z'), rested, typed('y'), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
+		rec, pickers := stage(t, []pickerStep{typed('z'), rested, typed('y'), typedCode(tea.KeyDown), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
 		// The snooze has failed by the time blog is left.
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: synctest.Wait})
 
@@ -551,7 +551,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	runInBubble(t, "another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typed('z'), rested, typed('y'), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typed('z'), rested, typed('y'), typedCode(tea.KeyDown), typedCode(tea.KeyEnter)})
 		rec.answer(outcome(attachkeys.DetachToShell))
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
@@ -559,7 +559,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	runInBubble(t, "another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typed('z'), rested, typed('y'), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typed('z'), rested, typed('y'), typedCode(tea.KeyDown), typedCode(tea.KeyEnter)})
 		rec.answer(runResult{err: runner.ErrNoTerminal})
 		var said string
 		rec.onExec = func() { said = rootCmd.ErrOrStderr().(fmt.Stringer).String() }
@@ -585,14 +585,14 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 }
 
-func TestUntoldFailures_AreHandedOnOnce(t *testing.T) {
-	untold, one, two := &untoldFailures{}, errors.New("One."), errors.New("Two.")
-	untold.add(two, one)
-	untold.add(errors.New("Two."))
-	if got, _ := untold.take(); len(got) != 2 || !errors.Is(got[0], one) || got[1].Error() != two.Error() {
+func TestOpenRun_HandsOnEachFailureOnce(t *testing.T) {
+	run, one, two := &openRun{}, errors.New("One."), errors.New("Two.")
+	run.add(two, one)
+	run.add(errors.New("Two."))
+	if got, _ := run.take(); len(got) != 2 || !errors.Is(got[0], one) || got[1].Error() != two.Error() {
 		t.Errorf("took %v, want each once, the one that failed last behind", got)
 	}
-	if got, _ := untold.take(); len(got) != 0 {
+	if got, _ := run.take(); len(got) != 0 {
 		t.Errorf("took %v again, want none", got)
 	}
 }

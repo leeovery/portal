@@ -820,7 +820,8 @@ func TestOpeningASessionWhoseDiskIsAway(t *testing.T) {
 	for name, open := range map[string]func(t *testing.T) error{
 		"by name": func(*testing.T) error { return runOpen("work") },
 		"from the list": func(t *testing.T) error {
-			return pickerRestorer{ctx: t.Context()}.BringBack(tui.Session{Name: "work", Label: "work label", Asleep: true})
+			_, err := pickerRestorer{ctx: t.Context()}.BringBack(tui.Session{Name: "work", Label: "work label", Asleep: true})
+			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

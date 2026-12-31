@@ -135,13 +135,13 @@ func newPickerWatcher(zmxDir string, terminals *terminalWatch) pickerWatcher {
 }
 
 type terminalCounter interface {
-	Attached() (map[string]int, error)
+	Attached() (map[string]backend.Terminals, error)
 }
 
-// terminalWatch tells which sessions a terminal is on as terminals come and go. To count
-// them lists every process, so it does only as the runners' directory changes, which
-// each of Portal's own attaches changes as it begins, switches and ends. A terminal on
-// zmx itself is told at the next listing.
+// terminalWatch tells which sessions a terminal somebody sees is on as terminals come and
+// go. To count them lists every process, so it does only as the runners' directory
+// changes, which each of Portal's own attaches changes as it begins, switches and ends. A
+// terminal on zmx itself is told at the next listing.
 type terminalWatch struct {
 	b  terminalCounter
 	mu sync.Mutex
@@ -161,8 +161,8 @@ func (w *terminalWatch) count() error {
 	if err == nil || w.on == nil {
 		w.on = make(map[string]bool, len(attached))
 	}
-	for name, n := range attached {
-		w.on[name] = n > 0
+	for name, terminals := range attached {
+		w.on[name] = terminals.Seen > 0
 	}
 	return err
 }

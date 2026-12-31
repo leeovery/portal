@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -112,6 +114,26 @@ func TestAttachUnseen(t *testing.T) {
 		if !errors.Is(err, gaveUp) {
 			t.Errorf("AttachUnseen = %v, want %v", err, gaveUp)
 		}
+	})
+
+	t.Run("the window its caller is in closing ends nothing of it", func(t *testing.T) {
+		heard := make(chan os.Signal, 1)
+		signal.Notify(heard, syscall.SIGHUP)
+		t.Cleanup(func() { signal.Stop(heard) })
+		command, reads := printingCommand(t, modeStarting, 300*time.Millisecond, "starting", question+askWho)
+		began := func() {
+			if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+				t.Error(err)
+			}
+			<-heard
+		}
+
+		asked, err := runner.AttachUnseen(t.Context(), runner.Unseen{Session: "fake", Command: command, Within: unseenWithin, Began: began})
+
+		if err != nil || !asked {
+			t.Errorf("AttachUnseen = %v, %v; want the program told all the same", asked, err)
+		}
+		assertRead(t, reads, yes+who)
 	})
 
 	t.Run("a command that would switch the caller's session is refused", func(t *testing.T) {

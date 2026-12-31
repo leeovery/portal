@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +42,13 @@ type heldSnoozer struct {
 	acts heldActs
 }
 
+type heldRestorer struct {
+	*restorerStub
+	acts heldActs
+}
+
+func (r heldRestorer) Wake(s Session) error { return r.acts.do("wake " + s.Name) }
+
 func (z heldSnoozer) Snooze(s Session, _ bool) error { return z.acts.do("snooze " + s.Name) }
 
 const leftWithActs = "left for a session with sessions acted on"
@@ -53,6 +61,8 @@ type walkAct struct {
 	act   *sessionAct
 	// asleep is that the user saw its session asleep as they asked for a kill.
 	asleep bool
+	// batch tells apart what each key asked of several sessions, zero of one alone.
+	batch int
 }
 
 // began notes that the key just pressed has had verb begun on the session name, shown as
@@ -72,13 +82,13 @@ func (w *walk) beganAt(at int, verb, name, shown string) {
 		w.failf("what is under way for %s is to be to %s %s", w.acts[at].session.Name, verb, name)
 	}
 	did := walkAct{what: verb + " " + name, name: name, act: w.acts[at], asleep: verb == "kill" && slices.Contains(w.sawSleeping, name)}
-	if done := map[string]string{"kill": "killed", "delete": "deleted", "snooze": "snoozed"}[verb]; done != "" {
+	if done := map[string]string{"kill": "killed", "delete": "deleted", "snooze": "snoozed", "wake": "woken"}[verb]; done != "" {
 		did.going = shown + " is being " + done + "."
 	}
 	w.doing = append(w.doing, did)
 }
 
-// going is what is said of the session name on its way out, by verbs, empty for none.
+// going is what is said of the session name under any of verbs, empty for none.
 func (w *walk) going(name string, verbs ...string) string {
 	for _, did := range slices.Backward(w.doing) {
 		if slices.ContainsFunc(verbs, func(verb string) bool { return did.what == verb+" "+name }) {
@@ -88,14 +98,17 @@ func (w *walk) going(name string, verbs ...string) string {
 	return ""
 }
 
-func (w *walk) goingAtAll(name string) string { return w.going(name, anyEnd...) }
-
-// anyKill are the verbs that leave a session k no more use on, and anyEnd those that
-// leave it none of Enter or z either.
+// anyKill are the verbs that leave a session none of any key's use, and those after what
+// leaves it none of Enter's, of k's and of z's.
 var (
 	anyKill = []string{"kill", "delete"}
 	anyEnd  = append([]string{"snooze"}, anyKill...)
+	noKill  = append([]string{"wake"}, anyKill...)
+	noZ     = append([]string{"wake"}, anyEnd...)
 )
+
+// goingAtAll is what is said of the session name on its way out.
+func (w *walk) goingAtAll(name string) string { return w.going(name, anyEnd...) }
 
 // requireLeft holds m, just asked for a session on its way out, to having done nothing
 // but say so.
@@ -125,12 +138,12 @@ func (w *walk) refused(key tea.KeyPressMsg, verbs ...string) bool {
 	return true
 }
 
-// goesOn holds the highlight to having stepped off gone, just asked to end, where it was
-// on it, and past every other on its way out, back up where back is.
+// goesOn holds the highlight to having stepped off gone, just asked to be killed, where it
+// was on it, and past every other being killed, back up where back is.
 func (w *walk) goesOn(is frame, gone lineID, back bool) {
 	off := leaving{back: back}
 	for _, did := range w.doing {
-		if did.going != "" {
+		if slices.Contains([]string{"kill " + did.name, "delete " + did.name}, did.what) {
 			off.going = append(off.going, did.name)
 		}
 	}
@@ -149,13 +162,13 @@ func (w *walk) goesOn(is frame, gone lineID, back bool) {
 // few still to be over of those one key asked for.
 func (w *walk) foremost() []walkAct {
 	var first []walkAct
-	seen, turns := map[string]bool{}, map[*actedTogether]int{}
+	seen, turns := map[string]bool{}, map[int]int{}
 	for _, did := range w.doing {
 		waits := seen[did.name]
 		seen[did.name] = true
-		if with := did.act.with; with != nil {
-			turns[with]++
-			waits = waits || turns[with] > actsAtOnce
+		if did.batch != 0 {
+			turns[did.batch]++
+			waits = waits || turns[did.batch] > actsAtOnce
 		}
 		if !waits {
 			first = append(first, did)
@@ -225,6 +238,8 @@ func (w *walk) with(did walkAct) []Session {
 			w.kills(s)
 		case did.what == "snooze "+did.name:
 			s.Asleep = true
+		case did.what == "wake "+did.name:
+			s.Asleep, s.Snoozed = false, false
 		default:
 			s.Label = "renamed " + did.name
 		}
@@ -268,6 +283,32 @@ func (w *walk) toldAtWork(way endWay, names ...string) bool {
 	})
 }
 
+// asksZ is by, a z or a tap on it, for want, which the user saw asleep or not: it wakes one
+// seen asleep, and asks to snooze any other, and does nothing where that is so by now.
+func (w *walk) asksZ(is frame, want lineID, asleep bool, by tea.Msg) {
+	w.Helper()
+	switch {
+	case want.kind != lineSession, !asleep:
+		if w.asleep(want.key) {
+			w.tally["zs on one seen running as it slept"]++
+		}
+		w.asksEnd(snoozing, is, want, by)
+	case !w.asleep(want.key):
+		w.tally["zs on one seen asleep as it woke"]++
+		w.asksEnd(snoozing, is, lineID{}, by)
+	default:
+		before, shown := len(w.acts), w.rowOf(want.key).DisplayName()
+		w.send(by)
+		w.viewed(is, w.frame())
+		if w.covered() {
+			w.failf("z on %v, asleep, asks", want)
+		}
+		w.began(before, "wake", want.key, shown)
+		w.goesOn(is, lineID{}, false)
+		w.tally["wakes"]++
+	}
+}
+
 // verb is what the walk calls way.
 func (w endWay) verb() string { return w.words().does }
 
@@ -308,17 +349,24 @@ func (w *walk) asksEnd(way endWay, is frame, want lineID, by tea.Msg) {
 	w.tally[way.verb()+"s asked of"]++
 }
 
+// steppedOff is the line the highlight steps off as want is ended so: none for a snooze.
+func steppedOff(way endWay, want lineID) lineID {
+	if way == snoozing {
+		return lineID{}
+	}
+	return want
+}
+
 // ended holds what was just pressed on the list is to having begun to end want so, shown as
-// shown, and stepped on. before is how many things were under way.
+// shown, and stepped on from one killed. before is how many things were under way.
 func (w *walk) ended(way endWay, is frame, want lineID, before int, shown string) {
 	w.Helper()
 	w.began(before, way.verb(), want.key, shown)
-	w.goesOn(is, want, false)
+	w.goesOn(is, steppedOff(way, want), false)
 	w.tally[way.verb()+"s"]++
 }
 
-// confirmEnd is y on the prompt over one session. One snoozed from inside it keeps the
-// highlight.
+// confirmEnd is y on the prompt over one session.
 func (w *walk) confirmEnd(is frame) {
 	before, p, said := len(w.acts), w.endPrompt, w.flashText
 	w.say("y, to %s %v", p.way.verb(), p.session.line())
@@ -332,117 +380,159 @@ func (w *walk) confirmEnd(is frame) {
 		w.tally["deletes of one brought back"]++
 		return
 	}
-	if p.way == snoozing && p.by.Session != "" {
-		w.began(before, "snooze", p.session.Name, p.session.DisplayName())
-		if w.frame().high != is.high {
-			w.failf("%s snoozed from inside, the highlight went on to %v", p.session.Name, w.frame().high)
-		}
-		return
-	}
 	w.ended(p.way, is, p.session.line(), before, p.session.DisplayName())
 }
 
 // pickActs presses z or k over a pick, which asks of those picked that it is of use on,
-// or does it at once to one that needs no asking.
+// or does it at once where that needs no asking.
 func (w *walk) pickActs() {
 	w.clearFlash()
 	is, before := w.frame(), len(w.acts)
-	way, verbs := killing, anyKill
+	way, verbs := killing, noKill
 	if w.IntN(2) == 0 {
-		way, verbs = snoozing, anyEnd
-	}
-	if way == killing && w.killsNo() {
-		w.pressesOn()
-		return
+		way, verbs = snoozing, noZ
 	}
 	key := press(rune(way.words().key[0]))
-	w.say("%s over a pick of %d", key, len(w.selectedSessions))
-	w.requireCounted(key.String(), len(w.usefulOn(w.orderedMarkedSessions(), way)))
-	switch marked := w.orderedMarkedSessions(); len(marked) {
-	case 0:
+	if w.quieted(key.Text) {
+		w.pressesOn(key)
+		return
+	}
+	marked, seen := w.orderedMarkedSessions(), w.pictured(is)
+	w.say("%s over a pick of %d", key, len(marked))
+	w.requireCounted(way, marked)
+	running := slices.DeleteFunc(slices.Clone(marked), func(name string) bool { return seen.asleepIn(w.rowOf(name)) })
+	switch {
+	case len(marked) == 0:
 		w.send(key)
 		w.viewed(is, w.frame())
 		if w.covered() || !w.multiSelectMode || len(w.acts) != before || w.flashText != "" {
 			w.failf("%s with none picked did something", key)
 		}
-	case 1:
+	case len(marked) == 1:
 		s := w.rowOf(marked[0])
 		if says := w.going(s.Name, verbs...); says != "" {
 			w.send(key)
 			w.requireLeft(w.Model, says)
 			w.viewed(is, w.frame())
-		} else if w.asksEnd(way, is, s.line(), key); len(w.acts) > before {
-			w.pickOver()
-			w.keepsPressing(way)
+		} else if way == snoozing {
+			w.asksZ(is, s.line(), len(running) == 0, key)
+		} else {
+			w.asksEnd(way, is, s.line(), key)
 		}
 		w.tally["one picked acted on"]++
+	case way == snoozing && len(running) == 0:
+		w.wakesPicked(is, marked, key)
+	case way == snoozing:
+		w.asksPicked(way, is, running, key)
 	default:
-		left := w.usefulOn(marked, way)
-		shown, atWork := w.shownAs(left), w.toldAtWork(way, left...)
-		w.send(key)
-		if len(left) == 0 {
-			if w.covered() || !strings.HasPrefix(w.flashText, "Nothing picked is left to ") {
-				w.failf("%s with none left opened modal %v and says %q", key, w.modal, w.flashText)
-			}
-			w.viewed(is, w.frame())
-			w.tally["none picked left"]++
-			break
-		}
-		if way == killing && !atWork {
-			w.viewed(is, w.frame())
-			w.endedSeveral(way, is, left, shown, before)
-			w.pickOver()
-			w.tally["several killed unasked"]++
-			w.keepsPressing(way)
-			return
-		}
-		if got := w.asksOf(); !w.covered() || !slices.Equal(got, left) || len(w.several.sessions) != len(left) {
-			w.failf("%s asks of %q, want %q", key, got, left)
-		}
-		w.goesUnder(is)
-		w.cameUp()
-		w.tally["several asked of"]++
+		w.asksPicked(way, is, marked, key)
 	}
-	if !w.multiSelectMode && len(w.acts) == before {
-		w.failf("%s ended the pick, having begun nothing", key)
+	if ended := !w.multiSelectMode; ended != (len(w.acts) > before) {
+		w.failf("%s ended the pick, %v, having begun %d things", key, ended, len(w.acts)-before)
+	} else if ended {
+		w.pickOver()
+		w.keepsPressing(key)
 	}
 }
 
-// keepsPressing is the key just pressed having ended something so unasked: a k may be held
-// down then, or pressed twice.
-func (w *walk) keepsPressing(way endWay) {
-	if way != killing {
+// noneLeft holds key, just pressed over a pick with none that it is of use on, to having
+// said so and done nothing.
+func (w *walk) noneLeft(is frame, key tea.KeyPressMsg) {
+	w.Helper()
+	if w.covered() || !strings.HasPrefix(w.flashText, "Nothing picked is left to ") {
+		w.failf("%s with none left opened modal %v and says %q", key, w.modal, w.flashText)
+	}
+	w.viewed(is, w.frame())
+	w.tally["none picked left"]++
+}
+
+// asksPicked is key, over a pick of more than one, ending names so.
+func (w *walk) asksPicked(way endWay, is frame, names []string, key tea.KeyPressMsg) {
+	w.Helper()
+	left, before := w.usefulOn(names, way), len(w.acts)
+	shown, atWork := w.shownAs(left), w.toldAtWork(way, left...)
+	w.send(key)
+	if len(left) == 0 {
+		w.noneLeft(is, key)
 		return
 	}
-	w.restsK()
+	if way == killing && !atWork {
+		w.viewed(is, w.frame())
+		w.endedSeveral(way, is, left, shown, before)
+		w.tally["several killed unasked"]++
+		return
+	}
+	if got := w.asksOf(); !w.covered() || !slices.Equal(got, left) || len(w.several.sessions) != len(left) {
+		w.failf("%s asks of %q, want %q", key, got, left)
+	}
+	w.goesUnder(is)
+	w.cameUp()
+	w.tally["several asked of"]++
+}
+
+// wakesPicked is key, a z over a pick of names, more than one, each seen asleep: it wakes
+// those that sleep yet, asking nothing.
+func (w *walk) wakesPicked(is frame, names []string, key tea.KeyPressMsg) {
+	w.Helper()
+	left, before := w.wakeable(names), len(w.acts)
+	shown := w.shownAs(left)
+	w.send(key)
+	if len(left) == 0 {
+		w.noneLeft(is, key)
+		return
+	}
+	w.viewed(is, w.frame())
+	if w.covered() {
+		w.failf("z on %v, asleep, asks", names)
+	}
+	w.begunSeveral("wake", left, shown, before)
+	w.goesOn(is, lineID{}, true)
+	w.tally["several woken"]++
+}
+
+// keepsPressing is key just pressed having done something so unasked: it may be held down
+// then, or pressed twice.
+func (w *walk) keepsPressing(key tea.KeyPressMsg) {
+	w.quiets(key.Text)
 	for range w.IntN(5) {
 		w.waits(time.Duration(w.IntN(700)) * time.Millisecond)
-		if !w.killsNo() {
+		if !w.quieted(key.Text) {
 			return
 		}
-		w.pressesOn()
+		w.pressesOn(key)
 	}
 }
 
-// pressesOn is a k too soon after one that killed unasked, which does nothing.
-func (w *walk) pressesOn() {
+// pressesOn is by, a k or a z or a tap on that, too soon after one that acted unasked, which
+// does nothing.
+func (w *walk) pressesOn(by tea.Msg) {
+	key := cmp.Or(keyText(by), snoozeKey) // Only z has a place to tap.
 	is, before, says := w.frame(), len(w.acts), w.flashText
-	w.say("k again on %v", is.high)
-	w.send(press('k'))
+	w.say("%s again on %v", key, is.high)
+	w.send(by)
 	if now := w.frame(); len(w.acts) != before || w.covered() || now.high != is.high || w.flashText != says || !now.samePlaces(is) {
 		w.failf("it did something: %d more things under way, modal %v, the highlight on %v, saying %q", len(w.acts)-before, w.modal, now.high, w.flashText)
 	}
-	w.restsK()
-	w.tally["ks held or doubled"]++
+	w.quiets(key)
+	w.tally[key+"s held or doubled"]++
 }
 
-// requireCounted holds the footer to naming key with how many of those picked it is of use
-// on, and not at all with none.
-func (w *walk) requireCounted(key string, useful int) {
+func keyText(msg tea.Msg) string {
+	key, _ := msg.(tea.KeyPressMsg)
+	return key.Text
+}
+
+// requireCounted holds the footer to naming the key of way with how many of names, those
+// picked, it is of use on, and not at all with none: z wakes them where each is asleep.
+func (w *walk) requireCounted(way endWay, names []string) {
 	w.Helper()
-	i := slices.IndexFunc(w.footerEntries(), func(e keymapEntry) bool { return e.Key == key })
-	if named := i >= 0; named != (useful > 0) || named && !strings.HasSuffix(w.footerEntries()[i].Action, fmt.Sprintf(" %d", useful)) {
-		w.failf("%s is of use on %d of those picked, and the footer names %v", key, useful, w.footerEntries())
+	useful, does := len(w.usefulOn(names, way)), way.verb()
+	if way == snoozing && !slices.ContainsFunc(names, func(name string) bool { return !w.asleep(name) }) {
+		useful, does = len(w.wakeable(names)), "wake"
+	}
+	i := slices.IndexFunc(w.footerEntries(), func(e keymapEntry) bool { return e.Key == way.words().key })
+	if named := i >= 0; named != (useful > 0) || named && w.footerEntries()[i].Action != fmt.Sprintf("%s %d", does, useful) {
+		w.failf("%s is of use on %d of those picked, and the footer names %v", does, useful, w.footerEntries())
 	}
 }
 
@@ -459,10 +549,15 @@ func (w *walk) asksOf() []string {
 func (w *walk) usefulOn(names []string, way endWay) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool {
 		if way == killing {
-			return w.going(name, anyKill...) != ""
+			return w.going(name, noKill...) != ""
 		}
-		return w.goingAtAll(name) != "" || w.asleep(name)
+		return w.going(name, noZ...) != "" || w.asleep(name)
 	})
+}
+
+// wakeable is each of names that sleeps with nothing under way that leaves z no use on it.
+func (w *walk) wakeable(names []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return w.going(name, noZ...) != "" || !w.asleep(name) })
 }
 
 // shownAs is each of names as the list shows it.
@@ -498,17 +593,26 @@ func (w *walk) confirmSeveral(is frame) {
 // names so, shown as shown, the pick over, before being how many things were under way.
 func (w *walk) endedSeveral(way endWay, is frame, names, shown []string, before int) {
 	w.Helper()
+	w.begunSeveral(way.verb(), names, shown, before)
+	gone := lineID{}
+	if is.high.kind == lineSession && slices.Contains(names, is.high.key) {
+		gone = steppedOff(way, is.high)
+	}
+	w.goesOn(is, gone, true)
+}
+
+// begunSeveral holds what was just pressed to having begun verb on each of names, shown as
+// shown, and ended the pick.
+func (w *walk) begunSeveral(verb string, names, shown []string, before int) {
+	w.Helper()
 	if w.multiSelectMode || w.covered() || len(w.acts) != before+len(names) {
 		w.failf("the pick is up %v, under modal %v, with %d more things under way, want %d", w.multiSelectMode, w.modal, len(w.acts)-before, len(names))
 	}
+	w.batches++
 	for i, name := range names {
-		w.beganAt(before+i, way.verb(), name, shown[i])
+		w.beganAt(before+i, verb, name, shown[i])
+		w.doing[len(w.doing)-1].batch = w.batches
 	}
-	gone := lineID{}
-	if is.high.kind == lineSession && slices.Contains(names, is.high.key) {
-		gone = is.high
-	}
-	w.goesOn(is, gone, true)
 }
 
 func (w *walk) confirmRename(is frame) {

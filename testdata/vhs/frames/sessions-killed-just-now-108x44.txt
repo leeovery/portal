@@ -2,8 +2,6 @@
   P O R T A L ▌   all  by state  by group  most recent                                3 running · 2 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ Killed cut the start-up time. It's under Killed for a week.
-
     ▼ ASKING  1
     ? checkout on small screens              orchard/shop                                             1h
 
@@ -18,6 +16,8 @@
     ⏾ email templates                        lumen/api                                                7d
 
     ▶ KILLED  4
+
+
 
 
 

@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   2 selected                                                        16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ ASKING  3
+  □ ? checkout on small screens              orchard/shop                                             1h
+  □ ? duplicate invoices                     harbour/api                                              4m
+  □ ? new look for settings                  personal/atelier                                        12m
+
+    ▼ WAITING  4
+  □ ← compare the two models                 orchard/data                                             2h
+  □ ← cut the start-up time                  personal/quill                                          35m
+  □ ← move secrets out of the cluster        harbour/infra                                           22m
+  □ ← why messages arrive twice              orchard/relay                                            3h
+
+    ▼ WORKING  4
+  □ ⠋ shape the importer                     personal/tessera                                         1m
+  □ ⠋ sign-in redirects twice                harbour/web                                             11m
+  □ ⠋ tidy the shell setup                   personal/kiln                                           26m
+  □ ⠋ worker shutdown breaks jobs            harbour/api                                              3m ●
+
+    ▼ IDLE  4
+  □ · booking calendar                       lumen/web                                                5h
+  □ · pick the icons                         personal/loom                                            4h
+  □ · reading list                           personal/marlow                                          6h
+  □ · upgrade the engine                     harbour/workflows                                        2h
+
+    ▼ SHELL  1
+  □ $ dev server                             sundial                                                  2m ●
+
+    ▼ ASLEEP  24                                                                                ▼ 14 more
+  □ ⏾ clean the import                       orchard/data                                             9d
+  ■ ⏾ cost alert overnight                   harbour/infra                                            1d
+  □ ⏾ dark mode                              harbour/web                                             12d
+  □ ⏾ email templates                        lumen/api                                                7d
+  □ ⏾ fix the feed                           personal/pebble                                          1d
+  □ ⏾ keyboard shortcuts                     personal/atelier                                         6d
+  □ ⏾ new billing page                       harbour/web                                              3d
+  ■ ⏾ new laptop                             personal/kiln                                           11d
+  □ ⏾ nightly export                         harbour/workflows                                        8d
+  □ ⏾ old exports                            personal/loom                                            9d
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open 2 · z wake 2 · k kill 2 · m toggle · ␣ preview · esc cancel · ↑↓ navigate

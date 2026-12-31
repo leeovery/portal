@@ -122,7 +122,7 @@ func clients(t *testing.T, b *zmx.Backend, name string) int {
 	if err != nil {
 		t.Fatalf("read the terminals attached in %s: %v", b.Dir(), err)
 	}
-	return attached[name]
+	return attached[name].Seen
 }
 
 // realPath resolves dir as zmx reports a session's cwd: macOS's temp dirs sit

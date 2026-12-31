@@ -31,12 +31,12 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 
 ## Nothing resumed after a restart
 
-Nothing is lost. After a restart a session is [asleep](sessions.md#sleeping-sessions), and nothing of it runs until you open it, unless its hook is [eager](resume.md#lazy-or-eager). Opening one puts back its scrollback and runs its [resume command](resume.md).
+Nothing is lost. After a restart a session is [asleep](sessions.md#sleeping-sessions), and nothing of it runs until you open or [wake](picker.md#waking-a-session) it, unless its hook is [eager](resume.md#lazy-or-eager). Opening one puts back its scrollback and runs its [resume command](resume.md).
 
 | If you want | Then |
 |---|---|
 | Several back at once | Pick them with `m` in the picker and press `Enter`, or match their names: `x 'api-*'` |
-| One back in the background | `xctl start -s <name>` |
+| One back in the background | `z` on it in the picker, or `xctl start -s <name>` |
 | One back by itself after every restart | Set its hook to `eager`, with `--resume-mode` |
 
 If a session with an eager hook is asleep all the same, it is for one of these reasons:

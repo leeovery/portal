@@ -101,6 +101,9 @@ type Config struct {
 	// confirm or to take comes, and asks for the kill or the snooze, or takes
 	// the request, only once Confirm confirms. Nil confirms nothing.
 	Confirm func(ctx context.Context) error
+	// unseen is that In and Out are no window's but Portal's own, so the user's
+	// closing ends nothing of it. Portal then decides whether it goes itself.
+	unseen bool
 }
 
 // Request is asked of the attach from outside it. One naming Confirm ends

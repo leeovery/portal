@@ -90,24 +90,22 @@ func (r signpostReader) running(at tui.Signpost, live backend.Session) (tui.Sigh
 }
 
 // held reports whether a terminal somebody can see holds the session name. The one
-// xctl start puts on a session it has made is Portal's own (runner.AttachUnseen). It
-// attaches only where no terminal is, and once, so with it leading both before and
-// after one terminal is counted there, that one is it.
+// Portal puts on a session nobody has opened yet (runner.AttachUnseen) is none, where it
+// leads and is there alone.
 func (r signpostReader) held(name string) (bool, error) {
 	held, err := backend.Held(r.ctx, r.b, name)
-	if err != nil || !held || !r.unseenLeads(name) {
+	if err != nil || !held {
 		return held, err
+	}
+	leader, err := runnertoken.ReadLeader(r.ctx, r.b, name)
+	if err != nil || leader.Token != runnertoken.Unseen {
+		return true, nil
 	}
 	attached, err := r.b.Attached()
 	if err != nil {
 		return false, err
 	}
-	return attached[name] != 1 || !r.unseenLeads(name), nil
-}
-
-func (r signpostReader) unseenLeads(name string) bool {
-	leader, err := runnertoken.ReadLeader(r.ctx, r.b, name)
-	return err == nil && leader.Token == runnertoken.Unseen
+	return attached[name] != (backend.Terminals{Unseen: 1}), nil
 }
 
 // takenBy is where the terminal that has the session at names is, as its last take

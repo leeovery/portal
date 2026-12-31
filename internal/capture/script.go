@@ -32,7 +32,7 @@ type beat struct {
 	prose bool
 }
 
-// wakes brings a beat as its session is opened from its sleep. It is the name of no key.
+// wakes brings a beat as its session is opened or woken from its sleep. It is the name of no key.
 const wakes = "wakes"
 
 // script is a session's beats as they are played. Where it has got to is worked out

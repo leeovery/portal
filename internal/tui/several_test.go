@@ -167,9 +167,8 @@ func TestActingOnTheOnePicked(t *testing.T) {
 		if got := snoozer.snoozed(m); !slices.Equal(got, []string{"bravo"}) || m.MultiSelectActive() || selectedSessionName(t, m) != "delta" {
 			t.Fatalf("snoozed %q, still picking %v, the cursor on %q; want bravo, the pick over and the cursor left", got, m.MultiSelectActive(), selectedSessionName(t, m))
 		}
-		if m, _ = land(t, m, cmd); m.flashText != snoozedChecklist {
-			t.Errorf("it says %q, want %q", m.flashText, snoozedChecklist)
-		}
+		m, _ = land(t, m, cmd)
+		requireNothingSaid(t, m)
 	})
 	t.Run("a snooze asks of one at work under its own prompt, whose esc keeps the pick", func(t *testing.T) {
 		m, _ := pressKeys(pickPicker(t, &snoozerStub{working: []string{"bravo"}}, nil, "delta", "bravo"), keyZ)
@@ -178,11 +177,6 @@ func TestActingOnTheOnePicked(t *testing.T) {
 		}
 		if m, _ = pressKeys(m, keyEsc); !m.IsSessionSelected("bravo") {
 			t.Error("esc lost the pick")
-		}
-	})
-	t.Run("a snooze leaves one asleep as it is", func(t *testing.T) {
-		if m, _ := pressKeys(pickPicker(t, &snoozerStub{}, nil, "delta", "charlie"), keyZ); m.modal != modalNone || len(m.acts) != 0 || m.flashText != "" || !m.IsSessionSelected("charlie") {
-			t.Errorf("modal %v, %d things begun, saying %q", m.modal, len(m.acts), m.flashText)
 		}
 	})
 	t.Run("a kill asks under its own prompt, and y ends the pick", func(t *testing.T) {
@@ -336,9 +330,6 @@ func TestManyActedOnAtOnceBeginAFewAtATime(t *testing.T) {
 				p.wait(moveSettle)
 				p.press(keyY)
 				p.wait(29 * time.Second)
-				if p.says("Snoozed") {
-					t.Errorf("it says so with some still to be:\n%s", strings.Join(screen(p.Model), "\n"))
-				}
 				p.wait(1500 * time.Millisecond)
 				if len(p.acts) != 0 || len(p.failures.untold) != 0 {
 					t.Errorf("%d are still under way, and it has to tell of %q", len(p.acts), p.failures.untold)
@@ -351,16 +342,13 @@ func TestManyActedOnAtOnceBeginAFewAtATime(t *testing.T) {
 						t.Errorf("%s began before its turn: %q", name, acts.begun)
 					}
 				}
-				if says := p.says("Snoozed 30 sessions."); says != (key == keyZ) {
-					t.Errorf("it says how many were snoozed: %v\n%s", says, strings.Join(screen(p.Model), "\n"))
-				}
+				requireNothingSaid(t, p.Model)
 			})
 		})
 	}
 }
 
-// Each that fails is told of by its name, and the one line for the rest counts only
-// those.
+// Each that fails is told of by its name, and nothing is said of the rest.
 func TestSomeOfSeveralFailing(t *testing.T) {
 	acts := &contendedActs{fails: map[string]error{"s01": errors.New("s01 has begun something"), "s02": errors.New("s02 isn't answering")}}
 	pickingMany(t, 4, acts, func(p *livePicker, _ []string) {
@@ -368,14 +356,14 @@ func TestSomeOfSeveralFailing(t *testing.T) {
 		p.wait(moveSettle)
 		p.press(keyY)
 		p.wait(4500 * time.Millisecond)
-		if !p.says("Snoozed 2 sessions.") || len(p.failures.untold) != 2 {
-			t.Errorf("it has to tell of %q, and shows\n%s", p.failures.untold, strings.Join(screen(p.Model), "\n"))
+		if _, band, _ := p.activeNoticeBand(); len(p.failures.untold) != 2 || band.text != p.failures.said() {
+			t.Errorf("it has to tell of %q, and says %q", p.failures.untold, band.text)
 		}
 	})
 }
 
 // A picker that closes waits six seconds for all of them: one not begun by then never
-// is, and is said not to have been done. Of those killed it says where they went, beside.
+// is, and is said not to have been done. Of those done it says nothing.
 func TestClosingWithSeveralUnderWay(t *testing.T) {
 	for _, way := range []endWay{snoozing, killing} {
 		t.Run(way.verb(), func(t *testing.T) { closeWithSeveralUnderWay(t, way) })
@@ -413,9 +401,10 @@ func closeWithSeveralUnderWay(t *testing.T, way endWay) {
 		if len(unbegun) == 0 || len(unknown) == 0 {
 			t.Errorf("%d never began and %d were under way, want some of each", len(unbegun), len(unknown))
 		}
-		done := len(names) - len(told)
-		if where := killing.severalNotice(done).text + "\n"; done < 2 || strings.HasSuffix(says.String(), where) != (way == killing) || strings.Contains(says.String(), "Snoozed") {
-			t.Errorf("with %d done it says\n%s", done, says.String())
+		for line := range strings.Lines(says.String()) {
+			if !strings.HasPrefix(line, "Waiting for ") {
+				t.Errorf("beside what it waits for it says %q", line)
+			}
 		}
 		time.Sleep(time.Hour)
 		if !slices.Equal(acts.begun, begun) {
@@ -488,7 +477,7 @@ func TestTheFooterOfAPick(t *testing.T) {
 	}{
 		"none picked":                    {want: "⏎ open · "},
 		"one":                            {picked: []string{"alpha"}, want: "⏎ open 1 · z snooze 1 · k kill 1 · "},
-		"one asleep":                     {picked: []string{"charlie"}, want: "⏎ open 1 · k kill 1 · "},
+		"one asleep":                     {picked: []string{"charlie"}, want: "⏎ open 1 · z wake 1 · k kill 1 · "},
 		"several awake":                  {picked: []string{"alpha", "bravo", "delta"}, want: "⏎ open 3 · z snooze 3 · k kill 3 · "},
 		"several, one asleep":            {picked: []string{"alpha", "bravo", "charlie", "delta"}, want: "⏎ open 4 · z snooze 3 · k kill 4 · "},
 		"none picked, where none opens":  {stage: windowless, want: "⏎ open · "},
@@ -748,20 +737,17 @@ func TestASnoozeOfSeveralLeftWithOneSaysWhatItCosts(t *testing.T) {
 // The one picked being snoozed unasked, a second z was for that too: it does nothing to
 // the session highlighted, which was never picked.
 func TestASecondZAfterAPickOfOneIsForNoOther(t *testing.T) {
-	for on, next := range map[string]string{"alpha": "alpha", "delta": "echo"} {
+	for _, on := range []string{"alpha", "delta"} {
 		snoozer := &snoozerStub{}
 		m, _ := pressKeys(pickPicker(t, snoozer, nil, on, "delta"), keyZ, keyZ)
-		if got := snoozer.snoozed(m); !slices.Equal(got, []string{"delta"}) || selectedSessionName(t, m) != next {
-			t.Errorf("with %s highlighted z z snoozed %q, and left the cursor on %q; want delta alone, and %s", on, got, selectedSessionName(t, m), next)
-		}
-		if m, _ = pressKeys(stood(m), keyZ); len(snoozer.snoozed(m)) != 2 {
-			t.Errorf("a moment on, z snoozed %q, want %s too", snoozer.snoozed(m), next)
+		if got := snoozer.snoozed(m); !slices.Equal(got, []string{"delta"}) || selectedSessionName(t, m) != on {
+			t.Errorf("with %s highlighted z z snoozed %q, and left the cursor on %q; want delta alone, and it kept", on, got, selectedSessionName(t, m))
 		}
 	}
 }
 
-// The highlight goes past a session on its way out by an earlier key, as past one going
-// by the same.
+// The highlight goes past a session being killed by an earlier key, as past one killed by
+// the same, and not past one that stays on the list.
 func TestTheHighlightMovesPastWhatIsGoingAlready(t *testing.T) {
 	for name, tt := range map[string]struct {
 		on     string
@@ -778,7 +764,7 @@ func TestTheHighlightMovesPastWhatIsGoingAlready(t *testing.T) {
 			m := listModel(t, prefs.ModeMostRecent, 120, 40, pickedRows, project.Catalog{})
 			m.sessionKiller = keymapParityKiller{}
 			for _, s := range tt.going {
-				m.acts = append(m.acts, actOf(Session{Name: s}, "snoozing", "snoozed", sleeps, nil))
+				m.acts = append(m.acts, actOf(Session{Name: s}, "killing", "killed", dies, nil))
 			}
 			if tt.picked != nil {
 				WithInitialMultiSelect(tt.picked)(&m)
@@ -791,13 +777,15 @@ func TestTheHighlightMovesPastWhatIsGoingAlready(t *testing.T) {
 			}
 		})
 	}
-	t.Run("but not past one being renamed", func(t *testing.T) {
-		m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha", "alpha", "echo")
-		m.acts = append(m.acts, actOf(Session{Name: "bravo"}, "renaming", "renamed", stays, nil))
-		if m, _ = pressKeys(m, keyK); selectedSessionName(t, m) != "bravo" {
-			t.Errorf("the cursor is on %q, want bravo", selectedSessionName(t, m))
-		}
-	})
+	for does, fate := range map[string]fate{"renamed": stays, "snoozed": sleeps, "woken": wakes} {
+		t.Run("but not past one being "+does, func(t *testing.T) {
+			m := pickPicker(t, &snoozerStub{}, keymapParityKiller{}, "alpha", "alpha", "echo")
+			m.acts = append(m.acts, actOf(Session{Name: "bravo"}, does, does, fate, nil))
+			if m, _ = pressKeys(m, keyK); selectedSessionName(t, m) != "bravo" {
+				t.Errorf("the cursor is on %q, want bravo", selectedSessionName(t, m))
+			}
+		})
+	}
 }
 
 // Each session has one row where its name and what is said beside it fit on one: the

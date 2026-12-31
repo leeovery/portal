@@ -45,6 +45,8 @@ type walk struct {
 	// doing is what the walk has asked of sessions, held what of it has begun, by what it
 	// is, and how to have it end, and fails how many have failed.
 	doing []walkAct
+	// batches counts the keys that asked for something of several sessions.
+	batches int
 	// sawSleeping are those of the sessions last asked to be ended that the user saw asleep.
 	sawSleeping []string
 	hands       heldActs
@@ -107,7 +109,7 @@ func (w *walk) sits(landsOn func(*Model)) {
 	w.sitting, w.hand = sitting{saved: map[*underWay]bool{}, lookedIn: map[lineID]bool{}}, hand{}
 	w.watchedPicker = watchedListOn(t, landsOn, w.sessions...)
 	w.sessionLabeller, w.themeState.source = w.hands, w.themeDir
-	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.restorer, quietCreator{}
+	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.wakes(), quietCreator{}
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
 	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = walkRound[w.IntN(len(walkRound))]
@@ -193,6 +195,7 @@ func (w *walk) landsOn(m *Model) {
 }
 
 func (w *walk) snoozes() heldSnoozer { return heldSnoozer{w.snoozer, w.hands} }
+func (w *walk) wakes() heldRestorer  { return heldRestorer{w.restorer, w.hands} }
 
 // width is one with the preview over the whole screen, or beside either width of
 // list.
@@ -314,7 +317,7 @@ func (w *walk) readHeader() header {
 func (w *walk) footOf() []footKey {
 	shown := idOf(w.highlighted()).key
 	s := w.rowOf(shown)
-	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.signpost.watching, len(w.selectedSessions), s.Asleep, s.killed(), w.ending(shown, openKeyGlyph) != nil, w.markedGoing())
+	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.signpost.watching, len(w.selectedSessions), s.Asleep, s.killed(), w.ending(shown, openKeyGlyph) != nil, w.ending(shown, snoozeKey) != nil, w.markedGoing())
 	if _, read := w.foots[row]; !read {
 		w.foots[row] = w.readFoot()
 	}
@@ -337,8 +340,12 @@ func (w *walk) readFoot() []footKey {
 	} else if w.multiSelectMode {
 		enter = "⏎ stop picking"
 	}
+	z := "z snooze"
+	if s, on := w.highlighted().(SessionItem); on && s.Session.Asleep {
+		z = "z wake"
+	}
 	var foot []footKey
-	for name, drawn := range map[string]string{"open": enter, "next": "↑↓ session", "snooze": "z snooze", "back": "␣ back"} {
+	for name, drawn := range map[string]string{"open": enter, "next": "↑↓ session", "z": z, "back": "␣ back"} {
 		before, _, on := strings.Cut(row, drawn)
 		if !on {
 			continue
@@ -605,12 +612,12 @@ func (w *walk) askedOfWakes() bool {
 	if w.modal == modalDelete {
 		asked = append(asked, w.endPrompt.session.Name)
 	}
-	return w.wakes(asked)
+	return w.wakesElsewhere(asked)
 }
 
-// wakes brings back elsewhere each of names that is asleep, or killed, reporting whether
+// wakesElsewhere brings back elsewhere each of names that is asleep, or killed, reporting whether
 // there was any.
-func (w *walk) wakes(names []string) bool {
+func (w *walk) wakesElsewhere(names []string) bool {
 	woke := false
 	w.sessions = slices.Clone(w.sessions)
 	for i := range w.sessions {
@@ -822,7 +829,7 @@ func (w *walk) opened(m Model, cmd tea.Cmd) lineID {
 	}
 	switch msg := opened(cmd).(type) {
 	case broughtBackMsg:
-		return w.lineCalled(msg.name)
+		return w.lineCalled(msg.back.session.Name)
 	default:
 		w.failf("an open ran %T", msg)
 	}
@@ -941,7 +948,7 @@ func (w *walk) opensMarked(m Model, cmd tea.Cmd) {
 
 // probeDeaf holds every key to doing nothing as a screen has come up by itself.
 func (w *walk) probeDeaf(is frame) {
-	for _, key := range []tea.KeyPressMsg{keyEnter, keyEsc, keySpace, keyDown, press('q'), press('k'), press('n')} {
+	for _, key := range []tea.KeyPressMsg{keyEnter, keyEsc, keySpace, keyDown, press('q'), press('k'), press('z'), press('n')} {
 		m, cmd := pressKeys(w.Model, key)
 		if m.Selected() != "" || quits(cmd) || m.modal != w.modal || m.activePage != w.activePage || m.previewForm() != is.form || idOf(m.sessionList.SelectedItem()) != is.cursor {
 			w.failf("%s did something, pressed as the screen came up by itself", key)
@@ -964,6 +971,7 @@ func (w *walk) probeKeys(is frame) {
 	w.probeHide(is)
 	if !is.typing {
 		w.probeKill(is, want)
+		w.probeZ(is, want)
 	}
 	w.tally["keys"]++
 	switch {
@@ -1047,7 +1055,7 @@ func (w *walk) probeKill(is frame, want lineID) {
 	if is.form == previewWhole {
 		want = lineID{} // It has no such key.
 	}
-	if w.killsNo() {
+	if w.quieted(killKey) || w.going(want.key, noKill...) != "" {
 		want = lineID{}
 	}
 	copied := w.Model
@@ -1064,6 +1072,34 @@ func (w *walk) probeKill(is frame, want lineID) {
 	}
 	if asks := want.kind == lineKilledSession || want.kind == lineSession && w.atWork(want.key) && !w.sawAsleep(w.rowOf(want.key)); (ends.modal != modalNone) != asks {
 		w.failf("the kill key on %v asks %v, want %v", want, (ends.modal != modalNone), asks)
+	}
+}
+
+// probeZ holds z to asking to snooze what the user saw running, to waking what they saw
+// asleep, and to doing nothing where that is so by now.
+func (w *walk) probeZ(is frame, want lineID) {
+	name, verb := want.key, "snooze"
+	if w.pictured(is).asleepIn(w.rowOf(name)) {
+		verb = "wake"
+	}
+	if want.kind != lineSession || w.quieted(snoozeKey) || w.signpost.watching || w.going(name, noZ...) != "" || w.asleep(name) != (verb == "wake") {
+		name, verb = "", ""
+	}
+	copied := w.Model
+	copied.sessionSnoozer, copied.sessionRestorer = &snoozerStub{working: w.snoozer.working, untold: w.snoozer.untold}, &restorerStub{}
+	m, _ := pressKeys(copied, press('z'))
+	got, does := "", ""
+	if len(m.acts) > len(w.acts) {
+		a := m.acts[len(m.acts)-1]
+		got, does = a.session.Name, map[fate]string{sleeps: "snooze", wakes: "wake"}[a.fate]
+	} else if m.modal != modalNone {
+		got, does = m.endPrompt.session.Name, m.endPrompt.way.verb()
+	}
+	if got != name || does != verb {
+		w.failf("z is to %s %q, want to %s %q", does, got, verb, name)
+	}
+	if now := idOf(m.highlighted()); now != is.high {
+		w.failf("z on %v took the highlight to %v", is.high, now)
 	}
 }
 
@@ -1259,6 +1295,7 @@ func (w *walk) finger() {
 	is := w.frame()
 	x, y := w.somewhere(is)
 	meant, _ := w.tapped(is, x, y)
+	seen := w.underFinger(is)
 	w.say("a finger down at %d, %d, for %v", x, y, meant)
 	w.presses(x, y)
 	if w.IntN(2) == 0 {
@@ -1270,8 +1307,14 @@ func (w *walk) finger() {
 	w.say("and up, on %v", is.high)
 	up := tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft}
 	says := w.goingAtAll(is.high.key)
+	if meant.key == "z" {
+		says = w.going(is.high.key, noZ...)
+	}
 	going := says != "" && meant.key != "next"
 	switch {
+	case w.whole() && meant.key == "z" && meant.id == is.high && w.quieted(snoozeKey):
+		w.pressesOn(up)
+		return
 	case w.whole() && meant.key == "back":
 		w.shuts(up)
 		return
@@ -1310,10 +1353,10 @@ func (w *walk) finger() {
 		}
 		w.stepped(is)
 		w.leftIt()
-	case "snooze":
+	case "z":
 		w.put(meant.id)
 		w.leftIt()
-		w.asksEnd(snoozing, is, meant.id, up)
+		w.zs(func() { w.asksZ(is, meant.id, seen.asleepIn(w.rowOf(meant.id.key)), up) })
 	}
 }
 
@@ -1538,38 +1581,68 @@ func (w *walk) lineOf(is frame, id lineID) lineID {
 	return lineID{}
 }
 
-// snooze presses z, which asks first of a session at work, or that nothing can
-// tell of.
+// snooze presses z, which asks first of a session at work, or that nothing can tell of, and
+// wakes one asleep.
 func (w *walk) snooze() {
-	w.endsOne(snoozing, anyEnd)
-}
-
-// kill presses k, which asks first as z does, or of one killed already to delete it.
-func (w *walk) kill() {
-	if w.killsNo() {
-		w.pressesOn()
+	key := press('z')
+	if w.quieted(key.Text) {
+		w.pressesOn(key)
 		return
 	}
-	if on := w.frame().high; w.asleep(on.key) && w.IntN(3) == 0 { // It wakes with the key on its way.
-		w.wakes([]string{on.key})
+	if on := w.frame().high; on.kind == lineSession && w.IntN(4) == 0 { // It turns with the key on its way.
+		w.napsElsewhere(on.key)
 	}
-	before := len(w.acts)
-	if w.endsOne(killing, anyKill); len(w.acts) > before {
-		w.keepsPressing(killing)
-	}
-}
-
-// endsOne presses way's key on the list, verbs being those that leave it no use on one on
-// its way out.
-func (w *walk) endsOne(way endWay, verbs []string) {
-	key := press(rune(way.words().key[0]))
-	if w.refused(key, verbs...) {
+	if w.frame().high.kind != lineKilledSession && w.refused(key, noZ...) {
 		return
 	}
 	is := w.frame()
 	want := w.aimed(is)
-	w.say("%s on %v, for %v", key, is.high, want)
-	w.asksEnd(way, is, want, key)
+	w.say("z on %v, for %v", is.high, want)
+	w.zs(func() { w.asksZ(is, want, w.pictured(is).asleepIn(w.rowOf(want.key)), key) })
+}
+
+// zs is press, a z, held down maybe where it does something unasked.
+func (w *walk) zs(press func()) {
+	before := len(w.acts)
+	if press(); len(w.acts) > before {
+		w.keepsPressing(keyZ)
+	}
+}
+
+// napsElsewhere puts the session name to sleep elsewhere, or wakes it.
+func (w *walk) napsElsewhere(name string) {
+	if w.wakesElsewhere([]string{name}) {
+		return
+	}
+	w.sessions = slices.Clone(w.sessions)
+	for i := range w.sessions {
+		if s := &w.sessions[i]; s.Name == name {
+			s.Asleep, s.Snoozed = true, true
+		}
+	}
+	w.say("%s sleeps", name)
+	w.lands(w.listing())
+}
+
+// kill presses k, which asks first as z does, or of one killed already to delete it.
+func (w *walk) kill() {
+	key := press('k')
+	if w.quieted(key.Text) {
+		w.pressesOn(key)
+		return
+	}
+	if on := w.frame().high; w.asleep(on.key) && w.IntN(3) == 0 { // It wakes with the key on its way.
+		w.wakesElsewhere([]string{on.key})
+	}
+	if w.refused(key, noKill...) {
+		return
+	}
+	before, is := len(w.acts), w.frame()
+	want := w.aimed(is)
+	w.say("k on %v, for %v", is.high, want)
+	if w.asksEnd(killing, is, want, key); len(w.acts) > before {
+		w.keepsPressing(key)
+	}
 }
 
 // lineCalled is the line of the session called name, one gone being none that was killed.
@@ -1813,7 +1886,7 @@ func (w *walk) types() {
 // mustCover is what the walks must have done, or the rules went untried.
 var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "snoozes asked of", "snoozes unasked", "renames",
-	"kills", "kills asked of", "kills unasked", "ks held or doubled", "kills of one seen asleep as it woke", "deletes of one brought back", "kills of one that woke", "deletes", "deletes asked of", "those killed folded", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
+	"kills", "kills asked of", "kills unasked", "ks held or doubled", "wakes", "several woken", "zs held or doubled", "zs on one seen asleep as it woke", "zs on one seen running as it slept", "kills of one seen asleep as it woke", "deletes of one brought back", "kills of one that woke", "deletes", "deletes asked of", "those killed folded", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened killing a session", "opened on the snooze prompt", "opened on the taken screen", "opened on the session left", "signposts turned",
 	"opened on a filter", "opened on a filter nothing matches",

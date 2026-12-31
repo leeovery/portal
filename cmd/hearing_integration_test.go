@@ -101,7 +101,7 @@ func (w *bootWorld) assertNobodyHolds(t *testing.T, name string) {
 	if held, err := backend.Held(t.Context(), w.dir.Backend, name); held || err != nil {
 		t.Errorf("Held = %v, %v with only the daemon listening, want nobody there", held, err)
 	}
-	if n, err := w.dir.Backend.Attached(); n[name] != 0 || err != nil {
+	if n, err := w.dir.Backend.Attached(); n[name] != (backend.Terminals{}) || err != nil {
 		t.Errorf("Attached = %v, %v with only the daemon listening, want no terminal", n, err)
 	}
 }

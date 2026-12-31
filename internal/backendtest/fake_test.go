@@ -117,7 +117,7 @@ func TestFake(t *testing.T) {
 	t.Run("it detaches every client of a session", func(t *testing.T) {
 		f := backendtest.New(backend.Session{Name: "a"})
 		f.SetAttached("a", 2)
-		if attached, err := f.Attached(); err != nil || attached["a"] != 2 {
+		if attached, err := f.Attached(); err != nil || attached["a"] != (backend.Terminals{Seen: 2}) {
 			t.Fatalf("Attached = %v, %v; want the 2 it was given", attached, err)
 		}
 
@@ -257,7 +257,7 @@ func TestFake(t *testing.T) {
 		if _, err := f.History(ctx, "a", 0); !errors.Is(err, boom) {
 			t.Errorf("History = %v, want boom", err)
 		}
-		if attached, err := f.Attached(); err != nil || attached["a"] != 1 {
+		if attached, err := f.Attached(); err != nil || attached["a"] != (backend.Terminals{Seen: 1}) {
 			t.Errorf("after the failed calls Attached = %v, %v; want the session with its terminal", attached, err)
 		}
 		if _, ok := f.Held("b"); ok {

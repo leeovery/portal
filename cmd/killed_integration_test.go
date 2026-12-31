@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -220,7 +221,7 @@ func TestKillsFromTheKeysAndTheListAgainstZmx(t *testing.T) {
 		p.awaitAfter(t, at, says)
 		time.Sleep(pickerRest)
 	}
-	const kept = "Killed night shift. It's under Killed for a week."
+	const kept = "KILLED" // The heading, which the first killed brings.
 
 	t.Run("the kill key ends it, the picker up with the highlight on the next", func(t *testing.T) {
 		back(t, altQ, kept)
@@ -266,7 +267,19 @@ func TestKillsFromTheKeysAndTheListAgainstZmx(t *testing.T) {
 		p.typeIn(t, "k")
 		p.awaitAfter(t, at, "Deletes the session. Can't be undone.")
 		p.typeIn(t, "y")
-		p.awaitAfter(t, at, "Deleted night shift.")
+		if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+			idx, err := sessionindex.Read(w.dir.StateDir)
+			_, killed := idx.LookupKilled(name)
+			return err == nil && !killed
+		}) {
+			t.Fatalf("%s was never deleted\n--- portal.log ---\n%s", name, w.log())
+		}
+		// What it owned goes just after, before the delete lets go of the lock.
+		lock, err := commitlock.Acquire(w.dir.StateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = lock.Close()
 		if files.ScrollbackFile == "" {
 			t.Error("precondition: the killed session had no scrollback saved")
 		}
@@ -289,9 +302,8 @@ func TestKillsFromTheKeysAndTheListAgainstZmx(t *testing.T) {
 		if code := p.exitCode(t); code != 0 {
 			t.Errorf("exit code = %d, want 0", code)
 		}
-		p.awaitAfter(t, at, "Killed "+next+". It's under Killed for a week.")
-		if shown := p.shownSince(at); strings.Contains(shown, pickerMark) {
-			t.Errorf("a picker came up:\n%s", shown)
+		if shown := p.shownSince(at); strings.Contains(shown, pickerMark) || strings.Contains(shown, next) {
+			t.Errorf("a picker came up, or the kill was told of:\n%s", shown)
 		}
 		if left, err := os.ReadFile(cwdFile); err != nil || string(left) != dir {
 			t.Errorf("the shell goes to %q, %v; want %q", left, err, dir)

@@ -15,6 +15,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/foreground"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 // Op names a Backend method, for error injection and the call log.
@@ -85,7 +86,7 @@ type Fake struct {
 	history map[string][]byte
 	leaders map[string]backend.ClientEnv
 	clients map[string][]backend.ClientProcess
-	// attached is how many terminals are attached to each session.
+	// attached is how many terminals somebody sees are attached to each session.
 	attached map[string]int
 	programs map[string][]backend.Process
 	// listening is each session's listeners, still connected.
@@ -262,7 +263,7 @@ func (f *Fake) SetLeaderEnv(name string, env backend.ClientEnv) {
 	f.leaders[name] = slices.Clone(env)
 }
 
-// SetAttached sets how many terminals are attached to a session, as Attached
+// SetAttached sets how many terminals somebody sees are attached to a session, as Attached
 // counts them. A session SetLeaderEnv gave a leader has one at least.
 func (f *Fake) SetAttached(name string, terminals int) {
 	f.mu.Lock()
@@ -406,6 +407,9 @@ type keepingEnv struct {
 
 func (f *Fake) KeepingEnv(keep func(name string) bool) backend.Backend { return keepingEnv{f, keep} }
 
+// AwayFromTerminal is the Fake itself: no terminal has a part in what it makes.
+func (f *Fake) AwayFromTerminal() backend.Backend { return f }
+
 func (k keepingEnv) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
 	return k.create(ctx, Call{Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env), Keeps: k.keeps})
 }
@@ -459,7 +463,8 @@ func (f *Fake) AttachCommand(ctx context.Context, name string) (backend.Command,
 	return backend.Command{Argv: []string{AttachProgram, name}, Switches: held}, nil
 }
 
-// UnseenAttach refuses the current session, as the driver's does.
+// UnseenAttach refuses the current session, and says whose terminal it is, as the
+// driver's does.
 func (f *Fake) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -469,7 +474,7 @@ func (f *Fake) UnseenAttach(ctx context.Context, name string) (backend.Command, 
 	if name == f.current {
 		return backend.Command{}, fmt.Errorf("attach session %q unseen: this runs in it", name)
 	}
-	return backend.Command{Argv: []string{AttachProgram, name}}, nil
+	return backend.Command{Argv: []string{AttachProgram, name}, Env: []string{runnertoken.Var + "=" + runnertoken.Unseen}}, nil
 }
 
 // Session returns the session as List lists it.
@@ -561,21 +566,24 @@ func (f *Fake) AttachClients(name string) ([]backend.ClientProcess, error) {
 }
 
 // Attached returns what SetAttached gave the sessions the Fake holds, one for a
-// session SetLeaderEnv alone gave a client. It asks no session, as the driver's
+// session SetLeaderEnv alone gave a client, and with it the unseen terminal that a
+// leader's environment says it is. It asks no session, as the driver's
 // search of the processes asks none.
-func (f *Fake) Attached() (map[string]int, error) {
+func (f *Fake) Attached() (map[string]backend.Terminals, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.record(Call{Op: OpAttached}); err != nil {
 		return nil, err
 	}
-	attached := map[string]int{}
+	attached := map[string]backend.Terminals{}
 	for name := range f.sessions {
-		terminals := f.attached[name]
-		if len(f.leaders[name]) > 0 {
-			terminals = max(terminals, 1)
+		terminals := backend.Terminals{Seen: f.attached[name]}
+		if token, _ := f.leaders[name].Lookup(runnertoken.Var); token == runnertoken.Unseen {
+			terminals.Unseen = 1
+		} else if len(f.leaders[name]) > 0 {
+			terminals.Seen = max(terminals.Seen, 1)
 		}
-		if terminals > 0 {
+		if terminals != (backend.Terminals{}) {
 			attached[name] = terminals
 		}
 	}

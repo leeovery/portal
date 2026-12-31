@@ -393,7 +393,11 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 			var cmd tea.Cmd
 			model, cmd = model.Update(step.key)
 			if step.lands {
-				model, _ = model.Update(cmd())
+				msg := cmd()
+				if batch, ok := msg.(tea.BatchMsg); ok {
+					msg = batch[0]() // What an open waits for: the rest is a timer.
+				}
+				model, _ = model.Update(msg)
 			}
 			p.shown[n] = append(p.shown[n], frameOf(model))
 		}
@@ -514,15 +518,13 @@ func TestAttach_KillKey(t *testing.T) {
 }
 
 func TestAttach_KillToShellKey(t *testing.T) {
-	const kept = "Killed api work. It's under Killed for a week.\n"
-
-	runInBubble(t, "the session is killed and Portal exits in its directory, saying where it went, no picker drawn", func(t *testing.T) {
+	runInBubble(t, "the session is killed and Portal exits in its directory, saying nothing, no picker drawn", func(t *testing.T) {
 		fake, rec, open := stageKillKey(t, attachkeys.KillToShell, false)
 		stageRealPickers(t, fake)
 		cwdFile, moved := filepath.Join(t.TempDir(), "cwd"), t.TempDir()
 		rec.results[0].ended = func() { fake.SetWorkDir(killKeyed, moved) }
-		if said := open("--cwd-file", cwdFile, killKeyed); said != kept {
-			t.Errorf("stderr = %q, want %q", said, kept)
+		if said := open("--cwd-file", cwdFile, killKeyed); said != "" {
+			t.Errorf("stderr = %q, want nothing", said)
 		}
 		assertHeld(t, fake, false)
 		if left, err := os.ReadFile(cwdFile); err != nil || string(left) != moved {
@@ -530,11 +532,11 @@ func TestAttach_KillToShellKey(t *testing.T) {
 		}
 	})
 
-	runInBubble(t, "one that fails says why as Portal exits, and nothing of where it went", func(t *testing.T) {
+	runInBubble(t, "one that fails says why as Portal exits", func(t *testing.T) {
 		fake, _, open := stageKillKey(t, attachkeys.KillToShell, false)
 		stageRealPickers(t, fake)
 		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
-		if said := open(killKeyed); !strings.Contains(said, "api work") || strings.Count(said, "\n") != 1 || strings.Contains(said, "Killed for a week") {
+		if said := open(killKeyed); !strings.Contains(said, "api work") || strings.Count(said, "\n") != 1 {
 			t.Errorf("stderr = %q, want why once", said)
 		}
 	})
@@ -548,11 +550,11 @@ func TestAttach_KillToShellKey(t *testing.T) {
 		}
 	})
 
-	t.Run("one at work is asked about, and y kills it and goes to the shell, saying where it went", func(t *testing.T) {
+	t.Run("one at work is asked about, and y kills it and goes to the shell, saying nothing", func(t *testing.T) {
 		fake, rec, open := stageKillKey(t, attachkeys.KillToShell, true)
 		pickers := stageRealPickers(t, fake, []pickerStep{rested, typed('y')})
 		said := open(killKeyed)
-		if assertHeld(t, fake, false); said != kept || len(rec.runs) != 1 || !strings.Contains(pickers.opened[0], killPrompt) {
+		if assertHeld(t, fake, false); said != "" || len(rec.runs) != 1 || !strings.Contains(pickers.opened[0], killPrompt) {
 			t.Errorf("saying %q after %d attaches, the picker\n%s\nwant the question, then the shell", said, len(rec.runs), pickers.opened[0])
 		}
 	})

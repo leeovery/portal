@@ -174,11 +174,16 @@ func Held(ctx context.Context, b Backend, name string) (bool, error) {
 		return true, nil
 	}
 	attached, err := b.Attached()
-	if attached[name] > 0 {
+	if attached[name] != (Terminals{}) {
 		return true, nil
 	}
 	return false, errors.Join(leaderErr, err)
 }
+
+// Terminals is how many terminals are attached to a session: Seen those somebody may be
+// looking at, and Unseen Portal's own that nobody can (UnseenAttach). Either kind holds the
+// session, but nobody is in one that only the second does.
+type Terminals struct{ Seen, Unseen int }
 
 // Pause waits d, or until ctx ends, returning its cause then.
 func Pause(ctx context.Context, d time.Duration) error {
@@ -348,6 +353,10 @@ type Backend interface {
 	// by name. What Create is handed, and what the session is reached by, are
 	// set in it all the same.
 	KeepingEnv(keep func(name string) bool) Backend
+	// AwayFromTerminal is this backend, but that each session its Create makes is
+	// made with nothing of the caller's terminal: neither its size, nor its closing,
+	// which can hold up for good a session being made at that moment.
+	AwayFromTerminal() Backend
 	// AttachCommand is the process that attaches the caller's terminal to the
 	// live session of exactly this name, or, run inside a session, switches
 	// that session's clients to it, as its Switches says.
@@ -356,7 +365,8 @@ type Backend interface {
 	// which nobody sees, to the live session of exactly this name. Unlike
 	// AttachCommand's it attaches that terminal wherever this runs, so inside a
 	// session it never moves that session's terminals. It refuses the session it
-	// runs in, whose own output it would feed back into it.
+	// runs in, whose own output it would feed back into it. LeaderEnv and Attached
+	// each tell the terminal from one somebody sees.
 	UnseenAttach(ctx context.Context, name string) (Command, error)
 	// Track is command, an attach command, with name set to value in its
 	// environment and tracked: LeaderEnv reports it while the client the
@@ -371,15 +381,15 @@ type Backend interface {
 	// with. A process that might be one and can't be read fails the search
 	// with ErrUnreadableClient.
 	AttachClients(name string) ([]ClientProcess, error)
-	// Attached is how many terminals are attached to each session, those with
-	// none left out, as the processes and the connections each holds show it. It
+	// Attached is the terminals attached to each session, those with none left
+	// out, as the processes and the connections each holds show it. It
 	// counts attaches alone, whoever asks, and none that reads no terminal: no
 	// reader's connection, nor the daemon's listener's, whether or not that daemon
 	// still runs, nor what Create attaches to make its session, whatever it is run
 	// from. A terminal a Detach has just dropped may be counted for a moment. Where
 	// one that may be attached can't be read, it fails, with ErrUnreadableClient,
 	// beside what it could tell.
-	Attached() (map[string]int, error)
+	Attached() (map[string]Terminals, error)
 	// Listen connects to the live session of exactly this name to hear what it
 	// prints from then on, until ctx ends or the session drops the connection,
 	// as it does every client's at a Detach. The session takes it for no

@@ -144,10 +144,10 @@ in host-terminal windows.`,
 		path, _ := cmd.Flags().GetString(cwdFileFlag)
 		left := withLeftDir(cmd, path)
 		defer left.write(cmd.Context())
-		untold := withUntoldFailures(cmd)
+		run := withOpenRun(cmd)
 		defer func() {
-			untold.write(cmd.ErrOrStderr())
-			untold.window.release()
+			run.write(cmd.ErrOrStderr())
+			run.window.release()
 		}()
 		return dispatchOpen(cmd, args)
 	},
@@ -539,9 +539,9 @@ type pickerLaunch struct {
 // picker holds and so runs only once the picker has shut down. A picker with
 // a bootstrap to run opens on its loading page while it runs.
 func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, connector SessionConnector) error {
-	untold := untoldFailuresOf(cmd)
+	run := openRunOf(cmd)
 	if launch.landing.failed != nil {
-		untold.add(launch.landing.failed)
+		run.add(launch.landing.failed)
 	}
 
 	var pipe *bootstrapProgressPipe
@@ -603,7 +603,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		SessionReader:  lister,
 		SignpostReader: signpostReader{ctx: cmd.Context(), b: b, runners: openRunners()},
 		Killer:         pickerKiller{ctx: cmd.Context(), b: b},
-		Restorer:       pickerRestorer{ctx: cmd.Context()},
+		Restorer:       pickerRestorer{ctx: cmd.Context(), unseen: run.standIns(b)},
 		Snoozer:        pickerSnoozer{ctx: cmd.Context(), b: b},
 		Labeller:       pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:   store,
@@ -624,7 +624,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Theme:          resolution.Nomination,
 		ThemeKeys:      themeKeys,
 		ThemesUnread:   themesUnread,
-		ThemesRefused:  untold.themesRefused,
+		ThemesRefused:  run.themesRefused,
 		ThemeSource:    newThemeSource(themeLoader),
 		CWD:            cwd,
 		Detector:       spawnSeams.Detector,
@@ -656,9 +656,9 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	deps.CurrentSession = b.Current()
 	deps.Transcripts = pickerTranscripts()
 
-	deps.Failures, deps.Unfinished = untold.take()
+	deps.Failures, deps.Unfinished = run.take()
 	m := buildTUIModel(deps, launch.landing, launch.command)
-	window := untold.listen()
+	window := run.listen()
 	finalModel, err := runProgramFunc(m, window.closed)
 	closed := time.Now()
 	model, ok := finalModel.(tui.Model)
@@ -667,13 +667,16 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	tui.RestoreTerminal(os.Stdout, model)
 	model.StopWatching()
 	model.StopBurst()
+	if window.hasClosed() {
+		model = model.Unpicked()
+	}
 	// Before the pick is connected, whose attach may exec over this process, and
 	// before Portal exits: either would cut what is under way short, or lose what was
 	// dismissed.
 	failed, rest := model.SeeThrough(cmd.ErrOrStderr())
-	untold.add(failed...)
-	untold.rest = rest
-	untold.themesRefused = untold.themesRefused || model.ThemesRefused()
+	run.add(failed...)
+	run.rest = rest
+	run.themesRefused = run.themesRefused || model.ThemesRefused()
 	stops.finish(closed)
 	if window.hasClosed() || err != nil {
 		return err

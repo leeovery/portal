@@ -96,7 +96,7 @@ func acting(t *testing.T, acts *slowActs, test func(p *livePicker)) {
 }
 
 func TestKill_MovesTheCursorToTheNextSession(t *testing.T) {
-	t.Run("at once, as a snooze does", func(t *testing.T) {
+	t.Run("at once", func(t *testing.T) {
 		acts := &slowActs{}
 		acting(t, acts, func(p *livePicker) {
 			p.press(press('k'))
@@ -126,7 +126,7 @@ func TestKill_MovesTheCursorToTheNextSession(t *testing.T) {
 // A second go at a session on its way out does nothing but say that it is.
 func TestASessionOnItsWayOutIsSaidToBe(t *testing.T) {
 	const killed, snoozed = "auth notes is being killed.", "auth notes is being snoozed."
-	kills, snoozes := []tea.KeyPressMsg{press('k'), press('y'), keyUp}, []tea.KeyPressMsg{press('z'), keyUp}
+	kills, snoozes := []tea.KeyPressMsg{press('k'), press('y'), keyUp}, []tea.KeyPressMsg{press('z'), keyDown, keyUp}
 	for name, tt := range map[string]struct {
 		first []tea.KeyPressMsg
 		again tea.KeyPressMsg
@@ -195,7 +195,7 @@ func TestWhatIsDoneToASessionWaitsForWhatWasAskedOfItBefore(t *testing.T) {
 			[]string{"label alpha auth notes1", "label alpha auth notes2", "kill alpha"},
 		},
 		"a rename, then a kill": {append(rename('1'), press('k'), press('y')), []string{"label alpha auth notes1", "kill alpha"}},
-		"a snooze, then a kill": {[]tea.KeyPressMsg{press('z'), keyUp, press('k'), press('y')}, []string{"snooze alpha", "kill alpha"}},
+		"a snooze, then a kill": {[]tea.KeyPressMsg{press('z'), press('k'), press('y')}, []string{"snooze alpha", "kill alpha"}},
 		"a rename, then a kill of another": {
 			append(rename('1'), keyDown, press('k'), press('y')), []string{"kill bravo", "label alpha auth notes1"},
 		},
@@ -399,7 +399,7 @@ func TestAPickerOnItsWayOutTakesNothingMoreIn(t *testing.T) {
 				m := listModel(t, prefs.ModeMostRecent, 120, 30, stepSessions("alpha", "bravo"), project.Catalog{})
 				m.moveSessionCursor("alpha")
 				waits, _ := m.beginOpen("bravo", nil)
-				if quit, cmd := pressKeys(waits.(Model), tt.key); !quits(cmd) || too(t, quit).Selected() != tt.picks {
+				if quit, cmd := pressKeys(waits, tt.key); !quits(cmd) || too(t, quit).Selected() != tt.picks {
 					t.Errorf("quit %v, it goes to %q, want %q", quits(cmd), too(t, quit).Selected(), tt.picks)
 				}
 			})
@@ -451,22 +451,16 @@ func TestTheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 			}
 		})
 	})
-	t.Run("one snoozed is said to be", func(t *testing.T) {
-		acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": 3 * time.Second}}
+	t.Run("one being snoozed is opened no more, and sleeps with nothing said", func(t *testing.T) {
+		acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": 10 * time.Second}}
 		acting(t, acts, func(p *livePicker) {
 			next := p.leftFor(acts, time.Second, snooze...)
-			if next.wait(3 * time.Second); !next.says("Snoozed auth notes.") {
-				t.Errorf("it doesn't say so:\n%s", strings.Join(screen(next.Model), "\n"))
+			if next.press(keyEnter); !next.says("auth notes is being snoozed.") || next.Selected() != "" {
+				t.Errorf("it picked %q:\n%s", next.Selected(), strings.Join(screen(next.Model), "\n"))
 			}
-			next.wait(5 * time.Second)
-		})
-	})
-	t.Run("one asleep before it opened has no more said of it", func(t *testing.T) {
-		acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": time.Second}}
-		acting(t, acts, func(p *livePicker) {
-			next := p.leftFor(acts, 5*time.Second, snooze...)
-			if next.wait(time.Second); next.says("Snoozed") || len(next.acts) != 0 {
-				t.Errorf("it is news still:\n%s", strings.Join(screen(next.Model), "\n"))
+			next.wait(10 * time.Second)
+			if requireNothingSaid(t, next.Model); len(next.acts) != 0 {
+				t.Errorf("%d things are under way still", len(next.acts))
 			}
 		})
 	})

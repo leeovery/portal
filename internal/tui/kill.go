@@ -35,12 +35,7 @@ func (s Session) killed() bool { return !s.Killed.IsZero() }
 func (s Session) notRunning() bool { return s.Asleep || s.killed() }
 
 // takes reports whether key, one for a session, is of any use on s as it is.
-func (s Session) takes(key string) bool {
-	if s.killed() {
-		return slices.Contains(killedKeys, key)
-	}
-	return key != snoozeKey || !s.Asleep
-}
+func (s Session) takes(key string) bool { return !s.killed() || slices.Contains(killedKeys, key) }
 
 // byKilled puts the last killed first.
 func byKilled(a, b SessionItem) int {
@@ -83,18 +78,16 @@ func nextLeft(killed, from time.Time) time.Time {
 }
 
 // handleKillKey kills the sessions picked or the one highlighted, or deletes one already
-// killed. Once it has killed any unasked it rests.
+// killed.
 func (m Model) handleKillKey() (tea.Model, tea.Cmd) {
 	next, cmd := m.killsHere()
-	if len(next.acts) > len(m.acts) {
-		next.restKill()
-	}
+	next.restActed(killKey, m)
 	return next, cmd
 }
 
 func (m Model) killsHere() (Model, tea.Cmd) {
 	if m.multiSelectMode {
-		return m.actOnPicked(killing)
+		return m.actOnPicked(Model.killPicked)
 	}
 	si, ok := m.chosenSession()
 	switch {

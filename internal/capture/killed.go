@@ -90,8 +90,8 @@ func sessionsKilledDeleteFixture() *Fixture {
 	return fx
 }
 
-// A session just killed: the band saying where it went, and the highlight on the one that
-// was below it.
+// A session just killed: it counts among the killed, their heading folded still, and the
+// highlight is on the one that was below it.
 func sessionsKilledJustNowFixture() *Fixture {
 	fx := sessionsKilledFixture()
 	fx.name, fx.initialCursor, fx.landsLastKeyRead = "sessions-killed-just-now", "cut the start-up time", true

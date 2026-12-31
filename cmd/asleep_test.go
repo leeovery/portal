@@ -165,7 +165,8 @@ func TestPickerRestorer(t *testing.T) {
 	bring := func(t *testing.T, brought restore.Brought, cause error) error {
 		t.Helper()
 		withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return brought, cause })
-		return pickerRestorer{ctx: t.Context()}.BringBack(tui.Session{Name: "figures", Label: "Quarterly figures", Asleep: true})
+		_, err := pickerRestorer{ctx: t.Context()}.BringBack(tui.Session{Name: "figures", Label: "Quarterly figures", Asleep: true})
+		return err
 	}
 
 	for name, brought := range map[string]restore.Brought{"made again": restore.BroughtBack, "found running": restore.AlreadyLive} {

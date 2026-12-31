@@ -32,7 +32,8 @@ const (
 	openKeyGlyph = "⏎"
 	// hideKey hides the group the cursor is in, or shows it again.
 	hideKey = "h"
-	// snoozeKey, renameKey and killKey are for the session under the cursor.
+	// snoozeKey, renameKey and killKey are for the session under the cursor. The first
+	// wakes one asleep.
 	snoozeKey = "z"
 	renameKey = "r"
 	killKey   = "k"
@@ -58,7 +59,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: groupsKey, Action: "groups", HelpAction: "Show one group, hide or edit them"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "filter", HelpAction: "Filter sessions"},
-		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze session", OfSession: true},
+		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze session, or wake one asleep", OfSession: true},
 		{Key: renameKey, Action: "rename", HelpAction: "Rename session", OfSession: true},
 		{Key: killKey, Action: "kill", HelpAction: "Kill session, or delete one killed", OfSession: true, Destructive: true},
 		{Key: editKey, Action: "edit project", HelpAction: "Set project name, aliases, group", OfSession: true},

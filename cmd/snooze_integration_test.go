@@ -29,6 +29,10 @@ import (
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
+// zWakes is the end of the bottom line with the highlight on a session asleep, which
+// tells one snoozed from there.
+const zWakes = "wake"
+
 // altZ is Portal's default snooze key, as a terminal without the newer encoding
 // sends it.
 const altZ = "\x1bz"
@@ -109,7 +113,7 @@ func TestSnoozeFromTheListAgainstZmx(t *testing.T) {
 
 	at := p.mark()
 	p.typeIn(t, "z")
-	p.awaitAfter(t, at, "Snoozed night shift. Open it to bring it back.")
+	p.awaitAfter(t, at, zWakes)
 
 	w.assertAsleep(t, name, workDir)
 	// The drop's wait is a second here, so the saver would have dropped by now
@@ -159,7 +163,7 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	p.typeIn(t, altZ)
 	p.answer(t, at, "is running. Snoozing ends it.")
 	p.awaitAfter(t, at, pickerMark)
-	p.awaitAfter(t, at, "Snoozed night shift. Open it to bring it back.")
+	p.awaitAfter(t, at, zWakes)
 
 	w.assertAsleep(t, name, workDir)
 	w.awaitFile(t, told, "the agent's end hook, told by SIGHUP")
@@ -214,7 +218,7 @@ func TestSnoozeAsksOfWhatRunsNowAgainstZmx(t *testing.T) {
 	p.awaitAfter(t, at, "now ended.")
 	at = p.mark()
 	p.typeIn(t, altZ)
-	p.awaitAfter(t, at, "Snoozed "+name+". Open it to bring it back.")
+	p.awaitAfter(t, at, zWakes)
 	if shown := p.shownSince(at); strings.Contains(shown, "Snooze session?") {
 		t.Errorf("at its prompt it was asked about:\n%s", shown)
 	}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/bootid"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 const (
@@ -84,6 +85,8 @@ type Backend struct {
 	// keeps, when set, judges by name each variable of environ that a session
 	// Create makes inherits.
 	keeps func(name string) bool
+	// away has a session Create makes kept from the caller's terminal.
+	away bool
 	// processes is the process table everything that isn't asked of a session
 	// is read from.
 	processes processTable
@@ -131,6 +134,12 @@ func New(cfg Config) (*Backend, error) {
 func (b *Backend) KeepingEnv(keep func(name string) bool) backend.Backend {
 	c := *b
 	c.keeps = keep
+	return &c
+}
+
+func (b *Backend) AwayFromTerminal() backend.Backend {
+	c := *b
+	c.away = true
 	return &c
 }
 
@@ -222,7 +231,7 @@ func (b *Backend) AttachCommand(ctx context.Context, name string) (backend.Comma
 
 // UnseenAttach is AttachCommand's zmx attach without the caller's ZMX_SESSION,
 // with which zmx would switch the caller's session, so it asks nothing of that
-// session.
+// session. Its environment says that nobody sees its terminal.
 func (b *Backend) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
 	if err := CheckAttach(name); err != nil {
 		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
@@ -233,10 +242,11 @@ func (b *Backend) UnseenAttach(ctx context.Context, name string) (backend.Comman
 	if _, err := b.askWithin(ctx, name); err != nil {
 		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
 	}
-	return backend.Command{
+	attach := backend.Command{
 		Argv: []string{b.binary, "attach", name},
 		Env:  b.env(envPrefix, envSession, envNoDetachKey),
-	}, nil
+	}
+	return b.Track(attach, runnertoken.Var, runnertoken.Unseen), nil
 }
 
 // switches reports whether zmx attach on target, which has just answered, run

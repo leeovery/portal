@@ -31,7 +31,7 @@ This page covers getting into a session, by name, by folder or by search, and wh
 
 A session Portal has saved that isn't running is asleep. One you [snooze](#snoozing-a-session) is. So is every session after a reboot, or after a logout or crash that ended them, but for those whose [resume hook is eager](resume.md#lazy-or-eager), which come back by themselves.
 
-Nothing of a sleeping session runs, so it isn't in `zmx list`. It stays, however long it sleeps and however often you reboot, until you open it, bring it back with [`xctl start`](commands.md#xctl-start) or [kill it](#killing-a-session).
+Nothing of a sleeping session runs, so it isn't in `zmx list`. It stays, however long it sleeps and however often you reboot, until you open it, [wake it](picker.md#waking-a-session) with `z` in the picker, bring it back with [`xctl start`](commands.md#xctl-start) or [kill it](#killing-a-session).
 
 It is in the picker, dimmed and marked `⏾`, and in `xctl list` after the running ones. You open it as you open any session. It is made again under its own name, in its last working directory, with its scrollback put back. Its [resume hook](resume.md) runs once your terminal is attached.
 
@@ -110,7 +110,7 @@ Snooze a session to end it now and come back to it later:
 | In the session | `Alt+Z`, which lands you in the picker, or `Alt+Shift+Z`, which lands you in the shell |
 | Anywhere else | [`xctl snooze`](commands.md#xctl-snooze) and its name |
 
-It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it or bring it back with [`xctl start`](commands.md#xctl-start). It keeps its name, its label, its scrollback, the directory it was working in and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when that hook is [eager](resume.md#lazy-or-eager).
+It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it, [wake it](picker.md#waking-a-session) with `z` again, or bring it back with [`xctl start`](commands.md#xctl-start). It keeps its name, its label, its scrollback, the directory it was working in and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when that hook is [eager](resume.md#lazy-or-eager).
 
 What runs in the session ends as it does when you close a terminal window. Only the scrollback and the resume hook bring anything of it back.
 
@@ -278,7 +278,7 @@ You don't see it where you snoozed the session yourself, with `Alt+Z` or `Alt+Sh
 
 If Portal can't open it, the screen stays and says why, until the session goes somewhere else. If the session is lost only as Portal attaches to it, the screen has gone by then, and the picker says why instead. Press `Esc` while a session is still coming back, and Portal stops waiting for it: once back, it runs in the background.
 
-The screen follows the session for as long as you leave it up. Open a snoozed session on another device, and the screen says it's there. Snooze it again, and it says so. If it's running with no terminal on it, as [`xctl start`](commands.md#xctl-start) leaves it, the title is `Running in the background`.
+The screen follows the session for as long as you leave it up. Open a snoozed session on another device, and the screen says it's there. Snooze it again, and it says so. If it's running with no terminal on it, as [waking it](picker.md#waking-a-session) or [`xctl start`](commands.md#xctl-start) leaves it, the title is `Running in the background`.
 
 It takes no key for a moment after it appears or its title changes, so an `Enter` you were typing into the session doesn't open it again.
 

@@ -19,7 +19,7 @@ const (
 	deleting
 )
 
-// endWords is how a way is asked for, asked about and told of.
+// endWords is how a way is asked for, asked about and spoken of while it is under way.
 type endWords struct {
 	key   string
 	modal modalState
@@ -47,32 +47,7 @@ const (
 	endUntold     = "Portal can't tell whether its agent is working. "
 	endRunsUntold = "Portal can't tell what's running. "
 	deleteCosts   = "Deletes the session. Can't be undone."
-
-	killedKept = " under Killed for a week."
 )
-
-// notice is what is said once s has been ended so.
-func (w endWay) notice(s Session) notice {
-	switch w {
-	case snoozing:
-		return noticeOf("Snoozed ", s.DisplayName(), ". Open it to bring it back.")
-	case killing:
-		return noticeOf("Killed ", s.DisplayName(), ". It's"+killedKept)
-	}
-	return noticeOf("Deleted ", s.DisplayName(), ".")
-}
-
-// severalNotice is notice for done of several.
-func (w endWay) severalNotice(done int) notice {
-	count := sessionsCounted(done)
-	switch {
-	case w == snoozing:
-		return notice{text: "Snoozed " + count + "."}
-	case done == 1:
-		return notice{text: "Killed " + count + ". It's" + killedKept}
-	}
-	return notice{text: "Killed " + count + ". They're" + killedKept}
-}
 
 // SessionAsk is what a key asked for from inside a session: that Session be snoozed, or
 // with Kill killed and, with ToShell, that the picker, up only to ask first, then quit.
@@ -103,6 +78,9 @@ type enders struct {
 }
 
 func (m Model) enders() enders { return enders{m.sessionSnoozer, m.sessionKiller} }
+
+// isFor is whether s is one to end so: only a session that runs can be snoozed.
+func (w endWay) isFor(s Session) bool { return w != snoozing || !s.notRunning() }
 
 func (e enders) can(way endWay) bool {
 	if way == snoozing {
@@ -145,9 +123,7 @@ func (e enders) act(way endWay, s Session, asked bool) *sessionAct {
 		do = func() error { return e.killer.DeleteKilled(s) }
 	}
 	words := way.words()
-	a := actOf(s, words.doing, words.done, words.fate, do)
-	a.said, a.toldLate = way.notice(s), way == killing
-	return a
+	return actOf(s, words.doing, words.done, words.fate, do)
 }
 
 // endPrompt is what the prompt over one session asks: whether to end it so, work being
@@ -171,7 +147,7 @@ func (m Model) askEnd(way endWay, s Session, by SessionAsk) (Model, tea.Cmd) {
 	if a := m.ending(s.Name, words.key); a != nil {
 		return m.sayEnding(a)
 	}
-	if !s.takes(words.key) {
+	if !way.isFor(s) {
 		return m, nil
 	}
 	p := endPrompt{way: way, session: s, work: through.workOf(s)[0], by: by}
@@ -182,12 +158,9 @@ func (m Model) askEnd(way endWay, s Session, by SessionAsk) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// end does what p asks. The highlight stays on a session snoozed from inside it, for
-// Enter to go back in.
+// end does what p asks.
 func (m Model) end(p endPrompt, asked bool) (Model, tea.Cmd) {
-	a := m.enders().act(p.way, p.session, asked)
-	a.keeps = p.way == snoozing && p.by.Session != ""
-	return m.actOn(a)
+	return m.actOn(m.enders().act(p.way, p.session, asked))
 }
 
 // End is u with s being ended as ask has it too, through z and k and with no picker, and

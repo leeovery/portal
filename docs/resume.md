@@ -82,14 +82,14 @@ grep -h 'op=set-skipped' \
 A resume hook fires only as a [sleeping session](sessions.md#sleeping-sessions) comes back: one you snoozed, or one a reboot, a logout or a crash ended. Nothing happens when you detach from a session and open it again, because its command is still running there.
 
 - **What runs is what is stored at that moment.** Change a hook or remove it while its session sleeps, and that counts. A session with no hook opens at a login shell.
-- **It waits for your terminal.** A program can ask, as it starts, what the terminal showing it can do. So the command starts once your terminal is attached, or after 10 seconds if none attaches. What you type meanwhile goes to the command.
+- **It waits for your terminal.** A program can ask, as it starts, what the terminal showing it can do. So the command starts once your terminal is attached, or after 10 seconds if none attaches. [Woken from the picker](picker.md#waking-a-session) or by `xctl start`, it starts straight away, with Portal to answer it. What you type meanwhile goes to the command.
 - **The command reads no profile.** It runs in the environment Portal was run in. The shell after it starts from your profile alone when nobody opened the session, as with an eager hook or `xctl start`.
 
 ## Lazy or eager
 
 A hook resolves to one of two modes:
 
-- **lazy**, the default: the session stays asleep after a restart, and the command runs when you open it.
+- **lazy**, the default: the session stays asleep after a restart, and the command runs when you open it or [wake it](picker.md#waking-a-session).
 - **eager**: the first Portal command after a restart brings the session back with nobody opening it, and runs its command at once. This suits a command that should be running whether or not you look at it.
 
 | Set it | For |
@@ -99,8 +99,8 @@ A hook resolves to one of two modes:
 
 A hook set with `--resume-mode lazy` waits whatever `config.json` says. `xctl doctor` shows the mode in use.
 
-- **A session you snoozed stays asleep,** however eager its hook, until you open it.
-- **A session with no hook** always stays asleep until you open it.
+- **A session you snoozed stays asleep,** however eager its hook, until you open or wake it.
+- **A session with no hook** always stays asleep until you do.
 - **An eager agent isn't heard.** It asks its terminal whether anyone is listening, with nobody there to answer, so its session shows `›` and its name until you start it again. See [A mark is wrong or missing](troubleshooting.md#a-mark-is-wrong-or-missing).
 
 ## Hooks and sessions

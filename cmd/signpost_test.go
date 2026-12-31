@@ -53,12 +53,11 @@ func TestSignpostReader(t *testing.T) {
 		{"running, a new session's stand-in for a terminal on it alone, which nobody sees", saved, func(f *backendtest.Fake, _ *runnersFake) {
 			f.Add(live)
 			f.SetLeaderEnv(takenSession, unseen)
-			f.SetAttached(takenSession, 1)
 		}, tui.Sighting{Where: tui.InBackground, Session: running}},
 		{"running, a raw zmx client on it beside that stand-in", saved, func(f *backendtest.Fake, _ *runnersFake) {
 			f.Add(live)
 			f.SetLeaderEnv(takenSession, unseen)
-			f.SetAttached(takenSession, 2)
+			f.SetAttached(takenSession, 1)
 		}, tui.Sighting{Where: tui.Elsewhere, Session: running}},
 		{"running with no terminal on it", saved, func(f *backendtest.Fake, _ *runnersFake) { f.Add(live) },
 			tui.Sighting{Where: tui.InBackground, Session: running}},
@@ -110,7 +109,6 @@ func TestSignpostReader(t *testing.T) {
 		saveIndex(t, isolateStateDir(t), saved)
 		fake := backendtest.New(live)
 		fake.SetLeaderEnv(takenSession, unseen)
-		fake.SetAttached(takenSession, 1)
 		b := takenAsCounted{fake, func() { fake.SetLeaderEnv(takenSession, throughPortal) }}
 
 		got, err := signpostReader{ctx: context.Background(), b: b, runners: &runnersFake{takenBy: takeAt}}.Sight(tui.Signpost{Session: takenSession})
@@ -151,7 +149,7 @@ type takenAsCounted struct {
 	taken func()
 }
 
-func (b takenAsCounted) Attached() (map[string]int, error) {
+func (b takenAsCounted) Attached() (map[string]backend.Terminals, error) {
 	b.taken()
 	return b.Fake.Attached()
 }

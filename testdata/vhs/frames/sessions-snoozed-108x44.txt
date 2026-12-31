@@ -2,11 +2,6 @@
   P O R T A L ▌   all  by state  by group  most recent                              15 running · 25 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ Snoozed pick the icons. Open it to bring it back.
-
-    ▼ ASKING  3
-    ? checkout on small screens              orchard/shop                                             1h
-    ? duplicate invoices                     harbour/api                                              4m
     ? new look for settings                  personal/atelier                                        12m
 
     ▼ WAITING  4
@@ -29,7 +24,7 @@
     ▼ SHELL  1
     $ dev server                             sundial                                                  2m ●
 
-    ▼ ASLEEP  25                                                                                ▼ 16 more
+    ▼ ASLEEP  25                                                                                ▼ 11 more
     ⏾ clean the import                       orchard/data                                             9d
     ⏾ cost alert overnight                   harbour/infra                                            1d
     ⏾ dark mode                              harbour/web                                             12d
@@ -39,6 +34,11 @@
     ⏾ new billing page                       harbour/web                                              3d
     ⏾ new laptop                             personal/kiln                                           11d
     ⏾ nightly export                         harbour/workflows                                        8d
+    ⏾ old exports                            personal/loom                                            9d
+    ⏾ on-call runbook                        harbour/docs                                             4d
+    ⏾ opening hours                          lumen/web                                                4d
+    ⏾ photo uploads                          orchard/shop                                             2d
+    ⏾ pick the icons                         personal/loom                                           now
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z wake   ? help

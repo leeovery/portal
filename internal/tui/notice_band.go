@@ -19,7 +19,7 @@ type noticeBandRole int
 
 const (
 	bandWarning noticeBandRole = iota
-	// bandInfo warns of nothing: what is under way, what was just done, or what to do.
+	// bandInfo warns of nothing: what is under way, or what to do.
 	bandInfo
 	// bandStopped tells of the sessions' last stop, until Esc or an open.
 	bandStopped

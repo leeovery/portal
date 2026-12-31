@@ -26,9 +26,7 @@ type underWay struct {
 	// ended closes once it is over, and err is why it failed.
 	ended chan struct{}
 	err   error
-	// givenUp is that Portal stopped waiting for it, and has said so.
-	givenUp bool
-	// made is the session a start made, once it has ended.
+	// made is the session a start or an open made, once it has ended.
 	made string
 	// late is that it has taken long enough to say so.
 	late bool
@@ -178,20 +176,31 @@ const SeeThroughWait = project.LockWait + time.Second
 // returns every failure the picker hasn't told of, and what it gave up on. One that
 // takes a while is named on w, the terminal showing nothing meanwhile. Portal lives on
 // beside the attach of a session picked, and so does what is being done to others:
-// that isn't waited for, and is rest.
+// that isn't waited for, and is rest. So is what an open was bringing back, where that
+// isn't the session picked: the user left it as the picker closed, whatever closed it.
 func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
-	m.failures.dropAloneGone()
-	failed, begun := slices.Clone(m.failures.untold), slices.Concat(m.saves, m.starts)
-	if m.selected == "" {
-		begun = append(begun, underWayOf(m.acts)...)
-		failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
-		m.tellStarted(w)
-		tellLate(w, m.acts)
-		return failed, Unfinished{}
+	if back := m.opening.back; back != nil && back.session.Name != m.selected {
+		m.leave()
 	}
-	from := time.Now()
-	failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
-	return failed, Unfinished{acts: m.acts, left: SeeThroughWait - time.Since(from)}
+	m.failures.dropAloneGone()
+	begun, from := slices.Concat(m.saves, m.starts), time.Now()
+	if m.selected != "" {
+		rest.acts = m.acts
+	} else {
+		begun = append(begun, underWayOf(m.acts)...)
+	}
+	failed = AddFailures(m.failures.untold, seeThrough(w, SeeThroughWait, begun)...)
+	if m.selected == "" {
+		m.tellStarted(w)
+	}
+	rest.left = SeeThroughWait - time.Since(from)
+	return failed, rest
+}
+
+// Unpicked is m with any session it picked not to be opened after all.
+func (m Model) Unpicked() Model {
+	m.selected = ""
+	return m
 }
 
 // tellStarted names on w each session the picker started and left before it could be
@@ -235,15 +244,11 @@ func (u *underWay) seenThrough(w io.Writer, late, over <-chan struct{}) error {
 	if closed(u.ended) {
 		return u.err
 	}
-	u.givenUp = true
 	if u.taken.CompareAndSwap(false, true) {
 		return FailureOf(u.of, fmt.Errorf("Portal stopped waiting before it could begin on %s, so it won't be %s.", u.what, u.done)) //nolint:staticcheck // user-facing message
 	}
 	return FailureOf(u.of, fmt.Errorf("Portal stopped waiting for %s to be %s, and doesn't know whether it was.", u.what, u.done)) //nolint:staticcheck // user-facing message
 }
-
-// isDone is whether u is over and done, as far as Portal has told.
-func (u *underWay) isDone() bool { return !u.givenUp && closed(u.ended) && u.err == nil }
 
 func closed(c <-chan struct{}) bool {
 	select {

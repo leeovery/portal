@@ -47,7 +47,8 @@ func (m Model) searchDecisionCmd() tea.Cmd {
 			match = Session{} // No session, to a search.
 		}
 		if err == nil && m.bringsBack(match) {
-			return searchDecisionMsg{name: match.Name, notBack: m.sessionRestorer.BringBack(match)}
+			_, notBack := m.sessionRestorer.BringBack(match)
+			return searchDecisionMsg{name: match.Name, notBack: notBack}
 		}
 		return searchDecisionMsg{name: match.Name, err: err}
 	}

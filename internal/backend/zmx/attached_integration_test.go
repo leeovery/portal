@@ -125,7 +125,7 @@ func TestAttachedAgainstZmx(t *testing.T) {
 				done = true
 			default:
 			}
-			if attached, err := b.Attached(); err != nil || !maps.Equal(attached, map[string]int{"watched": 1}) {
+			if attached, err := b.Attached(); err != nil || !maps.Equal(attached, map[string]backend.Terminals{"watched": {Seen: 1}}) {
 				t.Errorf("Attached = %v, %v; want the real attach alone", attached, err)
 			}
 			files, err := b.Sockets()

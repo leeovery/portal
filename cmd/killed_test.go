@@ -232,7 +232,7 @@ func TestPickerRestorer_BringsBackAKilledSession(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stage(t, func() (restore.Brought, error) { return tc.bring(t) })
-			err := pickerRestorer{ctx: t.Context()}.BringBack(row)
+			_, err := pickerRestorer{ctx: t.Context()}.BringBack(row)
 			if got := errorText(err); got != tc.want {
 				t.Errorf("BringBack = %q, want %q", got, tc.want)
 			}

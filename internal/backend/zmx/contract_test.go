@@ -199,7 +199,9 @@ func (s *daemonSubject) Lead(_ *testing.T, session, variable, value string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.leaders[session] = []byte("-DISPLAY\n" + variable + "=" + value + "\n")
-	s.attached[session] = attachedTo(6000+len(s.attached), filepath.Join(s.dir, session), session)
+	attached := attachedTo(6000+len(s.attached), filepath.Join(s.dir, session), session)
+	attached.Args.Env = append(attached.Args.Env, variable+"="+value)
+	s.attached[session] = attached
 }
 
 // unlead has the session's daemon answer EnvGet as zmx does once its

@@ -314,7 +314,7 @@ func terminals(t *testing.T, b *zmx.Backend, name string) int {
 	if err != nil {
 		t.Fatalf("Attached = %v", err)
 	}
-	return attached[name]
+	return attached[name].Seen
 }
 
 func TestBackendAgainstZmx(t *testing.T) {

@@ -33,4 +33,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ↵ attach · ↑↓ navigate · esc clear filter                      ? help
+  ↵ attach · ↑↓ navigate · esc clear filter · z wake             ? help
