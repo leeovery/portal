@@ -153,10 +153,10 @@ func (c attachConnector) endsUnasked(ask tui.SessionAsk) bool {
 	if err != nil || !live {
 		return err == nil
 	}
-	untold := untoldFailuresOf(c.cmd)
-	untold.listen() // Its window closing would end that halfway.
+	run := openRunOf(c.cmd)
+	run.listen() // Its window closing would end that halfway.
 	var begun bool
-	untold.rest, begun = untold.rest.End(ask, s, pickerSnoozer{ctx: ctx, b: c.backend}, pickerKiller{ctx: ctx, b: c.backend})
+	run.rest, begun = run.rest.End(ask, s, pickerSnoozer{ctx: ctx, b: c.backend}, pickerKiller{ctx: ctx, b: c.backend})
 	return begun
 }
 
@@ -305,7 +305,7 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 // opened.
 func (c attachConnector) exec(name string, command backend.Command) error {
 	c.left.write(c.cmd.Context())
-	untoldFailuresOf(c.cmd).writeFor(name, c.cmd.ErrOrStderr())
+	openRunOf(c.cmd).writeFor(name, c.cmd.ErrOrStderr())
 	if c.windowClosed() {
 		return nil
 	}
@@ -318,7 +318,7 @@ func (c attachConnector) exec(name string, command backend.Command) error {
 
 // windowClosed reports whether the window the run's pickers have been up in has
 // closed, so that nothing is to be opened in it.
-func (c attachConnector) windowClosed() bool { return untoldFailuresOf(c.cmd).window.hasClosed() }
+func (c attachConnector) windowClosed() bool { return openRunOf(c.cmd).window.hasClosed() }
 
 // exitStatus ends Portal with code, silently; zero ends it with no error.
 func exitStatus(code int) error {

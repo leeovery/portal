@@ -33,7 +33,7 @@ func themesAskedOf(t *testing.T, setup func(t *testing.T)) []bool {
 		return update(t, m, tea.KeyPressMsg{Code: tea.KeyEscape}), nil
 	})
 	cmd := contextCommand()
-	withUntoldFailures(cmd)
+	withOpenRun(cmd)
 	for range 3 {
 		if _, err := reopenPicker(cmd, backendtest.New(), pickerLanding{}); err != nil {
 			t.Fatalf("reopenPicker: %v", err)

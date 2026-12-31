@@ -585,14 +585,14 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 }
 
-func TestUntoldFailures_AreHandedOnOnce(t *testing.T) {
-	untold, one, two := &untoldFailures{}, errors.New("One."), errors.New("Two.")
-	untold.add(two, one)
-	untold.add(errors.New("Two."))
-	if got, _ := untold.take(); len(got) != 2 || !errors.Is(got[0], one) || got[1].Error() != two.Error() {
+func TestOpenRun_HandsOnEachFailureOnce(t *testing.T) {
+	run, one, two := &openRun{}, errors.New("One."), errors.New("Two.")
+	run.add(two, one)
+	run.add(errors.New("Two."))
+	if got, _ := run.take(); len(got) != 2 || !errors.Is(got[0], one) || got[1].Error() != two.Error() {
 		t.Errorf("took %v, want each once, the one that failed last behind", got)
 	}
-	if got, _ := untold.take(); len(got) != 0 {
+	if got, _ := run.take(); len(got) != 0 {
 		t.Errorf("took %v again, want none", got)
 	}
 }
