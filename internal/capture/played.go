@@ -104,7 +104,7 @@ func (st *stage) wake(name string) {
 		if !session.Asleep {
 			return
 		}
-		session.Asleep, session.Snoozed, session.Doing = false, false, being(agents.Idle, 0)
+		session.Asleep, session.Snoozed, session.Doing = false, false, being(agents.Waiting, 0)
 		if script := st.scripts[name]; script != nil {
 			script.hears(wakes, "")
 		}

@@ -170,7 +170,7 @@ func reportDoing(body string) error {
 }
 
 // flood prints without pause for as long as took says, a report between each
-// screenful, and last that the agent is done.
+// screenful, and last that the agent asks.
 func flood(took string) error {
 	lasts, err := time.ParseDuration(took)
 	if err != nil {
@@ -185,7 +185,7 @@ func flood(took string) error {
 			return err
 		}
 	}
-	return reportDoing("state=done")
+	return reportDoing("state=blocked")
 }
 
 // The two questions askSupport asks. An answer to the second runs from \x1b[? to

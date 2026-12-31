@@ -6,18 +6,18 @@
            │  • checkout on small screens                    │
            │  • duplicate invoices                           │
            │  • new look for settings                        │
+           │  • booking calendar                             │
            │  • compare the two models                       │
            │  • cut the start-up time                        │
            │  • move secrets out of the cluster              │
+           │  • pick the icons                               │
+           │  • reading list                                 │
+           │  • upgrade the engine                           │
            │  • why messages arrive twice                    │
            │  • shape the importer                           │
            │  • sign-in redirects twice                      │
            │  • tidy the shell setup   its agent is working  │
            │  • worker shutdown breaks jobs                  │
-           │  • booking calendar                             │
-           │  • pick the icons                               │
-           │  • reading list                                 │
-           │  • upgrade the engine                           │
            │  • dev server                                   │
            │  • clean the import       asleep                │
            │  • cost alert overnight   asleep                │

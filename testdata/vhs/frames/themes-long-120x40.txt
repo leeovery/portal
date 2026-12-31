@@ -7,22 +7,22 @@
     ? orchard-pipeline-codify        │   harbour-09                               │                              10m
     ? quill-Ue9fLr                   │   harbour-10                               │                              14h
                                      │   harbour-11                               │
-    ▼ WAITING  2                     │   harbour-12                               │
-    ← lumen webhooks and watchers    │   harbour-13                               │                               1h
-    ← relay-v1-api-Hq7wNe            │   harbour-14                               │                               7h
-                                     │   harbour-15                               │
-    ▼ WORKING  3                     │   harbour-16                               │
-    ⠋ atelier-web-m4TzpD             │   harbour-17                               │                               2h
-    ⠋ loom-p84cXa                    │   harbour-18                               │                              11h
-    ⠋ orchard-pipeline-code-based    │   harbour-19                               │                               3m
-                                     │   harbour-20                               │
-    ▼ IDLE  2                        │   harbour-21                               │
-    · kiln-aws-migration             │   harbour-22                               │                               5h
-    · kiln-relayx-explore            │   harbour-23                               │                              31m
-                                     │   harbour-24                               │
-    ▼ SHELL  2                       │   harbour-25                               │
-    $ relayx-3RJDWA                  │   harbour-26                               │                               9h
-    $ tessera-proxy-Vb3kQw           │   harbour-27                               │                               1h
+    ▼ WAITING  4                     │   harbour-12                               │
+    ← kiln-aws-migration             │   harbour-13                               │                               5h
+    ← kiln-relayx-explore            │   harbour-14                               │                              31m
+    ← lumen webhooks and watchers    │   harbour-15                               │                               1h
+    ← relay-v1-api-Hq7wNe            │   harbour-16                               │                               7h
+                                     │   harbour-17                               │
+    ▼ WORKING  3                     │   harbour-18                               │
+    ⠋ atelier-web-m4TzpD             │   harbour-19                               │                               2h
+    ⠋ loom-p84cXa                    │   harbour-20                               │                              11h
+    ⠋ orchard-pipeline-code-based    │   harbour-21                               │                               3m
+                                     │   harbour-22                               │
+    ▼ SHELL  2                       │   harbour-23                               │
+    $ relayx-3RJDWA                  │   harbour-24                               │                               9h
+    $ tessera-proxy-Vb3kQw           │   harbour-25                               │                               1h
+                                     │   harbour-26                               │
+                                     │   harbour-27                               │
                                      │   harbour-28                               │
                                      │   harbour-29                               │
                                      │   harbour-30                               │

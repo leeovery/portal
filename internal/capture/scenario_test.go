@@ -264,7 +264,7 @@ func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
 			t.Fatalf("opened, the screen is\n%s\nwant what was saved of it", screen)
 		}
 		p.press(offset(8), keyRune('q'), altD)
-		if row := rowNaming(p.highlighted(), snoozed); !strings.Contains(row, "▌ · ") {
+		if row := rowNaming(p.highlighted(), snoozed); !strings.Contains(row, "▌ ← ") {
 			t.Errorf("back in the picker, its row reads %q, want the cursor on it, awake", row)
 		}
 		if p.quit {

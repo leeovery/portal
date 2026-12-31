@@ -2,12 +2,17 @@
   P O R T A L ▌   all  by state  by group  most recent                              15 running · 25 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
+    ? checkout on small screens              orchard/shop                                             1h
+    ? duplicate invoices                     harbour/api                                              4m
     ? new look for settings                  personal/atelier                                        12m
 
-    ▼ WAITING  4
+    ▼ WAITING  7
+    ← booking calendar                       lumen/web                                                5h
     ← compare the two models                 orchard/data                                             2h
     ← cut the start-up time                  personal/quill                                          35m
     ← move secrets out of the cluster        harbour/infra                                           22m
+    ← reading list                           personal/marlow                                          6h
+    ← upgrade the engine                     harbour/workflows                                        2h
     ← why messages arrive twice              orchard/relay                                            3h
 
     ▼ WORKING  4
@@ -15,11 +20,6 @@
     ⠋ sign-in redirects twice                harbour/web                                             11m
     ⠋ tidy the shell setup                   personal/kiln                                           26m
     ⠋ worker shutdown breaks jobs            harbour/api                                              3m ●
-
-    ▼ IDLE  3
-    · booking calendar                       lumen/web                                                5h
-    · reading list                           personal/marlow                                          6h
-    · upgrade the engine                     harbour/workflows                                        2h
 
     ▼ SHELL  1
     $ dev server                             sundial                                                  2m ●

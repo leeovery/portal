@@ -19,7 +19,7 @@ func tourScenario() Scenario {
 		beats: map[string][]beat{snoozed: {
 			{screen: docsWait},
 			{on: wakes, mark: agents.Shell, screen: docsCameBack},
-			{after: offset(0.6), mark: agents.Idle, screen: docsWait, prose: true},
+			{after: offset(0.6), mark: agents.Waiting, screen: docsWait, prose: true},
 		}},
 	}}
 }

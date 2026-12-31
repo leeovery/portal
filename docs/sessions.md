@@ -121,7 +121,7 @@ What runs in the session ends as it does when you close a terminal window. Only 
 - the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, or it runs on in the background;
 - Portal can't tell, as of `top` on macOS or anything under `sudo`, or of a session that isn't answering.
 
-A shell at its prompt is snoozed at once. So is an agent that is idle, waiting or asking, or was stopped by an error, where nothing else runs beside it.
+A shell at its prompt is snoozed at once. So is an agent that is waiting or asking, or was stopped by an error, where nothing else runs beside it.
 
 `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z` or `Alt+Shift+Z`. The command can't ask, so it leaves the session running and says why, unless you give it `--force`.
 

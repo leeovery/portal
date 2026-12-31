@@ -14,7 +14,7 @@
     ⏾ restore drill                    harbour/infra               6d
     ⏾ retry failed webhooks            harbour/api                 3d
     ⠋ sign-in redirects twice          harbour/web                11m
-    · upgrade the engine               harbour/workflows           2h
+    ← upgrade the engine               harbour/workflows           2h
     ⠋ worker shutdown breaks jobs      harbour/api                 3m ●
     ⏾ search ranking                   orchard/lab                 5d
 

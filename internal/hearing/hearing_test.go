@@ -417,7 +417,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 
 		w.reports(work, "state=idle")
 
-		w.assertMark(work, agents.Idle, second)
+		w.assertMark(work, agents.Waiting, second)
 	})
 
 	hearingTest(t, "a program given an earlier one's pid is another", func(t *testing.T, w *world) {
@@ -429,7 +429,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 
 		w.reports(work, "state=idle")
 
-		w.assertMark(work, agents.Idle, second)
+		w.assertMark(work, agents.Waiting, second)
 	})
 
 	hearingTest(t, "a report whose program has gone by the time it is traced is no later one's", func(t *testing.T, w *world) {
@@ -464,7 +464,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 		w.fake.Print(work, osc("state=idle"))
 		settle()
 
-		w.assertMark(work, agents.Idle, second)
+		w.assertMark(work, agents.Waiting, second)
 	})
 
 	hearingTest(t, "nor is what one says while the next to speak is being found", func(t *testing.T, w *world) {
@@ -494,7 +494,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 
 		w.reports(work, "state=idle")
 
-		w.assertMark(work, agents.Idle, agent)
+		w.assertMark(work, agents.Waiting, agent)
 	})
 
 	hearingTest(t, "but suspended by the time it is traced it is nobody's, and what it said before stands", func(t *testing.T, w *world) {
@@ -671,7 +671,7 @@ func TestHearingConnectsAgain(t *testing.T) {
 		w.assertMark(work, agents.Shell, backend.Process{})
 		agent := w.runs(work, 4343)
 		w.reports(work, "state=idle")
-		w.assertMark(work, agents.Idle, agent)
+		w.assertMark(work, agents.Waiting, agent)
 	})
 }
 
@@ -858,7 +858,7 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		{"a part that asked goes on", []string{"state=working", "state=blocked:id=a"}, []string{"state=working:id=a"}, agents.Working},
 		{"a part that asked is done with", []string{"state=working", "state=blocked:id=a"}, []string{"state=working:id=a", "state=clear:id=a"}, agents.Working},
 		{"a part that asked, of a program that says nothing for itself, goes on", []string{"state=blocked:id=a"}, []string{"state=working:id=a"}, agents.Working},
-		{"it is done with", []string{"state=blocked:id=a", "state=idle:id=b"}, []string{"state=clear:id=a"}, agents.Idle},
+		{"it is done with", []string{"state=blocked:id=a", "state=idle:id=b"}, []string{"state=clear:id=a"}, agents.Waiting},
 		{"what stands above it is done with", []string{"state=working", "state=blocked:id=a/b"}, []string{"state=clear:id=a"}, agents.Working},
 		{"the program goes on as a part of it asks", []string{"state=working", "state=blocked:id=a"}, []string{"state=working"}, agents.Asking},
 		{"a part is done as the program goes on", []string{"state=working"}, []string{"state=done:id=a"}, agents.Working},
@@ -986,7 +986,7 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		w.fake.Fail(backendtest.OpForeground, nil)
 		w.restarts()
 
-		w.assertMark(work, agents.Idle, second)
+		w.assertMark(work, agents.Waiting, second)
 		if said := w.written()[work].Said; len(said) != 1 {
 			t.Errorf("written = %+v, want nothing of the program that has gone", said)
 		}
@@ -1020,7 +1020,7 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		}
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=idle")
-		w.assertMark(work, agents.Idle, agent)
+		w.assertMark(work, agents.Waiting, agent)
 	})
 
 	hearingTest(t, "with nothing heard ever, it makes no file", func(t *testing.T, w *world) {
@@ -1093,7 +1093,7 @@ func TestHearingManySessions(t *testing.T) {
 		for i := range 40 {
 			name := fmt.Sprint("s", i)
 			w.add(name, 1000+i)
-			want[name] = []agents.Mark{agents.Idle, agents.Working, agents.Waiting, agents.Asking}[i%4]
+			want[name] = []agents.Mark{agents.Waiting, agents.Working, agents.Waiting, agents.Asking}[i%4]
 		}
 		w.hear()
 		for i := range 40 {
@@ -1298,7 +1298,7 @@ func TestHearingKeepsAFinishOfOneGoneUntilItIsLookedAt(t *testing.T) {
 		})
 	}
 
-	hearingTest(t, "whatever a later program says of its parts, but not of itself", func(t *testing.T, w *world) {
+	hearingTest(t, "outlasting what a later program says of its parts, but not of itself", func(t *testing.T, w *world) {
 		w.hear()
 		first := w.runs(work, 4242)
 		w.reports(work, "state=done")
@@ -1306,12 +1306,17 @@ func TestHearingKeepsAFinishOfOneGoneUntilItIsLookedAt(t *testing.T) {
 		w.exits(work, 4242)
 		second := w.runs(work, 4343)
 		w.reports(work, "state=idle:id=x")
+		w.assertMark(work, agents.Waiting, second)
+		w.exits(work, 4343)
 		if got := w.assertMark(work, agents.Waiting, second); got != finished {
 			t.Errorf("it is %+v, want %+v as before", got, finished)
 		}
 
+		third := w.runs(work, 4444)
 		w.reports(work, "state=idle")
-		w.assertMark(work, agents.Idle, second)
+		w.assertMark(work, agents.Waiting, third)
+		w.exits(work, 4444)
+		w.assertMark(work, agents.Shell, third)
 	})
 
 	hearingTest(t, "after which a later program's parts speak for it", func(t *testing.T, w *world) {

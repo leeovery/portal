@@ -8,21 +8,21 @@
     ? quill-U│   catppuccin-mocha                         │       14h
              │   github-dark                              │
     ▼ WAITING│   gitlab-dark-grey                         │
-    ← lumen w│   gruvbox-dark                             │        1h
-    ← relay-v│   horizon                                  │        7h
-             │   nord                                     │
-    ▼ WORKING│   nord-wave                                │
-    ⠋ atelier│   rose-pine                                │        2h
-    ⠋ loom-p8│   tokyo-night                              │       11h
-    ⠋ orchard│                                            │        3m
-             │   Light                                    │
-    ▼ IDLE  2│   catppuccin-latte                         │
-    · kiln-aw│   github-light                             │        5h
-    · kiln-re│   gitlab-light                             │       31m
-             │   gruvbox-light                            │
-    ▼ SHELL  │   nord-light                               │
-    $ relayx-│   rose-pine-dawn                           │        9h
-    $ tessera│   tokyo-night-day                ● light   │        1h
+    ← kiln-aw│   gruvbox-dark                             │        5h
+    ← kiln-re│   horizon                                  │       31m
+    ← lumen w│   nord                                     │        1h
+    ← relay-v│   nord-wave                                │        7h
+             │   rose-pine                                │
+    ▼ WORKING│   tokyo-night                              │
+    ⠋ atelier│                                            │        2h
+    ⠋ loom-p8│   Light                                    │       11h
+    ⠋ orchard│   catppuccin-latte                         │        3m
+             │   github-light                             │
+    ▼ SHELL  │   gitlab-light                             │
+    $ relayx-│   gruvbox-light                            │        9h
+    $ tessera│   nord-light                               │        1h
+             │   rose-pine-dawn                           │
+             │   tokyo-night-day                ● light   │
              │                                            │
              │   aurora-glow               ⚠ bad syntax   │
              │   midnight-harbour  ⚠ bad colour  ● dark   │

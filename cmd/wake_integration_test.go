@@ -20,6 +20,8 @@ func (w *bootWorld) asleepAgent(t *testing.T) (a *standIn, conversation string) 
 	a = w.agent(t)
 	id, _ := a.conversation(t)
 	w.awaitHeard(t, a)
+	a.ask(t, "report state=working")
+	w.awaitDoing(t, a.session, agents.Working)
 	a.ask(t, "report state=done")
 	w.awaitDoing(t, a.session, agents.Waiting)
 	if got := w.portal(t, "snooze", a.session); got != a.session+"\tsnoozed\n" {

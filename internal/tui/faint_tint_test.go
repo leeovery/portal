@@ -35,7 +35,7 @@ func TestTheHighlightedRowHasItsBarWhereItsTintIsFaint(t *testing.T) {
 		return ""
 	}
 	list := func(t *testing.T) Model {
-		m := listModel(t, prefs.ModeByState, 120, 30, []Session{doing("alpha", agents.Idle, time.Hour), doing("bravo", agents.Idle, time.Hour)}, project.Catalog{})
+		m := listModel(t, prefs.ModeByState, 120, 30, []Session{doing("alpha", agents.Shell, time.Hour), doing("bravo", agents.Shell, time.Hour)}, project.Catalog{})
 		m.moveSessionCursor("alpha")
 		return m
 	}
@@ -44,10 +44,10 @@ func TestTheHighlightedRowHasItsBarWhereItsTintIsFaint(t *testing.T) {
 		open                func(t *testing.T) Model
 		text, barred, plain string
 	}{
-		"a session":           {list, "alpha", "▌ · alpha", "    · alpha"},
-		"one picked":          {picked, "alpha", "▌■· alpha", "■ · alpha"},
-		"one yet to be":       {func(t *testing.T) Model { m := picked(t); m.moveSessionCursor("bravo"); return m }, "bravo", "▌□· bravo", "□ · bravo"},
-		"a heading":           {func(t *testing.T) Model { m := list(t); m.highlight(stateIdle.line()); return m }, "IDLE", "▌ ▼ IDLE", "    ▼ IDLE"},
+		"a session":           {list, "alpha", "▌ $ alpha", "    $ alpha"},
+		"one picked":          {picked, "alpha", "▌■$ alpha", "■ $ alpha"},
+		"one yet to be":       {func(t *testing.T) Model { m := picked(t); m.moveSessionCursor("bravo"); return m }, "bravo", "▌□$ bravo", "□ $ bravo"},
+		"a heading":           {func(t *testing.T) Model { m := list(t); m.highlight(stateShell.line()); return m }, "SHELL", "▌ ▼ SHELL", "    ▼ SHELL"},
 		"a group in its card": {func(t *testing.T) Model { return groupsStage().openGroups(t, "invoices") }, "~/code/harbour", "▌ harbour", "  harbour"},
 	} {
 		t.Run(name, func(t *testing.T) {

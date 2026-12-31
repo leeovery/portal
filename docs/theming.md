@@ -264,7 +264,7 @@ against the selection tint.
 |---|---|
 | `text.primary` | The brightest text. The names of sessions asking, waiting or working, the `PORTAL` wordmark, card titles. |
 | `text.secondary` | One step down. What each key does, in the help. |
-| `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the mark, place and age on the selected row and its box while you pick, a card's values while you're elsewhere in it, completed loading steps. |
+| `text.tertiary` | Mid-ramp. The names of sessions running a program or at a shell, the mark, place and age on the selected row and its box while you pick, a card's values while you're elsewhere in it, completed loading steps. |
 | `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session, a hidden group, `▼ 14 more`, the box of a session you haven't picked. |
 | `text.subtle` | De-emphasised but still readable. `+ add`, what a box to type in says while it's empty, loading steps not yet reached. |
 | `text.faint` | Decorative only. Inactive page dots, a loading step's glyph before its turn. |

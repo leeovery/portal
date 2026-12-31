@@ -1,6 +1,7 @@
 
 
 
+
                           ╭──────────────────────────────────────────────────────────────────╮
                           │  ? Keybindings                                        esc close  │
                           ├──────────────────────────────────────────────────────────────────┤
@@ -29,7 +30,6 @@
                           │  ?            Asking: it can't go on without you                 │
                           │  ←            Waiting for your reply                             │
                           │  ⠋            Working                                            │
-                          │  ·            Idle                                               │
                           │  ›/$          Running a program, or at its prompt                │
                           │  ⏾/✕          Asleep, or killed: opening it brings it back       │
                           │  !            Not answering                                      │

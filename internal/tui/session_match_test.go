@@ -102,7 +102,7 @@ func foldersHeld() ([]Session, project.Catalog) {
 	return []Session{
 		in("harbour/api", doing("ledger sync", agents.Working, 0)),
 		in("harbour/web", Session{Name: "api-x7Kd9a", Label: "Sign in", Asleep: true}),
-		in("notes", doing("draft", agents.Idle, 0)),
+		in("notes", doing("draft", agents.Shell, 0)),
 	}, project.Catalog{Groups: []project.Group{{Name: "harbour", Folders: []string{code + "harbour"}}}}
 }
 

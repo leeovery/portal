@@ -223,7 +223,7 @@ func (w *walk) makes() Session {
 
 func (w *walk) remark(s *Session) {
 	s.Killed = time.Time{} // Brought back, where it was.
-	marks := []agents.Mark{agents.Asking, agents.Waiting, agents.Working, agents.Idle, agents.Unheard, agents.Shell}
+	marks := []agents.Mark{agents.Asking, agents.Waiting, agents.Working, agents.Unheard, agents.Shell}
 	s.Doing = agents.Doing{Mark: marks[w.IntN(len(marks))], Since: testNow.Add(-time.Duration(w.IntN(600)) * time.Minute)}
 	s.Asleep = w.IntN(4) == 0
 	s.Snoozed = s.Asleep && w.IntN(2) == 0

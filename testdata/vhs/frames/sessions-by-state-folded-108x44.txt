@@ -7,7 +7,7 @@
     ? duplicate invoices                     harbour/api                                              4m
     ? new look for settings                  personal/atelier                                        12m
 
-    ▶ WAITING  4
+    ▶ WAITING  8
 
     ▼ WORKING  4
     ⠋ shape the importer                     personal/tessera                                         1m
@@ -15,16 +15,16 @@
     ⠋ tidy the shell setup                   personal/kiln                                           26m
     ⠋ worker shutdown breaks jobs            harbour/api                                              3m ●
 
-    ▼ IDLE  4
-    · booking calendar                       lumen/web                                                5h
-    · pick the icons                         personal/loom                                            4h
-    · reading list                           personal/marlow                                          6h
-    · upgrade the engine                     harbour/workflows                                        2h
-
     ▼ SHELL  1
     $ dev server                             sundial                                                  2m ●
 
     ▶ ASLEEP  24
+
+
+
+
+
+
 
 
 

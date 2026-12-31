@@ -66,7 +66,7 @@ func TestWhatAScriptedSessionIsDoingIsItsWorldsTillTheScriptChangesIt(t *testing
 		"z": {{screen: saysSo("")}, {after: time.Second, mark: agents.Asking, screen: saysSo("")}},
 	}}.stagedOn([]tui.Session{
 		{Name: "a", Doing: being(agents.Working, time.Hour)},
-		{Name: "b", Doing: being(agents.Idle, time.Hour)},
+		{Name: "b", Doing: being(agents.Waiting, time.Hour)},
 		{Name: "z", Doing: being(agents.Shell, time.Hour), Asleep: true},
 	}, func() time.Duration { return now })
 	doing := func() (marks []agents.Doing) {
@@ -79,7 +79,7 @@ func TestWhatAScriptedSessionIsDoingIsItsWorldsTillTheScriptChangesIt(t *testing
 		}
 		return marks
 	}
-	before := []agents.Doing{being(agents.Working, time.Hour), being(agents.Idle, time.Hour), being(agents.Shell, time.Hour)}
+	before := []agents.Doing{being(agents.Working, time.Hour), being(agents.Waiting, time.Hour), being(agents.Shell, time.Hour)}
 	after := []agents.Doing{being(agents.Asking, 0), before[1], before[2]}
 	if got := doing(); fmt.Sprint(got) != fmt.Sprint(before) {
 		t.Errorf("at first they do %v, want what their world has them doing, %v", got, before)
@@ -98,7 +98,7 @@ func scripted(t *testing.T) Scenario {
 		fx.initialCursor = "alpha"
 		fx.Lister = &fakeLister{sessions: []tui.Session{
 			{Name: "alpha", Dir: designedDir("quill"), Doing: being(agents.Working, time.Hour), Attached: true},
-			{Name: "beta", Dir: designedDir("quill"), Doing: being(agents.Idle, time.Hour)},
+			{Name: "beta", Dir: designedDir("quill"), Doing: being(agents.Waiting, time.Hour)},
 		}}
 		return fx
 	}
@@ -120,7 +120,7 @@ func scripted(t *testing.T) Scenario {
 			beats: map[string][]beat{"alpha": {
 				{screen: saysSo("asleep")},
 				{on: wakes, mark: agents.Shell, screen: saysSo("replays")},
-				{after: time.Second, mark: agents.Idle, screen: saysSo("resumes")},
+				{after: time.Second, mark: agents.Waiting, screen: saysSo("resumes")},
 			}},
 		}},
 	}

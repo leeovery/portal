@@ -540,7 +540,7 @@ func TestTheFooterOfAPickFollowsTheList(t *testing.T) {
 
 // Every session ending elsewhere leaves a pick with nothing to act on, and only its end.
 func TestTheFooterOfAPickWhoseListEmptied(t *testing.T) {
-	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Idle, time.Hour)}, project.Catalog{})
+	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Waiting, time.Hour)}, project.Catalog{})
 	m, _ = pressKeys(m, press('m'))
 	m.applySessions(nil)
 	if got := ansi.Strip(m.sessionsFooter()); !strings.HasSuffix(strings.TrimRight(got, " "), "\nesc cancel") {

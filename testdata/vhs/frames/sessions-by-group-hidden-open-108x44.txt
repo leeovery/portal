@@ -15,11 +15,11 @@
     ⏾ restore drill                          infra                          asleep                    6d
     ⏾ retry failed webhooks                  api                            asleep                    3d
     ⠋ sign-in redirects twice                web                            working                  11m
-    · upgrade the engine                     workflows                      idle                      2h
+    ← upgrade the engine                     workflows                      waiting                   2h
     ⠋ worker shutdown breaks jobs            api                            working                   3m ●
 
     ▼ LUMEN  3
-    · booking calendar                       web                            idle                      5h
+    ← booking calendar                       web                            waiting                   5h
     ⏾ email templates                        api                            asleep                    7d
     ⏾ opening hours                          web                            asleep                    4d
 
@@ -32,7 +32,7 @@
     ⏾ usage page                             relay                          asleep                    3d
     ← why messages arrive twice              relay                          waiting                   3h
 
-    ▶ PERSONAL  15   ? 1  ← 1
+    ▶ PERSONAL  15   ? 1  ← 3
 
     ▼ NO GROUP  1
     $ dev server                             sundial                        shell                     2m ●

@@ -102,7 +102,7 @@ func TestTheSessionLeftInAGroup(t *testing.T) {
 
 // Asleep it is a row among the others in every order, for Enter to bring back.
 func TestTheSessionLeftAsleepIsOnItsOwnRow(t *testing.T) {
-	rows := []Session{in(acmeAPI, doing("alpha", agents.Working, 0)), in(lumenApp, asleepFor(leftName, time.Hour)), in(lumenApp, doing("chart", agents.Idle, 0))}
+	rows := []Session{in(acmeAPI, doing("alpha", agents.Working, 0)), in(lumenApp, asleepFor(leftName, time.Hour)), in(lumenApp, doing("chart", agents.Shell, 0))}
 	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
 		t.Run(order.String(), func(t *testing.T) {
 			m := stood(leftPicker(t, Deps{InitialMode: order, Restorer: &restorerStub{}}, rows, orderedCatalog()))

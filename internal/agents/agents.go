@@ -25,11 +25,9 @@ const (
 	// Unheard is a program that reports nothing, or that nothing has been heard
 	// from.
 	Unheard
-	// Idle is an agent at rest: it has done nothing since it started, or was
-	// interrupted.
-	Idle
-	// Waiting is an agent that has ended its turn: it waits for the user's reply,
-	// read or not.
+	// Waiting is an agent at rest: it has ended its turn, its reply read or not, or
+	// has none under way, having just started or been interrupted. The next move is
+	// the user's.
 	Waiting
 	// Working is an agent at work.
 	Working
@@ -39,7 +37,7 @@ const (
 )
 
 // names is each mark as a reader is told it.
-var names = [...]string{Shell: "shell", Unheard: "running", Idle: "idle", Working: "working", Waiting: "waiting", Asking: "asking"}
+var names = [...]string{Shell: "shell", Unheard: "running", Working: "working", Waiting: "waiting", Asking: "asking"}
 
 func (m Mark) String() string {
 	if int(m) < len(names) {
@@ -50,7 +48,7 @@ func (m Mark) String() string {
 
 // marks is the mark each reported state gives.
 var marks = [...]Mark{
-	programstatus.Idle: Idle, programstatus.Working: Working, programstatus.Done: Waiting,
+	programstatus.Idle: Waiting, programstatus.Working: Working, programstatus.Done: Waiting,
 	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
 }
 
@@ -72,7 +70,7 @@ func (d Doing) or(other Doing) Doing {
 	return d
 }
 
-func (d Doing) atRest() bool { return d.Mark == Waiting || d.Mark == Idle }
+func (d Doing) atRest() bool { return d.Mark == Waiting }
 
 // Work is what ending a session would cut short, as far as can be told: the one
 // rule of whether a snooze asks first, for every caller. It is asked apart from

@@ -48,7 +48,7 @@ func oneWorking(t *testing.T, order prefs.SessionListMode, w, h int) Model {
 func oneAtWork() []Session {
 	sessions := []Session{in(acmeAPI, doing("api", agents.Working, time.Minute))}
 	for i := range 29 {
-		sessions = append(sessions, in(notes, doing(fmt.Sprintf("note%02d", i), agents.Idle, time.Duration(i+2)*time.Hour)))
+		sessions = append(sessions, in(notes, doing(fmt.Sprintf("note%02d", i), agents.Waiting, time.Duration(i+2)*time.Hour)))
 	}
 	return sessions
 }
@@ -85,7 +85,7 @@ func TestAMarkSpinsOnlyWhileItIsOnScreen(t *testing.T) {
 		goes, comes func(*testing.T, Model) Model
 	}{
 		"its session stops working": {
-			goes:  byMsg(SessionsMsg{Sessions: at(oneAtWork(), "api", agents.Idle, 0)}),
+			goes:  byMsg(SessionsMsg{Sessions: at(oneAtWork(), "api", agents.Waiting, 0)}),
 			comes: byMsg(SessionsMsg{Sessions: oneAtWork()}),
 		},
 		"its session ends": {

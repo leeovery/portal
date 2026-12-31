@@ -7,15 +7,13 @@
     ▼ ASKING  1
     ? duplicate invoices                     api                                                      4m
 
-    ▼ WAITING  1
+    ▼ WAITING  2
     ← move secrets out of the cluster        infra                                                   22m
+    ← upgrade the engine                     workflows                                                2h
 
     ▼ WORKING  2
     ⠋ sign-in redirects twice                web                                                     11m
     ⠋ worker shutdown breaks jobs            api                                                      3m ●
-
-    ▼ IDLE  1
-    · upgrade the engine                     workflows                                                2h
 
     ▼ ASLEEP  9
     ⏾ cost alert overnight                   infra                                                    1d
@@ -27,6 +25,8 @@
     ⏾ resize the node pool                   k8s                                                      2d
     ⏾ restore drill                          infra                                                    6d
     ⏾ retry failed webhooks                  api                                                      3d
+
+
 
 
 

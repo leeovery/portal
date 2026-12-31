@@ -15,7 +15,7 @@
     ⏾ restore drill                          infra                          asleep                    6d
     ⏾ retry failed webhooks                  api                            asleep                    3d
     ⠋ sign-in redirects twice                web                            working                  11m
-    · upgrade the engine                     workflows                      idle                      2h
+    ← upgrade the engine                     workflows                      waiting                   2h
     ⠋ worker shutdown breaks jobs            api                            working                   3m ●
 
     ▶ LUMEN  3   hidden
@@ -36,9 +36,9 @@
     ⏾ new laptop                             kiln                           asleep                   11d
     ? new look for settings                  atelier                        asking                   12m
     ⏾ old exports                            loom                           asleep                    9d
-    · pick the icons                         loom                           idle                      4h
+    ← pick the icons                         loom                           waiting                   4h
     ⏾ print styles                           quill                          asleep                    5d
-    · reading list                           marlow                         idle                      6h
+    ← reading list                           marlow                         waiting                   6h
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide                           ? help

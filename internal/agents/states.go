@@ -353,7 +353,7 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 // cut short, runs being what it runs now. An agent's word comes first: a record
 // that says it works, the root's or a part's, of the program with the terminal or
 // of one suspended, whatever else the session's agent is at. Then comes any program
-// that runs there but an agent that has said it is at rest: idle, waiting, asking or
+// that runs there but an agent that has said it is at rest: waiting, asking or
 // stopped by an error. Nothing can tell of a session of no known creation, of
 // one made again since under its name, of work said by a program that is yet to be
 // looked for, can't be read, or is one of a crowd, or of one program alone that runs

@@ -32,7 +32,7 @@ func livingSessions() []tui.Session {
 		designedSession("orchard/shop", "checkout on small screens", being(agents.Asking, time.Hour), false),
 		designedSession("quill", "cut the start-up time", being(agents.Waiting, 35*time.Minute), false),
 		designedSession("tessera", "shape the importer", being(agents.Working, time.Minute), false),
-		designedSession("loom", "pick the icons", being(agents.Idle, 4*time.Hour), false),
+		designedSession("loom", "pick the icons", being(agents.Waiting, 4*time.Hour), false),
 		designedSession("harbour/web", "dark mode", being(agents.Shell, 12*day), true),
 		designedSession("lumen/api", "email templates", being(agents.Shell, 7*day), true),
 	}

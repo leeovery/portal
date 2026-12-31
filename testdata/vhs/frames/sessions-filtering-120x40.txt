@@ -4,7 +4,7 @@
 
     ← relay-v1-api-Hq7wNe                         relay                              waiting                      7h
     $ relayx-3RJDWA                               relayx                             shell                        9h
-    · kiln-relayx-explore                         kiln                               idle                        31m
+    ← kiln-relayx-explore                         kiln                               waiting                     31m
 
 
 

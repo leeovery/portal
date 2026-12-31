@@ -317,7 +317,7 @@ func TestThePickedNameHasTheBoxesColour(t *testing.T) {
 func TestWhatWasFoundInAPickedNameIsMarked(t *testing.T) {
 	for _, slug := range theme.BuiltinSlugs() {
 		th := themetest.Builtin(t, slug)
-		m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("ledger", agents.Idle, time.Hour), doing("ledges", agents.Idle, time.Hour)}, project.Catalog{})
+		m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("ledger", agents.Shell, time.Hour), doing("ledges", agents.Shell, time.Hour)}, project.Catalog{})
 		m.themeState.active = th
 		m, _ = pressKeys(finding(m, "edg"), keyEnter)
 		m.multiSelectMode, m.selectedSessions = true, markedSet("ledger", "ledges")
@@ -343,7 +343,7 @@ func TestABoxIsOneCell(t *testing.T) {
 
 // One a pre-flight found gone ends in that, though the listing had a terminal on it.
 func TestASessionGoneHasNoDot(t *testing.T) {
-	s := doing("alpha", agents.Idle, time.Hour)
+	s := doing("alpha", agents.Waiting, time.Hour)
 	s.Attached = true
 	for _, width := range []int{50, 73, 120} {
 		m := listModel(t, prefs.ModeAll, width, 30, []Session{s}, project.Catalog{})
@@ -389,12 +389,12 @@ func TestAges(t *testing.T) {
 		0: "now", 59 * time.Second: "now", -time.Minute: "now", time.Minute: "1m", 59*time.Minute + 59*time.Second: "59m",
 		time.Hour: "1h", 23*time.Hour + 59*time.Minute: "23h", 24 * time.Hour: "1d", 400 * 24 * time.Hour: "400d",
 	} {
-		if got := ageLabel(doing("one", agents.Idle, age), testNow); got != want {
+		if got := ageLabel(doing("one", agents.Waiting, age), testNow); got != want {
 			t.Errorf("an age of %v reads %q, want %q", age, got, want)
 		}
 	}
 	for name, s := range map[string]Session{"not known": {Name: "one"}, "not answering": func() Session {
-		s := doing("one", agents.Idle, time.Hour)
+		s := doing("one", agents.Waiting, time.Hour)
 		s.NotAnswering = true
 		return s
 	}()} {
@@ -407,8 +407,8 @@ func TestAges(t *testing.T) {
 // The moment nextAge names is the first at which an age drawn reads otherwise.
 func TestNextAge(t *testing.T) {
 	for _, age := range []time.Duration{0, 30 * time.Second, 59 * time.Minute, 90 * time.Minute, 23*time.Hour + time.Minute, 50 * time.Hour} {
-		s := doing("one", agents.Idle, age)
-		at := nextAge([]Session{{Name: "untold"}, s, doing("two", agents.Idle, 400*24*time.Hour)}, testNow)
+		s := doing("one", agents.Waiting, age)
+		at := nextAge([]Session{{Name: "untold"}, s, doing("two", agents.Waiting, 400*24*time.Hour)}, testNow)
 		if !at.After(testNow) || ageLabel(s, at) == ageLabel(s, testNow) || ageLabel(s, at.Add(-time.Nanosecond)) != ageLabel(s, testNow) {
 			t.Errorf("an age of %v next changes at %v, want the first moment it reads otherwise", age, at.Sub(testNow))
 		}
@@ -473,7 +473,7 @@ func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
 // A session open in a terminal has a green dot at the far right of its row, past its age,
 // whose column is the same on every row; without colour it is a letter.
 func TestASessionOpenInATerminalHasADotAtItsRight(t *testing.T) {
-	sessions := []Session{doing("alpha", agents.Working, 3*time.Minute), doing("bravo", agents.Idle, 3*time.Minute), doing("carol", agents.Idle, 3*time.Minute)}
+	sessions := []Session{doing("alpha", agents.Working, 3*time.Minute), doing("bravo", agents.Shell, 3*time.Minute), doing("carol", agents.Shell, 3*time.Minute)}
 	sessions[0].Attached, sessions[2].Attached, sessions[2].NotAnswering = true, true, true
 	for _, width := range []int{40, 73, 120} {
 		for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState} {

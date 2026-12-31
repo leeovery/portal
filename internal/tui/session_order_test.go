@@ -55,7 +55,7 @@ func orderedSessions() []Session {
 		in(acmeSite, doing("banner", agents.Asking, 3*time.Minute)),
 		in(lumenApp, asleepFor("mast", 3*time.Hour)),
 		{Name: "wedge", NotAnswering: true},
-		in(acmeSite, doing("hero", agents.Idle, 5*time.Hour)),
+		in(acmeSite, unheard("hero", "npm", 5*time.Hour)),
 		in(notes, doing("scratch", agents.Shell, 26*time.Hour)),
 		in(acmeAPI, doing("schema", agents.Waiting, 0)),
 	}
@@ -140,26 +140,26 @@ func TestByState_AHeadingForEachStateThereIs(t *testing.T) {
 			headings = append(headings, text)
 		}
 	}
-	want := "▼ ASKING  2|▼ WAITING  1|▼ WORKING  2|▼ IDLE  1|▼ SHELL  1|▼ ASLEEP  2|▼ NOT ANSWERING  1"
+	want := "▼ ASKING  2|▼ WAITING  1|▼ WORKING  2|▼ RUNNING  1|▼ SHELL  1|▼ ASLEEP  2|▼ NOT ANSWERING  1"
 	if got := strings.Join(headings, "|"); got != want {
 		t.Errorf("headings %q, want %q", got, want)
 	}
 
-	m = listModel(t, prefs.ModeByState, 73, 40, []Session{doing("only", agents.Idle, time.Hour)}, project.Catalog{})
-	if got := listText(m); strings.Contains(got, "ASKING") || !strings.HasPrefix(got, "  ▼ IDLE  1\n") {
+	m = listModel(t, prefs.ModeByState, 73, 40, []Session{doing("only", agents.Waiting, time.Hour)}, project.Catalog{})
+	if got := listText(m); strings.Contains(got, "ASKING") || !strings.HasPrefix(got, "  ▼ WAITING  1\n") {
 		t.Errorf("want the one state there is, and no other's heading:\n%s", got)
 	}
 }
 
-// A program nobody hears is between an idle agent and a shell, however new, under
+// A program nobody hears is between an agent at work and a shell, however new, under
 // a heading of its own, and among its group's count.
 func TestAProgramRunningIsAStateOfItsOwn(t *testing.T) {
 	sessions := []Session{
 		in(notes, doing("scratch", agents.Shell, 0)), in(notes, unheard("site", "npm", time.Hour)),
-		in(notes, unheard("draft", "vim", time.Minute)), in(notes, doing("hero", agents.Idle, 2*time.Hour)),
+		in(notes, unheard("draft", "vim", time.Minute)), in(notes, doing("hero", agents.Working, 2*time.Hour)),
 	}
 	m := listModel(t, prefs.ModeByState, 73, 40, sessions, orderedCatalog())
-	if got, want := headingsOf(m), "IDLE: hero RUNNING: draft site SHELL: scratch"; got != want {
+	if got, want := headingsOf(m), "WORKING: hero RUNNING: draft site SHELL: scratch"; got != want {
 		t.Errorf("the list is %q, want %q", got, want)
 	}
 	if row := rowWith(t, m, "site"); !strings.HasPrefix(row, "  › site") {
@@ -413,7 +413,7 @@ func TestUnderAHeadingSessionsStandByName(t *testing.T) {
 	want := "[acme] s4 s1 s3 s2 [] s5 s6 s7"
 	for name, sessions := range map[string][]Session{
 		"as they are": {
-			in(acmeAPI, named(asleepFor("s4", time.Hour), "Anchor")), in(acmeAPI, named(doing("s1", agents.Idle, time.Hour), "beacon")),
+			in(acmeAPI, named(asleepFor("s4", time.Hour), "Anchor")), in(acmeAPI, named(doing("s1", agents.Waiting, time.Hour), "beacon")),
 			in(acmeSite, named(doing("s3", agents.Asking, 0), "Beacon two")), in(acmeSite, named(doing("s2", agents.Working, 0), "crane")),
 			{Name: "s7", NotAnswering: true}, in(notes, doing("s5", agents.Shell, time.Hour)), in(notes, doing("s6", agents.Asking, 0)),
 		},

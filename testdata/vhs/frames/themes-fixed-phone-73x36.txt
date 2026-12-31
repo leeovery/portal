@@ -8,21 +8,21 @@
     ? quill-U│                                            │       14h
              │   Dark                                     │
     ▼ WAITING│   catppuccin-mocha                         │
-    ← lumen w│   github-dark                              │        1h
-    ← relay-v│   gitlab-dark-grey                         │        7h
-             │   gruvbox-dark                             │
-    ▼ WORKING│   horizon                                  │
-    ⠋ atelier│   nord                                     │        2h
-    ⠋ loom-p8│   nord-wave                                │       11h
-    ⠋ orchard│   rose-pine                                │        3m
-             │   tokyo-night                    ● fixed   │
-    ▼ IDLE  2│                                            │
-    · kiln-aw│   Light                                    │        5h
-    · kiln-re│   catppuccin-latte                         │       31m
-             │   github-light                             │
-    ▼ SHELL  │   gitlab-light                             │
-    $ relayx-│   gruvbox-light                            │        9h
-    $ tessera│   nord-light                               │        1h
+    ← kiln-aw│   github-dark                              │        5h
+    ← kiln-re│   gitlab-dark-grey                         │       31m
+    ← lumen w│   gruvbox-dark                             │        1h
+    ← relay-v│   horizon                                  │        7h
+             │   nord                                     │
+    ▼ WORKING│   nord-wave                                │
+    ⠋ atelier│   rose-pine                                │        2h
+    ⠋ loom-p8│   tokyo-night                    ● fixed   │       11h
+    ⠋ orchard│                                            │        3m
+             │   Light                                    │
+    ▼ SHELL  │   catppuccin-latte                         │
+    $ relayx-│   github-light                             │        9h
+    $ tessera│   gitlab-light                             │        1h
+             │   gruvbox-light                            │
+             │   nord-light                               │
              │   rose-pine-dawn                           │
              │   tokyo-night-day                          │
              │                                            │

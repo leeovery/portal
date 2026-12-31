@@ -35,9 +35,9 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 		w.assertShows(agents.Asking, agents.AtWork)
 		w.reports(work, "state=idle")
 		w.reports(work, "state=clear:id=a")
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		w.restarts()
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 	})
 
 	hearingTest(t, "until they have gone, but for how it ended", func(t *testing.T, w *world) {
@@ -67,7 +67,7 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 
 		later := w.runs(work, 4343)
 		w.reports(work, "state=idle")
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		if r := w.written()[work]; !r.Program.Same(later) || len(r.Behind) != 0 {
 			t.Errorf("written = %+v, want the later agent's alone", r)
 		}
@@ -81,7 +81,7 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 		w.assertShows(agents.Working, agents.AtWork)
 		w.runs(work, 4343)
 		w.reports(work, "state=idle")
-		w.assertShows(agents.Idle, agents.AtWork)
+		w.assertShows(agents.Waiting, agents.AtWork)
 		w.exits(work, 4343)
 		w.assertShows(agents.Working, agents.AtWork)
 		w.foreground(work, programs...)
@@ -144,7 +144,7 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 		w.assertShows(agents.Shell, agents.WorkUntold)
 		w.runs(work, 4343)
 		w.reports(work, "state=idle")
-		w.assertShows(agents.Idle, agents.WorkUntold)
+		w.assertShows(agents.Waiting, agents.WorkUntold)
 		w.exits(work, 4343)
 		w.foreground(work, crowd[:3]...)
 		w.reports(work, "state=blocked:id=a")
@@ -207,7 +207,7 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 			w.runs(work, second)
 			w.reports(work, "state=clear")
 			w.reports(work, "state=idle")
-			w.assertShows(agents.Idle, agents.AtWork)
+			w.assertShows(agents.Waiting, agents.AtWork)
 			meanwhile(w)
 			w.exits(work, second)
 			w.foreground(work, agent)
@@ -288,10 +288,12 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 			t.Errorf("once it speaks it is %+v, want %+v as before", got, finished)
 		}
 		w.look(work)
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		if got := w.assertShows(agents.Waiting, agents.NotAtWork); !got.Since.Before(finished.Since) {
+			t.Errorf("looked at it is %+v, want its parts' own rest, from before %v", got, finished.Since)
+		}
 	})
 
-	hearingTest(t, "but not beside one at work, which shows until it rests", func(t *testing.T, w *world) {
+	hearingTest(t, "but not beside one at work, which shows until it is over", func(t *testing.T, w *world) {
 		w.hear()
 		agent := w.runs(work, first)
 		w.reports(work, "state=working:id=a")
@@ -300,7 +302,7 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.exits(work, second)
 		w.foreground(work, agent)
 		w.assertShows(agents.Working, agents.AtWork)
-		w.reports(work, "state=idle:id=a")
+		w.reports(work, "state=clear:id=a")
 
 		w.assertShows(agents.Waiting, agents.NotAtWork)
 	})
@@ -317,7 +319,9 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.reports(work, "state=idle")
 		w.exits(work, second)
 
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
+		w.exits(work, first)
+		w.assertShows(agents.Shell, agents.NotAtWork)
 	})
 
 	hearingTest(t, "it goes with its session, though the other said nothing that is kept", func(t *testing.T, w *world) {
@@ -393,10 +397,10 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.reports(work, "state=working")
 		w.runs(work, second)
 		w.reports(work, "state=idle")
-		w.assertShows(agents.Idle, agents.AtWork)
+		w.assertShows(agents.Waiting, agents.AtWork)
 		w.exits(work, first)
 		w.foreground(work, w.program(second))
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 		w.reports(work, "state=idle")
 		w.reports(work, "state=working")
 		w.assertShows(agents.Working, agents.AtWork)
@@ -475,13 +479,13 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.reports(work, "state=idle")
 		w.foreground(work)
 		w.background(agent)
-		w.assertShows(agents.Idle, agents.WorkUntold)
+		w.assertShows(agents.Waiting, agents.WorkUntold)
 		w.reports(work, "state=working")
 		w.assertShows(agents.Working, agents.AtWork)
 		w.reports(work, "state=idle")
-		w.assertShows(agents.Idle, agents.WorkUntold)
+		w.assertShows(agents.Waiting, agents.WorkUntold)
 		w.foreground(work, agent)
-		w.assertShows(agents.Idle, agents.NotAtWork)
+		w.assertShows(agents.Waiting, agents.NotAtWork)
 	})
 
 	hearingTest(t, "and may be at work whatever it is given of another's", func(t *testing.T, w *world) {

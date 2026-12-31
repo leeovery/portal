@@ -7,38 +7,38 @@
   ▌ ? duplicate invoices                  4m   │                                                         │
     ? new look for settings              12m   │ ✻ Worked for 24s · done 15:14                           │
                                                │                                                         │
-    ▼ WAITING  4                               │ ❯ one order is getting two invoices. can you find       │
-    ← compare the two models              2h   │   out why?                                              │
-    ← cut the start-up time              35m   │                                                         │
-    ← move secrets out of the cluster    22m   │ ● I'll look at how an invoice gets written.             │
-    ← why messages arrive twice           3h   │                                                         │
-                                               │ ● Read app/Billing/InvoiceWriter.php                    │
-    ▼ WORKING  4                               │ ● Read tests/Billing/InvoiceWriterTest.php              │
-    ⠋ shape the importer                  1m   │ ● Ran the billing tests                                 │
-    ⠋ sign-in redirects twice            11m   │   └ 41 passed                                           │
-    ⠋ tidy the shell setup               26m   │                                                         │
-    ⠋ worker shutdown breaks jobs         3m A │ ● Both invoices come from the same webhook, sent        │
-                                               │   twice. The second arrives before the first is         │
-    ▼ IDLE  4                                  │   saved, so the check for one finds nothing.            │
-    · booking calendar                    5h   │                                                         │
-    · pick the icons                      4h   │   There are two ways to stop it:                        │
-    · reading list                        6h   │                                                         │
-    · upgrade the engine                  2h   │   1. A unique index: the database refuses the           │
-                                               │      second. 212 duplicates need merging first.         │
-    ▼ SHELL  1                                 │   2. A lock on the webhook's id: no change to the       │
-    $ dev server                          2m A │      data, but the old duplicates stay.                 │
+    ▼ WAITING  8                               │ ❯ one order is getting two invoices. can you find       │
+    ← booking calendar                    5h   │   out why?                                              │
+    ← compare the two models              2h   │                                                         │
+    ← cut the start-up time              35m   │ ● I'll look at how an invoice gets written.             │
+    ← move secrets out of the cluster    22m   │                                                         │
+    ← pick the icons                      4h   │ ● Read app/Billing/InvoiceWriter.php                    │
+    ← reading list                        6h   │ ● Read tests/Billing/InvoiceWriterTest.php              │
+    ← upgrade the engine                  2h   │ ● Ran the billing tests                                 │
+    ← why messages arrive twice           3h   │   └ 41 passed                                           │
                                                │                                                         │
-    ▼ ASLEEP  24                    ▼ 14 more  │   I'd go with the index. Which do you want?             │
+    ▼ WORKING  4                               │ ● Both invoices come from the same webhook, sent        │
+    ⠋ shape the importer                  1m   │   twice. The second arrives before the first is         │
+    ⠋ sign-in redirects twice            11m   │   saved, so the check for one finds nothing.            │
+    ⠋ tidy the shell setup               26m   │                                                         │
+    ⠋ worker shutdown breaks jobs         3m A │   There are two ways to stop it:                        │
+                                               │                                                         │
+    ▼ SHELL  1                                 │   1. A unique index: the database refuses the           │
+    $ dev server                          2m A │      second. 212 duplicates need merging first.         │
+                                               │   2. A lock on the webhook's id: no change to the       │
+    ▼ ASLEEP  24                    ▼ 12 more  │      data, but the old duplicates stay.                 │
     ⏾ clean the import                    9d   │                                                         │
-    ⏾ cost alert overnight                1d   │ ✻ Worked for 1m 12s · done 15:19                        │
+    ⏾ cost alert overnight                1d   │   I'd go with the index. Which do you want?             │
     ⏾ dark mode                          12d   │                                                         │
-    ⏾ email templates                     7d   │─────────────────────────────────────────────────────────│
-    ⏾ fix the feed                        1d   │ ❯ █                                                     │
+    ⏾ email templates                     7d   │ ✻ Worked for 1m 12s · done 15:19                        │
+    ⏾ fix the feed                        1d   │                                                         │
     ⏾ keyboard shortcuts                  6d   │─────────────────────────────────────────────────────────│
-    ⏾ new billing page                    3d   │  api · fix/duplicate-invoices · 84k/467k                │
-    ⏾ new laptop                         11d   │  ▸▸ auto mode on (shift+tab to cycle)                   │
-    ⏾ nightly export                      8d   │                                                         │
-    ⏾ old exports                         9d   ╰─────────────────────────────────────────────────────────╯
+    ⏾ new billing page                    3d   │ ❯ █                                                     │
+    ⏾ new laptop                         11d   │─────────────────────────────────────────────────────────│
+    ⏾ nightly export                      8d   │  api · fix/duplicate-invoices · 84k/467k                │
+    ⏾ old exports                         9d   │  ▸▸ auto mode on (shift+tab to cycle)                   │
+    ⏾ on-call runbook                     4d   │                                                         │
+    ⏾ opening hours                       4d   ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ close preview · s switch view · n new · m multi · g groups · z snooze     ? help

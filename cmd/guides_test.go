@@ -217,7 +217,7 @@ func TestAgentGuide_TheListsColumns(t *testing.T) {
 	if got := strings.Split(line, listColumnGap); len(got) != len(columns) || len(columns) == 0 {
 		t.Errorf("the list has %d columns, %q, and the guide says %d", len(got), got, len(columns))
 	}
-	for _, state := range []string{"working", "asking (it can't go on without the user)", "waiting (it has ended its turn)", "idle", "running", "shell", listAsleep, listNotAnswering, startedNew, startedAgain, startedAlready} {
+	for _, state := range []string{"working", "asking (it can't go on without the user)", "waiting (it has ended its turn, or has nothing under way)", "running", "shell", listAsleep, listNotAnswering, startedNew, startedAgain, startedAlready} {
 		if !strings.Contains(strings.Join(strings.Fields(agentGuide), " "), state) {
 			t.Errorf("the guide says nothing of %q", state)
 		}

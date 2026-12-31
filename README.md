@@ -26,7 +26,7 @@ Type `x` to see them all, and press Enter to step into one. Everything keeps run
 
 Run a few agents at once and they end up scattered over windows and tabs. You go round them all to find the one that stopped an hour ago to ask you something. Then your Mac restarts, and you're left to remember what was running, and which folder each conversation was in.
 
-- **See which agent needs you.** Each session shows whether its agent is asking you something, waiting for your reply, working or idle, and for how long. Press `s` for the list by state, and the ones that need you come first. The list keeps up with them all while it's open. [The picker](docs/picker.md)
+- **See which agent needs you.** Each session shows whether its agent is asking you something, waiting for your reply or working, and for how long. Press `s` for the list by state, and the ones that need you come first. The list keeps up with them all while it's open. [The picker](docs/picker.md)
 - **Get your conversations back.** A session remembers the conversation its agent is in, with no scripts to write. After a restart, or a week asleep, open the session and Claude Code is back in that conversation, in the folder it was working in. [Resume hooks](docs/resume.md)
 - **Answer without losing your place.** `Space` shows a session's live screen beside the list, `Enter` takes you into it, and `Alt+D` brings you back to the list. Open a session on your phone, and your Mac lets it go. [Sessions](docs/sessions.md)
 - **Snooze what can wait.** `z` puts a session to sleep, so nothing of it runs. It keeps its place in the list, its scrollback and its conversation until you open it again, or `z` wakes it. [Sessions](docs/sessions.md)

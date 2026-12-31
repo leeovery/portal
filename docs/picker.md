@@ -85,9 +85,8 @@ The top right counts what is running and what is asleep. While a [group is hidde
 | Mark | The session |
 |---|---|
 | `?` | Its agent can't go on without you: it is asking you something, or an error stopped it |
-| `←` | Its agent has ended its turn, and is waiting for your reply |
+| `←` | Its agent has ended its turn, or has nothing under way: the next move is yours |
 | `⠋`, spinning | Its agent is working |
-| `·` | Its agent is idle: it has done nothing since it started, or was interrupted |
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
 | `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |
 | `⏾` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
@@ -97,7 +96,7 @@ The top right counts what is running and what is asleep. While a [group is hidde
 Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
 - **All**: every session in one list, by name, whatever the case. A first picker opens in this order.
-- **By state**: what needs you first. Each state has a heading: asking, waiting, working, idle, running, shell and asleep. Under it are its sessions, by name.
+- **By state**: what needs you first. Each state has a heading: asking, waiting, working, running, shell and asleep. Under it are its sessions, by name.
 - **By group**: a heading for each [group](#groups), by name, then one for the sessions in none. Under it are its sessions, by name. See [By group](#by-group).
 - **Most recent**: one run of rows, the newest change first.
 
@@ -172,7 +171,7 @@ In [multi-select](#multi-select-and-new-windows) you can pick among the matches 
 
 `z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it or [wake it](#waking-a-session). It stays in the list, with the highlight on it still, and keeps its scrollback and its [resume hook](resume.md). With a hook, its command runs again as the session comes back; with none, it comes back at a shell. To snooze several at once, [pick them](#snoozing-or-killing-several) first.
 
-It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is idle, waiting or asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
+It asks first when a snooze would end something: a program running there, which it names, or an [agent at work](how-it-works.md#hearing-agents). It asks too when Portal can't tell. A shell at its prompt goes at once, and so does an agent that is waiting or asking. [When it asks](sessions.md#snoozing-a-session) has the whole of it. `y` snoozes it, and `Esc` leaves it running. The question takes no key for a third of a second, in case one was already on its way. Nothing saved is lost either way.
 
 Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal [sees it through](#quitting-straight-after) first.
 

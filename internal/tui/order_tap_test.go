@@ -46,7 +46,7 @@ func tappedAt(t *testing.T, m Model, x, y int) (Model, tea.Cmd) {
 // after, the highlight goes to the last session: another by state than by most recent.
 func inOrder(t *testing.T, order prefs.SessionListMode, w int) (Model, *fakeModePersister) {
 	t.Helper()
-	oldest := in(notes, doing("attic", agents.Idle, 90*time.Hour))
+	oldest := in(notes, doing("attic", agents.Shell, 90*time.Hour))
 	m := listModel(t, order, w, 40, append(without(orderedSessions(), "wedge"), oldest), orderedCatalog())
 	kept := &fakeModePersister{}
 	m.modePersister, m.history = kept, newPreviewHistory(keymapParityHistory{})

@@ -7,14 +7,14 @@
     ▼ ASKING  1
     ? orchard-pipeline-codify                     orchard-pipeline                                               10m
 
-    ▼ WAITING  1
+    ▼ WAITING  2
+    ← relayx-3RJDWA                               relayx                                                         31m
     ← tessera-proxy-Vb3kQw                        tessera                                                         1h
 
     ▼ WORKING  1
     ⠋ kiln-relayx-explore                         kiln                                                            3m
 
-    ▼ IDLE  1
-    · relayx-3RJDWA                               relayx                                                         31m
+
 
 
 

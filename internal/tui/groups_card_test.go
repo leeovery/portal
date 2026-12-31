@@ -32,7 +32,7 @@ func sessionsInGroups() []Session {
 	mute.NotAnswering = true
 	return []Session{
 		in("invoices", "harbour/api", agents.Asking), in("sign-in", "harbour/web", agents.Working), in("queue", "harbour/web", agents.Working),
-		asleep, in("wick", "lumen", agents.Asking), in("shuttle", "loom", agents.Idle), mute,
+		asleep, in("wick", "lumen", agents.Asking), in("shuttle", "loom", agents.Shell), mute,
 	}
 }
 
@@ -89,7 +89,7 @@ func TestTheGroupsCardListsEachGroupWithItsFoldersProjectsAndSessions(t *testing
 		"▌ harbour ~/code/harbour 2 projects ? 1 ⠋ 2",
 		"lumen 1 project hidden",
 		"orchard 0 projects",
-		"no group 1 project · 1 ! 1",
+		"no group 1 project $ 1 ! 1",
 	}
 	if rows := cardRows(m); !slices.Equal(rows[3:len(rows)-3], want) {
 		t.Errorf("the rows are\n%q, want\n%q", rows[3:len(rows)-3], want)
@@ -193,7 +193,7 @@ func TestAGroupIsDeletedOnlyFromItsPrompt(t *testing.T) {
 	if want := []string{"delete harbour"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
 	}
-	if rows := cardRows(m); !slices.Contains(rows, "no group 3 projects ? 1 ⠋ 2 · 1 ! 1") {
+	if rows := cardRows(m); !slices.Contains(rows, "no group 3 projects ? 1 ⠋ 2 $ 1 ! 1") {
 		t.Errorf("its projects and sessions aren't in no group:\n%s", drawn(m))
 	}
 	if len(m.sessions) != len(sessionsInGroups()) || len(m.catalog.Projects) != 4 {
@@ -373,7 +373,7 @@ func TestTwoGroupsTheStoreTellsApartAreTwoRows(t *testing.T) {
 			if got := onRow(t, m); !strings.HasPrefix(got, name+" ") {
 				t.Fatalf("opened on %q, want %s", got, name)
 			}
-			if rows := says(m); !strings.Contains(rows, "izmir ~/code/harbour 2 projects ? 1 ⠋ 2") || !strings.Contains(rows, "İzmir ~/code/loom 1 project · 1 ! 1") {
+			if rows := says(m); !strings.Contains(rows, "izmir ~/code/harbour 2 projects ? 1 ⠋ 2") || !strings.Contains(rows, "İzmir ~/code/loom 1 project $ 1 ! 1") {
 				t.Errorf("the rows are:\n%s", drawn(m))
 			}
 			does(t, m, press('d'), press('y'))
@@ -392,7 +392,7 @@ func TestEveryGroupHidden(t *testing.T) {
 		"harbour ~/code/harbour 2 projects hidden",
 		"lumen 1 project hidden",
 		"▌ orchard 0 projects hidden",
-		"no group 1 project · 1 ! 1",
+		"no group 1 project $ 1 ! 1",
 	}
 	if rows := cardRows(m); !slices.Equal(rows[3:len(rows)-3], want) {
 		t.Errorf("the rows are\n%q, want\n%q", rows[3:len(rows)-3], want)

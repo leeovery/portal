@@ -80,11 +80,11 @@ func TestTheCursorStaysOnItsSession(t *testing.T) {
 		}
 		for _, chosen := range []string{"s00", "s17", "s39"} {
 			for name, next := range map[string][]Session{
-				"itself asking":        at(sessions, chosen, agents.Asking, 0),
-				"itself idle for days": at(sessions, chosen, agents.Idle, 90*time.Hour),
-				"another asking":       at(sessions, "s25", agents.Asking, 0),
-				"one gone":             without(sessions, "s05"),
-				"one more":             append(slices.Clone(sessions), doing("new", agents.Asking, 0)),
+				"itself asking":           at(sessions, chosen, agents.Asking, 0),
+				"itself a shell for days": at(sessions, chosen, agents.Shell, 90*time.Hour),
+				"another asking":          at(sessions, "s25", agents.Asking, 0),
+				"one gone":                without(sessions, "s05"),
+				"one more":                append(slices.Clone(sessions), doing("new", agents.Asking, 0)),
 			} {
 				t.Run(fmt.Sprintf("%s/%s/%s", order, chosen, name), func(t *testing.T) {
 					m := listModel(t, order, 120, h, sessions, orderedCatalog())
@@ -226,15 +226,15 @@ func TestEverySessionScrollsIntoView(t *testing.T) {
 func TestTheFirstOfAStateScrollsInWithItsHeading(t *testing.T) {
 	sessions := workingSessions(20)
 	for _, s := range sessions[5:] {
-		sessions = at(sessions, s.Name, agents.Idle, testNow.Sub(s.Doing.Since))
+		sessions = at(sessions, s.Name, agents.Shell, testNow.Sub(s.Doing.Since))
 	}
 	m := listModel(t, prefs.ModeByState, 100, 12, sessions, project.Catalog{})
 	m.moveSessionCursor("s19")
 	for selectedSessionName(t, m) != "s05" {
 		m, _ = pressKeys(m, keyUp)
 	}
-	if !strings.Contains(listText(m), "  ▼ IDLE  15") {
-		t.Errorf("on the first idle one the list reads\n%s\nwant the heading over it", listText(m))
+	if !strings.Contains(listText(m), "  ▼ SHELL  15") {
+		t.Errorf("on the first shell the list reads\n%s\nwant the heading over it", listText(m))
 	}
 }
 

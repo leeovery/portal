@@ -116,7 +116,7 @@ func TestAKeyFollowsItsSession(t *testing.T) {
 	sessions := workingSessions(5)
 	p := watchedList(t, sessions...)
 	p.moveSessionCursor("s03")
-	p.Model = listed(t, p.Model, at(at(sessions, "s03", agents.Asking, 0), "s00", agents.Idle, time.Hour))
+	p.Model = listed(t, p.Model, at(at(sessions, "s03", agents.Asking, 0), "s00", agents.Shell, time.Hour))
 	m, cmd := pressKeys(p.Model, keyEnter)
 	if m.Selected() != "s03" || !quits(cmd) {
 		t.Errorf("Enter opened %q, want s03", m.Selected())
@@ -139,7 +139,7 @@ func TestAnArrowStepsByTheListTheUserSaw(t *testing.T) {
 		"to one that has gone, so on past it":           {"s01", without(sessions, "s02"), []tea.KeyPressMsg{keyDown}, "s03", false},
 		"and on from there":                             {"s01", without(sessions, "s02"), []tea.KeyPressMsg{keyDown, keyDown}, "s04", false},
 		"from one that has gone":                        {"s01", without(sessions, "s01"), []tea.KeyPressMsg{keyDown}, "s03", false},
-		"a screenful, to an end that has moved":         {"s00", append(between, doing("new", agents.Idle, time.Hour)), []tea.KeyPressMsg{pageDownKey}, "new", false},
+		"a screenful, to an end that has moved":         {"s00", append(between, doing("new", agents.Shell, time.Hour)), []tea.KeyPressMsg{pageDownKey}, "new", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
@@ -380,7 +380,7 @@ func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
 			p := watchedList(t, sessions...)
 			stop := restartedAt(testNow.Add(-time.Hour))
 			with := func(rows []Session) SessionsMsg {
-				return SessionsMsg{Sessions: append(slices.Clone(rows), ran("zed", agents.Idle, time.Hour)), Stop: stop}
+				return SessionsMsg{Sessions: append(slices.Clone(rows), ran("zed", agents.Waiting, time.Hour)), Stop: stop}
 			}
 			p.Model = stood(asModel(t, dropCmd(p.Update(with(sessions)))))
 			if bandText(p.Model) == "" {
@@ -401,7 +401,7 @@ func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
 // The stop told of in another picker, its sessions opened there, moves rows as
 // any change does: a key in that moment means the session it was pressed on.
 func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
-	rows := []Session{ran("ledger", agents.Asking, time.Hour), ran("mast", agents.Idle, time.Hour), doing("dock", agents.Working, time.Hour)}
+	rows := []Session{ran("ledger", agents.Asking, time.Hour), ran("mast", agents.Waiting, time.Hour), doing("dock", agents.Working, time.Hour)}
 	p := watchedList(t, rows...)
 	stop := restartedAt(testNow.Add(-time.Hour))
 	p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: rows, Stop: stop}))))
@@ -428,7 +428,7 @@ func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
 // one over the whole screen, so opening that and closing it moves no row: a tap means
 // the line drawn there, and the box is as tall as the list.
 func TestATapAfterThePreviewUnderTheStopsBand(t *testing.T) {
-	sessions := append(workingSessions(5), ran("zed", agents.Idle, time.Hour))
+	sessions := append(workingSessions(5), ran("zed", agents.Waiting, time.Hour))
 	for form, width := range map[previewForm]int{previewBeside: 120, previewWhole: 73} {
 		t.Run(fmt.Sprintf("at %d cells", width), func(t *testing.T) {
 			p := watchedList(t, sessions...)

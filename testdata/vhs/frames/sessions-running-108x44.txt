@@ -2,11 +2,11 @@
   P O R T A L ▌   all  by state  by group  most recent                                6 running · 1 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
+    ▼ WAITING  1
+    ← booking calendar                       lumen/web                                                5h
+
     ▼ WORKING  1
     ⠋ duplicate invoices                     harbour/api                                              4m
-
-    ▼ IDLE  1
-    · booking calendar                       lumen/web                                                5h
 
     ▼ RUNNING  3
     › clean the import                       orchard/data                   a-very-long-name-of-a-…   1d
