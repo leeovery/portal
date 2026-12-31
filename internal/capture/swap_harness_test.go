@@ -48,6 +48,8 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-most-recent", page: tui.PageSessions, present: []string{"working", "asleep"}, absent: []string{"ASKING"}},
 		{fixture: "sessions-by-group", page: tui.PageSessions, present: []string{"▼ HARBOUR  14", "asleep", "3 hidden", "g groups"}, absent: []string{"ASKING"}},
 		{fixture: "sessions-by-group-folded", page: tui.PageSessions, present: []string{"▶ HARBOUR  14   ? 1  ← 1", "▼ ORCHARD  7"}, absent: []string{"ASKING"}},
+		{fixture: "sessions-by-group-hidden", page: tui.PageSessions, present: []string{"14 hidden", "▶ HARBOUR  14   hidden", "▶ PERSONAL  15   ? 1  ← 1", "⏎ unfold · h show · / filter"}, absent: []string{"duplicate invoices"}},
+		{fixture: "sessions-by-group-hidden-open", page: tui.PageSessions, present: []string{"14 hidden", "▼ HARBOUR  14   hidden", "? duplicate invoices", "⏎ attach"}},
 		{fixture: "sessions-on-a-heading", page: tui.PageSessions, present: []string{"▌ ▼ HARBOUR", "⏎ fold · / filter"}, absent: []string{"⏎ attach", "␣ preview", "edit project"}},
 		{fixture: "sessions-on-the-asleep", page: tui.PageSessions, present: []string{"▌ ⏾ cost alert overnight", "⏎ attach · / filter · ␣ preview"}, absent: []string{"⏎ fold", "z snooze"}},
 		{fixture: "sessions-restarted-by-group-phone", page: tui.PageSessions, present: []string{"This Mac restarted", "▼ HARBOUR  14", "▌ ⏾ duplicate invoices", "⏎ attach"}, absent: []string{"ASLEEP"}},

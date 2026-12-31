@@ -82,6 +82,10 @@ func (m *Model) follow(n naming) {
 	if n.was != "" {
 		m.alone = m.alone.renamed(n)
 		m.sessionList.renameGroup(n)
+		m.hiddenOpen = slices.Clone(m.hiddenOpen)
+		for i, heading := range m.hiddenOpen {
+			m.hiddenOpen[i] = heading.renamed(n)
+		}
 		if last := m.lastDrawn; last != nil {
 			renamed := last.renamed(n)
 			m.lastDrawn = &renamed

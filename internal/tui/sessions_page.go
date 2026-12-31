@@ -105,7 +105,7 @@ func (m *Model) rebuildSessionList() {
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds.with(killedLine, !m.killedOpen), m.hiddenGroups(), m.alone), m.cursorHeld())
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.foldsShown(), m.hiddenGroups(), m.alone), m.cursorHeld())
 	m.applySessionListSize()
 }
 

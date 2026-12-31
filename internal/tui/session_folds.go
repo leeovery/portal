@@ -103,13 +103,61 @@ func (m Model) foldHeading(h HeadingItem) Model {
 	return m
 }
 
+// setFolded folds heading away, or opens it: for this picker alone where it stands over
+// those killed or a hidden group, which the next opens with shut.
 func (m *Model) setFolded(heading lineID, folded bool) {
-	if heading == killedLine {
-		m.killedOpen = !folded // For this picker alone: the next opens with it shut.
-	} else {
+	m.shutHidden(heading)
+	switch {
+	case heading == killedLine:
+		m.killedOpen = !folded
+	case !slices.Contains(hiddenLines(m.catalog), heading):
 		m.changeFolds(func(all folds) folds { return all.with(heading, folded) })
+	case !folded:
+		m.hiddenOpen = slices.Concat(m.hiddenOpen, []lineID{heading})
 	}
 	m.rebuildSessionList()
+}
+
+// foldsShown are the folds as the list has them: those kept, those killed and every
+// hidden group being folded away besides but where this picker has them open.
+func (m Model) foldsShown() folds {
+	shown := m.folds.with(killedLine, !m.killedOpen)
+	for _, heading := range hiddenLines(m.catalog) {
+		shown[heading] = true
+	}
+	for _, heading := range m.hiddenOpen {
+		delete(shown, heading)
+	}
+	return shown
+}
+
+// shutHidden has heading open no more as a hidden group's.
+func (m *Model) shutHidden(heading lineID) {
+	m.hiddenOpen = slices.DeleteFunc(slices.Clone(m.hiddenOpen), func(id lineID) bool { return id == heading })
+}
+
+// shutNewlyHidden folds away each group that stored, about to be taken in, has as hidden
+// where none was, and forgets those it no longer has.
+func (m *Model) shutNewlyHidden(stored project.Catalog) {
+	hiddenBefore := slices.Concat(hiddenLines(m.storedCatalog), hiddenLines(m.catalog))
+	m.hiddenOpen = slices.DeleteFunc(slices.Clone(m.hiddenOpen), func(id lineID) bool {
+		i := slices.IndexFunc(stored.Groups, func(g project.Group) bool { return groupLine(g.Name) == id })
+		return i < 0 || stored.Groups[i].Hidden && !slices.Contains(hiddenBefore, id)
+	})
+}
+
+// stayingOpen is what becomes of the folds once headings, hidden groups' this picker has
+// open, are shown again, nil with none.
+func stayingOpen(headings []lineID) func(folds) folds {
+	if len(headings) == 0 {
+		return nil
+	}
+	return func(f folds) folds {
+		for _, heading := range headings {
+			f = f.with(heading, false)
+		}
+		return f
+	}
 }
 
 // changeFolds makes one change to the folds, here and as they are kept.
@@ -141,10 +189,12 @@ func (m *Model) forgetFoldsGone() {
 	})
 }
 
-// hiddenGroups are the names of the groups left off the list.
-func (m Model) hiddenGroups() []string {
+// hiddenGroups are the names of the groups hidden.
+func (m Model) hiddenGroups() []string { return hiddenIn(m.catalog) }
+
+func hiddenIn(c project.Catalog) []string {
 	var hidden []string
-	for _, g := range m.catalog.Groups {
+	for _, g := range c.Groups {
 		if g.Hidden {
 			hidden = append(hidden, g.Name)
 		}
@@ -152,21 +202,34 @@ func (m Model) hiddenGroups() []string {
 	return hidden
 }
 
-// hides is the group the hide key hides on item, empty for none. The sessions in none
-// are no group, so there is nothing to hide.
-func (m Model) hides(item list.Item) string {
-	if m.groupEditor == nil || !m.sessionList.byGroup() {
-		return ""
+// hiddenLines are the lines of the headings of the groups c hides.
+func hiddenLines(c project.Catalog) []lineID {
+	var lines []lineID
+	for _, group := range hiddenIn(c) {
+		lines = append(lines, groupLine(group))
 	}
-	return groupOf(item)
+	return lines
 }
 
+// hides is the group the hide key hides on item, or shows again where it is hidden,
+// empty for none. The sessions in none are no group, so there is nothing to hide.
+func (m Model) hides(item list.Item) (group string, hidden bool) {
+	if m.groupEditor == nil || !m.sessionList.byGroup() {
+		return "", false
+	}
+	group = groupOf(item)
+	return group, slices.Contains(m.hiddenGroups(), group)
+}
+
+// handleHideKey hides the group highlighted, or shows it again, the highlight on its
+// heading.
 func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
-	group := m.hides(m.chosenItem())
-	if group == "" {
+	group, hidden := m.hides(m.chosenItem())
+	if group == "" || m.refusedForName() {
 		return m, nil
 	}
-	cmd := m.hideGroup(group, true)
+	m.highlight(groupLine(group))
+	cmd := m.hideGroup(group, !hidden)
 	return m, cmd
 }
 

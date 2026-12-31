@@ -146,8 +146,8 @@ func hidingList(t *testing.T) (Model, *memoryProjects) {
 func TestAGroupIsHiddenAtOnceAndThoughThePickerIsQuit(t *testing.T) {
 	m, store := hidingList(t)
 	m, _ = pressKeys(m, keyH)
-	if got := itemsOf(m.sessionList.Items()); strings.Contains(got, "Lumen") {
-		t.Errorf("the list holds %q before the hide is stored, want Lumen gone", got)
+	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "[Lumen 2 hidden]") {
+		t.Errorf("the list holds %q before the hide is stored, want Lumen hidden", got)
 	}
 	m, _ = pressKeys(m, press('q'))
 	close(store.held)
@@ -162,7 +162,7 @@ func TestAGroupThatCouldntBeHiddenComesBack(t *testing.T) {
 	m, cmd := pressKeys(m, keyH)
 	close(store.held)
 	m = settledAll(t, m, cmd)
-	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "Lumen") || !strings.Contains(drawn(m), "couldn't hide Lumen: "+errDisk.Error()) {
+	if got := itemsOf(m.sessionList.Items()); got != wholeByGroup || !strings.Contains(drawn(m), "couldn't hide Lumen: "+errDisk.Error()) {
 		t.Errorf("the list holds %q, want Lumen back, and why:\n%s", got, drawn(m))
 	}
 }
@@ -175,8 +175,31 @@ func TestGroupsThatCouldntBeShownStayHiddenAndSayWhy(t *testing.T) {
 	m.groups.list.at = everyGroupKey
 	m, cmd := pressKeys(m, keyH)
 	m = settledAll(t, m, cmd)
-	if got := itemsOf(m.sessionList.Items()); strings.Contains(got, "Lumen") || !strings.Contains(drawn(m), "couldn't show every group: "+errDisk.Error()) {
+	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "[Lumen 2 hidden]") || !strings.Contains(drawn(m), "couldn't show every group: "+errDisk.Error()) {
 		t.Errorf("the list holds %q, want Lumen hidden still, and why:\n%s", got, drawn(m))
+	}
+}
+
+// One looked in is open yet as it goes back, and its own fold is as it was.
+func TestAHiddenGroupThatCouldntBeShownGoesBackAsItWas(t *testing.T) {
+	for name, opened := range map[string]bool{"folded": false, "open": true} {
+		t.Run(name, func(t *testing.T) {
+			store, keeper := &memoryProjects{catalog: orderedCatalog("Lumen"), err: errDisk}, &foldKeeper{}
+			m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), store.catalog)
+			m.groupEditor, m.projectStore, m.foldPersister = store, store, keeper
+			m.folds = m.folds.with(groupLine("lumen"), true)
+			m.setFolded(groupLine("lumen"), !opened)
+			m.highlight(groupLine("lumen"))
+			was := itemsOf(m.sessionList.Items())
+			m, cmd := pressKeys(m, keyH)
+			m = settledAll(t, m, cmd)
+			if got := itemsOf(m.sessionList.Items()); got != was || !strings.Contains(drawn(m), "couldn't show Lumen: "+errDisk.Error()) {
+				t.Errorf("the list holds %q, want it as it was, %q, and why:\n%s", got, was, drawn(m))
+			}
+			if !m.folds[groupLine("lumen")] || len(keeper.kept) != 0 {
+				t.Errorf("its own fold is %v, kept %+v; want it as it was", m.folds[groupLine("lumen")], keeper.kept)
+			}
+		})
 	}
 }
 

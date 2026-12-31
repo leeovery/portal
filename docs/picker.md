@@ -31,7 +31,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `/` | Filter the sessions, to [find one](#finding-a-session) |
 | `s`, `Tab` | Change the [order](#the-session-list): all, by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
 | `Shift+Tab` | Go back an order (not while finding) |
-| `h` | [By group](#by-group), hide the group |
+| `h` | [By group](#by-group), hide the group, or show a hidden one again |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
 | `m` | [Pick several](#multi-select-and-new-windows) to open, snooze or kill, starting with the highlighted session, or with none from a heading |
 | `t` | Open the theme picker |
@@ -79,7 +79,7 @@ One list, which scrolls. Each row is a session:
 
 A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width.
 
-The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions that leaves out too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`. Inside a session, the counts are the first thing to make room for that session's name.
+The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions are in it too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`. Inside a session, the counts are the first thing to make room for that session's name.
 
 | Mark | The session |
 |---|---|
@@ -102,7 +102,7 @@ Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or t
 
 In every order, [what you've killed](#what-youve-killed) is at the foot of the list, under a heading of its own.
 
-After you leave a session, the picker opens with the highlight on it, asleep or running, or on its heading where that is folded. So `Enter` goes back in, once the list has been up for a third of a second. If its group is hidden, the session isn't in the list, and the highlight is on the first row.
+After you leave a session, the picker opens with the highlight on it, asleep or running, or on its heading where that is folded. So `Enter` goes back in, once the list has been up for a third of a second. If its [group is hidden](#by-group), by group the highlight is on the group's heading. The other orders leave the session out, so there it is on the first row.
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
@@ -123,10 +123,11 @@ By state and by group, a heading says how many sessions are under it. `▼` mark
 - **`Enter`, `Space` or a tap** folds the heading's sessions away, or opens them again. In [multi-select](#multi-select-and-new-windows) `Enter` opens what you've picked instead.
 - **An open [preview](#scrollback-preview)** stays open as you fold. `Esc` closes it, and so does `Space` on a session.
 - **A folded group** says how many of its sessions are asking or waiting, as `▶ HARBOUR  14   ? 1  ← 2`.
+- **A [hidden group](#by-group)** says `hidden` instead, open or folded.
 - **[Finding](#finding-a-session)** looks in folded headings too.
 - **`z`, `k` and the other keys for a session** do nothing on a heading. `m` starts [picking several](#multi-select-and-new-windows), with none picked yet.
 
-Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson), but for [`KILLED`](#what-youve-killed), which is folded each time a picker opens.
+Portal remembers what you fold, in [`prefs.json`](configuration.md#prefsjson), but for [`KILLED`](#what-youve-killed) and hidden groups, which are folded each time a picker opens.
 
 ### After a restart
 
@@ -138,8 +139,10 @@ After a logout or a crash that ended your sessions, the band says when they stop
 
 Each group has a [heading](#headings), its name in capitals whatever you typed. Under it are its sessions, by name, running and asleep alike.
 
-- **`h`** hides the group the highlight is in, in every order. While any is hidden, the top right says how many sessions that leaves out.
-- **`g`** opens the [groups card](#the-groups-card), which shows them again.
+- **`h`** hides the group the highlight is in, and `h` again shows it. The highlight goes to its heading.
+- **A hidden group** is still here, in its place, folded and grey, as `▶ HARBOUR  14   hidden`. The other orders leave its sessions out, and the top right says how many are hidden.
+- **To look in one**, press `Enter` or `Space` on its heading, or tap it. It stays hidden, and is folded again in the next picker.
+- **`g`** opens the [groups card](#the-groups-card), which hides and shows groups too.
 
 Portal remembers what you hide. With no groups at all, everything is under `NO GROUP`, and a line says there are none yet. Press `g`, then `n`, to make one.
 
@@ -301,7 +304,7 @@ xctl group add personal blog
 |---|---|
 | `↑` / `↓` | Move up / down |
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
-| `Enter` | Show only this group. On `all groups`, show every one but those hidden |
+| `Enter` | Show only this group. On `all groups`, show every one again. Hidden ones stay hidden |
 | `h` | Hide the group, or show it again. On `all groups`, show every hidden one |
 | `n` | Make a group: type its name and press `Enter`, and its own card opens for its folders |
 | `e` | Open the group's own card, for its name and its folders |
@@ -317,7 +320,7 @@ A new name counts once it's saved. Until then the card says it is still saving, 
 - A band says `Showing harbour only.` until `Esc` shows every group again. With the preview open, `Esc` closes that first. Closing the picker ends it too.
 - [Finding](#finding-a-session) still looks in every group, and goes back to the one shown.
 - A session you start for another group is made, and waits off the list until every group is shown.
-- Hide the group shown alone, and it goes off the list and the others come back. Delete it, and every group is shown.
+- Hide the group shown alone, and the others come back. A hidden one that you show stays alone. Delete it, and every group is shown.
 - If another program renames or deletes it, every group is shown, and the picker says why.
 
 ### A group's own card

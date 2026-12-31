@@ -30,7 +30,7 @@ const previewKeyGlyph = "␣"
 const (
 	// openKeyGlyph opens the session under the cursor, and folds or opens a heading.
 	openKeyGlyph = "⏎"
-	// hideKey hides the group the cursor is in.
+	// hideKey hides the group the cursor is in, or shows it again.
 	hideKey = "h"
 	// snoozeKey, renameKey and killKey are for the session under the cursor.
 	snoozeKey = "z"
@@ -54,7 +54,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "PgUp/PgDn", Action: "page preview", HelpAction: "Page the preview: b/f too, u/d by half"},
 		{Key: "s", Action: "switch view", HelpAction: "Switch view — all / state / group / recent"},
 		{Key: "⇥", Action: "next", HelpAction: "Next order, or go to the matches"},
-		{Key: hideKey, Action: "hide", HelpAction: "Hide the group, when by group"},
+		{Key: hideKey, Action: "hide", HelpAction: "Hide or show the group, when by group"},
 		{Key: groupsKey, Action: "groups", HelpAction: "Show one group, hide or edit them"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "filter", HelpAction: "Filter sessions"},

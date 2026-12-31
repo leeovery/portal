@@ -570,36 +570,257 @@ func TestTwoPickersKeepEachOthersFolds(t *testing.T) {
 	requireKept(prefs.Folds{Folded: []string{"", "lumen"}, States: []string{"asleep"}})
 }
 
-func TestHidingAGroup(t *testing.T) {
-	for name, from := range map[string]lineID{
-		"on its heading": {lineGroup, "lumen"}, "on a session of it": {lineSession, "chart"}, "on an asleep one": {lineSession, "mast"},
+const lumenHidden = "[acme] banner dock hero ledger schema [Lumen 2 hidden] [] draft scratch wedge"
+
+// hiddenList is by group, the groups hidden so, on a store that keeps what is asked of it.
+func hiddenList(t *testing.T, hidden ...string) (Model, *memoryProjects, *foldKeeper) {
+	t.Helper()
+	store, keeper := &memoryProjects{catalog: orderedCatalog(hidden...)}, &foldKeeper{}
+	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), store.catalog)
+	m.groupEditor, m.projectStore, m.foldPersister = store, store, keeper
+	return m, store, keeper
+}
+
+func requireItems(t *testing.T, m Model, want string) {
+	t.Helper()
+	if got := itemsOf(m.sessionList.Items()); got != want {
+		t.Errorf("the list holds %q, want %q", got, want)
+	}
+}
+
+// h hides the group and shows it again, the highlight on its heading for the second,
+// which leaves the list and the group's own fold as they were.
+func TestHidingAGroupAndShowingItAgain(t *testing.T) {
+	for name, tt := range map[string]struct {
+		on     lineID
+		folded bool
+		whole  string
+	}{
+		"on its heading":         {groupLine("lumen"), false, wholeByGroup},
+		"on its heading, folded": {groupLine("lumen"), true, "[acme] banner dock hero ledger schema [Lumen 2] [] draft scratch wedge"},
+		"on a session of it":     {lineID{lineSession, "chart"}, false, wholeByGroup},
+		"on an asleep one":       {lineID{lineSession, "mast"}, false, wholeByGroup},
 	} {
-		m, _, hider := byGroupModel(t)
-		m.sessionList.moveTo(from)
-		m, _ = pressKeys(m, keyH)
-		if got := itemsOf(m.sessionList.Items()); strings.Contains(got, "Lumen") {
-			t.Errorf("%s: the list holds %q, want Lumen gone", name, got)
-		}
-		if m.SeeThrough(io.Discard); !slices.Equal(hider.asked, []string{"Lumen"}) {
-			t.Errorf("%s: h hid %q, want Lumen", name, hider.asked)
+		t.Run(name, func(t *testing.T) {
+			m, store, keeper := hiddenList(t)
+			m.folds = m.folds.with(groupLine("lumen"), tt.folded)
+			m.rebuildSessionList()
+			m.sessionList.moveTo(tt.on)
+			m = does(t, m, keyH)
+			requireItems(t, m, lumenHidden)
+			requireOn(t, m, groupLine("lumen"))
+			m = does(t, m, keyH)
+			requireItems(t, m, tt.whole)
+			requireOn(t, m, groupLine("lumen"))
+			if want := []string{"hide Lumen", "show Lumen"}; !slices.Equal(store.changes(), want) || len(keeper.kept) != 0 {
+				t.Errorf("stored %q, the folds kept %+v; want %q and them left", store.changes(), keeper.kept, want)
+			}
+		})
+	}
+}
+
+func TestHOnNoGroupDoesNothing(t *testing.T) {
+	killed := in(lumenApp, doing("gone", agents.Working, 0))
+	killed.Killed = testNow
+	for name, on := range map[string]lineID{
+		"a session in none": {lineSession, "wedge"}, "the heading over those": groupLine(""), "the heading of those killed": killedLine,
+		"one killed of a group": {lineKilledSession, "gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, store, _ := hiddenList(t)
+			m = listed(t, m, append(orderedSessions(), killed))
+			m.setFolded(killedLine, false)
+			if !m.highlight(on) {
+				t.Fatalf("setup: no line %v", on)
+			}
+			if m = does(t, stood(m), keyH); len(store.changes()) != 0 {
+				t.Errorf("h stored %q", store.changes())
+			}
+			requireOn(t, m, on)
+		})
+	}
+}
+
+// Looked in, a hidden group is hidden still, in this picker's list by group alone.
+func TestAHiddenGroupIsOpenedToLookIn(t *testing.T) {
+	const lookedIn = "[acme] banner dock hero ledger schema [Lumen hidden] chart mast [] draft scratch wedge"
+	lumen := groupLine("lumen")
+	for by, press := range map[string]func(*testing.T, Model) Model{
+		"enter": func(t *testing.T, m Model) Model { return folding(t, m, lumen) },
+		"space": func(t *testing.T, m Model) Model { m.highlight(lumen); return does(t, m, keySpace) },
+		"a tap": func(t *testing.T, m Model) Model { m, _ = tapAt(t, m, screenRowOf(t, m, "LUMEN")); return m },
+	} {
+		t.Run(by, func(t *testing.T) {
+			m, store, keeper := hiddenList(t, "Lumen")
+			header := headerText(m)
+			requireItems(t, m, lumenHidden)
+			m = press(t, m)
+			requireItems(t, m, lookedIn)
+			requireOn(t, m, lumen)
+			if got := headerText(m); got != header || !strings.HasSuffix(strings.TrimRight(got, " "), " 2 hidden") {
+				t.Errorf("the header reads %q, want it still %q", got, header)
+			}
+			m = press(t, m)
+			requireItems(t, m, lumenHidden)
+			requireOn(t, m, lumen)
+			if len(store.changes())+len(keeper.kept) != 0 {
+				t.Errorf("stored %q, the folds kept %+v; want nothing", store.changes(), keeper.kept)
+			}
+		})
+	}
+}
+
+// One shown again as it is looked in stays open, as any group is that is: its own fold, if
+// it had one, goes with that.
+func TestShowingAGroupLookedInLeavesItOpen(t *testing.T) {
+	every := []tea.KeyPressMsg{keyG, keyUp, keyUp, keyH, keyEsc}
+	for name, tt := range map[string]struct {
+		on   lineID
+		keys []tea.KeyPressMsg
+		want lineID
+	}{
+		"from its heading":              {groupLine("lumen"), []tea.KeyPressMsg{keyH}, groupLine("lumen")},
+		"from a session of it":          {lineID{lineSession, "chart"}, []tea.KeyPressMsg{keyH}, groupLine("lumen")},
+		"with every group, on g's card": {groupLine("lumen"), every, groupLine("lumen")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _, keeper := hiddenList(t, "Lumen")
+			keeper.was = prefs.Folds{Folded: []string{"lumen"}}
+			m.folds = foldsFrom(keeper.was)
+			m = folding(t, m, groupLine("lumen"))
+			m.highlight(tt.on)
+			m = does(t, m, tt.keys...)
+			requireItems(t, m, wholeByGroup)
+			requireOn(t, m, tt.want)
+			if len(keeper.was.Folded) != 0 {
+				t.Errorf("the next picker has %q folded, want Lumen open", keeper.was.Folded)
+			}
+			m = folding(t, m, groupLine("lumen"))
+			if !slices.Equal(keeper.was.Folded, []string{"lumen"}) {
+				t.Errorf("folded again, it is kept as %q", keeper.was.Folded)
+			}
+			requireItems(t, m, "[acme] banner dock hero ledger schema [Lumen 2] [] draft scratch wedge")
+		})
+	}
+}
+
+// Whoever hides a group, it is folded, though it was open, or looked in, before.
+func TestAGroupStartsFoldedAsItIsHidden(t *testing.T) {
+	elsewhere := func(t *testing.T, store *memoryProjects, m Model, hidden bool) Model {
+		store.catalog = store.catalog.GroupHidden("Lumen", hidden)
+		return stood(asModel(t, dropCmd(m.Update(m.readProjects()))))
+	}
+	t.Run("here, having been looked in", func(t *testing.T) {
+		m, _, _ := hiddenList(t, "Lumen")
+		m = does(t, folding(t, m, groupLine("lumen")), keyH, keyH)
+		requireItems(t, m, lumenHidden)
+	})
+	t.Run("elsewhere, the highlight on a session of it", func(t *testing.T) {
+		m, store, _ := hiddenList(t)
+		m.moveSessionCursor("chart")
+		m = asModel(t, dropCmd(hiddenIt(store, m)))
+		requireItems(t, m, lumenHidden)
+		requireOn(t, m, groupLine("lumen"))
+		requireKeysRest(t, m)
+	})
+	t.Run("elsewhere, having been looked in and shown there", func(t *testing.T) {
+		m, store, _ := hiddenList(t, "Lumen")
+		m = folding(t, m, groupLine("lumen"))
+		m = elsewhere(t, store, m, false)
+		requireItems(t, m, wholeByGroup)
+		m = elsewhere(t, store, m, true)
+		requireItems(t, m, lumenHidden)
+	})
+	t.Run("not as it is read again", func(t *testing.T) {
+		m, store, _ := hiddenList(t, "Lumen")
+		m = elsewhere(t, store, folding(t, m, groupLine("lumen")), true)
+		requireItems(t, m, "[acme] banner dock hero ledger schema [Lumen hidden] chart mast [] draft scratch wedge")
+	})
+	t.Run("once deleted and made again", func(t *testing.T) {
+		m, store, _ := hiddenList(t, "Lumen")
+		m = folding(t, m, groupLine("lumen"))
+		whole := store.catalog
+		store.catalog = store.catalog.GroupDeleted("Lumen")
+		m = stood(asModel(t, dropCmd(m.Update(m.readProjects()))))
+		store.catalog = whole
+		requireItems(t, elsewhere(t, store, m, true), lumenHidden)
+	})
+}
+
+// hiddenIt is m reading the projects, another picker having hidden Lumen.
+func hiddenIt(store *memoryProjects, m Model) (tea.Model, tea.Cmd) {
+	store.catalog = store.catalog.GroupHidden("Lumen", true)
+	return m.Update(m.readProjects())
+}
+
+func TestAHiddenGroupRenamedIsOpenStill(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.byGroup("harbour", "harbour/api")
+		c.elsewhere(func(s *project.Store) error { return s.HideGroup("harbour", true, "cli") })
+		c.reads()
+		c.press(keyEnter)
+		requireItems(t, c.Model, "[harbour hidden] harbour/api")
+		c.renameToQuay()
+		c.release()
+		c.press(keyEsc, keyEsc)
+		requireItems(t, c.Model, "[quay hidden] harbour/api")
+	})
+}
+
+// No other order has a hidden group, so one highlighted there, or a session of one, leaves
+// the highlight on the first session.
+func TestAnotherOrderFromAHiddenGroupStartsAtItsTop(t *testing.T) {
+	for name, on := range map[string]lineID{"on its heading": groupLine("lumen"), "on a session of it": {lineSession, "chart"}} {
+		t.Run(name, func(t *testing.T) {
+			m, _, _ := hiddenList(t, "Lumen")
+			m = folding(t, m, groupLine("lumen"))
+			m.highlight(on)
+			m, _ = pressKeys(m, keyS)
+			if got := selectedSessionName(t, m); got != "schema" || m.sessionList.offset != 0 {
+				t.Errorf("s puts it on %s, %d lines down; want schema at the top", got, m.sessionList.offset)
+			}
+		})
+	}
+}
+
+// A hidden group's heading says so, open or folded, in place of who in it is asking, and
+// its name gives way before that does.
+func TestAHiddenGroupsHeading(t *testing.T) {
+	const long = "the warehouse and every one of its yards"
+	c := orderedCatalog()
+	c.Groups[0] = project.Group{Name: long, Hidden: true}
+	c.Projects[0].Group, c.Projects[1].Group = long, long
+	for _, colourless := range []bool{false, true} {
+		for width, want := range map[int]string{100: "THE WAREHOUSE AND EVERY ONE OF ITS YARDS  5   hidden", 44: "THE WAREHOUSE AND EVER…  5   hidden", 33: "THE WAREHOU…  5   hidden", 32: "THE WAREHOUSE AND E…  5"} {
+			m := listModel(t, prefs.ModeByGroup, width, 40, orderedSessions(), c)
+			m.colourless = colourless
+			if got := headingRow(t, m, groupLine(long)); got != "  ▶ "+want {
+				t.Errorf("at %d cells it reads %q, want %q", width, got, "  ▶ "+want)
+			}
+			if got := headingRow(t, folding(t, m, groupLine(long)), groupLine(long)); got != "  ▼ "+want {
+				t.Errorf("open at %d cells it reads %q, want %q", width, got, "  ▼ "+want)
+			}
 		}
 	}
+}
 
-	t.Run("those in no group are none to hide", func(t *testing.T) {
-		m, _, hider := byGroupModel(t)
-		m.moveSessionCursor("wedge")
-		if _, cmd := pressKeys(m, keyH); cmd != nil {
-			t.Errorf("h ran a command, hiding %q", hider.asked)
+func TestAHiddenGroupsHeadingIsMuted(t *testing.T) {
+	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
+		m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), orderedCatalog("acme"))
+		m.themeState.active = th
+		m.highlight(lineID{lineSession, "chart"})
+		row, _, _ := strings.Cut(listView(m), "\n")
+		if muted := strings.ReplaceAll(inkedAs(t, row, th.TextMuted), "|", ""); muted != "▶ ACME  5   hidden" {
+			t.Errorf("of %q %q is muted, want all of it", ansi.Strip(row), muted)
 		}
-	})
-
-	t.Run("only the header speaks of them", func(t *testing.T) {
-		m, _, _ := byGroupModel(t, "Lumen", "acme")
-		if got := listText(m); strings.Contains(got, "hidden") {
-			t.Errorf("the list speaks of the hidden groups:\n%s", got)
+		if inkedAs(t, row, th.AccentPrimary) != "" || strings.Contains(row, "\x1b[1") {
+			t.Errorf("it is drawn as one that shows is: %q", row)
 		}
-		if got := headerText(m); !strings.HasSuffix(strings.TrimRight(got, " "), " hidden") {
-			t.Errorf("the header is %q, want how many are hidden", got)
+		m.highlight(groupLine("acme"))
+		row, _, _ = strings.Cut(listView(m), "\n")
+		if quiet := strings.ReplaceAll(inkedAs(t, row, th.TextTertiary), "|", ""); quiet != "▶ ACME  5   hidden" {
+			t.Errorf("highlighted, %q is in the quiet ink of that row, want all of it", quiet)
 		}
 	})
 }

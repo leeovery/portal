@@ -18,6 +18,8 @@
     · upgrade the engine                  2h   │                                                         │
     ⠋ worker shutdown breaks jobs         3m ● │                                                         │
                                                │                                                         │
+    ▶ LUMEN  3   hidden                        │                                                         │
+                                               │                                                         │
     ▼ ORCHARD  7                               │                                                         │
     ? checkout on small screens           1h   │                                                         │
     ⏾ clean the import                    9d   │                                                         │
@@ -27,7 +29,7 @@
     ⏾ usage page                          3d   │                                                         │
     ← why messages arrive twice           3h   │                                                         │
                                                │                                                         │
-    ▼ PERSONAL  15                   ▼ 5 more  │                                                         │
+    ▼ PERSONAL  15                   ▼ 7 more  │                                                         │
     ← cut the start-up time              35m   │                                                         │
     ⏾ fix the feed                        1d   │                                                         │
     ⏾ keyboard shortcuts                  6d   │                                                         │
@@ -36,9 +38,7 @@
     ⏾ old exports                         9d   │                                                         │
     · pick the icons                      4h   │                                                         │
     ⏾ print styles                        5d   │                                                         │
-    · reading list                        6h   │                                                         │
-    ⏾ release notes                       2d   │                                                         │
-    ⏾ search                             14d   ╰─────────────────────────────────────────────────────────╯
+    · reading list                        6h   ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide                           ? help

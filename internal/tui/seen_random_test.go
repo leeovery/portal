@@ -74,11 +74,14 @@ type sitting struct {
 	landing []func()
 	cards   cardHand
 	picks   agentHand
-	only    *string      // the group shown alone, nil for none
-	asked   string       // the group a prompt asks to delete
-	gone    bool         // whether that has gone since
-	stack   []modalState // the cards open, the last on top
-	taken   lineID       // the taken session, for as long as the watch shows it
+	only    *string // the group shown alone, nil for none
+	// lookedIn are the headings of the hidden groups the user has opened, which one shown
+	// again stays.
+	lookedIn map[lineID]bool
+	asked    string       // the group a prompt asks to delete
+	gone     bool         // whether that has gone since
+	stack    []modalState // the cards open, the last on top
+	taken    lineID       // the taken session, for as long as the watch shows it
 }
 
 func newWalk(t *testing.T, seed uint64) *walk {
@@ -101,7 +104,7 @@ func newWalk(t *testing.T, seed uint64) *walk {
 // sits opens a picker, staged by landsOn before its first list is read.
 func (w *walk) sits(landsOn func(*Model)) {
 	t := w.T
-	w.sitting, w.hand = sitting{saved: map[*underWay]bool{}}, hand{}
+	w.sitting, w.hand = sitting{saved: map[*underWay]bool{}, lookedIn: map[lineID]bool{}}, hand{}
 	w.watchedPicker = watchedListOn(t, landsOn, w.sessions...)
 	w.sessionLabeller, w.themeState.source = w.hands, w.themeDir
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.restorer, quietCreator{}
@@ -257,6 +260,8 @@ func (w *walk) frame() frame {
 		f.edge, f.foot = 0, w.footOf()
 		if !w.covered() {
 			f.high = w.lineCalled(w.preview.session)
+		} else if w.taken != (lineID{}) { // Under help the watch is of its session still.
+			f.high = w.lineCalled(w.taken.key)
 		}
 	}
 	if f.form != previewWhole {
@@ -372,6 +377,9 @@ func (w *walk) requireDrawn(f frame) {
 		if asleep := slices.Contains(f.asleep, id.key); id.kind == lineSession && strings.Contains(string([]rune(rows[y])[:6]), "⏾") != asleep {
 			w.failf("row %d is of a session asleep, %v, but the screen has %q", y, asleep, rows[y])
 		}
+		if hidden := w.isHidden(id); id.kind == lineGroup && strings.Contains(rows[y], "  "+hiddenLabel) != hidden {
+			w.failf("row %d is of a hidden group, %v, but the screen has %q", y, hidden, rows[y])
+		}
 	}
 }
 
@@ -403,11 +411,12 @@ func (w *walk) typing() bool { return w.sessionList.SettingFilter() }
 
 // lands is msg changing the list, as none of the user's doing.
 func (w *walk) lands(msg tea.Msg) {
-	was, prompt, before := w.frame(), w.modal, w.foldersShown()
+	was, prompt, before, hidden := w.frame(), w.modal, w.foldersShown(), w.hiddenGroups()
 	signposted, where := prompt == modalSignpost || w.watchesSignposted(), w.signpost.Where
 	w.send(msg)
 	is := w.frame()
 	w.followGroups()
+	w.followHidden(hidden, was.high)
 	if listsRows(prompt) {
 		w.cards.other(before, w.foldersShown(), w.hand.now)
 		w.requireFolder()
@@ -505,12 +514,12 @@ func (w *walk) headingOf(id lineID) lineID {
 }
 
 // offered is whether the list has row, folded away or not: it is of the group shown alone,
-// or with none, of no hidden one.
+// or with none, of no hidden one but by group.
 func (w *walk) offered(row SessionItem) bool {
 	if w.only != nil {
 		return project.SameGroup(row.Place.Group, *w.only)
 	}
-	return !slices.ContainsFunc(w.hiddenGroups(), func(g string) bool { return project.SameGroup(g, row.Place.Group) })
+	return w.sessionListMode == prefs.ModeByGroup || !w.isHidden(groupLine(row.Place.Group))
 }
 
 // change is something elsewhere: up to three things at once.
@@ -992,9 +1001,10 @@ func (w *walk) requireFolded(m Model, heading lineID) {
 		if heading == killedLine {
 			open = !open
 			w.tally["those killed folded"]++
-		} else {
-			want = want.with(heading, !want[heading])
+		} else if !w.isHidden(heading) {
+			want = want.with(heading, !w.isFolded(heading))
 		}
+		w.requireHeadings(m, heading)
 		if at := idOf(m.highlighted()); at != heading {
 			w.failf("%v folded or opened, the highlight is on %v", heading, at)
 		}
@@ -1141,9 +1151,13 @@ func (w *walk) steps() {
 		want = was
 		w.tally["order keys behind a filter"]++
 	}
+	on := cmp.Or(w.foldedIn, w.frame().high)
 	w.chooses(key.String(), key)
 	if w.sessionListMode != want {
 		w.failf("%s went from %s to %s, want %s", key, was, w.sessionListMode, want)
+	}
+	if was == prefs.ModeByGroup && key != keyShiftTab && !w.filtered() {
+		w.leavesHidden(on)
 	}
 	w.tally["order "+key.String()]++
 }
@@ -1310,7 +1324,7 @@ func (w *walk) mark() {
 		w.change()
 	}
 	is := w.frame()
-	if !is.has(id) {
+	if !is.has(id) || meant.key != "" { // A key of a preview that has just gone marks nothing.
 		id = lineID{}
 	}
 	was := w.IsSessionSelected(id.key)
@@ -1350,6 +1364,7 @@ func (w *walk) taps(heading lineID, up tea.Msg) {
 	w.put(heading)
 	was.high = heading
 	w.send(up)
+	w.looksIn(heading)
 	is := w.frame()
 	w.chose(was, is, is.high)
 	w.foldedIn = lineID{}
@@ -1375,6 +1390,7 @@ func (w *walk) pressFold(key tea.KeyPressMsg) {
 	folded, _ := pressKeys(w.Model, key)
 	w.requireFolded(folded, on)
 	w.chooses(fmt.Sprintf("%s on %s", key, on.key), key)
+	w.looksIn(on)
 	if w.previewForm() != form {
 		w.failf("%s on %v took the preview from form %d to %d", key, on, form, w.previewForm())
 	}
@@ -1505,23 +1521,30 @@ func (w *walk) asleep(name string) bool {
 	return slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == name && s.Asleep })
 }
 
-// hides asks for a group to go, or on the groups card for every one back. It shows
-// at once.
+// hides presses h on the list, which shows at once, or on the groups card for every
+// hidden group back, or goes to a hidden group's heading for either key there.
 func (w *walk) hides() {
-	if len(w.hiddenGroups()) > 0 {
+	switch n := w.IntN(6); {
+	case len(w.hiddenGroups()) == 0:
+	case n == 0:
 		w.showsHidden()
+		return
+	case n < 4 && w.goesToHidden():
+		w.onHidden()
 		return
 	}
 	group := groupOf(w.highlighted())
 	if w.resting() || group == "" || !w.sessionList.byGroup() {
 		is := w.frame()
 		w.say("h, on nothing to hide")
-		w.send(keyH)
+		w.asks("", func() { w.send(keyH) })
 		w.viewed(is, w.frame())
 		return
 	}
-	w.hidesOne(group)
-	w.chooses(group+" hidden", keyH)
+	w.hidesHere(group)
+	if w.IntN(2) == 0 {
+		w.hidesHere(group)
+	}
 }
 
 // opens puts a card, a prompt, help or the themes over the list.
@@ -1671,6 +1694,8 @@ func (w *walk) act() {
 	case w.failing() && n < 60 && w.clears():
 	case w.only != nil && !w.multiSelectMode && !w.filtered() && n < 46:
 		w.showsEvery()
+	case w.only != nil && w.isHidden(groupLine(*w.only)) && !w.multiSelectMode && !w.filtered() && n < 50:
+		w.hides()
 	case w.only == nil && w.escaped == "" && w.tellsOfStop() && n < 45:
 		w.answers()
 	case n < 62:
@@ -1750,6 +1775,8 @@ var mustCover = []string{
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
 	"agents started", "agents asked of", "agents picked", "agents tapped", "agents left", "arrows over the agents",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
+	"hidden groups looked in", "hidden groups folded", "groups hidden by h", "hidden groups shown by h", "groups looked in shown by h", "hidden groups shown by h, alone",
+	"groups hidden elsewhere", "groups hidden elsewhere, highlighted", "groups shown elsewhere", "orders left from a hidden group",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
 	"marks turned", "the terminal turned",
 	"one picked acted on", "several asked of", "several to kill", "several killed unasked", "several to snooze",
@@ -1873,6 +1900,7 @@ func (w *walk) goes(steps int) {
 	for i := range steps {
 		w.act()
 		w.requireOnly()
+		w.requireHeadings(w.Model, lineID{})
 		if i%4 == 0 {
 			w.requireSpun()
 		}

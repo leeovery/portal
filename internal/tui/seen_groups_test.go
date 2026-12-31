@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -30,7 +31,14 @@ func (w *walk) groupsChange() {
 	if w.asked == "" && w.only != nil && w.IntN(2) == 0 {
 		name = cmp.Or(*w.only, name)
 	}
-	if _, there := groupIn(*c, name); there {
+	if g, there := groupIn(*c, name); there && w.asked == "" && w.IntN(3) > 0 {
+		if on := groupOf(w.highlighted()); on != "" && w.IntN(2) == 0 {
+			g, _ = groupIn(*c, on)
+		}
+		w.say("%s is hidden elsewhere, %v", g.Name, !g.Hidden)
+		*c = c.GroupHidden(g.Name, !g.Hidden)
+		return
+	} else if there {
 		w.say("there is no %s now", name)
 		*c = c.GroupDeleted(name)
 		return
@@ -53,6 +61,149 @@ func (w *walk) followGroups() {
 		w.tally["alone, gone elsewhere"]++
 	}
 	w.gone = w.gone || w.asked != "" && !there(w.asked)
+}
+
+// followHidden notes the groups come to be hidden since hidden were, or gone, by none of the
+// user's doing: each that is has folded. high is what was highlighted.
+func (w *walk) followHidden(hidden []string, high lineID) {
+	for _, g := range w.catalog.Groups {
+		switch heading, was := groupLine(g.Name), slices.Contains(hidden, g.Name); {
+		case g.Hidden && !was:
+			delete(w.lookedIn, heading)
+			w.tally["groups hidden elsewhere"]++
+			if high.kind == lineSession && w.frame().high == heading && w.headingOf(high) == heading {
+				w.tally["groups hidden elsewhere, highlighted"]++
+			}
+		case !g.Hidden && was:
+			w.tally["groups shown elsewhere"]++
+		}
+	}
+	for heading := range w.lookedIn {
+		if !slices.ContainsFunc(w.catalog.Groups, func(g project.Group) bool { return groupLine(g.Name) == heading }) {
+			delete(w.lookedIn, heading)
+		}
+	}
+}
+
+func (w *walk) isHidden(heading lineID) bool {
+	return slices.ContainsFunc(w.catalog.Groups, func(g project.Group) bool { return g.Hidden && groupLine(g.Name) == heading })
+}
+
+// isFolded is whether the group heading is of is folded away.
+func (w *walk) isFolded(heading lineID) bool {
+	return !w.lookedIn[heading] && (w.isHidden(heading) || w.folds[heading])
+}
+
+// requireHeadings holds each group's heading on m's list to saying whether that is hidden,
+// and to being folded or open as it is to be, folded or opened since if it is turned.
+func (w *walk) requireHeadings(m Model, turned lineID) {
+	w.Helper()
+	for _, item := range m.sessionList.items {
+		h, ok := item.(HeadingItem)
+		if !ok || h.id.kind != lineGroup {
+			continue
+		}
+		if want := w.isFolded(h.id) != (h.id == turned); h.folded != want || h.hidden != w.isHidden(h.id) {
+			w.failf("%q is folded %v and hidden %v, want %v and %v", h.Group, h.folded, h.hidden, want, w.isHidden(h.id))
+		}
+	}
+}
+
+// goesToHidden puts the list by group and goes to a hidden group's heading there, reporting
+// whether it got to one.
+func (w *walk) goesToHidden() bool {
+	if w.only != nil && !w.isHidden(groupLine(*w.only)) {
+		return false
+	}
+	for tries := 40; tries > 0 && w.heard() && !w.covered() && !w.whole(); tries-- {
+		switch high := w.frame().high; {
+		case w.sessionListMode != prefs.ModeByGroup:
+			w.steps()
+		case w.isHidden(high) && !w.resting():
+			return true
+		default:
+			w.arrowBy(lineDown)
+		}
+		w.waits(100 * time.Millisecond)
+	}
+	return false
+}
+
+// onHidden folds or opens the hidden group highlighted, and then as often as not has h show
+// it, or goes on to the line below, a session of it where it is open, for h or another order.
+func (w *walk) onHidden() {
+	group := groupOf(w.highlighted())
+	if w.IntN(4) > 0 {
+		w.pressFold(keyEnter)
+	}
+	switch w.IntN(4) {
+	case 0:
+		w.hidesHere(group)
+	case 1:
+		w.arrowBy(lineDown)
+		w.hides()
+	case 2:
+		w.arrowBy(lineDown)
+		w.steps()
+	}
+}
+
+// looksIn notes heading, folded or opened by the user, where it is a hidden group's.
+func (w *walk) looksIn(heading lineID) {
+	switch open := w.lookedIn[heading]; {
+	case !w.isHidden(heading):
+		delete(w.lookedIn, heading)
+	case open:
+		delete(w.lookedIn, heading)
+		w.tally["hidden groups folded"]++
+	default:
+		w.lookedIn[heading] = true
+		w.tally["hidden groups looked in"]++
+	}
+}
+
+// hidesHere is h on a line of group, which is refused while one is being named.
+func (w *walk) hidesHere(group string) {
+	heading, want, was := groupLine(group), "hide "+group, w.frame().high
+	switch {
+	case w.beingNamed() != nil:
+		heading = was
+	case !w.isHidden(heading):
+		w.hidesOne(group)
+		w.tally["groups hidden by h"]++
+	default:
+		want = "show " + group
+		w.tally["hidden groups shown by h"]++
+		if w.lookedIn[heading] {
+			w.tally["groups looked in shown by h"]++
+		}
+		if w.isAlone(group) {
+			w.tally["hidden groups shown by h, alone"]++
+		}
+	}
+	w.asks(want, func() { w.chooses("h, to "+want, keyH) })
+	if got := w.frame().high; got != heading {
+		w.failf("h on %v left the highlight on %v, want %v", was, got, heading)
+	}
+	if heading == groupLine(group) {
+		w.foldedIn = lineID{}
+	}
+}
+
+// leavesHidden holds the highlight, which was on the line on by group, to the first session
+// now that the list is in an order with no line of that.
+func (w *walk) leavesHidden(on lineID) {
+	w.Helper()
+	is := w.frame()
+	if on == (lineID{}) || is.typing || w.lineOf(is, on) != (lineID{}) {
+		return
+	}
+	if first := slices.IndexFunc(is.lines, func(id lineID) bool { return id.kind == lineSession }); first >= 0 && is.high != is.lines[first] {
+		w.failf("from %v, in no line of the order now, the highlight went to %v, want %v", on, is.high, is.lines[first])
+	}
+	if on.kind == lineSession {
+		w.tally["orders left from a hidden group"]++
+	}
 }
 
 // requireOnly holds the list to the group shown alone: nothing but its sessions, and
@@ -81,6 +232,9 @@ func (w *walk) isAlone(group string) bool { return w.only != nil && project.Same
 
 // hidesOne notes the user's hiding of group, which is refused while one is being named.
 func (w *walk) hidesOne(group string) {
+	if w.beingNamed() == nil {
+		delete(w.lookedIn, groupLine(group))
+	}
 	if w.isAlone(group) && w.beingNamed() == nil {
 		w.only = nil
 		w.tally["alone, hidden"]++
@@ -211,8 +365,13 @@ func (w *walk) showsAlone() bool {
 	w.keyed(keyEnter, 1)
 	is := w.frame()
 	w.goesOver(held, on, is)
-	if !row.every && w.folds[groupLine(row.name)] {
-		w.failf("%q is folded, though asked for", row.name)
+	if heading := groupLine(row.name); !row.every {
+		if w.isHidden(heading) {
+			w.lookedIn[heading] = true
+		}
+		if w.foldsShown()[heading] || w.isFolded(heading) {
+			w.failf("%q is folded, though asked for", row.name)
+		}
 	}
 	if slices.Equal(was.lines, is.lines) && !was.samePlaces(is) {
 		w.tally["alone, every line the same"]++

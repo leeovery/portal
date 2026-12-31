@@ -59,7 +59,7 @@ func hintRows(hint string, width int) []string {
 }
 
 // sessionListEmpty is whether there is no session to list at all, killed ones among
-// them. Those of hidden groups are there, though none of them shows.
+// them. Those of hidden groups are there, whether or not any of them shows.
 func (m Model) sessionListEmpty() bool {
 	return m.sessionList.FilterState() == list.Unfiltered && m.sessionList.empty()
 }

@@ -34,6 +34,8 @@ type HeadingItem struct {
 	Group  string
 	state  sessionState
 	folded bool
+	// hidden is that its group is, which it says in place of what is under it.
+	hidden bool
 	// sessions is how many are under it, folded away or not. asking and waiting are
 	// how many of those a folded one says are.
 	sessions, asking, waiting int
@@ -44,10 +46,6 @@ func (HeadingItem) FilterValue() string { return "" }
 func groupLine(group string) lineID { return lineID{lineGroup, foldKey(group)} }
 
 func (s sessionState) line() lineID { return lineID{lineState, s.look().word} }
-
-func groupHeading(row SessionItem) HeadingItem {
-	return HeadingItem{id: groupLine(row.Place.Group), Group: row.Place.Group}
-}
 
 func stateHeading(row SessionItem) HeadingItem {
 	state := row.Session.state()

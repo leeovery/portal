@@ -254,8 +254,8 @@ func (l sessionList) find(id lineID) int {
 // where they were on screen, as far as they can, and hold keeps the cursor on
 // what it was on, or, once that has gone, on the nearest after it still there, a
 // session's row for a session, else the last, and never on what is killed for what wasn't
-// while there is anything else. In another order one on a heading that
-// isn't there goes to the first session, as it does without hold, or from an empty list,
+// while there is anything else. In another order one on a line that
+// isn't there, a heading or a session of a hidden group, goes to the first session, as it does without hold, or from an empty list,
 // where no one has chosen a row.
 func (l *sessionList) relist(next arrangement, hold bool) {
 	was, held, chosen := l.lines(), l.fromCursor(), l.chosen
@@ -281,7 +281,7 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 	if l.moveTo(held[0]) {
 		return
 	}
-	if reordered && held[0].kind != lineSession {
+	if reordered {
 		l.selectFirst()
 		return
 	}

@@ -63,6 +63,7 @@ func orderedSessions() []Session {
 
 // itemsOf names each of items: a session by its name, a heading by its group, and one
 // folded by how many it has folded away too, but for a state's, named only where folded.
+// A hidden group's says so.
 func itemsOf(items []list.Item) string {
 	var names []string
 	for _, item := range items {
@@ -74,10 +75,14 @@ func itemsOf(items []list.Item) string {
 			if item.id.kind == lineState {
 				name = item.id.key
 			}
+			hidden := ""
+			if item.hidden {
+				hidden = " " + hiddenLabel
+			}
 			if item.folded {
-				names = append(names, fmt.Sprintf("[%s %d]", name, item.away()))
+				names = append(names, fmt.Sprintf("[%s %d%s]", name, item.away(), hidden))
 			} else if item.id.kind == lineGroup {
-				names = append(names, "["+name+"]")
+				names = append(names, "["+name+hidden+"]")
 			}
 		}
 	}
@@ -105,8 +110,11 @@ func TestOrders(t *testing.T) {
 		"by group, the groups by name and those in none last": {
 			prefs.ModeByGroup, nil, wholeByGroup,
 		},
-		"by group without a hidden one": {
-			prefs.ModeByGroup, []string{"acme"}, "[Lumen] chart mast [] draft scratch wedge",
+		"by group with a hidden one folded, in its own place": {
+			prefs.ModeByGroup, []string{"acme"}, "[acme 5 hidden] [Lumen] chart mast [] draft scratch wedge",
+		},
+		"by group with every one hidden": {
+			prefs.ModeByGroup, []string{"acme", "Lumen"}, "[acme 5 hidden] [Lumen 2 hidden] [] draft scratch wedge",
 		},
 		"most recent, whatever the state, one that can't be told last": {
 			prefs.ModeMostRecent, nil, "schema chart banner ledger draft mast hero scratch dock wedge",

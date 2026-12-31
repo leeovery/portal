@@ -18,6 +18,8 @@
     · upgrade the engine                          workflows                          idle                         2h
     ⠋ worker shutdown breaks jobs                 api                                working                      3m ●
 
+    ▶ LUMEN  3   hidden
+
     ▼ ORCHARD  7
     ? checkout on small screens                   shop                               asking                       1h
     ⏾ clean the import                            data                               asleep                       9d
@@ -27,14 +29,12 @@
     ⏾ usage page                                  relay                              asleep                       3d
     ← why messages arrive twice                   relay                              waiting                      3h
 
-    ▼ PERSONAL  15                                                                                           ▼ 9 more
+    ▼ PERSONAL  15                                                                                          ▼ 11 more
     ← cut the start-up time                       quill                              waiting                     35m
     ⏾ fix the feed                                pebble                             asleep                       1d
     ⏾ keyboard shortcuts                          atelier                            asleep                       6d
     ⏾ new laptop                                  kiln                               asleep                      11d
     ? new look for settings                       atelier                            asking                      12m
-    ⏾ old exports                                 loom                               asleep                       9d
-    · pick the icons                              loom                               idle                         4h
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · g groups · h hide ? help

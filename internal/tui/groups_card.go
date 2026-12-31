@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
@@ -202,36 +203,50 @@ func (m *Model) hideOrShow(row groupRow) tea.Cmd {
 	return nil
 }
 
-// hideGroup hides group, or shows it. One shown alone is no more once hidden, or
-// hiding it would take nothing off the list.
+// hideGroup hides group, folded however it was last looked in, or shows it, open still
+// where it is. One shown alone is no more once hidden, or hiding it would take nothing
+// off the list.
 func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
-	if hidden && m.alone.is(group) && m.beingNamed() == nil {
-		m.showAlone(groupAlone{})
+	if m.refusedForName() {
+		return nil
 	}
-	editor, what, verb := m.groupEditor, act{what: group, doing: "showing", done: "shown"}, "show"
+	heading, editor, verb := groupLine(group), m.groupEditor, "show"
+	save := &underWay{
+		act:  act{what: group, doing: "showing", done: "shown"},
+		show: func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, hidden) },
+	}
 	if hidden {
-		what, verb = act{what: group, doing: "hiding", done: "hidden"}, "hide"
+		verb, save.act = "hide", act{what: group, doing: "hiding", done: "hidden"}
+		m.shutHidden(heading)
+		if m.alone.is(group) {
+			m.showAlone(groupAlone{})
+		}
+	} else if slices.Contains(m.hiddenOpen, heading) {
+		save.folds = stayingOpen([]lineID{heading})
 	}
-	return m.saveGroups(what,
-		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, hidden) },
-		func() error {
-			if err := editor.HideGroup(group, hidden, "tui"); err != nil {
-				return fmt.Errorf("couldn't %s %s: %w", verb, group, err)
-			}
-			return nil
-		})
+	return m.save(save, func() error {
+		if err := editor.HideGroup(group, hidden, "tui"); err != nil {
+			return fmt.Errorf("couldn't %s %s: %w", verb, group, err)
+		}
+		return nil
+	})
 }
 
 func (m *Model) showEveryGroup() tea.Cmd {
-	editor := m.groupEditor
-	return m.saveGroups(act{what: "every group", doing: "showing", done: "shown"},
-		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
-		func() error {
-			if err := editor.ShowEveryGroup("tui"); err != nil {
-				return fmt.Errorf("couldn't show every group: %w", err)
-			}
-			return nil
-		})
+	if m.refusedForName() {
+		return nil
+	}
+	editor, save := m.groupEditor, &underWay{
+		act:   act{what: "every group", doing: "showing", done: "shown"},
+		show:  func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
+		folds: stayingOpen(m.hiddenOpen),
+	}
+	return m.save(save, func() error {
+		if err := editor.ShowEveryGroup("tui"); err != nil {
+			return fmt.Errorf("couldn't show every group: %w", err)
+		}
+		return nil
+	})
 }
 
 const (

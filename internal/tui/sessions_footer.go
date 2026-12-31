@@ -85,9 +85,22 @@ func (m Model) keysForNow() []keymapEntry {
 	case idOf(m.highlighted()).kind == lineKilledSession:
 		return reworded(m.working(keysNamed(m.sessionsHelpKeymap(), killedFooterKeys)), map[string]string{killKey: deleting.words().does})
 	case m.sessionListMode == prefs.ModeByGroup:
-		return reworded(m.workingHere(keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys)), map[string]string{"e": "set group"})
+		return m.groupedKeys()
 	}
 	return m.workingHere(keysNamed(m.sessionsHelpKeymap(), footerKeys))
+}
+
+// groupedKeys are the list's by group. On a hidden group's heading the key that shows it
+// comes first after ⏎, so a narrow footer has it: nothing else there says how.
+func (m Model) groupedKeys() []keymapEntry {
+	keys, words := groupedFooterKeys, map[string]string{editKey: "set group"}
+	if _, hidden := m.hides(m.highlighted()); hidden {
+		words[hideKey] = "show"
+	}
+	if heading, ok := m.highlighted().(HeadingItem); ok && heading.hidden {
+		keys = slices.Concat([]string{hideKey}, slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == hideKey }))
+	}
+	return reworded(m.workingHere(keysNamed(m.sessionsHelpKeymap(), keys)), words)
 }
 
 // counted is entries with how many of the sessions picked each key for them acts on.
@@ -126,7 +139,8 @@ func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
 func (m Model) worksHere(e keymapEntry) bool {
 	switch {
 	case e.Key == hideKey:
-		return m.hides(m.highlighted()) != ""
+		group, _ := m.hides(m.highlighted())
+		return group != ""
 	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
 		_, onHeading := m.highlighted().(HeadingItem)
 		return !onHeading

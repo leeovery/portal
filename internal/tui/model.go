@@ -111,7 +111,11 @@ type Model struct {
 	foldPersister FoldPersister
 	// killedOpen is that the heading of those killed is, which it isn't until the user
 	// opens it.
-	killedOpen  bool
+	killedOpen bool
+	// hiddenOpen are the headings of the hidden groups the user has opened, which one
+	// shown again stays, whatever its own fold, until it is folded. The slice is never
+	// changed: earlier models share it.
+	hiddenOpen  []lineID
 	alone       groupAlone
 	groupEditor GroupEditor
 	// sessionBandRows is the height of the notice band the list was last sized

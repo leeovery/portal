@@ -21,6 +21,7 @@ type ProjectsLoadedMsg struct {
 
 // setCatalog takes in the projects as they are stored.
 func (m *Model) setCatalog(stored project.Catalog) {
+	m.shutNewlyHidden(stored)
 	m.storedCatalog = stored
 	m.showCatalog()
 }

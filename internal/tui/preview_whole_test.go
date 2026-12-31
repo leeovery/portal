@@ -360,6 +360,8 @@ func TestWholePreview_ClosesOnceThereIsNoSessionToShow(t *testing.T) {
 // width, whatever hides its row.
 func TestSignpost_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
 	m, _, _ := byGroupModel(t, "Lumen")
+	m.sessionListMode = prefs.ModeAll // By group its heading has a line.
+	m.rebuildSessionList()
 	m.history = newPreviewHistory(keymapParityHistory{})
 	m = resizedTo(t, m, 160, 40)
 	m.signpost.session, m.modal = m.rowOf("chart"), modalSignpost
