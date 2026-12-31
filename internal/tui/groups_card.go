@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
@@ -207,9 +206,6 @@ func (m *Model) hideOrShow(row groupRow) tea.Cmd {
 // where it is. One shown alone is no more once hidden, or hiding it would take nothing
 // off the list.
 func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
-	if m.refusedForName() {
-		return nil
-	}
 	heading, editor, verb := groupLine(group), m.groupEditor, "show"
 	save := &underWay{
 		act:  act{what: group, doing: "showing", done: "shown"},
@@ -217,14 +213,16 @@ func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
 	}
 	if hidden {
 		verb, save.act = "hide", act{what: group, doing: "hiding", done: "hidden"}
+	} else {
+		save.folds = m.stayingOpen([]lineID{heading})
+	}
+	if hidden && m.beingNamed() == nil { // Else it is refused.
 		m.shutHidden(heading)
 		if m.alone.is(group) {
 			m.showAlone(groupAlone{})
 		}
-	} else if slices.Contains(m.hiddenOpen, heading) {
-		save.folds = stayingOpen([]lineID{heading})
 	}
-	return m.save(save, func() error {
+	return m.saveGroups(save, func() error {
 		if err := editor.HideGroup(group, hidden, "tui"); err != nil {
 			return fmt.Errorf("couldn't %s %s: %w", verb, group, err)
 		}
@@ -233,15 +231,12 @@ func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
 }
 
 func (m *Model) showEveryGroup() tea.Cmd {
-	if m.refusedForName() {
-		return nil
-	}
 	editor, save := m.groupEditor, &underWay{
 		act:   act{what: "every group", doing: "showing", done: "shown"},
 		show:  func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
-		folds: stayingOpen(m.hiddenOpen),
+		folds: m.stayingOpen(hiddenLines(m.catalog)),
 	}
-	return m.save(save, func() error {
+	return m.saveGroups(save, func() error {
 		if err := editor.ShowEveryGroup("tui"); err != nil {
 			return fmt.Errorf("couldn't show every group: %w", err)
 		}

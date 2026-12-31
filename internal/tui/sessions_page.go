@@ -337,7 +337,7 @@ func (m Model) handleListEnter() (tea.Model, tea.Cmd) {
 		return m.handleMultiSelectEnter()
 	}
 	if heading, ok := m.chosenItem().(HeadingItem); ok {
-		return m.foldHeading(heading), nil
+		return m.foldHeading(heading, m.seen()), nil
 	}
 	return m.handleSessionListEnter()
 }
@@ -350,7 +350,7 @@ func (m Model) handleListSpace() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if heading, ok := m.chosenItem().(HeadingItem); ok {
-		return m.foldHeading(heading), nil
+		return m.foldHeading(heading, m.seen()), nil
 	}
 	return m.togglePreview()
 }

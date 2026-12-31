@@ -155,6 +155,14 @@ func TestSignpost_AWatchIsOfItsSessionUntilTheUserStepsOff(t *testing.T) {
 			t.Errorf("Enter there: modal %v, preview %v, selected %q; want the list", m.modal, m.previewCovers(), m.Selected())
 		}
 	})
+	t.Run("an arrow goes from the line the user left the list on, though that goes as it is pressed", func(t *testing.T) {
+		p, sessions := watchOfHidden(t)
+		want, _ := pressKeys(p.Model, keyDown)
+		p.Model = listed(t, p.Model, without(sessions, selectedSessionName(t, p.Model)))
+		if m, _ := pressKeys(p.Model, keyDown); m.preview.session != want.preview.session {
+			t.Errorf("it shows %q, want %q", m.preview.session, want.preview.session)
+		}
+	})
 	t.Run("an arrow steps off it", func(t *testing.T) {
 		p, _ := watchOfHidden(t)
 		m, _ := pressKeys(p.Model, keyDown)

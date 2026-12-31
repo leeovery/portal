@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -508,25 +509,17 @@ func (h HeadingItem) name() inkedText {
 	return inkedText{bold(accentPrimary), strings.ToUpper(h.Group)}
 }
 
-// saying is what h says after its count, in ink: that its group is hidden, or what is
-// folded into it.
-func (h HeadingItem) saying(ink ink) []inkedText {
-	if h.hidden {
-		return []inkedText{{ink, "   " + hiddenLabel}}
-	}
-	return h.foldedStates(ink)
-}
-
-// sayingWithin is saying as far as room has the cells for it.
+// sayingWithin is what h says after its count, in ink, as far as room has the cells for it:
+// that its group is hidden, or what is folded into it.
 func (h HeadingItem) sayingWithin(room int, ink ink) []inkedText {
-	said := h.saying(ink)
 	if !h.hidden {
-		return countsWithin(room, said)
+		return countsWithin(room, h.foldedStates(ink))
 	}
-	if cellsOf(said) > room {
+	said := inkedText{ink, "   " + hiddenLabel}
+	if ansi.StringWidth(said.text) > room {
 		return nil
 	}
-	return said
+	return []inkedText{said}
 }
 
 func headingCount(n int) string { return fmt.Sprintf("  %d", n) }
@@ -546,7 +539,7 @@ func (h HeadingItem) foldedStates(ink ink) []inkedText {
 
 // cells is the room h takes past the mark's column.
 func (h HeadingItem) cells() int {
-	return nameColumn - markColumn + ansi.StringWidth(h.name().text+headingCount(h.sessions)) + cellsOf(h.saying(ink{}))
+	return nameColumn - markColumn + ansi.StringWidth(h.name().text+headingCount(h.sessions)) + cellsOf(h.sayingWithin(math.MaxInt, ink{}))
 }
 
 // stateCounts are the states counts holds any of, each by its mark, the rest in ink.

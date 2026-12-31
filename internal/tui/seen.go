@@ -18,11 +18,10 @@ const moveSettle = 300 * time.Millisecond
 // the whole screen covers nothing: it is a list of one line, the session it shows.
 type look struct {
 	picture
-	// highlighted is what the keys act on, and cursor the line the list has its own on,
-	// which is another only where a session watched has no line.
-	highlighted, cursor lineID
-	filter              string
-	typing              bool
+	// highlighted is what the keys act on.
+	highlighted lineID
+	filter      string
+	typing      bool
 	// leftOn is the match the user left the highlight on, none for none, and began
 	// what a filter began on.
 	leftOn, began lineID
@@ -43,6 +42,10 @@ func (l look) renamed(n naming) look {
 	l.lines = slices.Clone(l.lines)
 	for i, id := range l.lines {
 		l.lines[i] = id.renamed(n)
+	}
+	l.headings = slices.Clone(l.headings)
+	for i, heading := range l.headings {
+		l.headings[i].id = heading.id.renamed(n)
 	}
 	l.highlighted, l.cursor = l.highlighted.renamed(n), l.cursor.renamed(n)
 	l.leftOn, l.began = l.leftOn.renamed(n), l.began.renamed(n)
@@ -122,17 +125,18 @@ func (l look) cameUp(was look) bool {
 	return gone || turned || asks || l.signpostUp(was)
 }
 
-// noteOwn notes what the user's own key or tap changed. One that gives them another
-// list, or opens or closes the preview, forgets every picture, and one that moves what
-// is in view leaves no picture's rows to be tapped. One that changes what the header
-// names, as a pick begun does, has a tap there go by what it then names. Taking the
-// filter away ends no rest, and begins one where the highlight isn't on the
-// match the user left it on or, that being none, on what the filter began on. An arrow
-// or a tap has seen to the rest itself, and any other key leaves it.
+// noteOwn notes what the user's own key or tap changed. One that gives them another list,
+// as one that hides a group or folds a heading does though no line changes, or opens or
+// closes the preview, forgets every picture, and one that moves what is in view leaves no
+// picture's rows to be tapped. One that changes what the header names, as a pick begun
+// does, has a tap there go by what it then names. Taking the filter away ends no rest, and
+// begins one where the highlight isn't on the match the user left it on or, that being
+// none, on what the filter began on. An arrow or a tap has seen to the rest itself, and any
+// other key leaves it.
 func (m *Model) noteOwn(was, now look, msg tea.Msg) {
 	typed := was.filter != now.filter
 	switch {
-	case typed || was.form != now.form || !slices.Equal(was.lines, now.lines):
+	case typed || was.form != now.form || !was.sameLines(now.picture):
 		m.forgetPictures()
 	case !was.same(now.picture):
 		m.pictures = m.lately()
@@ -154,15 +158,16 @@ func (m *Model) noteOwn(was, now look, msg tea.Msg) {
 }
 
 // noteOwnBehind notes what the user's own key did to the list behind a card, as noteOwn
-// does of one on the list. A group chosen there gives them another, whose highlight is
-// where they left it, unless anything else had moved it before. One whose lines are the
-// same, but not its rows, as where the band over them came or went, they moved.
+// does of one on the list. A group chosen or hidden there gives them another, whose
+// highlight is where they left it, unless anything else had moved it before. One whose
+// lines are the same, but not its rows, as where the band over them came or went, they
+// moved.
 func (m *Model) noteOwnBehind(was, now look) {
 	if m.lastDrawn == nil || was.same(now.picture) {
 		return
 	}
 	last := *m.lastDrawn
-	if slices.Equal(was.lines, now.lines) {
+	if was.sameLines(now.picture) {
 		last.scrolled = true
 	} else {
 		last.read = false
@@ -396,13 +401,16 @@ func (m *Model) stepBy(by move, next func(p picture, from lineID) lineID) {
 	m.uncover()
 	m.restOn()
 	seen, now := m.seen(), m.look()
-	from := now.highlighted
+	from, sawFrom := now.highlighted, now.highlighted
 	if !now.holds(from) {
 		// A signpost's session whose group is hidden is watched from no line.
 		from = now.cursor
+		if !seen.holds(sawFrom) {
+			sawFrom = seen.cursor
+		}
 	}
-	to, meant := next(now.picture, from), next(seen, from)
-	nowhere := meant == from && by != onward
+	to, meant := next(now.picture, from), next(seen, sawFrom)
+	nowhere := meant == sawFrom && by != onward
 	switch {
 	case meant == to:
 	case by.paged(), nowhere, !now.holds(meant):

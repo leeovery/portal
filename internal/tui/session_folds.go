@@ -96,10 +96,17 @@ func WithFoldPersister(p FoldPersister) Option {
 	return func(m *Model) { m.foldPersister = p }
 }
 
-// foldHeading folds away what is under h, or opens it, the highlight on it.
-func (m Model) foldHeading(h HeadingItem) Model {
+// foldHeading folds away what is under h, or opens it, whichever it was for as h stood in
+// seen, the highlight on it. Where that is so by now it only forgets the pictures, as a
+// change would, so the next key is for the heading as it is.
+func (m Model) foldHeading(h HeadingItem, seen picture) Model {
 	m.highlight(h.id)
-	m.setFolded(h.id, !h.folded)
+	fold := !seen.asSeen(h).folded
+	if fold == h.folded {
+		m.forgetPictures()
+		return m
+	}
+	m.setFolded(h.id, fold)
 	return m
 }
 
@@ -146,14 +153,15 @@ func (m *Model) shutNewlyHidden(stored project.Catalog) {
 	})
 }
 
-// stayingOpen is what becomes of the folds once headings, hidden groups' this picker has
-// open, are shown again, nil with none.
-func stayingOpen(headings []lineID) func(folds) folds {
-	if len(headings) == 0 {
+// stayingOpen is what becomes of the folds once the groups headings are of are shown again,
+// those this picker has open to stay so, nil where it has none.
+func (m Model) stayingOpen(headings []lineID) func(folds) folds {
+	open := slices.DeleteFunc(slices.Clone(headings), func(id lineID) bool { return !slices.Contains(m.hiddenOpen, id) })
+	if len(open) == 0 {
 		return nil
 	}
 	return func(f folds) folds {
-		for _, heading := range headings {
+		for _, heading := range open {
 			f = f.with(heading, false)
 		}
 		return f
@@ -221,15 +229,22 @@ func (m Model) hides(item list.Item) (group string, hidden bool) {
 	return group, slices.Contains(m.hiddenGroups(), group)
 }
 
-// handleHideKey hides the group highlighted, or shows it again, the highlight on its
-// heading.
+// handleHideKey hides the group highlighted, or shows it again, whichever it was for as the
+// user saw the group, the highlight on its heading. Where that is so by now it only forgets
+// the pictures, as foldHeading does.
 func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	group, hidden := m.hides(m.chosenItem())
 	if group == "" || m.refusedForName() {
 		return m, nil
 	}
-	m.highlight(groupLine(group))
-	cmd := m.hideGroup(group, !hidden)
+	heading := HeadingItem{id: groupLine(group), hidden: hidden}
+	hide := !m.seen().asSeen(heading).hidden
+	m.highlight(heading.id)
+	if hide == hidden {
+		m.forgetPictures()
+		return m, nil
+	}
+	cmd := m.hideGroup(group, hide)
 	return m, cmd
 }
 

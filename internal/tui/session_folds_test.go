@@ -747,6 +747,154 @@ func TestAGroupStartsFoldedAsItIsHidden(t *testing.T) {
 	})
 }
 
+// turnedElsewhere is m reading the projects, another picker having hidden Lumen, or shown it,
+// at the very moment of the keys pressed on it next.
+func turnedElsewhere(t *testing.T, store *memoryProjects, m Model, hidden bool) Model {
+	t.Helper()
+	store.catalog = store.catalog.GroupHidden("Lumen", hidden)
+	return asModel(t, dropCmd(m.Update(m.readProjects())))
+}
+
+// A key on its way as another picker hides a group, or shows it, does what it would have to
+// the group as the user saw it, and nothing where that is so by now.
+func TestAKeyIsForTheGroupAsTheUserSawIt(t *testing.T) {
+	lumen, chart := groupLine("lumen"), lineID{lineSession, "chart"}
+	enter := func(t *testing.T, m Model) Model { return does(t, m, keyEnter) }
+	space := func(t *testing.T, m Model) Model { return does(t, m, keySpace) }
+	tap := func(t *testing.T, m Model) Model { m, _ = tapAt(t, m, screenRowOf(t, m, "LUMEN")); return m }
+	hide := func(t *testing.T, m Model) Model { return does(t, m, keyH) }
+	const lookedIn = "[acme] banner dock hero ledger schema [Lumen hidden] chart mast [] draft scratch wedge"
+	for name, tt := range map[string]struct {
+		hidden, open bool
+		on           lineID
+		press        func(*testing.T, Model) Model
+		want         string
+	}{
+		"h to hide one":                        {false, true, lumen, hide, lumenHidden},
+		"h to show one":                        {true, false, lumen, hide, wholeByGroup},
+		"h to show one, open":                  {true, true, lumen, hide, wholeByGroup},
+		"h to show one, on a session of it":    {true, true, chart, hide, wholeByGroup},
+		"enter to fold one":                    {false, true, lumen, enter, lumenHidden},
+		"space to fold one":                    {false, true, lumen, space, lumenHidden},
+		"a tap to fold one":                    {false, true, lumen, tap, lumenHidden},
+		"enter to open a hidden one":           {true, false, lumen, enter, wholeByGroup},
+		"space to open a hidden one":           {true, false, lumen, space, wholeByGroup},
+		"a tap to open a hidden one":           {true, false, lumen, tap, wholeByGroup},
+		"enter to fold a hidden one looked in": {true, true, lumen, enter, "[acme] banner dock hero ledger schema [Lumen 2] [] draft scratch wedge"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hidden := []string{}
+			if tt.hidden {
+				hidden = []string{"Lumen"}
+			}
+			m, store, _ := hiddenList(t, hidden...)
+			now := testNow
+			m.now = func() time.Time { return now }
+			if tt.hidden && tt.open {
+				m = folding(t, m, lumen)
+				requireItems(t, m, lookedIn)
+			}
+			m.highlight(tt.on)
+			m = tt.press(t, turnedElsewhere(t, store, stood(m), !tt.hidden))
+			requireItems(t, m, tt.want)
+			requireOn(t, m, lumen)
+			if asked := store.changes(); len(asked) != 0 {
+				t.Errorf("stored %q, want nothing", asked)
+			}
+		})
+	}
+}
+
+// Once it can no longer have been meant for the list before, a key goes by the heading as it
+// is.
+func TestAKeyAMomentAfterAGroupIsHiddenElsewhereShowsIt(t *testing.T) {
+	m, store, _ := hiddenList(t)
+	now := testNow
+	m.now = func() time.Time { return now }
+	m.highlight(groupLine("lumen"))
+	m = turnedElsewhere(t, store, stood(m), true)
+	now = now.Add(moveSettle)
+	m = does(t, m, keyH)
+	requireItems(t, m, wholeByGroup)
+	if want := []string{"show Lumen"}; !slices.Equal(store.changes(), want) {
+		t.Errorf("stored %q, want %q", store.changes(), want)
+	}
+}
+
+// The user's own key makes the list another to them, though no line of it changes, so the
+// next, however quick, is for what that made.
+func TestHPressedTwiceIsForWhatTheFirstMade(t *testing.T) {
+	folded := func(t *testing.T) (Model, *memoryProjects) {
+		m, store, _ := hiddenList(t)
+		now := testNow
+		m.now = func() time.Time { return now }
+		m = folding(t, m, groupLine("lumen"))
+		return m, store
+	}
+	t.Run("the list having changed as the first was on its way", func(t *testing.T) {
+		m, store := folded(t)
+		m = listed(t, m, without(orderedSessions(), "wedge"))
+		m = does(t, m, keyH, keyH)
+		requireItems(t, m, "[acme] banner dock hero ledger schema [Lumen 2] [] draft scratch")
+		if want := []string{"hide Lumen", "show Lumen"}; !slices.Equal(store.changes(), want) {
+			t.Errorf("stored %q, want %q", store.changes(), want)
+		}
+	})
+	t.Run("the group having been hidden elsewhere as it was", func(t *testing.T) {
+		m, store := folded(t)
+		does(t, turnedElsewhere(t, store, m, true), keyH, keyH)
+		if want := []string{"show Lumen"}; !slices.Equal(store.changes(), want) {
+			t.Errorf("stored %q, want %q, being hidden as the first asked", store.changes(), want)
+		}
+	})
+	t.Run("the first on the groups card", func(t *testing.T) {
+		m, store := folded(t)
+		does(t, m, keyG, keyH, keyEsc, keyH)
+		if want := []string{"hide Lumen", "show Lumen"}; !slices.Equal(store.changes(), want) {
+			t.Errorf("stored %q, want %q", store.changes(), want)
+		}
+	})
+	t.Run("enter as it folds a group hidden elsewhere", func(t *testing.T) {
+		m, store, _ := hiddenList(t)
+		now := testNow
+		m.now = func() time.Time { return now }
+		m.highlight(groupLine("lumen"))
+		m = does(t, turnedElsewhere(t, store, stood(m), true), keyEnter, keyEnter)
+		requireItems(t, m, "[acme] banner dock hero ledger schema [Lumen hidden] chart mast [] draft scratch wedge")
+	})
+}
+
+// A tap is for the heading as the finger came down on it, however long that takes.
+func TestATapIsForTheHeadingAsTheFingerCameDown(t *testing.T) {
+	m, store, _ := hiddenList(t)
+	now := testNow
+	m.now = func() time.Time { return now }
+	at := screenRowOf(t, m, "LUMEN")
+	m, _ = pointerUpdate(t, m, tea.MouseClickMsg{X: pointerX, Y: at, Button: tea.MouseLeft})
+	m = turnedElsewhere(t, store, m, true)
+	now = now.Add(time.Second)
+	m, _ = pointerUpdate(t, m, tea.MouseReleaseMsg{X: pointerX, Y: at, Button: tea.MouseLeft})
+	requireItems(t, m, lumenHidden)
+	requireOn(t, m, groupLine("lumen"))
+}
+
+// One looked in here and since shown elsewhere is none of those the card shows, so its own
+// fold is left.
+func TestShowingEveryGroupLeavesTheFoldOfOneShownAlready(t *testing.T) {
+	m, store, keeper := hiddenList(t, "Lumen", "acme")
+	keeper.was = prefs.Folds{Folded: []string{"lumen"}}
+	m.folds = foldsFrom(keeper.was)
+	m = folding(t, m, groupLine("lumen"))
+	m = stood(turnedElsewhere(t, store, m, false))
+	m = does(t, m, keyG, keyUp, keyUp, keyH)
+	if want := []string{"show every group"}; !slices.Equal(store.changes(), want) || len(m.hiddenGroups()) != 0 {
+		t.Fatalf("setup: stored %q, want %q", store.changes(), want)
+	}
+	if len(keeper.kept) != 0 || !m.folds[groupLine("lumen")] {
+		t.Errorf("the folds were kept as %+v, want Lumen's left folded", keeper.kept)
+	}
+}
+
 // hiddenIt is m reading the projects, another picker having hidden Lumen.
 func hiddenIt(store *memoryProjects, m Model) (tea.Model, tea.Cmd) {
 	store.catalog = store.catalog.GroupHidden("Lumen", true)

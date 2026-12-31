@@ -51,7 +51,7 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case press.order != (namedOrder{}):
 			return m.orderTapped(press.order)
 		}
-		return m.openTapped(press.id)
+		return m.openTapped(press.id, press.seen)
 	}
 	return m, nil
 }
@@ -241,11 +241,11 @@ func (m Model) orderTapped(tapped namedOrder) (tea.Model, tea.Cmd) {
 	return m.putInOrder(tapped.order), nil
 }
 
-// A tap on a heading folds it or opens it. One in multi-select marks the row, as m does:
-// Enter there commits the whole marked set, which a tap on one row must not. One with
-// the find box open hands the keys to what it found, as Enter there does. One on no line
-// of the list any more is left alone.
-func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
+// A tap on a heading folds it or opens it, whichever it was for as the finger came down on
+// it in seen. One in multi-select marks the row, as m does: Enter there commits the whole
+// marked set, which a tap on one row must not. One with the find box open hands the keys to
+// what it found, as Enter there does. One on no line of the list any more is left alone.
+func (m Model) openTapped(tapped lineID, seen picture) (tea.Model, tea.Cmd) {
 	if indexOf(tapped, m.sessionList.VisibleItems()) < 0 {
 		return m, nil
 	}
@@ -261,7 +261,7 @@ func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
 		(&m).clearAbortBanner()
 	}
 	if heading, ok := m.chosenItem().(HeadingItem); ok {
-		return m.foldHeading(heading), nil
+		return m.foldHeading(heading, seen), nil
 	}
 	if m.multiSelectMode {
 		return m.handleMultiSelectToggle()

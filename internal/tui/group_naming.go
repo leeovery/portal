@@ -57,12 +57,12 @@ func (m Model) saysForName() string {
 	return ""
 }
 
-// saveGroups is saveProjects for a change to a group there is.
-func (m *Model) saveGroups(a act, show shownChange, change func() error) tea.Cmd {
+// saveGroups is save for a change to a group there is.
+func (m *Model) saveGroups(save *underWay, change func() error) tea.Cmd {
 	if m.refusedForName() {
 		return nil
 	}
-	return m.saveProjects(a, show, change)
+	return m.save(save, change)
 }
 
 // saveName is saveProjects for one that gives a group the name typed in t, which
