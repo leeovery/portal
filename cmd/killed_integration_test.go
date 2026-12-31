@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -273,6 +274,12 @@ func TestKillsFromTheKeysAndTheListAgainstZmx(t *testing.T) {
 		}) {
 			t.Fatalf("%s was never deleted\n--- portal.log ---\n%s", name, w.log())
 		}
+		// What it owned goes just after, before the delete lets go of the lock.
+		lock, err := commitlock.Acquire(w.dir.StateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = lock.Close()
 		if files.ScrollbackFile == "" {
 			t.Error("precondition: the killed session had no scrollback saved")
 		}

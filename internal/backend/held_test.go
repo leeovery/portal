@@ -7,6 +7,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/runnertoken"
 )
 
 const heldSession = "proj-a1b2"
@@ -28,6 +29,10 @@ func TestHeld(t *testing.T) {
 		}, true, false},
 		{"a terminal attached to it holds it, with no leader answered", func(f *backendtest.Fake) {
 			f.SetAttached(heldSession, 1)
+		}, true, false},
+		{"one nobody sees holds it too, its leader unread", func(f *backendtest.Fake) {
+			f.SetLeaderEnv(heldSession, backend.ClientEnv{{Name: runnertoken.Var, Value: runnertoken.Unseen}})
+			f.Fail(backendtest.OpLeaderEnv, errRefused)
 		}, true, false},
 		{"a terminal attached to another session holds nothing here", func(f *backendtest.Fake) {
 			f.Add(backend.Session{Name: "other-c3d4"})
