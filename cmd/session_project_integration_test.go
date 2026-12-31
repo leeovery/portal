@@ -51,7 +51,7 @@ func TestAsleepSessionKeepsItsProjectAndGroupAgainstZmx(t *testing.T) {
 
 	picker := assertKept(t, false)
 	picker.typeIn(t, "z")
-	picker.awaitAfter(t, 0, zWakes)
+	picker.awaitAfter(t, 0, "⏾")
 	w.assertGone(t, name)
 	if err := os.RemoveAll(worktree); err != nil {
 		t.Fatal(err)
