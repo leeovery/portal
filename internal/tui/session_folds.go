@@ -143,13 +143,12 @@ func (m *Model) shutHidden(heading lineID) {
 	m.hiddenOpen = slices.DeleteFunc(slices.Clone(m.hiddenOpen), func(id lineID) bool { return id == heading })
 }
 
-// shutNewlyHidden folds away each group that stored, about to be taken in, has as hidden
-// where none was, and forgets those it no longer has.
-func (m *Model) shutNewlyHidden(stored project.Catalog) {
-	hiddenBefore := slices.Concat(hiddenLines(m.storedCatalog), hiddenLines(m.catalog))
+// shutNewlyHidden folds away each group hidden now that wasn't before, and forgets those
+// there no longer are.
+func (m *Model) shutNewlyHidden(before []lineID) {
 	m.hiddenOpen = slices.DeleteFunc(slices.Clone(m.hiddenOpen), func(id lineID) bool {
-		i := slices.IndexFunc(stored.Groups, func(g project.Group) bool { return groupLine(g.Name) == id })
-		return i < 0 || stored.Groups[i].Hidden && !slices.Contains(hiddenBefore, id)
+		i := slices.IndexFunc(m.catalog.Groups, func(g project.Group) bool { return groupLine(g.Name) == id })
+		return i < 0 || m.catalog.Groups[i].Hidden && !slices.Contains(before, id)
 	})
 }
 

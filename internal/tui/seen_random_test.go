@@ -1581,35 +1581,21 @@ func (w *walk) asleep(name string) bool {
 	return slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == name && s.Asleep })
 }
 
-// hides presses h on the list, which shows at once, or on the groups card for every
-// hidden group back, or goes to a hidden group's heading for either key there.
+// hides presses h on the list, which shows at once, or with any group hidden asks on the
+// groups card for every one back.
 func (w *walk) hides() {
-	switch n := w.IntN(6); {
-	case len(w.hiddenGroups()) == 0:
-	case n == 0:
+	if len(w.hiddenGroups()) > 0 {
 		w.showsHidden()
 		return
-	case n < 4 && w.goesToHidden():
-		w.onHidden()
-		return
 	}
-	group := groupOf(w.highlighted())
-	if w.resting() || group == "" || !w.sessionList.byGroup() {
-		is := w.frame()
-		w.say("h, on nothing to hide")
-		w.asks("", func() { w.send(keyH) })
-		w.viewed(is, w.frame())
-		return
-	}
-	if w.IntN(4) == 0 {
-		if w.turnsElsewhere(group); w.groupHere() != group {
-			return
-		}
-	}
-	w.hidesHere(group)
-	if w.IntN(2) == 0 {
+	if group := w.groupHere(); group != "" {
 		w.hidesHere(group)
+		return
 	}
+	is := w.frame()
+	w.say("h, on nothing to hide")
+	w.asks("", func() { w.send(keyH) })
+	w.viewed(is, w.frame())
 }
 
 // opens puts a card, a prompt, help or the themes over the list.
@@ -1759,8 +1745,6 @@ func (w *walk) act() {
 	case w.failing() && n < 60 && w.clears():
 	case w.only != nil && !w.multiSelectMode && !w.filtered() && n < 46:
 		w.showsEvery()
-	case w.only != nil && w.isHidden(groupLine(*w.only)) && !w.multiSelectMode && !w.filtered() && n < 50:
-		w.hides()
 	case w.only == nil && w.escaped == "" && w.tellsOfStop() && n < 45:
 		w.answers()
 	case n < 62:
@@ -1962,8 +1946,21 @@ func (w *walk) requireSpun() {
 	}
 }
 
+// goes takes steps of them, and besides, every so often, has a group hidden elsewhere, and
+// visits a hidden one, which chance alone seldom comes to.
 func (w *walk) goes(steps int) {
+	const visits = 40
 	for i := range steps {
+		switch i % visits {
+		case visits / 2:
+			w.hidesElsewhere()
+			w.probe()
+		case visits - 1:
+			if w.goesToHidden() {
+				w.onHidden()
+				w.probe()
+			}
+		}
 		w.act()
 		w.requireOnly()
 		w.requireHeadings(w.Model, lineID{})

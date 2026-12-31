@@ -805,6 +805,22 @@ func TestAKeyIsForTheGroupAsTheUserSawIt(t *testing.T) {
 	}
 }
 
+// Shown here and hidden again elsewhere as that is saved, a group looked in is left as it is
+// shown until the save lands, and is folded once that has it hidden.
+func TestAGroupHiddenElsewhereAsItsShowIsSavedFoldsOnceItIsHiddenHere(t *testing.T) {
+	m, store, _ := hiddenList(t, "Lumen")
+	m.folds = foldsFrom(prefs.Folds{Folded: []string{"lumen"}})
+	m = folding(t, m, groupLine("lumen"))
+	m, _ = pressKeys(m, keyH)
+	save := m.saves[0]
+	<-save.ended
+	m = asModel(t, dropCmd(m.Update(m.readProjects())))
+	m = turnedElsewhere(t, store, m, true)
+	requireItems(t, m, wholeByGroup)
+	m = asModel(t, dropCmd(m.Update(projectSavedMsg{save, m.readProjects()})))
+	requireItems(t, m, lumenHidden)
+}
+
 // Once it can no longer have been meant for the list before, a key goes by the heading as it
 // is.
 func TestAKeyAMomentAfterAGroupIsHiddenElsewhereShowsIt(t *testing.T) {

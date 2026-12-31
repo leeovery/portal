@@ -13,7 +13,8 @@ import (
 )
 
 // groupsChange is a group come or gone elsewhere: any, or the one a prompt is of, and as
-// often as not the one shown alone. Now and then every project there can be is put in one, or in none.
+// often as not the one shown alone. Now and then every project there can be is put in one,
+// or in none.
 func (w *walk) groupsChange() {
 	c := &w.stored.catalog
 	if w.asked == "" && w.IntN(3) == 0 {
@@ -31,14 +32,7 @@ func (w *walk) groupsChange() {
 	if w.asked == "" && w.only != nil && w.IntN(2) == 0 {
 		name = cmp.Or(*w.only, name)
 	}
-	if g, there := groupIn(*c, name); there && w.asked == "" && w.IntN(3) > 0 {
-		if on := groupOf(w.highlighted()); on != "" && w.IntN(2) == 0 {
-			g, _ = groupIn(*c, on)
-		}
-		w.say("%s is hidden elsewhere, %v", g.Name, !g.Hidden)
-		*c = c.GroupHidden(g.Name, !g.Hidden)
-		return
-	} else if there {
+	if _, there := groupIn(*c, name); there {
 		w.say("there is no %s now", name)
 		*c = c.GroupDeleted(name)
 		return
@@ -148,10 +142,10 @@ func (w *walk) requireHeadings(m Model, turned lineID) {
 	}
 }
 
-// goesToHidden puts the list by group and goes to a hidden group's heading there, reporting
-// whether it got to one.
+// goesToHidden puts the list by group and goes to a hidden group's heading there, one hidden
+// elsewhere if none is, reporting whether it got to one.
 func (w *walk) goesToHidden() bool {
-	if w.only != nil && !w.isHidden(groupLine(*w.only)) {
+	if w.filtered() || w.typing() || w.multiSelectMode || w.beingNamed() != nil {
 		return false
 	}
 	for tries := 40; tries > 0 && w.heard() && !w.covered() && !w.whole(); tries-- {
@@ -160,6 +154,11 @@ func (w *walk) goesToHidden() bool {
 			w.steps()
 		case w.isHidden(high) && !w.resting():
 			return true
+		case w.groupHere() != "" && !w.hiddenShown():
+			if len(w.saves) > 0 {
+				return false // It might be shown whatever is stored.
+			}
+			w.turnsElsewhere(w.groupHere())
 		default:
 			w.arrowBy(lineDown)
 		}
@@ -168,27 +167,73 @@ func (w *walk) goesToHidden() bool {
 	return false
 }
 
-// onHidden folds or opens the hidden group highlighted, and then as often as not has h show
-// it, or goes on to the line below, a session of it where it is open, for h or another order.
+// hiddenShown is whether the list, by group, has a hidden group's heading.
+func (w *walk) hiddenShown() bool { return slices.ContainsFunc(w.frame().lines, w.isHidden) }
+
+// onHidden is one of what the rules have of the hidden group highlighted.
 func (w *walk) onHidden() {
 	group := groupOf(w.highlighted())
-	if w.IntN(2) == 0 {
-		w.turnsElsewhere(group)
-	}
-	if w.IntN(4) > 0 && w.frame().high == groupLine(group) && !w.resting() {
+	switch w.IntN(7) {
+	case 0: // Changed elsewhere with a key on its way.
+		if w.IntN(2) == 0 {
+			w.pressFold(keyEnter)
+		}
+		if w.turnsElsewhere(group); w.groupHere() != group {
+			return
+		}
+		if w.IntN(2) == 0 && w.frame().high == groupLine(group) {
+			w.pressFold(keyEnter)
+			return
+		}
+		w.hidesHere(group)
+	case 1: // Alone, shown again and maybe hidden.
+		if w.goesAlone(); w.isAlone(group) && w.groupHere() == group {
+			w.hidesTwice(group)
+		}
+	case 2: // Folded again.
 		w.pressFold(keyEnter)
-	}
-	switch w.IntN(4) {
-	case 0:
+		w.pressFold(keyEnter)
+	case 3: // Shown, looked in or not, and maybe hidden again.
+		if w.IntN(3) > 0 {
+			w.looksInto(group)
+		}
+		if w.groupHere() == group {
+			w.hidesTwice(group)
+		}
+	case 4: // Shown looked in, and then hidden elsewhere from under the highlight.
+		w.looksInto(group)
 		if w.groupHere() == group {
 			w.hidesHere(group)
+			w.arrowBy(lineDown)
+			w.turnsElsewhere(group)
 		}
-	case 1:
-		w.arrowBy(lineDown)
-		w.hides()
-	case 2:
-		w.arrowBy(lineDown)
+	default: // Left from a session of it for another order.
+		w.looksInto(group)
 		w.steps()
+	}
+}
+
+// looksInto opens the hidden group highlighted, if it is folded, and goes to the first of its
+// sessions.
+func (w *walk) looksInto(group string) {
+	if w.isFolded(groupLine(group)) {
+		w.pressFold(keyEnter)
+	}
+	w.arrowBy(lineDown)
+}
+
+// hidesTwice is h on a line of group, and as often as not again.
+func (w *walk) hidesTwice(group string) {
+	w.hidesHere(group)
+	if w.IntN(2) == 0 {
+		w.hidesHere(group)
+	}
+}
+
+// goesAlone has the group highlighted shown alone, on the groups card.
+func (w *walk) goesAlone() {
+	if w.opensGroups(); w.modal == modalGroups && !w.showsAlone() {
+		w.keyed(keyEsc, 1)
 	}
 }
 
@@ -200,14 +245,26 @@ func (w *walk) groupHere() string {
 	return groupOf(w.highlighted())
 }
 
-// turnsElsewhere has another picker hide group, or show it, just before a key.
+// hidesElsewhere has another picker hide or show a group, as often as not that of the line
+// highlighted, whatever is up but the prompt over one.
+func (w *walk) hidesElsewhere() {
+	group := []string{"acme", "Lumen"}[w.IntN(2)]
+	if on := groupOf(w.highlighted()); w.IntN(2) == 0 {
+		group = cmp.Or(on, group)
+	}
+	if w.asked == "" {
+		w.turnsElsewhere(group)
+	}
+}
+
+// turnsElsewhere has another picker hide group, or show it.
 func (w *walk) turnsElsewhere(group string) {
 	c := &w.stored.catalog
 	g, there := groupIn(*c, group)
 	if !there {
 		return
 	}
-	w.say("%s is hidden elsewhere, %v, a key on its way", g.Name, !g.Hidden)
+	w.say("%s is hidden elsewhere, %v", g.Name, !g.Hidden)
 	*c = c.GroupHidden(g.Name, !g.Hidden)
 	w.lands(w.readProjects())
 }
