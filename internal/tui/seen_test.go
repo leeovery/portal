@@ -812,13 +812,17 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 	})
 }
 
-// A match no longer in view once its filter is taken away, in a hidden group or
-// folded, takes the highlight off it, which is no choice of the user's, whichever way
+// A match no longer in view once its filter is taken away, folded or in a hidden group,
+// takes the highlight off it, which is no choice of the user's, whichever way
 // the filter came to be applied.
 func TestTakingAnAppliedFilterAwayFromAMatchOffTheList(t *testing.T) {
 	filtered := func(term string) func(*Model) { return func(m *Model) { m.initialFilter = term } }
 	searched := func(term string) func(*Model) {
 		return func(m *Model) { m.searchForm, m.searchTerm = true, term }
+	}
+	// byName is stage in an order that leaves a hidden group out.
+	byName := func(stage func(*Model)) func(*Model) {
+		return func(m *Model) { m.sessionListMode = prefs.ModeAll; stage(m) }
 	}
 	typed := func(term string) []tea.KeyPressMsg {
 		keys := []tea.KeyPressMsg{keySlash}
@@ -833,10 +837,14 @@ func TestTakingAnAppliedFilterAwayFromAMatchOffTheList(t *testing.T) {
 		on    lineID
 		rests bool
 	}{
-		"typed, in a hidden group":        {func(*Model) {}, typed("chart"), lineID{lineSession, "ledger"}, true},
-		"typed and its box opened again":  {func(*Model) {}, append(typed("chart"), keySlash), lineID{lineSession, "ledger"}, true},
-		"-f, in a hidden group":           {filtered("chart"), nil, lineID{lineSession, "banner"}, true},
-		"a term, in a hidden group":       {searched("chart"), nil, lineID{lineSession, "banner"}, true},
+		"typed, in a hidden group":        {func(*Model) {}, typed("chart"), groupLine("lumen"), true},
+		"typed and its box opened again":  {func(*Model) {}, append(typed("chart"), keySlash), groupLine("lumen"), true},
+		"-f, in a hidden group":           {filtered("chart"), nil, groupLine("lumen"), true},
+		"a term, in a hidden group":       {searched("chart"), nil, groupLine("lumen"), true},
+		"by name, typed":                  {byName(func(*Model) {}), typed("chart"), lineID{lineSession, "ledger"}, true},
+		"by name, its box opened again":   {byName(func(*Model) {}), append(typed("chart"), keySlash), lineID{lineSession, "ledger"}, true},
+		"by name, -f":                     {byName(filtered("chart")), nil, lineID{lineSession, "banner"}, true},
+		"by name, a term":                 {byName(searched("chart")), nil, lineID{lineSession, "banner"}, true},
 		"typed, folded under its heading": {func(m *Model) { m.folds = folds{groupLine("acme"): true} }, typed("dock"), groupLine("acme"), true},
 		"typed, on the list":              {func(*Model) {}, typed("hero"), lineID{lineSession, "hero"}, false},
 		"a term, on the list":             {searched("hero"), nil, lineID{lineSession, "hero"}, false},

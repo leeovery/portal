@@ -106,11 +106,16 @@ func (l sessionList) picture() picture {
 	items := l.VisibleItems()
 	for i, line := range lines {
 		p.lines[i] = line.id
-		if line.lineKind != lineSession {
+		if line.item < 0 {
 			continue
 		}
-		if s := items[line.item].(SessionItem).Session; s.Asleep {
-			p.asleep = append(p.asleep, s.Name)
+		switch item := items[line.item].(type) {
+		case HeadingItem:
+			p.headings = append(p.headings, headingSeen{item.id, item.hidden, item.folded})
+		case SessionItem:
+			if line.lineKind == lineSession && item.Session.Asleep {
+				p.asleep = append(p.asleep, item.Session.Name)
+			}
 		}
 	}
 	return p

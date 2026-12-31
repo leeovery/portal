@@ -192,6 +192,7 @@ func TestSessionsFooter_NamesWhatWorksOnTheLine(t *testing.T) {
 
 func TestSessionsFooter_OnAHeading(t *testing.T) {
 	byState := func(m *Model) { m.sessionListMode = prefs.ModeByState; m.rebuildSessionList() }
+	hides := func(m *Model) { m.catalog = m.catalog.GroupHidden("acme", true); m.rebuildSessionList() }
 	for _, tt := range []struct {
 		name   string
 		width  int
@@ -206,11 +207,22 @@ func TestSessionsFooter_OnAHeading(t *testing.T) {
 		{"a state's", 108, stateAsleep.line(), byState, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
 		{"the preview open", 108, groupLine("acme"), func(m *Model) { m.preview.open(true) }, "⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide"},
 		{"in a pick", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true }, "⏎ open · esc cancel · ↑↓ navigate"},
-		{"every group hidden, the preview open", 108, lineID{}, func(m *Model) {
+		{"a hidden group's", 108, groupLine("acme"), hides, "⏎ unfold · h show · / filter · s switch view · n new · t theme · g groups"},
+		{"a hidden group's, on a phone", 73, groupLine("acme"), hides, "⏎ unfold · h show · / filter · s switch view · n new · …"},
+		{"a hidden group's, open", 108, groupLine("acme"), func(m *Model) {
+			hides(m)
+			m.setFolded(groupLine("acme"), false)
+		}, "⏎ fold · h show · / filter · s switch view · n new · t theme · g groups"},
+		{"a session of a hidden group", 173, lineID{lineSession, "alpha"}, func(m *Model) {
+			hides(m)
+			m.setFolded(groupLine("acme"), false)
+		}, "⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · g groups · h show · z snooze"},
+		{"in no group, another hidden", 108, groupLine(""), hides, "⏎ fold · / filter · s switch view · n new · t theme · g groups"},
+		{"every group hidden by state, the preview open", 108, lineID{}, func(m *Model) {
 			m.preview.open(true)
 			m.sessions = without(m.sessions, "spare")
-			m.catalog = m.catalog.GroupHidden("acme", true)
-			m.rebuildSessionList()
+			hides(m)
+			byState(m)
 		}, "/ filter · ␣ close preview · s switch view · n new · t theme · g groups"},
 		{"in a pick, the preview open", 108, groupLine("acme"), func(m *Model) { m.multiSelectMode = true; m.preview.open(true) }, "⏎ open · esc close preview · ↑↓ navigate"},
 	} {

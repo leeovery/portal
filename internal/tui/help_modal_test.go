@@ -162,7 +162,7 @@ func TestHelpModalContent(t *testing.T) {
 			"Scroll the preview",
 			"Scroll the preview, Home/End to its ends", "Page the preview: b/f too, u/d by half",
 			"Switch view — all / state / group / recent",
-			"Hide the group, when by group",
+			"Hide or show the group, when by group",
 			"Show one group, hide or edit them",
 			"Start a new session",
 			"Filter sessions",

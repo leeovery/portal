@@ -20,6 +20,11 @@ type picture struct {
 	from, to, top int
 	// asleep are the sessions among them that were.
 	asleep []string
+	// cursor is the line the list's own was on, highlighted but where a session watched has
+	// no line.
+	cursor lineID
+	// headings are how those among them stood.
+	headings []headingSeen
 	// left is the column the list began at, edge the one it ended at, and form how the
 	// preview stood by it.
 	left, edge int
@@ -44,8 +49,28 @@ type picture struct {
 	scrolled bool
 }
 
+// headingSeen is how a heading stood: whether its group was hidden, and whether it was
+// folded.
+type headingSeen struct {
+	id             lineID
+	hidden, folded bool
+}
+
+// asSeen is h as p has it, or as it is where p has no such heading.
+func (p picture) asSeen(h HeadingItem) HeadingItem {
+	if i := slices.IndexFunc(p.headings, func(seen headingSeen) bool { return seen.id == h.id }); i >= 0 {
+		h.hidden, h.folded = p.headings[i].hidden, p.headings[i].folded
+	}
+	return h
+}
+
+// sameLines is whether each has the same lines, their headings standing alike.
+func (p picture) sameLines(o picture) bool {
+	return slices.Equal(p.lines, o.lines) && slices.Equal(p.headings, o.headings)
+}
+
 func (p picture) same(o picture) bool {
-	return p.from == o.from && p.to == o.to && p.top == o.top && p.left == o.left && p.edge == o.edge && slices.Equal(p.lines, o.lines) && slices.Equal(p.asleep, o.asleep) &&
+	return p.from == o.from && p.to == o.to && p.top == o.top && p.left == o.left && p.edge == o.edge && p.sameLines(o) && slices.Equal(p.asleep, o.asleep) &&
 		p.form == o.form && p.shown == o.shown && slices.Equal(p.foot, o.foot) && (p.form != previewWhole || p.height == o.height)
 }
 

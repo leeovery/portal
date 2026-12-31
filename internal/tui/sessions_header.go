@@ -311,8 +311,8 @@ func (m Model) sessionsNote() []inkedText {
 	return append([]inkedText{{plain(textMuted), strings.Join(counts, " · ")}}, hidden...)
 }
 
-// hiddenNote is how many sessions the groups hidden leave off the list, empty for none
-// and where that isn't so: with one group shown alone, or matches in the list's place.
+// hiddenNote is how many sessions are in hidden groups, opened to look in or not, empty for
+// none and with one group shown alone, or matches in the list's place.
 func (m Model) hiddenNote() []inkedText {
 	if m.alone.on || m.sessionList.searching() {
 		return nil

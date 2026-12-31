@@ -52,11 +52,10 @@ func (m *Model) showAlone(g groupAlone) {
 	}
 }
 
-// showChosenGroup is Enter on the groups card, which closes on the group of row
-// shown alone, opened if it was folded, or for all the groups, on every one but those
-// hidden.
+// showChosenGroup is Enter on the groups card, which closes on the group of row shown
+// alone, opened if it was folded, or for all the groups, on none alone.
 func (m Model) showChosenGroup(row groupRow) (tea.Model, tea.Cmd) {
-	if heading := groupLine(row.name); !row.every && m.folds[heading] {
+	if heading := groupLine(row.name); !row.every && m.foldsShown()[heading] {
 		m.setFolded(heading, false)
 	}
 	m.showAlone(groupAlone{on: !row.every, name: row.name})

@@ -20,29 +20,30 @@ type arrangement struct {
 	all []SessionItem
 	// killed is every one that is, the last first.
 	killed []SessionItem
-	// hidden are the groups left off the list, by name, and alone the one it shows
-	// in place of all of them.
+	// hidden are the groups left off the list but where it goes by group, by name, and
+	// alone the one it shows in place of all of them.
 	hidden []string
 	alone  groupAlone
 }
 
-// arrange puts rows in the order given, folded as folds has it, less the groups
-// hidden, or those of the group alone where there is one. Those killed stand under a
-// heading of their own after them all, whatever group they are of, but for that one alone.
+// arrange puts rows in the order given, folded as folds has it, less the groups hidden
+// but where it goes by group, or those of the group alone where there is one. Those killed
+// stand under a heading of their own after them all, whatever group they are of, but for
+// that one alone.
 func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidden []string, alone groupAlone) arrangement {
 	a := arrangement{order: order, into: map[lineID]lineID{}, hidden: hidden, alone: alone}
 	off := func(row SessionItem) bool {
 		if alone.on {
 			return !alone.is(row.Place.Group)
 		}
-		return a.hides(row)
+		return order != prefs.ModeByGroup && a.hides(row)
 	}
 	killed := func(row SessionItem) bool { return row.Session.killed() }
 	a.all = slices.DeleteFunc(slices.SortedFunc(slices.Values(rows), comparing(order)), killed)
 	shown := slices.DeleteFunc(slices.Clone(a.all), off)
 	switch order {
 	case prefs.ModeByGroup:
-		a.putUnderHeadings(shown, groupHeading, folds)
+		a.putUnderHeadings(shown, a.groupHeading, folds)
 	case prefs.ModeByState:
 		a.putUnderHeadings(shown, stateHeading, folds)
 	default:
@@ -79,9 +80,13 @@ func comparing(order prefs.SessionListMode) func(a, b SessionItem) int {
 
 func byName(a, b SessionItem) int { return compareShown(a.Session, b.Session) }
 
-// hides reports whether row is of a group left off the list.
+// hides reports whether row is of a hidden group.
 func (a arrangement) hides(row SessionItem) bool {
 	return row.Place.Group != "" && slices.Contains(a.hidden, row.Place.Group)
+}
+
+func (a arrangement) groupHeading(row SessionItem) HeadingItem {
+	return HeadingItem{id: groupLine(row.Place.Group), Group: row.Place.Group, hidden: a.hides(row)}
 }
 
 // putUnderHeadings has the items be rows, those of one heading together already, under

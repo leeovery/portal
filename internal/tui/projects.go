@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"io/fs"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
@@ -21,8 +22,10 @@ type ProjectsLoadedMsg struct {
 
 // setCatalog takes in the projects as they are stored.
 func (m *Model) setCatalog(stored project.Catalog) {
+	hidden := slices.Concat(hiddenLines(m.storedCatalog), hiddenLines(m.catalog))
 	m.storedCatalog = stored
 	m.showCatalog()
+	m.shutNewlyHidden(hidden)
 }
 
 // showCatalog has everything read the projects with what is being saved of them

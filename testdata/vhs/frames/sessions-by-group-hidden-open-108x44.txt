@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   all  by state  by group  most recent                  11 running · 15 asleep · 14 hidden
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▼ HARBOUR  14   hidden
+    ⏾ cost alert overnight                   infra                          asleep                    1d
+    ⏾ dark mode                              web                            asleep                   12d
+    ? duplicate invoices                     api                            asking                    4m
+    ← move secrets out of the cluster        infra                          waiting                  22m
+    ⏾ new billing page                       web                            asleep                    3d
+    ⏾ nightly export                         workflows                      asleep                    8d
+    ⏾ on-call runbook                        docs                           asleep                    4d
+    ⏾ rate limits per key                    api                            asleep                    5d
+    ⏾ resize the node pool                   k8s                            asleep                    2d
+    ⏾ restore drill                          infra                          asleep                    6d
+    ⏾ retry failed webhooks                  api                            asleep                    3d
+    ⠋ sign-in redirects twice                web                            working                  11m
+    · upgrade the engine                     workflows                      idle                      2h
+    ⠋ worker shutdown breaks jobs            api                            working                   3m ●
+
+    ▼ LUMEN  3
+    · booking calendar                       web                            idle                      5h
+    ⏾ email templates                        api                            asleep                    7d
+    ⏾ opening hours                          web                            asleep                    4d
+
+    ▼ ORCHARD  7
+    ? checkout on small screens              shop                           asking                    1h
+    ⏾ clean the import                       data                           asleep                    9d
+    ← compare the two models                 data                           waiting                   2h
+    ⏾ photo uploads                          shop                           asleep                    2d
+    ⏾ search ranking                         lab                            asleep                    5d
+    ⏾ usage page                             relay                          asleep                    3d
+    ← why messages arrive twice              relay                          waiting                   3h
+
+    ▶ PERSONAL  15   ? 1  ← 1
+
+    ▼ NO GROUP  1
+    $ dev server                             sundial                        shell                     2m ●
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · e set group · …     ? help

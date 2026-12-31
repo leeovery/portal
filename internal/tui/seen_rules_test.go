@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"maps"
 	"slices"
 	"time"
 )
@@ -10,13 +11,12 @@ import (
 // it.
 //
 //  1. A change that is none of the user's doing leaves a picture of the list it
-//     replaced: what each line stood for, which were on screen, and which sessions were
-//     asleep. It is
-//     forgotten 300 ms after it was replaced, always, and the oldest one left is
-//     the one read. Nothing acts through it but by what a line stood for, and only
-//     on what is a line of the list now. A mark that spins turning is no change, nor is the
-//     terminal turning between light and dark: neither leaves a picture, nor begins or
-//     ends anything.
+//     replaced: what each line stood for, which were on screen, which sessions were asleep,
+//     and which headings were folded or a hidden group's. It is forgotten 300 ms after it
+//     was replaced, always, and the oldest one left is the one read. Nothing acts through
+//     it but by what a line stood for, and only on what is a line of the list now. A mark
+//     that spins turning is no change, nor is the terminal turning between light and dark:
+//     neither leaves a picture, nor begins or ends anything.
 //  2. What covers the list, a prompt, help or a card, hides changes,
 //     not what was last seen. As it closes, the list as it was last drawn is the
 //     picture replaced at that moment, if it differs from the list now. That is
@@ -48,18 +48,19 @@ import (
 //     key that leaves the highlight where a change put it, the band's Esc among them,
 //     ends nothing. Nor does an arrow on the list: pressed in a rest, it rests the keys
 //     for 300 ms from itself, but never past 600 ms after that rest began.
-//  6. While a filter's box is open no line is highlighted, and no key is of one: each
-//     that types goes in it. Enter, Tab and the arrows hand the keys to what it found,
-//     the highlight on the first of those on the list as the user saw it, in the picture.
-//     Where that is on no line now it is the first there is, and the keys rest. With
-//     nothing typed, or nothing found, they do nothing. A tap on a line hands them over
-//     too. Once the last thing found goes the box is open again, by itself. Taking a filter away chooses no line, and ends no rest. The highlight goes
-//     back to the match the user left it on: the one it was on last as the keys were the
-//     list's. Where that isn't on the list, being in a hidden group or gone, or there was
-//     none, it goes to the line the filter began on. Either may be folded away under its
+//  6. While a filter's box is open no line is highlighted, and no key is of one: each that
+//     types goes in it. Enter, Tab and the arrows hand the keys to what it found, the
+//     highlight on the first of those on the list as the user saw it, in the picture. Where
+//     that is on no line now it is the first there is, and the keys rest. With nothing
+//     typed, or nothing found, they do nothing. A tap on a line hands them over too. Once
+//     the last thing found goes the box is open again, by itself. Taking a filter away
+//     chooses no line, and ends no rest. The highlight goes back to the match the user left
+//     it on: the one it was on last as the keys were the list's. Where that isn't on the
+//     list, being in a hidden group in an order that leaves those out (27) or gone, or there
+//     was none, it goes to the line the filter began on. Either may be folded away under its
 //     heading, which is then where it goes. The keys rest from then where the highlight
-//     isn't on the match the user left it on or, with none, where the line the filter
-//     began on has gone, so the list picks.
+//     isn't on the match the user left it on or, with none, where the line the filter began
+//     on has gone, so the list picks.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
@@ -86,12 +87,12 @@ import (
 //     arrows is an arrow.
 //  11. The watch a signpost opens is of its session, and shows that, whether or not the
 //     list has its line, until an arrow goes to another, and again once one comes back.
-//     Where it has no line, an arrow goes from the list's own cursor. The signpost
-//     names the session, so opening the watch from it moves nothing. One a watch closes
-//     to covers a list seen too long ago to be a picture: what was highlighted is the
-//     line the session is on, or has folded into. Where it has none, that is where the
-//     list's cursor was: as the user left it, or before the change that closed the
-//     watch.
+//     Where it has no line, an arrow goes from the list's own cursor, as 7 has it: from
+//     where the picture had that, in the picture. The signpost names the session, so
+//     opening the watch from it moves nothing. One a watch closes to covers a list seen
+//     too long ago to be a picture: what was highlighted is the line the session is on,
+//     or has folded into. Where it has none, that is where the list's cursor was: as the
+//     user left it, or before the change that closed the watch.
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
@@ -131,19 +132,17 @@ import (
 //     on the one the highlighted line is of. Where the one highlighted has gone, the one
 //     now in its place is, or the last. Enter, h and d are the keys that act on it. A tap
 //     only puts the highlight on the one drawn there, which ends a rest.
-//  18. Enter there shows one group alone, hidden or not, or every one but those hidden.
-//     So does Esc on the list, with nothing said over the band that tells of it and no
-//     preview beside it. Each
-//     gives the user another list: the highlight stays on its line where that is shown,
-//     and is on the first session where it isn't. Every line is then of that group,
-//     which Enter opens if it was folded.
-//     Finding is among every group's still, and 6 goes back to a list of the one, which
-//     has no line for a match of another.
-//  19. A group shown alone is so no more once it is hidden or deleted, the user's own
-//     doing as in 13, or once it goes elsewhere, which is none of it, and which is then
-//     told as a failure is. The prompt that
-//     asks before one is deleted is of that very group: one that has come since by its
-//     name is another.
+//  18. Enter there shows one group alone, hidden or not, or every one, those hidden as 27
+//     has it. So does Esc on the list, with nothing said over the band that tells of it and
+//     no preview beside it. Each gives the user another list: the highlight stays on its
+//     line where that is shown, and is on the first session where it isn't. Every line is
+//     then of that group, which Enter opens if it was folded, one hidden as 27 has it.
+//     Finding is among every group's still, and 6 goes back to a list of the one, which has
+//     no line for a match of another.
+//  19. A group shown alone is so no more once it is hidden or deleted, the user's own doing
+//     as in 13 or by h on the list, or once it goes elsewhere, which is none of it, and
+//     which is then told as a failure is. The prompt that asks before one is deleted is of
+//     that very group: one that has come since by its name is another.
 //  20. A tap on an order the header names, on the cells of its chip and no others, puts
 //     the list in it. By 3 that gives the user another list, whose highlight is where s,
 //     pressed until that order came round, would have it, and like s it ends no rest. It
@@ -157,14 +156,14 @@ import (
 //     is: the highlight goes to it, stays with it and is judged by it. Enter on it, but
 //     in a pick, Space or a tap folds away the sessions under it, or opens it, and leaves
 //     the highlight on it. That gives the user another list, by 3. Nothing else folds one
-//     or opens one, but for 18.
-//  22. A session can come to be under a folded heading by none of the user's doing, its
-//     state or its group having changed. The highlight on it goes to that heading, since
-//     there is no line of its own to keep it on, and the keys rest by 4. It goes back,
-//     and they rest again, once a change has the session on a line of its own, unless the
-//     user has moved the highlight or folded anything from there meanwhile. A highlighted
-//     session that goes for good leaves it on the next session below that is there still,
-//     or where there is none on the next line, or the last.
+//     or opens one, but for 18 and 27.
+//  22. A session can come to be under a folded heading by none of the user's doing, its state
+//     or its group having changed, or its group having been hidden elsewhere. The highlight
+//     on it goes to that heading, since there is no line of its own to keep it on, and the
+//     keys rest by 4. It goes back, and they rest again, once a change has the session on a
+//     line of its own, unless the user has moved the highlight or folded anything from there
+//     meanwhile. A highlighted session that goes for good leaves it on the next session
+//     below that is there still, or where there is none on the next line, or the last.
 //  23. The themes, over the list as it is, cover it as any card does (13), whichever way
 //     they came up. Their list goes by 15 and their arrows, and a tap, show the theme
 //     they go to. No key there does anything to the list under it, though that shows, nor
@@ -188,6 +187,25 @@ import (
 //  26. A kill is of the session as the user saw it: one asleep in the picture is told to
 //     the killer as asleep, though it runs by now, so nothing is looked at or asked of it,
 //     and the killer leaves it.
+//  27. In the order by group a hidden group's heading is a line, where its name puts it, and
+//     says that it is hidden. It is folded in every picker until the user opens it there, by
+//     18 or 21, for that picker alone: its own fold, which 21 changes of one that isn't
+//     hidden, stays as it was. No other order has a line of it or its sessions, so as the
+//     user puts the list in one the highlight goes to the first session. That is the first
+//     by most recent, the next order s has, wherever the order asked for then has it: by 20
+//     each order between is stepped through, for Shift+Tab as for a tap. h on a group's
+//     heading, or a session of one, hides it, or shows it if it is hidden, and has
+//     the highlight on the heading: on any other line it does nothing. One hidden folds,
+//     however it was, whoever hid it. One shown that was open stays so, and any other is as
+//     its own fold has it. One shown alone and hidden is alone still once h shows it.
+//  28. A key or a tap that hides or folds is for the heading as the user saw it: in the
+//     picture, or for a tap as it was when the finger came down. h on a group seen shown, on
+//     its heading or a session of it, is to hide it, and on one seen hidden to show it.
+//     Enter, Space or a tap on a heading seen open is to fold it, and on one seen folded to
+//     open it. Where that is so by now it only puts the highlight on the heading. Either way
+//     the user has the list they asked for, so by 3 it forgets every picture, though no line
+//     changes: h pressed twice hides the group and shows it. h on the groups card is for the
+//     row as it is.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
@@ -203,13 +221,31 @@ type frame struct {
 	filter       string
 	typing       bool
 	form         previewForm
-	// asleep are the sessions among its lines that are.
-	asleep []string
+	// asleep are the sessions among its lines that are, and headings how those among them
+	// stand.
+	asleep   []string
+	headings map[lineID]stands
 	// foot is the keys the last row of a preview over the whole screen draws.
 	foot []footKey
 	// orders are those the header draws on the row head.
 	orders []footKey
 	head   int
+}
+
+// stands is how a heading does.
+type stands struct{ hidden, folded bool }
+
+// seen is how the user saw heading, which stands as now has it, now where f has none.
+func (f frame) seen(heading lineID, now stands) stands {
+	if s, there := f.headings[heading]; there {
+		return s
+	}
+	return now
+}
+
+// sameLines is whether each has the same lines, their headings standing alike.
+func (f frame) sameLines(o frame) bool {
+	return slices.Equal(f.lines, o.lines) && maps.Equal(f.headings, o.headings)
 }
 
 // footKey is a key, or an order, drawn from the column from up to to.
@@ -259,7 +295,7 @@ func (f frame) samePlaces(o frame) bool {
 	if f.form == previewWhole && (f.high != o.high || f.height != o.height) {
 		return false
 	}
-	return f.from == o.from && f.to == o.to && f.top == o.top && f.edge == o.edge && slices.Equal(f.lines, o.lines) && slices.Equal(f.asleep, o.asleep) &&
+	return f.from == o.from && f.to == o.to && f.top == o.top && f.edge == o.edge && f.sameLines(o) && slices.Equal(f.asleep, o.asleep) &&
 		f.form == o.form && slices.Equal(f.foot, o.foot)
 }
 
@@ -346,6 +382,20 @@ type replacedFrame struct {
 	scrolled bool
 }
 
+// aimAfter is what would be highlighted there once by is made too. From a session watched
+// that has no line there, that is by the list's own cursor, and it stays with no other to go
+// to, as on the list as it is.
+func (f replacedFrame) aimAfter(by move, off leaving) lineID {
+	to, ok := f.after(f.aim, by, off)
+	if ok || by != sessionAbove && by != sessionBelow {
+		return to
+	}
+	if to, _ = f.after(f.cursor, by, off); !to.kind.session() {
+		return f.aim
+	}
+	return to
+}
+
 func (f replacedFrame) meant(now time.Time) bool {
 	return now.Sub(f.at) < moveSettle || now.Sub(f.aimedAt) < moveSettle
 }
@@ -410,6 +460,22 @@ func (h *hand) restsK()        { h.killed = h.now.Add(killSettle) }
 func (h *hand) killsNo() bool  { return h.now.Before(h.killed) }
 func (h *hand) chosenAnother() { h.killed = time.Time{} }
 
+// pictured is the list as the user saw it as they reached for a key, and underFinger as
+// they reached for a line of it: one whose rows they have moved since says nothing there.
+func (h *hand) pictured(is frame) frame {
+	if len(h.frames) > 0 {
+		return h.frames[0].frame
+	}
+	return is
+}
+
+func (h *hand) underFinger(is frame) frame {
+	if i := slices.IndexFunc(h.frames, func(f replacedFrame) bool { return !f.scrolled }); i >= 0 {
+		return h.frames[i].frame
+	}
+	return is
+}
+
 // sawAsleep is whether the user saw s, as it is listed now, asleep as they reached for a
 // key.
 func (h *hand) sawAsleep(s Session) bool {
@@ -433,7 +499,7 @@ func (h *hand) changed(was, is frame) {
 // choseBehind is a key of the user's, in what covers the list, that changed it from
 // was to is.
 func (h *hand) choseBehind(was, is frame) {
-	if slices.Equal(was.lines, is.lines) {
+	if was.sameLines(is) {
 		h.viewed(was, is)
 		h.moved = h.moved || !was.samePlaces(is)
 		return
@@ -481,7 +547,7 @@ func (h *hand) replace(was, is frame) {
 // chose is a key of the user's, no arrow, that left the list as it is now.
 // back is the line that taking a filter away leaves the keys awake on.
 func (h *hand) chose(was, is frame, back lineID) {
-	another := was.filter != is.filter || was.form != is.form || !slices.Equal(was.lines, is.lines)
+	another := was.filter != is.filter || was.form != is.form || !was.sameLines(is)
 	if another {
 		h.forget()
 	} else {
@@ -607,6 +673,12 @@ func (h *hand) follow() {
 }
 
 func (h *hand) stepTo(is frame, from lineID, by move, off leaving) lineID {
+	saw := from
+	if len(h.frames) > 0 && !is.has(is.high) {
+		if saw = is.high; !h.frames[0].has(saw) {
+			saw = h.frames[0].cursor
+		}
+	}
 	to, ok := is.after(from, by, off)
 	if !ok {
 		to = is.high
@@ -617,15 +689,15 @@ func (h *hand) stepTo(is frame, from lineID, by move, off leaving) lineID {
 	}
 	for _, frames := range [][]replacedFrame{h.older, h.frames} {
 		for i, f := range frames {
-			frames[i].aim, _ = f.after(f.aim, by, off)
+			frames[i].aim = f.aimAfter(by, off)
 			frames[i].aimedAt = h.now
 		}
 	}
 	if len(h.frames) == 0 {
 		return to
 	}
-	meant, told := h.frames[0].after(from, by, off)
-	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == onward; {
+	meant, told := h.frames[0].after(saw, by, off)
+	switch paged, moves := by == pageUp || by == pageDown, meant != saw || by == onward; {
 	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):
 		return meant

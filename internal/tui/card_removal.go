@@ -74,11 +74,13 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if asked.gone {
 			return m, tea.Batch(cmd, m.sayFailed(project.GroupGone(asked.name)))
 		}
-		if asked.group != "" && m.refusedForName() {
-			return m, cmd
-		}
 		save := &underWay{act: act{what: asked.name, doing: "removing", done: "removed", of: asked.of}, show: asked.show, folds: asked.folds}
-		return m, tea.Batch(cmd, m.save(save, asked.remove))
+		store := m.save
+		if asked.group != "" {
+			store = m.saveGroups
+		}
+		stored := store(save, asked.remove)
+		return m, tea.Batch(cmd, stored)
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()
 		return m, cmd

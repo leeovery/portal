@@ -240,6 +240,21 @@ func sessionsByGroupFoldedFixture() *Fixture {
 	return fx
 }
 
+// One group hidden, the cursor on its heading, and another only folded.
+func sessionsByGroupHiddenFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name, fx.projectStore = "sessions-by-group-hidden", designedProjects("harbour")
+	fx.folds = prefs.Folds{Folded: []string{"personal"}}
+	return fx
+}
+
+// The hidden group opened to look in, the cursor on a session of it.
+func sessionsByGroupHiddenOpenFixture() *Fixture {
+	fx := sessionsByGroupHiddenFixture()
+	fx.name, fx.captureKeys = "sessions-by-group-hidden-open", []tea.KeyPressMsg{{Code: tea.KeyEnter}, arrowDown()}
+	return fx
+}
+
 // The cursor on a line that is no session's, a group's heading. The footer names what
 // works there, folding it first.
 func sessionsOnAHeadingFixture() *Fixture {

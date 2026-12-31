@@ -225,7 +225,8 @@ func TestHidingTheGroupShownAloneTakesItOffTheList(t *testing.T) {
 	t.Run("from the list", func(t *testing.T) {
 		s := groupsStage()
 		m := does(t, s.alone(t, "queue", "harbour"), press('s'), keyH)
-		wantShown(t, m, "[] mute shuttle", "")
+		wantShown(t, m, "[harbour 4 hidden] [lumen 1 hidden] [] mute shuttle", "")
+		requireOn(t, m, groupLine("harbour"))
 		if want := []string{"hide harbour"}; !slices.Equal(s.store.changes(), want) {
 			t.Errorf("stored %q, want %q", s.store.changes(), want)
 		}
@@ -256,6 +257,26 @@ func TestShowingTheHiddenGroupShownAloneChangesNothingShown(t *testing.T) {
 	s := groupsStage()
 	m := does(t, s.alone(t, "queue", "lumen"), keyG, keyH, keyEsc)
 	wantShown(t, m, lumenAlone, "Showing lumen only. esc show all")
+	if want := []string{"show lumen"}; !slices.Equal(s.store.changes(), want) {
+		t.Errorf("stored %q, want %q", s.store.changes(), want)
+	}
+}
+
+// By group its heading says that it is hidden, until h shows it, alone still.
+func TestTheHiddenGroupShownAloneByGroup(t *testing.T) {
+	const band = "Showing lumen only. esc show all"
+	s := groupsStage()
+	m := s.alone(t, "queue", "lumen")
+	keeper := &foldKeeper{}
+	m.foldPersister = keeper
+	m = does(t, m, press('s'))
+	wantShown(t, m, "[lumen hidden] wick", band)
+	if len(keeper.kept) != 0 {
+		t.Errorf("shown alone, its own fold was kept as %+v, want it left", keeper.kept)
+	}
+	m = does(t, m, keyH)
+	wantShown(t, m, "[lumen] wick", band)
+	requireOn(t, m, groupLine("lumen"))
 	if want := []string{"show lumen"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
 	}

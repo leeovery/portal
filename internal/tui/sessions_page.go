@@ -105,7 +105,7 @@ func (m *Model) rebuildSessionList() {
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds.with(killedLine, !m.killedOpen), m.hiddenGroups(), m.alone), m.cursorHeld())
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.foldsShown(), m.hiddenGroups(), m.alone), m.cursorHeld())
 	m.applySessionListSize()
 }
 
@@ -337,7 +337,7 @@ func (m Model) handleListEnter() (tea.Model, tea.Cmd) {
 		return m.handleMultiSelectEnter()
 	}
 	if heading, ok := m.chosenItem().(HeadingItem); ok {
-		return m.foldHeading(heading), nil
+		return m.foldHeading(heading, m.seen()), nil
 	}
 	return m.handleSessionListEnter()
 }
@@ -350,7 +350,7 @@ func (m Model) handleListSpace() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if heading, ok := m.chosenItem().(HeadingItem); ok {
-		return m.foldHeading(heading), nil
+		return m.foldHeading(heading, m.seen()), nil
 	}
 	return m.togglePreview()
 }

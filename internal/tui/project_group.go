@@ -154,23 +154,22 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 	if m.edit.group.own {
 		own = m.edit.group.name
 	}
-	return m.saveGroups(savingOf(p, "group"),
-		func(c project.Catalog, key func(string) string) project.Catalog {
-			if _, there := groupIn(c, own); own != "" && !there { // Gone since, and Grouped would show it made again.
-				return c
-			}
-			return c.Grouped(p.Path, own, key)
-		},
-		func() error {
-			var err error
-			if own != "" {
-				_, err = editor.SetExistingGroup(p.Path, own, "tui")
-			} else {
-				_, err = editor.ClearGroup(p.Path, "tui")
-			}
-			if errors.Is(err, project.ErrNoOwnGroup) { // As asked for already.
-				err = nil
-			}
-			return groupUnsaved(p, err)
-		})
+	show := func(c project.Catalog, key func(string) string) project.Catalog {
+		if _, there := groupIn(c, own); own != "" && !there { // Gone since, and Grouped would show it made again.
+			return c
+		}
+		return c.Grouped(p.Path, own, key)
+	}
+	return m.saveGroups(&underWay{act: savingOf(p, "group"), show: show}, func() error {
+		var err error
+		if own != "" {
+			_, err = editor.SetExistingGroup(p.Path, own, "tui")
+		} else {
+			_, err = editor.ClearGroup(p.Path, "tui")
+		}
+		if errors.Is(err, project.ErrNoOwnGroup) { // As asked for already.
+			err = nil
+		}
+		return groupUnsaved(p, err)
+	})
 }

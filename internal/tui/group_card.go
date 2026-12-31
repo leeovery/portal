@@ -200,16 +200,15 @@ func (m *Model) renameGroup(name string) tea.Cmd {
 func (m *Model) unlinkFolder() tea.Cmd {
 	at, folder, group, editor := m.group.folders.at, m.group.folders.value(), m.group.name, m.groupEditor
 	called := m.shortDir(folder)
-	cmd := m.saveGroups(saving(group+"'s folders"),
-		func(c project.Catalog, key func(string) string) project.Catalog {
-			return c.FolderMoved(folder, group, "", key)
-		},
-		func() error {
-			if _, err := editor.MoveFolder(folder, group, "", "tui"); err != nil {
-				return fmt.Errorf("couldn't unlink %s from %s: %w", called, group, err)
-			}
-			return nil
-		})
+	show := func(c project.Catalog, key func(string) string) project.Catalog {
+		return c.FolderMoved(folder, group, "", key)
+	}
+	cmd := m.saveGroups(&underWay{act: saving(group + "'s folders"), show: show}, func() error {
+		if _, err := editor.MoveFolder(folder, group, "", "tui"); err != nil {
+			return fmt.Errorf("couldn't unlink %s from %s: %w", called, group, err)
+		}
+		return nil
+	})
 	m.group.folders.at = min(at, len(m.group.folders.values))
 	return cmd
 }

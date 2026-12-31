@@ -87,8 +87,13 @@ func TestTheSessionLeftInAGroup(t *testing.T) {
 		}
 	})
 
-	t.Run("hidden, on the first row", func(t *testing.T) {
+	t.Run("hidden, on its group's heading", func(t *testing.T) {
 		m := leftPicker(t, grouped, rows, orderedCatalog("Lumen"))
+		requireOn(t, m, groupLine("lumen"))
+	})
+
+	t.Run("hidden, on the first row in an order that leaves it out", func(t *testing.T) {
+		m := leftPicker(t, Deps{InitialMode: prefs.ModeAll}, rows, orderedCatalog("Lumen"))
 		if got := selectedSessionName(t, m); got != rows[0].Name {
 			t.Errorf("the highlight is on %q, want %q", got, rows[0].Name)
 		}

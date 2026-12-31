@@ -12,7 +12,7 @@
                           │  PgUp/PgDn    Page the preview: b/f too, u/d by half             │
                           │  s            Switch view — all / state / group / recent         │
                           │  ⇥            Next order, or go to the matches                   │
-                          │  h            Hide the group, when by group                      │
+                          │  h            Hide or show the group, when by group              │
                           │  g            Show one group, hide or edit them                  │
                           │  n            Start a new session                                │
                           │  /            Filter sessions                                    │
