@@ -11,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/tui"
 )
@@ -187,8 +188,8 @@ func (c attachConnector) awaitLead(ctx context.Context, name string, leads func(
 type attachEnd struct {
 	runner.Outcome
 	// lost is its session, where that left this terminal with nobody here asking it
-	// to: another terminal took it, or it was snoozed from somewhere else. It names
-	// none where neither did.
+	// to: another terminal took it, or it was snoozed or killed from somewhere else. It
+	// names none where none of those did.
 	lost tui.Signpost
 }
 
@@ -198,8 +199,8 @@ func (e attachEnd) Picker() bool { return e.Outcome.Picker() || e.lost.Session !
 // judged is out, the end of an attach that began at began, to the creation of its
 // session attached reports, with where the session went where it was lost to this
 // terminal. A drop is judged: zmx dropped the attach's client with nothing here
-// asking for it. One that is neither another terminal's take nor a snooze's exits to
-// the shell: the session ended, or a detach typed in it left no terminal on it. Each
+// asking for it. One that is neither another terminal's take nor a snooze's nor a kill's
+// exits to the shell: the session ended, or a detach typed in it left no terminal on it. Each
 // drop's judgement is logged, so a landing that surprises can be told.
 func (c attachConnector) judged(attached backend.Session, out runner.Outcome, began time.Time) attachEnd {
 	lost := tui.Signpost{Session: attached.Name, By: out.By, Since: began}
@@ -216,6 +217,8 @@ func (c attachConnector) judged(attached backend.Session, out runner.Outcome, be
 		result, lost.By = "taken", by
 	case dropSnoozed:
 		result, lost.Where = "snoozed", tui.Snoozed
+	case dropKilled:
+		result, lost.Where = "killed", tui.Killed
 	default:
 		lost = tui.Signpost{}
 	}
@@ -234,25 +237,24 @@ const (
 	dropRecorded dropWhy = "a take since the attach began recorded where the session went"
 	dropHeld     dropWhy = "another terminal holds the session"
 	dropSnoozed  dropWhy = "a snooze since the attach began put the session to sleep"
+	dropKilled   dropWhy = "a kill since the attach began ended the session"
 	dropEnded    dropWhy = "the session ended"
 	dropUnheld   dropWhy = "no terminal holds the session"
 	dropUnjudged dropWhy = "the session could not be judged"
 )
 
 // judgeDrop judges the drop of the attach to attached that began at began: taken,
-// with where it went when the take's record says, snoozed, or why neither.
+// with where it went when the take's record says, snoozed, killed, or why none of those.
 func (c attachConnector) judgeDrop(ctx context.Context, attached backend.Session, began time.Time) (by string, why dropWhy, err error) {
 	name := attached.Name
 	live, err := c.backend.Exists(ctx, name)
 	if !live {
 		// One that ended a moment ago may give no answer yet.
-		switch snoozed, unread := c.snoozedSince(ctx, attached, began); {
-		case snoozed:
-			return "", dropSnoozed, nil
-		case err != nil || unread != nil:
+		why, unread := c.endedBy(ctx, attached, began)
+		if unread != nil || why == dropEnded && err != nil {
 			return "", dropUnjudged, errors.Join(err, unread)
 		}
-		return "", dropEnded, nil
+		return "", why, nil
 	}
 	if by = c.runners.TakenBy(name, began); by != "" {
 		return by, dropRecorded, nil
@@ -267,15 +269,23 @@ func (c attachConnector) judgeDrop(ctx context.Context, attached backend.Session
 	return "", dropHeld, nil
 }
 
-// snoozedSince reports whether a snooze of attached, which has ended, put it to sleep
-// since began. With its creation unread, as by an attach that ended at once, the time
-// alone tells: a client held it from then until it ended.
-func (c attachConnector) snoozedSince(ctx context.Context, attached backend.Session, began time.Time) (bool, error) {
+// endedBy is what ended attached: a snooze since began, a kill since then, or anything
+// else. With its creation unread, as by an attach that ended at once, the time alone
+// tells: a client held it from then until it ended.
+func (c attachConnector) endedBy(ctx context.Context, attached backend.Session, began time.Time) (dropWhy, error) {
 	shown, err := settledIndex(ctx, c.runners, attached.Name)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	e, _ := shown.idx.Lookup(attached.Name)
-	same := attached.Created.IsZero() || e.SameCreation(attached.Created, attached.PID)
-	return e.Snoozed() && same && !e.Asleep.At.Before(began), nil
+	since := func(e sessionindex.Entry, at time.Time) bool {
+		same := attached.Created.IsZero() || e.SameCreation(attached.Created, attached.PID)
+		return same && !at.Before(began)
+	}
+	switch snoozed, killed := shown.endedAs(attached.Name); {
+	case snoozed != nil && since(*snoozed, snoozed.Asleep.At):
+		return dropSnoozed, nil
+	case killed != nil && since(killed.Entry, killed.At):
+		return dropKilled, nil
+	}
+	return dropEnded, nil
 }

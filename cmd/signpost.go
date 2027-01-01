@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/runnertoken"
@@ -15,9 +16,10 @@ import (
 // there to read, but for one held up for longer than that flag lasts: the saver may have
 // taken the mark off, and the snooze puts it back only once the session has ended, before
 // it lets go of the session's take lock. With the flag up, it may be a kill, which marks
-// the entry too, and moves it to the killed under that lock. So with no mark there, or
-// that flag up, whoever holds the lock is waited for. Of a session that ended any other
-// way nobody does.
+// the entry too, and moves it to the killed under that lock, before it lowers the flag:
+// with that down, one among the killed is there to stay. So with neither there, or that
+// flag up, whoever holds the lock is waited for. Of a session that ended any other way
+// nobody does.
 func settledIndex(ctx context.Context, runners runnerRegistry, name string) (shownIndex, error) {
 	dir, err := state.Dir()
 	if err != nil {
@@ -30,7 +32,7 @@ func settledIndex(ctx context.Context, runners runnerRegistry, name string) (sho
 	if err != nil {
 		return shownIndex{}, err
 	}
-	if e, _ := shown.idx.Lookup(name); e.Snoozed() && !ending {
+	if snoozed, killed := shown.endedAs(name); (snoozed != nil || killed != nil) && !ending {
 		return shown, nil
 	}
 	release, err := runners.LockTake(ctx, name, takeLockWait())
@@ -57,10 +59,13 @@ func (r signpostReader) Sight(at tui.Signpost) (tui.Sighting, error) {
 		if unread != nil {
 			return tui.Sighting{}, unread
 		}
-		if e, _ := shown.idx.Lookup(at.Session); e.Snoozed() {
-			return tui.Sighting{Where: tui.Snoozed, Session: shown.withDoing(asleepSession(e))}, nil
+		switch snoozed, killed := shown.endedAs(at.Session); {
+		case snoozed != nil:
+			return tui.Sighting{Where: tui.Snoozed, Session: shown.withDoing(asleepSession(*snoozed))}, nil
+		case killed != nil && !killed.Past(time.Now()):
+			return tui.Sighting{Where: tui.Killed, Session: killedSession(*killed)}, nil
 		}
-		// It may have been opened since it was asked for, which takes that mark off.
+		// It may have been opened since it was asked for, which takes either off.
 		live, err = r.b.Session(r.ctx, at.Session)
 	}
 	switch {

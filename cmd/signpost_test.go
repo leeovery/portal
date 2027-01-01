@@ -18,6 +18,7 @@ import (
 func TestSignpostReader(t *testing.T) {
 	created := time.Now().Add(-time.Hour).Truncate(time.Second).UTC()
 	snoozedAt := created.Add(time.Minute)
+	killedAt := created.Add(2 * time.Minute)
 	live := backend.Session{Name: takenSession, Dir: "/work/api", Created: created, PID: 4242, Answered: true}
 	saved := sessionindex.Entry{Name: takenSession, Label: "api work", CreatedAt: created, PID: 4242}
 	asleep := func(by sessionindex.AsleepBy) sessionindex.Entry {
@@ -29,6 +30,10 @@ func TestSignpostReader(t *testing.T) {
 	throughPortal := backend.ClientEnv{{Name: runnertoken.Var, Value: runnerToken}}
 	unseen := backend.ClientEnv{{Name: runnertoken.Var, Value: runnertoken.Unseen}}
 	shown := time.Now().Add(-time.Minute)
+	// killed is how it shows once killed at at.
+	killed := func(at time.Time) tui.Session {
+		return tui.Session{Name: takenSession, Label: "api work", Killed: at.UTC()}
+	}
 	ending := func(t *testing.T) {
 		t.Helper()
 		if err := state.Snoozing.Set(os.Getenv("PORTAL_STATE_DIR"), takenSession); err != nil {
@@ -80,8 +85,19 @@ func TestSignpostReader(t *testing.T) {
 		}},
 		{"being killed, marked asleep until it is known to have ended", asleep(sessionindex.AsleepBySnooze), func(_ *backendtest.Fake, runners *runnersFake) {
 			ending(t)
-			runners.onLock = func(string) { killEntry(t, takenSession) }
+			runners.onLock = func(string) { killEntryAt(t, takenSession, killedAt) }
+		}, tui.Sighting{Where: tui.Killed, Session: killed(killedAt)}},
+		{"killed", saved, func(*backendtest.Fake, *runnersFake) { killEntryAt(t, takenSession, killedAt) },
+			tui.Sighting{Where: tui.Killed, Session: killed(killedAt)}},
+		{"killed, its time up", saved, func(*backendtest.Fake, *runnersFake) {
+			killEntryAt(t, takenSession, time.Now().Add(-tui.KilledFor))
 		}, tui.Sighting{Where: tui.Ended}},
+		{"killed, then opened by another as it was read", saved, func(f *backendtest.Fake, _ *runnersFake) {
+			killEntryAt(t, takenSession, killedAt)
+			f.Add(live)
+		}, tui.Sighting{Where: tui.InBackground, Session: tui.Session{
+			Name: takenSession, Cwd: "/work/api", Created: created, PID: 4242, Doing: agents.Doing{Mark: agents.Shell, Since: created},
+		}}},
 		{"asleep since a stop", asleep(sessionindex.AsleepByStop), func(*backendtest.Fake, *runnersFake) {}, tui.Sighting{Where: tui.Ended}},
 		{"gone, its entry kept for the saver to drop", saved, func(*backendtest.Fake, *runnersFake) {}, tui.Sighting{Where: tui.Ended}},
 		{"gone, its entry with it", sessionindex.Entry{Name: "blog-c3d4", CreatedAt: created}, func(*backendtest.Fake, *runnersFake) {}, tui.Sighting{Where: tui.Ended}},
@@ -101,6 +117,22 @@ func TestSignpostReader(t *testing.T) {
 			}
 			if tc.want.By != "" && (len(runners.takenSince) != 1 || !runners.takenSince[0].Equal(shown)) {
 				t.Errorf("read the record since %v, want since it left that terminal, %v", runners.takenSince, shown)
+			}
+		})
+	}
+
+	// A screen can be left up for days, and every take and every snooze waits for that lock.
+	for name, kill := range map[string]bool{"snoozed": false, "killed": true} {
+		t.Run(name+" and settled, it is read without the session's lock", func(t *testing.T) {
+			saveIndex(t, isolateStateDir(t), asleep(sessionindex.AsleepBySnooze))
+			if kill {
+				killEntry(t, takenSession)
+			}
+			runners := &runnersFake{}
+
+			_, err := signpostReader{ctx: t.Context(), b: backendtest.New(), runners: runners}.Sight(tui.Signpost{Session: takenSession})
+			if err != nil || len(runners.locked) != 0 {
+				t.Errorf("Sight took %d locks, %v; want none", len(runners.locked), err)
 			}
 		})
 	}

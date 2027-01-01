@@ -96,6 +96,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-snoozed-elsewhere", page: tui.PageSessions, present: []string{"⏾ Snoozed", "api · user search", "Snoozed 14 hours ago.", "⏎ open", "space preview", "esc picker"}, absent: []string{"Session ended", "take it back", "No sessions yet"}},
 		{fixture: "sessions-snoozed-elsewhere-opening", page: tui.PageSessions, present: []string{"⏾ Snoozed", "Opening api · user search…", "esc picker"}, absent: []string{"No sessions yet"}},
 		{fixture: "sessions-snoozed-elsewhere-still-asleep", page: tui.PageSessions, present: []string{"⏾ Snoozed", "⚠ Couldn't bring back api · user search", "It's still asleep.", "⏎ open"}, absent: []string{"No sessions yet"}},
+		{fixture: "sessions-killed-elsewhere", page: tui.PageSessions, present: []string{"✕ Killed", "api · user search", "Killed 5 minutes ago.", "⏎ open", "space preview", "esc picker"}, absent: []string{"Session ended", "Snoozed", "take it back", "No sessions yet"}},
 		{fixture: "sessions-in-background", page: tui.PageSessions, present: []string{"▹ Running in the background", "api · user search", "⏎ open", "space watch", "esc picker"}, absent: []string{"Taken by", "take it back", "No sessions yet"}},
 		{fixture: "sessions-multi-select-active", page: tui.PageSessions, present: []string{sessionRow, "3 selected"}, absent: []string{"No sessions yet"}},
 		{fixture: "sessions-unsupported-terminal", page: tui.PageSessions, present: []string{sessionRow, "unsupported terminal", "com.apple.Terminal"}, absent: []string{"No sessions yet"}},

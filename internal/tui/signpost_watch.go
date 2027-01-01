@@ -139,18 +139,26 @@ func (m *Model) followSignpost(was Model) tea.Cmd {
 }
 
 // outdateSignpost lets go of why the signpost's session wasn't opened once it is
-// somewhere else than was, the picker before the message this is for, had it.
+// somewhere else than was, the picker before the message this is for, had it: unless it is
+// only where the open that failed has left it.
 func (m *Model) outdateSignpost(was Model) {
-	if m.signpost.Where != was.signpost.Where && m.failures.dropNotOpened(m.signpost.session.Name) {
+	moved := m.signpost.Where != was.signpost.Where && !m.signpost.reopenedFrom(was.signpost)
+	if moved && m.failures.dropNotOpened(m.signpost.session.Name) {
 		m.resyncLayout()
 	}
+}
+
+// reopenedFrom reports whether s is was, killed, as an open cut short leaves it: asleep,
+// and since it was killed.
+func (s signpost) reopenedFrom(was signpost) bool {
+	return was.Where == Killed && s.Where == Snoozed && s.session.since().Equal(was.session.Killed)
 }
 
 // landSighting takes in what a watch of the signpost's session found. The session's
 // row shows it as read too, so a row the listing caught not answering (the take that
 // opened the screen detaches every client of the session, the listing's probe among
-// them) answers once the session does, and one found asleep is brought back as it is
-// opened. A read begun before the last listing changes nothing. One that corrects the
+// them) answers once the session does, and one found asleep or killed is brought back as
+// it is opened. A read begun before the last listing changes nothing. One that corrects the
 // row is a reading as a listing is, so none begun before it puts the row back. While
 // it is being opened here nothing is, since one half brought back is seen running.
 func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
@@ -176,15 +184,16 @@ func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
 }
 
 // reconcileSignpost holds the signpost to the listing just taken in: a session it no
-// longer lists, or lists killed, or asleep but by no snooze, has ended, and any other shows as
+// longer lists, or lists asleep but by no snooze, has ended, and any other shows as
 // listed. A listing doesn't say whether a terminal has a session it finds running, so
-// one that was snoozed is left to the watch.
+// the title of one that was snoozed or killed waits for the watch to say. The row of one
+// that was killed is taken in at once all the same, so the keys act on what runs.
 func (m *Model) reconcileSignpost() tea.Cmd {
 	if !m.signpost.follows() {
 		return nil
 	}
-	row, listed := m.sessionNamed(m.signpost.session.Name)
-	if !listed || row.Asleep && !row.Snoozed {
+	row := m.rowOf(m.signpost.session.Name)
+	if row.Name == "" || row.Asleep && !row.Snoozed {
 		m.signpost.Where = Ended
 		return m.endSignposted()
 	}
@@ -194,6 +203,8 @@ func (m *Model) reconcileSignpost() tea.Cmd {
 
 func (s *signpost) takeInRow(row Session) {
 	switch {
+	case row.killed():
+		s.Where, s.By, s.session = Killed, "", row
 	case row.Asleep:
 		s.Where, s.By, s.session = Snoozed, "", row
 	case s.Where != Snoozed:

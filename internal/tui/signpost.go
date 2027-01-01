@@ -19,12 +19,14 @@ const (
 	InBackground
 	// Snoozed is put to sleep, by a snooze.
 	Snoozed
-	// Ended is gone, however it went.
+	// Killed is ended by a kill, and kept for its user to open again.
+	Killed
+	// Ended is gone, however else it went.
 	Ended
 )
 
 // Signpost is a session that left this terminal with nobody here asking it to: another
-// terminal took it, or it was snoozed from somewhere else. The picker opens on a
+// terminal took it, or it was snoozed or killed from somewhere else. The picker opens on a
 // screen that says where it is, and follows it.
 type Signpost struct {
 	Session string
@@ -47,7 +49,7 @@ type signpost struct {
 func (s signpost) up() bool { return s.session.Name != "" }
 
 // follows is whether there is anything still to follow: a session that has ended
-// doesn't come back.
+// doesn't come back, as one killed may.
 func (s signpost) follows() bool { return s.up() && s.Where != Ended }
 
 // signpostLook is how the screen is drawn over one of the whereabouts, and what
@@ -78,6 +80,8 @@ func (w Whereabouts) look() signpostLook {
 		return signpostLook{"▹", "Running in the background", live("open", "watch")}
 	case Snoozed:
 		return signpostLook{stateAsleep.look().glyph, "Snoozed", live("open", "preview")}
+	case Killed:
+		return signpostLook{stateKilled.look().glyph, "Killed", live("open", "preview")}
 	case Ended:
 		return signpostLook{"✕", "Session ended", []footerHintGroup{{signpostKeyOpen, signpostLabelPicker}, {signpostKeyQuit, "quit"}}}
 	}
@@ -97,6 +101,11 @@ func (s signpost) says(now time.Time) string {
 			return "Snoozed " + ago + "."
 		}
 		return ""
+	case Killed:
+		if !s.session.killed() {
+			return "" // Listed running since, so it has no such time.
+		}
+		return "Killed " + agoWords(s.session.Killed, now) + "."
 	case Ended:
 		// Portal can't tell where a session was ended, only where it had gone.
 		if s.By != "" {
@@ -176,8 +185,9 @@ func (m Model) signpostNote() cardNote {
 }
 
 // Enter opens the session here, the screen staying up until it does. Space shows it in
-// the preview, attaching nothing. Esc goes to the picker, re-read, the cursor still on
-// its row. Every other key is ignored.
+// the preview, attaching nothing. Esc goes to the picker, re-read, the cursor on its row:
+// put back there, where it was killed meanwhile, but not for one killed still, whose row
+// no cursor goes to. Every other key is ignored.
 func (m Model) updateSignpost(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -188,10 +198,11 @@ func (m Model) updateSignpost(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case keyIsCode(keyMsg, tea.KeyEnter):
-		return m.openSession(m.signpost.session.Name)
+		return m.openSignposted()
 	case keyIsCode(keyMsg, tea.KeySpace):
 		return m.watchSignposted()
 	case keyIsCode(keyMsg, tea.KeyEscape):
+		m.moveSessionCursor(m.signpost.session.Name)
 		m = m.closeSignpost()
 		return m, m.fetchSessionsCmd()
 	}
@@ -210,6 +221,12 @@ func (m Model) updateSignpostEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 		return m.quit()
 	}
 	return m, nil
+}
+
+// openSignposted opens the screen's session by its row, which is one killed's only way
+// back.
+func (m Model) openSignposted() (tea.Model, tea.Cmd) {
+	return m.openRow(m.rowOf(m.signpost.session.Name))
 }
 
 // watchSignposted opens the preview on the screen's session, which closes back to

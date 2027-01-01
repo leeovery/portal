@@ -235,7 +235,7 @@ xctl kill api-Rf4TmZ
 
 What runs in it ends at once, and the command never asks first. Portal keeps the session for 30 days, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for 30 days.`
 
-Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the 30 days it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
+Open it from there and it comes back as it was. A Portal attached to it, the one you ran this in included, [says it was killed](sessions.md#when-a-session-leaves-your-terminal), and `Enter` there brings it back. Nothing else does: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the 30 days it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
 
 - **It takes the exact name**, never a label or a pattern. To every command, one you've killed is no session found.
 - **A session Portal can't keep is left running,** and the line says why, as when Portal can't write to its state directory. One it could never restore, such as a session whose name ends in `*`, is yours to end: type `exit` in it.

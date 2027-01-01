@@ -226,6 +226,7 @@ func (m Model) openPreviewed() (tea.Model, tea.Cmd) {
 	case !m.signpost.watching:
 	case shown.Session.Name == m.signpost.session.Name:
 		m.closeWatch()
+		return m.openSignposted()
 	default:
 		m = m.closeSignpost()
 	}
@@ -233,8 +234,8 @@ func (m Model) openPreviewed() (tea.Model, tea.Cmd) {
 }
 
 // closeWatch goes back from the watch of a signpost's session to the screen, the
-// cursor on that session's row. Once it has ended, its row is on its way out, so
-// the cursor stays where the watch left it.
+// cursor on that session's row. Once it has ended, its row is on its way out, and one
+// killed has none a cursor follows it to, so the cursor stays where the watch left it.
 func (m *Model) closeWatch() {
 	m.signpost.watching = false
 	m.modal = modalSignpost

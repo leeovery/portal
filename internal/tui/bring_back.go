@@ -147,8 +147,8 @@ func (m Model) bringsBack(s Session) bool {
 	return s.Asleep && m.sessionRestorer != nil
 }
 
-// openRow opens the session s for its user, on its own row. It is the one way back for one
-// that was killed.
+// openRow opens the session s for its user, on its own row, or on the signpost that names
+// it. It is the one way back for one that was killed.
 func (m Model) openRow(s Session) (tea.Model, tea.Cmd) {
 	if !s.killed() {
 		return m.openSession(s.Name)

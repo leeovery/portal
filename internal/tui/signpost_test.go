@@ -390,6 +390,11 @@ func snoozedAt(at time.Time) Session {
 	return Session{Name: checklist, Label: "release checklist", Asleep: true, Snoozed: true, Doing: agents.Doing{Since: at}}
 }
 
+// killedAt is the release checklist as its row shows it, killed at at.
+func killedAt(at time.Time) Session {
+	return Session{Name: checklist, Label: "release checklist", Killed: at}
+}
+
 // followedPicker is a picker open on a signpost, its session read through reader as
 // time goes by.
 type followedPicker struct {
@@ -427,6 +432,11 @@ func follow(t *testing.T, at Signpost, row Session, seen ...*Sighting) *followed
 	return p
 }
 
+// lists has the next listing show the release checklist as row.
+func (p *followedPicker) lists(row Session) {
+	p.lister.sessions = []Session{takenSessions[0], row, takenSessions[2]}
+}
+
 func (p *followedPicker) requireReads(want ...string) {
 	p.t.Helper()
 	if rows := modalRows(ansi.Strip(p.View().Content)); !slices.Equal(rows, want) {
@@ -441,6 +451,10 @@ var (
 
 func snoozedScreen(ago string) []string {
 	return []string{"⏾ Snoozed", "release checklist", "", "Snoozed " + ago + ".", "⏎ open   space preview   esc picker"}
+}
+
+func killedScreen(ago string) []string {
+	return []string{"✕ Killed", "release checklist", "", "Killed " + ago + ".", "⏎ open   space preview   esc picker"}
 }
 
 func endedScreen(how string) []string {
@@ -465,6 +479,16 @@ func TestSignpost_SaysWhereItsSessionIs(t *testing.T) {
 		p.requireReads(endedScreen("Ended after it was taken by SSH from 192.168.1.20.")...)
 	})
 
+	runInBubble(t, "killed, and how long ago", func(t *testing.T) {
+		p := follow(t, Signpost{Where: Killed}, killedAt(time.Now().Add(-5*time.Minute)))
+		p.requireReads(killedScreen("5 minutes ago")...)
+	})
+
+	runInBubble(t, "killed, whatever the attach was judged by, once it is listed so", func(t *testing.T) {
+		p := follow(t, Signpost{By: takenOverSSHAsk.By}, killedAt(time.Now()))
+		p.requireReads(killedScreen("just now")...)
+	})
+
 	live := takenSessions[1]
 	taken := &Sighting{By: takenOverSSHAsk.By, Session: live}
 	inBackground := &Sighting{Where: InBackground, Session: live}
@@ -472,6 +496,7 @@ func TestSignpost_SaysWhereItsSessionIs(t *testing.T) {
 	relabelled := live
 	relabelled.Label = "shipped checklist"
 	snoozed := func() *Sighting { return &Sighting{Where: Snoozed, Session: snoozedAt(time.Now())} }
+	killed := func() *Sighting { return &Sighting{Where: Killed, Session: killedAt(time.Now())} }
 
 	for name, tt := range map[string]struct {
 		from  Signpost
@@ -479,6 +504,7 @@ func TestSignpost_SaysWhereItsSessionIs(t *testing.T) {
 		reads []string
 	}{
 		"taken, then snoozed":                  {takenOverSSHAsk, func() []*Sighting { return []*Sighting{snoozed()} }, snoozedScreen("just now")},
+		"taken, then killed":                   {takenOverSSHAsk, func() []*Sighting { return []*Sighting{killed()} }, killedScreen("just now")},
 		"taken, then left by that terminal":    {takenOverSSHAsk, func() []*Sighting { return []*Sighting{inBackground} }, backgroundScreen},
 		"taken, then ended":                    {takenOverSSHAsk, func() []*Sighting { return []*Sighting{ended} }, endedScreen("Ended after it was taken by SSH from 192.168.1.20.")},
 		"taken nobody knows where, then ended": {Signpost{}, func() []*Sighting { return []*Sighting{ended} }, endedScreen("It has ended.")},
@@ -486,7 +512,13 @@ func TestSignpost_SaysWhereItsSessionIs(t *testing.T) {
 			takenOverSSHAsk, func() []*Sighting { return []*Sighting{inBackground, ended} }, endedScreen("It has ended."),
 		},
 		"in the background, then snoozed": {takenOverSSHAsk, func() []*Sighting { return []*Sighting{inBackground, snoozed()} }, snoozedScreen("just now")},
+		"in the background, then killed":  {takenOverSSHAsk, func() []*Sighting { return []*Sighting{inBackground, killed()} }, killedScreen("just now")},
 		"in the background, then taken":   {Signpost{}, func() []*Sighting { return []*Sighting{inBackground, taken} }, takenScreen},
+		"killed, then opened and killed again between two reads": {
+			takenOverSSHAsk, func() []*Sighting {
+				return []*Sighting{{Where: Killed, Session: killedAt(time.Now().Add(-5 * time.Minute))}, killed()}
+			}, killedScreen("just now"),
+		},
 		"where it was taken, once that is told": {
 			Signpost{}, func() []*Sighting { return []*Sighting{{Session: live}, taken} }, takenScreen,
 		},
@@ -514,6 +546,25 @@ func TestSignpost_SaysWhereItsSessionIs(t *testing.T) {
 			seen  *Sighting
 			reads []string
 		}{{taken, takenScreen}, {inBackground, backgroundScreen}, {snoozed(), snoozedScreen("just now")}, {ended, endedScreen("It has ended.")}} {
+			p.reader.then(step.seen)
+			p.after(SignpostEvery)
+			p.requireReads(step.reads...)
+		}
+	})
+
+	runInBubble(t, "snoozed, killed, opened elsewhere, killed again, opened and snoozed, and at last killed for good", func(t *testing.T) {
+		p := follow(t, Signpost{Where: Snoozed}, snoozedAt(time.Now().Add(-3*day)))
+		for _, step := range []struct {
+			seen  *Sighting
+			reads []string
+		}{
+			{killed(), killedScreen("just now")},
+			{taken, takenScreen},
+			{killed(), killedScreen("just now")},
+			{snoozed(), snoozedScreen("just now")},
+			{killed(), killedScreen("just now")},
+			{ended, endedScreen("It has ended.")},
+		} {
 			p.reader.then(step.seen)
 			p.after(SignpostEvery)
 			p.requireReads(step.reads...)
@@ -586,6 +637,14 @@ func TestSignpost_AsksOftenAndSaysOnlyWhatChanges(t *testing.T) {
 		p.requireReads(snoozedScreen("3 hours ago")...)
 	})
 
+	runInBubble(t, "the age of one killed, and nothing else of it", func(t *testing.T) {
+		p := follow(t, Signpost{Where: Killed}, killedAt(time.Now()))
+		if msgs := landed(p, 5*time.Minute); len(msgs) != 5 {
+			t.Errorf("%d messages in five minutes, want one for each", len(msgs))
+		}
+		p.requireReads(killedScreen("5 minutes ago")...)
+	})
+
 	runInBubble(t, "nothing more once it has ended, or the screen is closed", func(t *testing.T) {
 		for _, close := range []func(p *followedPicker){
 			func(p *followedPicker) { p.reader.then(&Sighting{Where: Ended}); p.after(SignpostEvery) },
@@ -632,14 +691,32 @@ func TestSignpost_AsksOftenAndSaysOnlyWhatChanges(t *testing.T) {
 	})
 }
 
-func TestSignpost_Snoozed_Keys(t *testing.T) {
-	snoozed := func(t *testing.T) *followedPicker {
-		t.Helper()
-		return follow(t, Signpost{Where: Snoozed}, snoozedAt(time.Now().Add(-14*time.Hour)))
+// What is kept of a session, snoozed or killed, is opened and looked at alike.
+func TestSignpost_Kept_Keys(t *testing.T) {
+	for name, kept := range map[string]struct {
+		where Whereabouts
+		row   func(at time.Time) Session
+		reads func(ago string) []string
+	}{
+		"snoozed": {Snoozed, snoozedAt, snoozedScreen},
+		"killed":  {Killed, killedAt, killedScreen},
+	} {
+		t.Run(name, func(t *testing.T) {
+			keysOfOneKept(t, func(t *testing.T) *followedPicker {
+				t.Helper()
+				return follow(t, Signpost{Where: kept.where}, kept.row(time.Now().Add(-14*time.Hour)))
+			}, kept.reads)
+		})
 	}
+}
+
+// keysOfOneKept holds the keys of the screen kept opens, its session ended 14 hours ago, to
+// what they do on any. reads is that screen.
+func keysOfOneKept(t *testing.T, kept func(t *testing.T) *followedPicker, reads func(ago string) []string) {
+	t.Helper()
 
 	runInBubble(t, "Enter brings it back and opens it", func(t *testing.T) {
-		p := snoozed(t)
+		p := kept(t)
 		p.press(keyEnter)
 		if p.Selected() != checklist || !p.leaving || len(p.restorer.asked) != 1 || p.restorer.asked[0].Name != checklist {
 			t.Errorf("selected %q, brought back %+v; want the session brought back, then opened", p.Selected(), p.restorer.asked)
@@ -647,7 +724,7 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 	})
 
 	runInBubble(t, "from its preview too", func(t *testing.T) {
-		p := snoozed(t)
+		p := kept(t)
 		p.press(keySpace, keyEnter)
 		if p.Selected() != checklist || len(p.restorer.asked) != 1 {
 			t.Errorf("selected %q, brought back %+v; want the session brought back, then opened", p.Selected(), p.restorer.asked)
@@ -656,14 +733,14 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 
 	for name, keys := range map[string][]tea.KeyPressMsg{"the screen": {keyEnter}, "its preview": {keySpace, keyEnter}} {
 		runInBubble(t, "one that can't be brought back from "+name+" leaves the screen up, saying why", func(t *testing.T) {
-			p := snoozed(t)
+			p := kept(t)
 			p.restorer.err = errors.New(stillAsleep)
 			p.press(keys...)
-			want := slices.Insert(snoozedScreen("14 hours ago"), 4, "", "⚠ Couldn't bring back Reading notes: refused. It's", "still asleep.")
+			want := slices.Insert(reads("14 hours ago"), 4, "", "⚠ Couldn't bring back Reading notes: refused. It's", "still asleep.")
 			p.requireReads(want...)
 			p.after(flashAutoClearDuration)
 			p.press(keyDown)
-			p.requireReads(snoozedScreen("14 hours ago")...)
+			p.requireReads(reads("14 hours ago")...)
 			if p.owed() != 0 {
 				t.Error("it is still to be told, though it was read and answered")
 			}
@@ -678,7 +755,7 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 		"ended":            {Sighting{Where: Ended}, endedScreen("It has ended.")},
 	} {
 		runInBubble(t, "why it couldn't be brought back goes once it has "+name+", and isn't told after", func(t *testing.T) {
-			p := snoozed(t)
+			p := kept(t)
 			p.restorer.err = errors.New(stillAsleep)
 			p.press(keyEnter)
 			p.reader.then(&tt.turned)
@@ -691,7 +768,7 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 	}
 
 	runInBubble(t, "why anything else failed stays, whatever becomes of the session", func(t *testing.T) {
-		p := snoozed(t)
+		p := kept(t)
 		p.failures.add(FailureOf(checklist, errDisk))
 		p.failedToOpen("alpha-a1b2c3", errDisk) // Untold since the picker before.
 		p.reader.then(&Sighting{Where: Ended})
@@ -702,11 +779,11 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 	})
 
 	runInBubble(t, "an open that takes a while says so, and Esc leaves it for the picker", func(t *testing.T) {
-		p := snoozed(t)
+		p := kept(t)
 		p.sessionRestorer = &slowRestorer{takes: time.Second}
 		p.press(keyEnter)
 		p.after(openingSaidAfter)
-		p.requireReads(slices.Insert(snoozedScreen("14 hours ago"), 4, "", "Opening release checklist…")...)
+		p.requireReads(slices.Insert(reads("14 hours ago"), 4, "", "Opening release checklist…")...)
 		p.press(keyEsc)
 		if p.after(time.Second); p.modal != modalNone || p.Selected() != "" {
 			t.Errorf("modal %v, selected %q; want the picker, nothing opened", p.modal, p.Selected())
@@ -714,27 +791,35 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 	})
 
 	runInBubble(t, "its session, running as it is brought back, isn't told of as in the background", func(t *testing.T) {
-		p := snoozed(t)
+		p := kept(t)
 		p.sessionRestorer = &slowRestorer{takes: 2 * SignpostEvery}
 		p.press(keyEnter)
 		p.reader.then(&Sighting{Where: InBackground, Session: takenSessions[1]})
 		p.after(SignpostEvery + openingSaidAfter)
-		p.requireReads(slices.Insert(snoozedScreen("14 hours ago"), 4, "", "Opening release checklist…")...)
+		p.requireReads(slices.Insert(reads("14 hours ago"), 4, "", "Opening release checklist…")...)
 		if p.after(2 * SignpostEvery); p.Selected() != checklist {
 			t.Errorf("selected %q, want it opened", p.Selected())
 		}
 	})
 
 	runInBubble(t, "Space previews what was saved, and Esc comes back", func(t *testing.T) {
-		p := snoozed(t)
+		p := kept(t)
 		p.press(keySpace)
 		p.after(time.Second)
 		if body := lastBodyRow(p.Model); p.modal != modalNone || body != "what was saved" {
 			t.Errorf("modal %v, the preview shows %q; want what was saved", p.modal, body)
 		}
 		p.press(keyEsc)
-		p.requireReads(snoozedScreen("14 hours ago")...)
+		p.requireReads(reads("14 hours ago")...)
 	})
+
+}
+
+func TestSignpost_Snoozed_Keys(t *testing.T) {
+	snoozed := func(t *testing.T) *followedPicker {
+		t.Helper()
+		return follow(t, Signpost{Where: Snoozed}, snoozedAt(time.Now().Add(-14*time.Hour)))
+	}
 
 	runInBubble(t, "Esc goes to the picker, on its row", func(t *testing.T) {
 		p := snoozed(t)
@@ -755,15 +840,127 @@ func TestSignpost_Snoozed_Keys(t *testing.T) {
 	})
 }
 
+func TestSignpost_Killed_Keys(t *testing.T) {
+	// The row under the heading is no line a cursor meant for the session goes to.
+	requireOffIt := func(t *testing.T, p *followedPicker) {
+		t.Helper()
+		if on := idOf(p.highlighted()); p.modal != modalNone || p.leaving || on.kind != lineSession || on.key == checklist {
+			t.Errorf("modal %v, quit %v, the cursor on %v; want the picker, on another session", p.modal, p.leaving, on)
+		}
+		if p.killedOpen || !p.says("KILLED") {
+			t.Error("the heading of those killed isn't there, folded")
+		}
+	}
+
+	for name, open := range map[string]func(t *testing.T) *followedPicker{
+		"as the picker opens": func(t *testing.T) *followedPicker {
+			return follow(t, Signpost{Where: Killed}, killedAt(time.Now()))
+		},
+		"as it was watched elsewhere": func(t *testing.T) *followedPicker {
+			p := follow(t, takenOverSSHAsk, takenSessions[1])
+			p.reader.then(&Sighting{Where: Killed, Session: killedAt(time.Now())})
+			p.after(SignpostEvery + moveSettle)
+			p.lists(killedAt(time.Now()))
+			return p
+		},
+	} {
+		runInBubble(t, "Esc goes to the picker, its session killed "+name+", and an Enter on its way opens no other", func(t *testing.T) {
+			p := open(t)
+			p.press(keyEsc, keyEnter)
+			requireOffIt(t, p)
+			p.after(moveSettle)
+			requireOffIt(t, p)
+			if p.press(keyEnter); !p.leaving || p.Selected() == checklist {
+				t.Errorf("a moment later Enter opened %q, want the session highlighted", p.Selected())
+			}
+		})
+	}
+
+	// The cursor was on another while it was killed.
+	t.Run("Esc goes to its row once it is back", func(t *testing.T) {
+		back := func(where Whereabouts, row Session) func(p *followedPicker) {
+			return func(p *followedPicker) {
+				p.reader.then(&Sighting{Where: where, Session: row})
+				p.lists(row)
+				p.after(SignpostEvery + moveSettle)
+			}
+		}
+		killed := Signpost{Where: Killed}
+		for name, tt := range map[string]struct {
+			from  Signpost
+			turns func(p *followedPicker)
+			keys  []tea.KeyPressMsg
+		}{
+			"opened elsewhere":    {killed, back(Elsewhere, takenSessions[1]), []tea.KeyPressMsg{keyEsc}},
+			"in the background":   {killed, back(InBackground, takenSessions[1]), []tea.KeyPressMsg{keyEsc}},
+			"opened, then asleep": {killed, back(Snoozed, snoozedAt(testNow)), []tea.KeyPressMsg{keyEsc}},
+			"taken, killed, and opened elsewhere": {takenOverSSHAsk, func(p *followedPicker) {
+				back(Killed, killedAt(testNow))(p)
+				back(Elsewhere, takenSessions[1])(p)
+			}, []tea.KeyPressMsg{keyEsc}},
+			"an open here that failed half way": {killed, func(p *followedPicker) {
+				p.restorer.err = errors.New("Couldn't bring back release checklist: refused. It's asleep now.")
+				p.lists(snoozedAt(testNow))
+				p.press(keyEnter)
+				p.after(moveSettle)
+			}, []tea.KeyPressMsg{keyEsc}},
+			"by way of its preview": {killed, func(p *followedPicker) {
+				p.press(keySpace)
+				back(Elsewhere, takenSessions[1])(p)
+			}, []tea.KeyPressMsg{keyEsc, keyEsc}},
+		} {
+			runInBubble(t, name, func(t *testing.T) {
+				row := takenSessions[1]
+				if tt.from.Where == Killed {
+					row = killedAt(testNow)
+				}
+				p := follow(t, tt.from, row)
+				tt.turns(p)
+				p.press(tt.keys...)
+				p.after(moveSettle)
+				if p.modal != modalNone || selectedSessionName(t, p.Model) != checklist {
+					t.Errorf("modal %v, the cursor on %q; want the picker, on its row", p.modal, selectedSessionName(t, p.Model))
+				}
+			})
+		}
+	})
+
+	runInBubble(t, "an open that failed with the session asleep says why still, over the screen of that", func(t *testing.T) {
+		at := time.Now().Add(-5 * time.Minute)
+		p := follow(t, Signpost{Where: Killed}, killedAt(at))
+		p.restorer.err = errors.New("Couldn't bring back release checklist: refused. It's asleep now.")
+		p.lists(snoozedAt(at))
+		p.press(keyEnter)
+		p.requireReads(slices.Insert(snoozedScreen("5 minutes ago"), 4, "", "⚠ Couldn't bring back release checklist: refused.", "It's asleep now.")...)
+	})
+
+	runInBubble(t, "one snoozed since it couldn't be brought back says no more of that", func(t *testing.T) {
+		p := follow(t, Signpost{Where: Killed}, killedAt(time.Now().Add(-5*time.Minute)))
+		p.restorer.err = errors.New("Couldn't bring back release checklist: refused. It's still under Killed.")
+		p.press(keyEnter)
+		p.reader.then(&Sighting{Where: Snoozed, Session: snoozedAt(time.Now())})
+		p.after(SignpostEvery)
+		p.requireReads(snoozedScreen("just now")...)
+	})
+}
+
 // A key pressed on one state of the screen was meant for that.
 func TestSignpost_HearsNoKeyForAMomentAsItTurns(t *testing.T) {
-	for name, seen := range map[string]*Sighting{
-		"to snoozed": {Where: Snoozed, Session: snoozedAt(testNow)},
-		"to ended":   {Where: Ended},
+	snoozed, killed := Sighting{Where: Snoozed, Session: snoozedAt(testNow)}, Sighting{Where: Killed, Session: killedAt(testNow)}
+	taken := Sighting{By: takenOverSSHAsk.By, Session: takenSessions[1]}
+	for name, tt := range map[string]struct{ from, to Sighting }{
+		"to snoozed":              {taken, snoozed},
+		"to killed":               {taken, killed},
+		"to ended":                {taken, Sighting{Where: Ended}},
+		"from snoozed to killed":  {snoozed, killed},
+		"from killed to taken":    {killed, taken},
+		"from killed to snoozed":  {killed, snoozed},
+		"from killed to deleted":  {killed, Sighting{Where: Ended}},
+		"from killed to its open": {killed, Sighting{Where: InBackground, Session: takenSessions[1]}},
 	} {
 		runInBubble(t, name, func(t *testing.T) {
-			p := follow(t, takenOverSSHAsk, takenSessions[1])
-			p.reader.then(seen)
+			p := follow(t, Signpost{Where: tt.from.Where, By: tt.from.By}, tt.from.Session)
+			p.reader.then(&tt.to)
 			p.after(SignpostEvery - moveSettle + time.Millisecond)
 			p.press(keyEnter)
 			if p.modal != modalSignpost || p.leaving || len(p.restorer.asked) != 0 {
@@ -869,6 +1066,70 @@ func TestSignpost_WhileWatching(t *testing.T) {
 		p.press(keyEsc)
 		p.requireReads(snoozedScreen("just now")...)
 	})
+
+	killed := func(t *testing.T) *followedPicker {
+		t.Helper()
+		p := watching(t)
+		p.reader.then(&Sighting{Where: Killed, Session: killedAt(time.Now())})
+		p.lists(killedAt(time.Now()))
+		p.after(SignpostEvery)
+		return p
+	}
+
+	runInBubble(t, "its session killed, the preview shows what was saved, and closes to the screen saying so", func(t *testing.T) {
+		p := killed(t)
+		p.after(time.Second)
+		if body := lastBodyRow(p.Model); !p.signpost.watching || p.preview.session != checklist || body != "what was saved" {
+			t.Errorf("watching %v, the preview of %q shows %q; want what was saved of its own", p.signpost.watching, p.preview.session, body)
+		}
+		p.press(keyEsc)
+		p.requireReads(killedScreen("just now")...)
+	})
+
+	runInBubble(t, "its session killed, an Enter on its way brings nothing back, and one after does", func(t *testing.T) {
+		p := killed(t)
+		if p.press(keyEnter); len(p.restorer.asked) != 0 || p.leaving || !p.signpost.watching {
+			t.Error("Enter acted as the session was killed")
+		}
+		p.after(moveSettle)
+		if p.press(keyEnter); p.Selected() != checklist || len(p.restorer.asked) != 1 || !p.restorer.asked[0].killed() {
+			t.Errorf("selected %q, brought back %+v; want the killed session brought back", p.Selected(), p.restorer.asked)
+		}
+	})
+
+	runInBubble(t, "its session killed, an arrow steps among the sessions there are", func(t *testing.T) {
+		p := killed(t)
+		p.after(moveSettle)
+		for range 4 {
+			p.press(keyDown)
+			if p.preview.session == checklist || !p.signpost.watching {
+				t.Errorf("stepped to %q, watching %v; want another session", p.preview.session, p.signpost.watching)
+			}
+		}
+	})
+
+	runInBubble(t, "its killed session listed as ended by a stop, the keys rest as the screen closes off its line", func(t *testing.T) {
+		p := killed(t)
+		stopped := snoozedAt(time.Now())
+		stopped.Snoozed = false
+		p.lists(stopped)
+		p.send(SessionsMsg{Sessions: p.lister.sessions, read: p.readings.begin()})
+		p.after(moveSettle)
+		if p.press(keyEnter, keyEnter); p.modal != modalNone || p.opening.name != "" || p.leaving {
+			t.Errorf("modal %v, opening %q, quit %v; want the list, and nothing opened", p.modal, p.opening.name, p.leaving)
+		}
+	})
+
+	runInBubble(t, "its killed session deleted, the preview closes onto the screen saying it has ended", func(t *testing.T) {
+		p := killed(t)
+		p.lister.sessions = []Session{takenSessions[0], takenSessions[2]}
+		p.reader.then(&Sighting{Where: Ended})
+		p.after(SignpostEvery)
+		p.requireReads(endedScreen("It has ended.")...)
+		if p.signpost.watching || p.rowOf(checklist).Name != "" {
+			t.Errorf("watching %v, its row still %+v; want neither", p.signpost.watching, p.rowOf(checklist))
+		}
+	})
 }
 
 // A read of one session counts no terminals, so its row keeps its dot, but for a session
@@ -884,6 +1145,7 @@ func TestSignpost_AReadLeavesTheRowItsDot(t *testing.T) {
 	}{
 		"running":       {Sighting{Where: Elsewhere, Session: renamed}, true},
 		"asleep":        {Sighting{Where: Snoozed, Session: Session{Name: checklist, Asleep: true, Snoozed: true}}, false},
+		"killed":        {Sighting{Where: Killed, Session: killedAt(testNow)}, false},
 		"not answering": {Sighting{Where: Elsewhere, Session: silent}, false},
 	} {
 		runInBubble(t, name, func(t *testing.T) {
@@ -891,7 +1153,7 @@ func TestSignpost_AReadLeavesTheRowItsDot(t *testing.T) {
 			p.reader.then(&tt.seen)
 			p.after(SignpostEvery)
 			got := p.rowOf(checklist)
-			if got.Label != tt.seen.Session.Label || got.Asleep != tt.seen.Session.Asleep || got.NotAnswering != tt.seen.Session.NotAnswering {
+			if got.Label != tt.seen.Session.Label || got.Asleep != tt.seen.Session.Asleep || got.killed() != tt.seen.Session.killed() || got.NotAnswering != tt.seen.Session.NotAnswering {
 				t.Fatalf("setup: the row is %+v, want what was read, %+v", got, tt.seen.Session)
 			}
 			if got.Attached != tt.want {
@@ -917,10 +1179,34 @@ func TestSignpost_Listings(t *testing.T) {
 		}
 	})
 
-	runInBubble(t, "one that finds a snoozed session running doesn't say who has it, so it is left to be read", func(t *testing.T) {
-		p := follow(t, Signpost{Where: Snoozed}, snoozedAt(time.Now().Add(-14*time.Hour)))
+	runInBubble(t, "a listing with the session killed says so, on the screen and over its preview", func(t *testing.T) {
+		for name, keys := range map[string][]tea.KeyPressMsg{"the screen": nil, "its preview": {keySpace}} {
+			p := follow(t, takenOverSSHAsk, takenSessions[1])
+			p.press(keys...)
+			p.send(SessionsMsg{Sessions: []Session{takenSessions[0], killedAt(time.Now()), takenSessions[2]}, read: p.readings.begin()})
+			if p.signpost.Where != Killed || p.signpost.watching != (keys != nil) {
+				t.Errorf("%s: where %v, watching %v; want it killed, the same still up", name, p.signpost.Where, p.signpost.watching)
+			}
+			if keys != nil {
+				p.after(moveSettle)
+				p.press(keyEsc)
+			}
+			p.requireReads(killedScreen("just now")...)
+		}
+	})
+
+	runInBubble(t, "one that finds what was ended running doesn't say who has it, so it is left to be read", func(t *testing.T) {
+		at := time.Now().Add(-14 * time.Hour)
+		p := follow(t, Signpost{Where: Snoozed}, snoozedAt(at))
 		p.send(SessionsMsg{Sessions: takenSessions})
 		p.requireReads(snoozedScreen("14 hours ago")...)
+
+		p = follow(t, Signpost{Where: Killed}, killedAt(at))
+		p.send(SessionsMsg{Sessions: takenSessions})
+		p.requireReads("✕ Killed", "release checklist", "⏎ open   space preview   esc picker")
+		if p.press(keyEnter); p.Selected() != checklist || len(p.restorer.asked) != 0 {
+			t.Errorf("selected %q, brought back %+v; want what runs opened", p.Selected(), p.restorer.asked)
+		}
 	})
 
 	runInBubble(t, "one that finds it running as the screen opens has no age to say", func(t *testing.T) {
@@ -928,6 +1214,9 @@ func TestSignpost_Listings(t *testing.T) {
 		running.Doing.Since = time.Now().Add(-5 * time.Hour)
 		p := follow(t, Signpost{Where: Snoozed}, running)
 		p.requireReads("⏾ Snoozed", "release checklist", "⏎ open   space preview   esc picker")
+
+		p = follow(t, Signpost{Where: Killed}, running)
+		p.requireReads("✕ Killed", "release checklist", "⏎ open   space preview   esc picker")
 	})
 }
 

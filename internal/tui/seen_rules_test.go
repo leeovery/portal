@@ -95,7 +95,13 @@ import (
 //     opening the watch from it moves nothing. One a watch closes to covers a list seen
 //     too long ago to be a picture: what was highlighted is the line the session is on,
 //     or has folded into. Where it has none, that is where the list's cursor was: as the
-//     user left it, or before the change that closed the watch.
+//     user left it, or before the change that closed the watch. Both stay with a session
+//     that is killed, and are then of its line among those, under their heading. The
+//     list's own cursor stays off that by 24, so as Esc closes the signpost of one killed
+//     still it is on another line, and the keys rest. Of any other but one that has ended,
+//     one brought back since it was killed too, Esc closes the signpost, and a watch to it,
+//     with the cursor on the session's line, or the one it has folded into, where there is
+//     one.
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
@@ -181,7 +187,8 @@ import (
 //     it, and as Enter opens it and k asks to delete it. No other key for a session does
 //     anything there, nor is it marked by a tap, which only puts the highlight on it. What
 //     is found, and a group alone, have none of them. Only Enter there, or a tap, brings
-//     one back: anything else the user asks to open by its name is of the session it was.
+//     one back, and Enter on a signpost of it or in its watch (11), which are of no other:
+//     anything else the user asks to open by its name is of the session it was.
 //  25. A k that kills unasked, or a z that snoozes or wakes so, one session or several, may
 //     be held down or pressed twice. The session highlighted by the next k was never chosen,
 //     and the next z would undo what the last did. So that key does nothing, whatever it is
@@ -598,6 +605,7 @@ func takenAway(was, is frame) bool {
 // browses is a key that hands the keys from a filter's box to the first of what it found,
 // and where it takes the highlight.
 func (h *hand) browses(is frame) lineID {
+	h.follow()
 	to, seen := is.first(), is
 	if len(h.frames) > 0 {
 		seen = h.frames[0].frame
@@ -683,8 +691,8 @@ func (h *hand) stepOff(is frame, from lineID, by move, off leaving) lineID {
 	return to
 }
 
-// follow notes which picture an arrow is read from: the oldest may lapse between
-// one arrow and the next.
+// follow notes which picture an arrow, or a key that hands the keys to what was found, is
+// read from: the oldest may lapse between one and the next arrow.
 func (h *hand) follow() {
 	var read time.Time
 	if len(h.frames) > 0 {

@@ -10,33 +10,38 @@ import (
 
 const (
 	snoozedTitle = "⏾ Snoozed"
-	snoozedAgo   = "Snoozed just now."
+	killedTitle  = "✕ Killed"
 )
 
-func TestPortalOpenOfASessionSnoozedElsewhereAgainstZmx(t *testing.T) {
+func TestPortalOpenOfASessionEndedElsewhereAgainstZmx(t *testing.T) {
 	binary := buildPortalBinary(t)
 
-	t.Run("the terminal attached to it lands on the screen saying so, and Enter brings it back there", func(t *testing.T) {
-		w := newPortalWorld(t, binary)
-		p, name := w.openProject(t)
-		p.echoes(t, 3, 4)
-		mark := p.mark()
+	for _, tt := range []struct{ command, title, ago string }{
+		{"snooze", snoozedTitle, "Snoozed just now."},
+		{"kill", killedTitle, "Killed just now."},
+	} {
+		t.Run("the terminal attached to it lands on the screen of the "+tt.command+", and Enter brings it back there", func(t *testing.T) {
+			w := newPortalWorld(t, binary)
+			p, name := w.openProject(t)
+			p.echoes(t, 3, 4)
+			mark := p.mark()
 
-		if code := w.portal(t, "snooze", name).exitCode(t); code != 0 {
-			t.Fatalf("snooze exited %d, want 0", code)
-		}
+			if code := w.portal(t, tt.command, name).exitCode(t); code != 0 {
+				t.Fatalf("%s exited %d, want 0", tt.command, code)
+			}
 
-		p.awaitAfter(t, mark, snoozedTitle)
-		p.awaitAfter(t, mark, snoozedAgo)
-		if !w.ends(t, name) {
-			t.Fatal("the session runs on")
-		}
-		time.Sleep(takenDeaf)
-		p.typeIn(t, "\r")
-		p.awaitLeading(t, name)
-		w.awaitClients(t, name, 1)
-		p.echoes(t, 6, 7)
-	})
+			p.awaitAfter(t, mark, tt.title)
+			p.awaitAfter(t, mark, tt.ago)
+			if !w.ends(t, name) {
+				t.Fatal("the session runs on")
+			}
+			time.Sleep(takenDeaf)
+			p.typeIn(t, "\r")
+			p.awaitLeading(t, name)
+			w.awaitClients(t, name, 1)
+			p.echoes(t, 6, 7)
+		})
+	}
 
 	t.Run("the terminal that snoozes it by the key to the shell lands on no screen", func(t *testing.T) {
 		w := newPortalWorld(t, binary)
