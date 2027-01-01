@@ -387,7 +387,6 @@ func (w *walk) confirmEnd(is frame) {
 // or does it at once where that needs no asking.
 func (w *walk) pickActs() {
 	w.clearFlash()
-	is, before := w.frame(), len(w.acts)
 	way, verbs := killing, noKill
 	if w.IntN(2) == 0 {
 		way, verbs = snoozing, noZ
@@ -397,6 +396,11 @@ func (w *walk) pickActs() {
 		w.pressesOn(key)
 		return
 	}
+	if picked := w.orderedMarkedSessions(); way == snoozing && len(picked) > 1 && w.IntN(4) == 0 {
+		w.sleepElsewhere(picked) // Chance alone seldom has every one asleep.
+		w.waits(moveSettle)
+	}
+	is, before := w.frame(), len(w.acts)
 	marked, seen := w.orderedMarkedSessions(), w.pictured(is)
 	w.say("%s over a pick of %d", key, len(marked))
 	w.requireCounted(way, marked)

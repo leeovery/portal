@@ -463,7 +463,7 @@ func (w *walk) lands(msg tea.Msg) {
 		w.tally["watches closed by the list"]++
 		return
 	}
-	if w.taken == (lineID{}) || w.covered() {
+	if w.taken == (lineID{}) {
 		w.requireKept(was, is)
 	} else if is.high != w.taken || is.form != previewWhole {
 		w.failf("the watch of %v turned to %v by itself", w.taken, is.high)
@@ -1632,16 +1632,20 @@ func (w *walk) zs(press func()) {
 
 // napsElsewhere puts the session name to sleep elsewhere, or wakes it.
 func (w *walk) napsElsewhere(name string) {
-	if w.wakesElsewhere([]string{name}) {
-		return
+	if !w.wakesElsewhere([]string{name}) {
+		w.sleepElsewhere([]string{name})
 	}
+}
+
+// sleepElsewhere puts each of names to sleep elsewhere.
+func (w *walk) sleepElsewhere(names []string) {
 	w.sessions = slices.Clone(w.sessions)
 	for i := range w.sessions {
-		if s := &w.sessions[i]; s.Name == name {
+		if s := &w.sessions[i]; slices.Contains(names, s.Name) {
 			s.Asleep, s.Snoozed = true, true
 		}
 	}
-	w.say("%s sleeps", name)
+	w.say("%q sleep", names)
 	w.lands(w.listing())
 }
 

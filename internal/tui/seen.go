@@ -186,7 +186,7 @@ func (m *Model) noteOwnBehind(was, now look) {
 // cursor is then the last one seen. One killed is under the heading of those, where the
 // cursor never follows it, so the keys rest as the screen closes.
 func (m *Model) cover(was, now look, own bool) {
-	seen := now.highlighted
+	seen, cursor := now.highlighted, now.cursor // Two things under help over a watch.
 	if now.prompt == modalSignpost {
 		switch line := m.sessionList.lineOf(m.signpost.session.line()); {
 		case line != lineID{}:
@@ -194,12 +194,13 @@ func (m *Model) cover(was, now look, own bool) {
 		case !own && was.read:
 			seen = was.cursor
 		}
+		cursor = seen
 	}
 	if !was.read || was.form != now.form {
 		was = now
 		was.read = false
 	}
-	was.highlighted, was.cursor = seen, seen
+	was.highlighted, was.cursor = seen, cursor
 	m.lastDrawn = &was
 }
 

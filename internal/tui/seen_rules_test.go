@@ -602,6 +602,7 @@ func takenAway(was, is frame) bool {
 // browses is a key that hands the keys from a filter's box to the first of what it found,
 // and where it takes the highlight.
 func (h *hand) browses(is frame) lineID {
+	h.follow()
 	to, seen := is.first(), is
 	if len(h.frames) > 0 {
 		seen = h.frames[0].frame
@@ -687,8 +688,8 @@ func (h *hand) stepOff(is frame, from lineID, by move, off leaving) lineID {
 	return to
 }
 
-// follow notes which picture an arrow is read from: the oldest may lapse between
-// one arrow and the next.
+// follow notes which picture an arrow, or a key that hands the keys to what was found, is
+// read from: the oldest may lapse between one and the next arrow.
 func (h *hand) follow() {
 	var read time.Time
 	if len(h.frames) > 0 {
