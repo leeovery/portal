@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.11.0] - 2027-01-01
+
+💥 Breaking
+- The idle state is gone and agents that are idle now show as waiting, including after a snoozed session is woken, so update any script that looks for `idle` in `xctl list` output.
+
+🔧 Changed
+- Killed sessions are kept for 30 days instead of a week, giving you longer to open them again.
+
 ## [2.10.0] - 2026-12-31
 
 Press z to wake a snoozed session without opening it.
