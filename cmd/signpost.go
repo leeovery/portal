@@ -32,9 +32,7 @@ func settledIndex(ctx context.Context, runners runnerRegistry, name string) (sho
 	if err != nil {
 		return shownIndex{}, err
 	}
-	e, _ := shown.idx.Lookup(name)
-	_, killed := shown.idx.LookupKilled(name)
-	if (e.Snoozed() || killed) && !ending {
+	if snoozed, killed := shown.endedAs(name); (snoozed != nil || killed != nil) && !ending {
 		return shown, nil
 	}
 	release, err := runners.LockTake(ctx, name, takeLockWait())
@@ -61,11 +59,11 @@ func (r signpostReader) Sight(at tui.Signpost) (tui.Sighting, error) {
 		if unread != nil {
 			return tui.Sighting{}, unread
 		}
-		if e, _ := shown.idx.Lookup(at.Session); e.Snoozed() {
-			return tui.Sighting{Where: tui.Snoozed, Session: shown.withDoing(asleepSession(e))}, nil
-		}
-		if k, killed := shown.idx.LookupKilled(at.Session); killed && !k.Past(time.Now()) {
-			return tui.Sighting{Where: tui.Killed, Session: killedSession(k)}, nil
+		switch snoozed, killed := shown.endedAs(at.Session); {
+		case snoozed != nil:
+			return tui.Sighting{Where: tui.Snoozed, Session: shown.withDoing(asleepSession(*snoozed))}, nil
+		case killed != nil && !killed.Past(time.Now()):
+			return tui.Sighting{Where: tui.Killed, Session: killedSession(*killed)}, nil
 		}
 		// It may have been opened since it was asked for, which takes either off.
 		live, err = r.b.Session(r.ctx, at.Session)

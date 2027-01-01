@@ -58,6 +58,18 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 	return shown
 }
 
+// endedAs is the entry of the session name that a snooze put to sleep, or its record among
+// the killed, and neither where it ended any other way, or hasn't been marked yet.
+func (s shownIndex) endedAs(name string) (snoozed *sessionindex.Entry, killed *sessionindex.Killed) {
+	if e, _ := s.idx.Lookup(name); e.Snoozed() {
+		return &e, nil
+	}
+	if k, held := s.idx.LookupKilled(name); held {
+		return nil, &k
+	}
+	return nil, nil
+}
+
 // showSilent is show for a session that did not answer, by the entry under its
 // name. It reports no creation to tell the entry's by, but a name all but never
 // comes back for another session, and one a take has only just left is silent for

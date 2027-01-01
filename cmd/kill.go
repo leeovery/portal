@@ -22,8 +22,9 @@ var killCmd = &cobra.Command{
 
 It takes the session's exact name, running or asleep. What Portal saved of it, its
 label, scrollback, folder and resume command, is kept for 30 days under Killed in
-the picker, where its user can open it again. Nothing else brings it back: to every
-other command it is no session.`,
+the picker, where its user can open it again. A window where Portal was attached to
+it offers it back too. Nothing else brings it back: to every other command it is no
+session.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		b, err := sessionBackend()

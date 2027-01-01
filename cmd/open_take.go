@@ -281,10 +281,10 @@ func (c attachConnector) endedBy(ctx context.Context, attached backend.Session, 
 		same := attached.Created.IsZero() || e.SameCreation(attached.Created, attached.PID)
 		return same && !at.Before(began)
 	}
-	if e, _ := shown.idx.Lookup(attached.Name); e.Snoozed() && since(e, e.Asleep.At) {
+	switch snoozed, killed := shown.endedAs(attached.Name); {
+	case snoozed != nil && since(*snoozed, snoozed.Asleep.At):
 		return dropSnoozed, nil
-	}
-	if k, killed := shown.idx.LookupKilled(attached.Name); killed && since(k.Entry, k.At) {
+	case killed != nil && since(killed.Entry, killed.At):
 		return dropKilled, nil
 	}
 	return dropEnded, nil
