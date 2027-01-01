@@ -189,6 +189,19 @@ func TestListCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("an agent that has done nothing since it started is waiting", func(t *testing.T) {
+		fake := twoSessionsRunning(endedProgram(t).PID)
+		stateDir := stageList(t, fake, false)
+		lab, _ := fake.Held("claude-lab")
+		heard := heardRecord(programstatus.Idle, joinCreated, thisProcess(t))
+		heard.Created, heard.PID = lab.Created, lab.PID
+		stageAgents(t, stateDir, agents.Records{"claude-lab": heard})
+
+		if got, want := runList(t, "--long"), "claude-lab    claude-lab    detached    /work/lab    waiting    "; !strings.HasPrefix(got, want) {
+			t.Errorf("output = %q, want it to begin %q", got, want)
+		}
+	})
+
 	t.Run("it names the program with a session's terminal, running where no agent is heard, and nothing of one asleep", func(t *testing.T) {
 		// A process that has gone, never whatever runs here.
 		fake := twoSessionsRunning(endedProgram(t).PID)

@@ -68,7 +68,7 @@ func (w *bootWorld) awaitHeard(t *testing.T, a *standIn) {
 	t.Helper()
 	if !harnesstest.PollUntil(t, hearSettle, 100*time.Millisecond, func() bool {
 		a.ask(t, "report state=idle")
-		return w.doing(t, a.session).Mark == agents.Idle
+		return w.doing(t, a.session).Mark == agents.Waiting
 	}) {
 		held, _ := os.ReadFile(agents.Path(w.dir.StateDir))
 		t.Fatalf("the agent in %s was never heard\nagents.json: %s\n--- portal.log ---\n%s", a.session, held, w.log())
@@ -248,11 +248,11 @@ func TestAnAgentSuspendedForAnotherIsWhatItWasOnceBackAgainstZmx(t *testing.T) {
 	second.conversation(t)
 	second.ask(t, "report state=clear")
 	second.ask(t, "report state=idle")
-	w.awaitDoing(t, first.session, agents.Idle)
+	w.awaitDoing(t, first.session, agents.Waiting)
 	w.assertAsksToSnooze(t, first.session)
 	w.endSaver(t)
 	w.portal(t, "list")
-	w.staysDoing(t, first.session, agents.Idle)
+	w.staysDoing(t, first.session, agents.Waiting)
 	// Its last word waits out the rest after the one before, so it has gone by
 	// the time that is traced.
 	second.ask(t, "report state=blocked")
@@ -283,7 +283,7 @@ func TestAnAgentInTheBackgroundMayBeAtWorkAgainstZmx(t *testing.T) {
 	first.conversation(t)
 	w.awaitHeard(t, first)
 	first.ask(t, "report state=idle")
-	w.awaitDoing(t, first.session, agents.Idle)
+	w.awaitDoing(t, first.session, agents.Waiting)
 
 	p.typeIn(t, ctrlZ)
 	p.typeIn(t, second.line+"\r")
@@ -291,11 +291,11 @@ func TestAnAgentInTheBackgroundMayBeAtWorkAgainstZmx(t *testing.T) {
 	second.ask(t, "report state=blocked")
 	w.awaitDoing(t, first.session, agents.Asking)
 	second.ask(t, "exit")
-	w.awaitDoing(t, first.session, agents.Idle)
+	w.awaitDoing(t, first.session, agents.Waiting)
 	p.typeIn(t, "bg\r")
 	first.ask(t, "report state=working")
 	// Long enough for it to be traced: it is nobody's, so nothing shows it.
-	w.staysDoing(t, first.session, agents.Idle)
+	w.staysDoing(t, first.session, agents.Waiting)
 
 	if out, err := w.command("snooze", first.session).CombinedOutput(); err == nil || !strings.Contains(string(out), "nothing says whether its program is working") {
 		t.Errorf("portal snooze = %v, %s; want it left, since nothing can tell", err, out)
@@ -428,7 +428,7 @@ func TestDaemonHearsAnAgentPrintingWithoutEndAgainstZmx(t *testing.T) {
 	}
 	a.hear(t)
 	over := time.Now()
-	w.awaitDoing(t, a.session, agents.Waiting)
+	w.awaitDoing(t, a.session, agents.Asking)
 	if late := time.Since(over); late > 5*time.Second {
 		t.Errorf("the last report was heard %s after it was printed, want the listener keeping up", late)
 	}
@@ -532,8 +532,8 @@ func TestWhatASessionWasDoingGoesWithItAgainstZmx(t *testing.T) {
 	p.typeIn(t, altD)
 	// The detach is a look too, recorded by the time the picker shows.
 	p.awaitAfter(t, 0, pickerMark)
-	a.ask(t, "report state=done")
-	w.awaitDoing(t, a.session, agents.Waiting)
+	a.ask(t, "report state=error")
+	w.awaitDoing(t, a.session, agents.Asking)
 	looked := func() bool {
 		at, err := state.LookedAt(w.dir.StateDir, a.session)
 		return err == nil && !at.IsZero()

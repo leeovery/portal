@@ -5,14 +5,14 @@
     ▼ ASKING  1                                ╭─ ◉ preview tessera-proxy-Vb3kQw ───────────────────── ⠋ working 3m ─╮
     ? orchard-pipeline-code-based        10m   │scrollback 7                                                         │
                                                │scrollback 8                                                         │
-    ▼ WAITING  1                               │scrollback 9                                                         │
-    ← lumen-sync-engine                   1h   │scrollback 10                                                        │
-                                               │scrollback 11                                                        │
-    ▼ WORKING  1                               │scrollback 12                                                        │
-    ⠋ tessera-proxy-Vb3kQw                3m   │scrollback 13                                                        │
-                                               │scrollback 14                                                        │
-    ▼ IDLE  1                                  │scrollback 15                                                        │
-    · kiln-relayx-explore                31m   │scrollback 16                                                        │
+    ▼ WAITING  2                               │scrollback 9                                                         │
+    ← kiln-relayx-explore                31m   │scrollback 10                                                        │
+    ← lumen-sync-engine                   1h   │scrollback 11                                                        │
+                                               │scrollback 12                                                        │
+    ▼ WORKING  1                               │scrollback 13                                                        │
+    ⠋ tessera-proxy-Vb3kQw                3m   │scrollback 14                                                        │
+                                               │scrollback 15                                                        │
+                                               │scrollback 16                                                        │
                                                │scrollback 17                                                        │
                                                │scrollback 18                                                        │
                                                │scrollback 19                                                        │

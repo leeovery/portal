@@ -155,16 +155,16 @@ func TestDeleteKilled(t *testing.T) {
 }
 
 func TestKilled_Past(t *testing.T) {
-	week := 7 * 24 * time.Hour
+	const kept = 30 * 24 * time.Hour
 	for _, tc := range []struct {
 		name string
 		now  time.Time
 		want bool
 	}{
 		{"as it is killed", killedAt, false},
-		{"a moment short of a week on", killedAt.Add(week - time.Nanosecond), false},
-		{"a week on", killedAt.Add(week), true},
-		{"by a clock set back to before it", killedAt.Add(-30 * 24 * time.Hour), false},
+		{"a moment short of 30 days on", killedAt.Add(kept - time.Nanosecond), false},
+		{"30 days on", killedAt.Add(kept), true},
+		{"by a clock set back to before it", killedAt.Add(-kept), false},
 	} {
 		if got := (sessionindex.Killed{At: killedAt}).Past(tc.now); got != tc.want {
 			t.Errorf("%s: Past = %v, want %v", tc.name, got, tc.want)

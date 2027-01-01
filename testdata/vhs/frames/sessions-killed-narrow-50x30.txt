@@ -5,23 +5,23 @@
     ▼ ASKING  1
     ? checkout on small screens             1h
 
-    ▼ WAITING  1
+    ▼ WAITING  2
     ← cut the start-up time                35m
+    ← pick the icons                        4h
 
     ▼ WORKING  1
     ⠋ shape the importer                    1m
-
-    ▼ IDLE  1
-    · pick the icons                        4h
 
     ▼ ASLEEP  2
     ⏾ dark mode                            12d
     ⏾ email templates                       7d
 
     ▼ KILLED  3
-    ✕ duplicate invoices               6d left
-    ✕ reading list                     3d left
+    ✕ duplicate invoices              29d left
+    ✕ reading list                    26d left
     ✕ old exports                      3h left
+
+
 
 
 

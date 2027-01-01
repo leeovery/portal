@@ -8,21 +8,21 @@
     ? quill-U├────────────────────────────────────────────┤       14h
              │                                            │
     ▼ WAITING│   Dark                                     │
-    ← lumen w│   catppuccin-mocha                         │        1h
-    ← relay-v│   github-dark                              │        7h
-             │   gitlab-dark-grey                         │
-    ▼ WORKING│   gruvbox-dark                             │
-    ⠋ atelier│   horizon                                  │        2h
-    ⠋ loom-p8│   nord                                     │       11h
-    ⠋ orchard│   nord-wave                                │        3m
-             │   rose-pine                                │
-    ▼ IDLE  2│   tokyo-night                              │
-    · kiln-aw│                                            │        5h
-    · kiln-re│   Light                                    │       31m
-             │   catppuccin-latte                         │
-    ▼ SHELL  │   github-light                             │
-    $ relayx-│   gitlab-light                             │        9h
-    $ tessera│   gruvbox-light                            │        1h
+    ← kiln-aw│   catppuccin-mocha                         │        5h
+    ← kiln-re│   github-dark                              │       31m
+    ← lumen w│   gitlab-dark-grey                         │        1h
+    ← relay-v│   gruvbox-dark                             │        7h
+             │   horizon                                  │
+    ▼ WORKING│   nord                                     │
+    ⠋ atelier│   nord-wave                                │        2h
+    ⠋ loom-p8│   rose-pine                                │       11h
+    ⠋ orchard│   tokyo-night                              │        3m
+             │                                            │
+    ▼ SHELL  │   Light                                    │
+    $ relayx-│   catppuccin-latte                         │        9h
+    $ tessera│   github-light                             │        1h
+             │   gitlab-light                             │
+             │   gruvbox-light                            │
              │   nord-light                               │
              │   paper-lantern                  ● light   │
              │   rose-pine-dawn                           │

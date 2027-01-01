@@ -7,7 +7,7 @@
     ▼ NO GROUP  4
     ⠋ kiln-relayx-explore                         kiln                               working                      3m
     ? orchard-pipeline-codify                     orchard-pipeline                   asking                      10m
-    · relayx-3RJDWA                               relayx                             idle                        31m
+    ← relayx-3RJDWA                               relayx                             waiting                     31m
     ← tessera-proxy-Vb3kQw                        tessera                            waiting                      1h
 
 

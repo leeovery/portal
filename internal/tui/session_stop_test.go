@@ -93,7 +93,7 @@ func TestAfterAStop_ASessionIsAsleepAndNoMore(t *testing.T) {
 }
 
 func TestTheStopBand_SaysWhatStoppedAndWhen(t *testing.T) {
-	slept := ran("ledger", agents.Idle, time.Hour)
+	slept := ran("ledger", agents.Waiting, time.Hour)
 	at := func(day int, clock string) time.Time {
 		t.Helper()
 		of, err := time.Parse("15:04", clock)
@@ -150,7 +150,7 @@ func TestWhenWas_IsOnThePersonsClock(t *testing.T) {
 
 func TestEscTakesTheStopBandDownForGood(t *testing.T) {
 	restart := restartedAt(testNow.Add(-time.Hour))
-	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restart, ran("ledger", agents.Idle, time.Hour))
+	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restart, ran("ledger", agents.Waiting, time.Hour))
 
 	listed := m.readListing()
 	m, cmd := pressKeys(m, keyEsc)
@@ -181,7 +181,7 @@ func TestTheStopBandSaysTheDayPastMidnight(t *testing.T) {
 	midnight := time.Date(testNow.Year(), testNow.Month(), testNow.Day()+1, 0, 0, 0, 0, testNow.Location())
 	open := func(t *testing.T, untold bool) *watchedPicker {
 		// Its age next reads otherwise after the next midnight.
-		p := watchedList(t, ran("ledger", agents.Idle, 400*24*time.Hour+time.Hour))
+		p := watchedList(t, ran("ledger", agents.Waiting, 400*24*time.Hour+time.Hour))
 		stop := restartedAt(testNow.Add(-time.Hour))
 		stop.Untold = untold
 		p.stopKeeper, p.stop = &stopKept{last: stop}, stop
@@ -215,7 +215,7 @@ func TestTheStopBandSaysTheDayPastMidnight(t *testing.T) {
 // Told of in another picker, or by a session opened anywhere, the band goes
 // from every open list.
 func TestTheStopBandGoesOnceToldOfElsewhere(t *testing.T) {
-	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Idle, time.Hour))
+	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Waiting, time.Hour))
 	watcher := &watcherStub{stamp: Stamp{Sessions: "s1"}}
 	m.watcher = watcher
 	watch := m.sessionWatch()
@@ -235,7 +235,7 @@ func TestTheStopBandGoesOnceToldOfElsewhere(t *testing.T) {
 func TestTheStopBandStandsAsideForFindingAndAPick(t *testing.T) {
 	for name, keys := range map[string][]string{"finding": {"/"}, "found": {"/", "l", "tab"}, "a pick": {"m"}} {
 		t.Run(name, func(t *testing.T) {
-			m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Idle, time.Hour))
+			m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Waiting, time.Hour))
 			for _, k := range keys {
 				if k == "tab" {
 					m, _ = pressKeys(m, keyTab)
@@ -256,7 +256,7 @@ func TestTheStopBandStandsAsideForFindingAndAPick(t *testing.T) {
 // A band nobody can keep word of is told again by the next picker, and by this
 // one no more.
 func TestAStopThatCantBeKeptAsToldStaysDownHere(t *testing.T) {
-	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Idle, time.Hour))
+	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Waiting, time.Hour))
 	kept.locked = true
 	m, _ = pressKeys(m, keyEsc)
 	m = asModel(t, dropCmd(m.Update(m.readListing())))
@@ -270,7 +270,7 @@ func TestAStopThatCantBeKeptAsToldStaysDownHere(t *testing.T) {
 func TestAKeyDrawsTheStopBandOnce(t *testing.T) {
 	drawn := 0.0
 	allocs := func(untold bool) float64 {
-		sessions := append(workingSessions(30), ran("zed", agents.Idle, time.Hour))
+		sessions := append(workingSessions(30), ran("zed", agents.Waiting, time.Hour))
 		stop := restartedAt(testNow.Add(-time.Hour))
 		stop.Untold = untold
 		p := watchedList(t, sessions...)

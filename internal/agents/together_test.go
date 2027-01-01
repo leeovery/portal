@@ -172,7 +172,7 @@ func TestOneOfSeveralProgramsReports(t *testing.T) {
 // said last, since a report it makes there may be
 // nobody's.
 func TestOneAloneInTheBackgroundMayBeAtWork(t *testing.T) {
-	for state, mark := range map[programstatus.State]agents.Mark{idle: agents.Idle, working: agents.Working, blocked: agents.Asking, done: agents.Waiting, failed: agents.Asking} {
+	for state, mark := range map[programstatus.State]agents.Mark{idle: agents.Waiting, working: agents.Working, blocked: agents.Asking, done: agents.Waiting, failed: agents.Asking} {
 		inBackground := agents.WorkUntold
 		if state == working {
 			inBackground = agents.AtWork
@@ -378,19 +378,18 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 		want         agents.Mark
 		work         agents.Work
 	}{
-		{"the last with the terminal speaks", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, program).running(background, suspended).stopped(suspended), agents.Idle, agents.NotAtWork},
-		{"even with the one behind there beside it", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, program, suspended), agents.Idle, agents.NotAtWork},
-		{"though one behind it is at work, which counts", said(at(idle, "")), said(at(working, "")), time.Time{}, table{}.running(front, program).running(background, suspended).stopped(suspended), agents.Idle, agents.AtWork},
+		{"the last with the terminal speaks", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, program).running(background, suspended).stopped(suspended), agents.Waiting, agents.NotAtWork},
+		{"even with the one behind there beside it", said(at(idle, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, program, suspended), agents.Waiting, agents.NotAtWork},
+		{"though one behind it is at work, which counts", said(at(idle, "")), said(at(working, "")), time.Time{}, table{}.running(front, program).running(background, suspended).stopped(suspended), agents.Waiting, agents.AtWork},
 		{"the one behind with the terminal again speaks", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, program).stopped(program).running(front, suspended), agents.Asking, agents.AtWork},
 		{"and with the last gone", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(front, suspended), agents.Asking, agents.NotAtWork},
 		{"and as one that waits on a shell of its own there", said(at(working, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, program, suspended).stopped(program).waitedOn(suspended), agents.Asking, agents.AtWork},
 		{"over what the last finished", said(at(done, "")), said(at(working, "")), time.Time{}, table{}.running(front, suspended), agents.Working, agents.AtWork},
 		{"with a part of its own at work too", said(at(done, "")), said(at(working, "a")), time.Time{}, table{}.running(front, suspended), agents.Working, agents.AtWork},
 		{"but not with its parts at rest and no word of its own", said(at(done, "")), said(at(idle, "a")), time.Time{}, table{}.running(front, suspended), agents.Waiting, agents.NotAtWork},
-		{"until that is looked at", said(at(done, "")), said(at(idle, "a")), minute(1), table{}.running(front, suspended), agents.Idle, agents.NotAtWork},
 		{"at the prompt, what the last finished speaks", said(at(done, "")), said(at(blocked, "")), time.Time{}, table{}.running(background, suspended).stopped(suspended), agents.Waiting, agents.NotAtWork},
-		{"on in the background, it may be at work", said(at(idle, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Idle, agents.WorkUntold},
-		{"though it has said nothing that is kept", said(at(idle, "")), nil, time.Time{}, table{}.running(front, program).running(background, suspended), agents.Idle, agents.WorkUntold},
+		{"on in the background, it may be at work", said(at(idle, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Waiting, agents.WorkUntold},
+		{"though it has said nothing that is kept", said(at(idle, "")), nil, time.Time{}, table{}.running(front, program).running(background, suspended), agents.Waiting, agents.WorkUntold},
 		{"which another known to be at work settles", said(at(working, "")), said(at(idle, "")), time.Time{}, table{}.running(front, program).running(background, suspended), agents.Working, agents.AtWork},
 		{"until somebody looks", said(at(done, "")), said(at(blocked, "")), minute(1), table{}.running(background, suspended).stopped(suspended), agents.Asking, agents.NotAtWork},
 		{"gone, it says nothing, however its work ended", said(at(idle, "")), said(at(done, ""), at(working, "a")), time.Time{}, table{}, agents.Shell, agents.NotAtWork},
@@ -406,8 +405,13 @@ func TestAProgramBehindTheLastToReport(t *testing.T) {
 		})
 	}
 
+	t.Run("its parts at rest speak from when they were, once what the last finished is looked at", func(t *testing.T) {
+		held, there := behind(said(at(cleared, ""), at(done, "")), said(at(idle, "a"))), table{}.running(front, suspended)
+		assertDoing(t, judged(t, held, time.Time{}, there).Doing(session, created, sessionPID), agents.Waiting, minute(1))
+		assertDoing(t, judged(t, held, minute(2), there).Doing(session, created, sessionPID), agents.Waiting, minute(0))
+	})
 	t.Run("once the session has ended it is what the last said, or the one behind with nothing said since", func(t *testing.T) {
-		assertDoing(t, judged(t, behind(said(at(idle, "")), said(at(blocked, ""))), time.Time{}, nil).Last(session, created, sessionPID), agents.Idle, minute(0))
+		assertDoing(t, judged(t, behind(said(at(idle, "")), said(at(blocked, ""))), time.Time{}, nil).Last(session, created, sessionPID), agents.Waiting, minute(0))
 		assertDoing(t, judged(t, behind(nil, said(at(blocked, ""))), time.Time{}, nil).Last(session, created, sessionPID), agents.Asking, minute(0))
 	})
 	t.Run("nobody can tell of the work of one that can't be read", func(t *testing.T) {

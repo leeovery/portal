@@ -57,7 +57,7 @@ func agentsScenario() Scenario {
 				beats: map[string][]beat{asker: {
 					{screen: cameBack},
 					{on: wakes, mark: agents.Shell, screen: cameBack},
-					{after: offset(0.6), mark: agents.Idle, screen: isDone, prose: true},
+					{after: offset(0.6), mark: agents.Waiting, screen: isDone, prose: true},
 					{on: "enter", mark: agents.Working, screen: opensThePullRequest},
 				}},
 			},
@@ -87,7 +87,7 @@ func agentsSessions() []tui.Session {
 		agentSession("harbour/web", "Gc5YvR", "billing page", being(agents.Working, 21*time.Minute)),
 		agentSession("lumen/search", "9cRjXa", "", being(agents.Working, time.Minute)),
 		agentSession("harbour/web", "m3TzYk", "", being(agents.Working, 9*time.Minute)),
-		agentSession("harbour/infra", "Lw5uNe", "", being(agents.Idle, 3*time.Hour)),
+		agentSession("harbour/infra", "Lw5uNe", "", being(agents.Waiting, 3*time.Hour)),
 		agentSession("harbour/web", "Ks2dVf", "", server),
 		agentSession("orchard/data", "pB6tGh", "", being(agents.Shell, 40*time.Minute)),
 	}

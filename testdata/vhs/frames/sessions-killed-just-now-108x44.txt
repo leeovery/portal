@@ -5,11 +5,11 @@
     ▼ ASKING  1
     ? checkout on small screens              orchard/shop                                             1h
 
+    ▼ WAITING  1
+    ← pick the icons                         personal/loom                                            4h
+
     ▼ WORKING  1
     ⠋ shape the importer                     personal/tessera                                         1m
-
-    ▼ IDLE  1
-    · pick the icons                         personal/loom                                            4h
 
     ▼ ASLEEP  2
     ⏾ dark mode                              harbour/web                                             12d

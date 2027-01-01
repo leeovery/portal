@@ -97,7 +97,7 @@ func TestFinding_StandsByName(t *testing.T) {
 	at := func(dir string, s Session) Session { s.Project, s.Dir = code+dir, code+dir; return s }
 	sessions := []Session{
 		at("port", doing("zebra", agents.Asking, time.Minute)), at("port", doing("Apple", agents.Working, 0)),
-		at("web", doing("the-port", agents.Idle, time.Hour)), at("web", Session{Name: "a-port", Asleep: true}),
+		at("web", doing("the-port", agents.Shell, time.Hour)), at("web", Session{Name: "a-port", Asleep: true}),
 		at("web", Session{Name: "x1", Label: "Portal two"}), at("web", doing("portal one", agents.Waiting, 0)),
 		at("port", Session{Name: "port-hidden", Label: "mast"}), at("web", doing("pale-oar-rust", agents.Asking, 0)),
 	}
@@ -294,15 +294,15 @@ func TestFinding_TheKeys(t *testing.T) {
 // A match keeps its place whatever its session does, and moves as that is given another
 // label. Nothing is highlighted still while the box is open.
 func TestFinding_AMatchThatMovesHighlightsNothing(t *testing.T) {
-	sessions := []Session{doing("app-one", agents.Asking, time.Minute), doing("app-two", agents.Working, time.Minute), doing("web", agents.Idle, 0)}
-	renamed := doing("app-one", agents.Idle, 0)
+	sessions := []Session{doing("app-one", agents.Asking, time.Minute), doing("app-two", agents.Working, time.Minute), doing("web", agents.Shell, 0)}
+	renamed := doing("app-one", agents.Shell, 0)
 	renamed.Label = "app-z"
 	running(t, prefs.ModeByState, sessions, nil, func(t *testing.T, p *runningPicker) {
 		p.press(keySlash, press('a'), press('p'))
 		for _, tt := range []struct {
 			now  Session
 			want []string
-		}{{doing("app-one", agents.Idle, 0), []string{"app-one", "app-two"}}, {renamed, []string{"app-two", "app-one"}}} {
+		}{{doing("app-one", agents.Shell, 0), []string{"app-one", "app-two"}}, {renamed, []string{"app-two", "app-one"}}} {
 			p.relisted([]Session{tt.now, sessions[1], sessions[2]})
 			if got := visibleSessionNames(p.Model); !slices.Equal(got, tt.want) || p.highlighted() != nil {
 				t.Fatalf("the matches are %q, %v highlighted, want %q and neither", got, idOf(p.highlighted()), tt.want)

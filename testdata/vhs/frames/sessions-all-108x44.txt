@@ -2,7 +2,7 @@
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    · booking calendar                       lumen/web                      idle                      5h
+    ← booking calendar                       lumen/web                      waiting                   5h
     ? checkout on small screens              orchard/shop                   asking                    1h
     ⏾ clean the import                       orchard/data                   asleep                    9d
     ← compare the two models                 orchard/data                   waiting                   2h
@@ -23,10 +23,10 @@
     ⏾ on-call runbook                        harbour/docs                   asleep                    4d
     ⏾ opening hours                          lumen/web                      asleep                    4d
     ⏾ photo uploads                          orchard/shop                   asleep                    2d
-    · pick the icons                         personal/loom                  idle                      4h
+    ← pick the icons                         personal/loom                  waiting                   4h
     ⏾ print styles                           personal/quill                 asleep                    5d
     ⏾ rate limits per key                    harbour/api                    asleep                    5d
-    · reading list                           personal/marlow                idle                      6h
+    ← reading list                           personal/marlow                waiting                   6h
     ⏾ release notes                          personal/foxglove              asleep                    2d
     ⏾ resize the node pool                   harbour/k8s                    asleep                    2d
     ⏾ restore drill                          harbour/infra                  asleep                    6d
@@ -37,7 +37,7 @@
     ⠋ sign-in redirects twice                harbour/web                    working                  11m
     ⏾ sync conflicts                         personal/tessera               asleep                    2d
     ⠋ tidy the shell setup                   personal/kiln                  working                  26m
-    · upgrade the engine                     harbour/workflows              idle                      2h
+    ← upgrade the engine                     harbour/workflows              waiting                   2h
                                                                                                  ▼ 4 more
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔

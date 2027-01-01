@@ -20,10 +20,10 @@
     ⏾ old exports                      personal/loom               9d
     ⏾ on-call runbook                  harbour/docs                4d
     ⏾ photo uploads                    orchard/shop                2d
-    · pick the icons                   personal/loom               4h
+    ← pick the icons                   personal/loom               4h
     ⏾ print styles                     personal/quill              5d
     ⏾ rate limits per key              harbour/api                 5d
-    · reading list                     personal/marlow             6h
+    ← reading list                     personal/marlow             6h
     ⏾ release notes                    personal/foxglove           2d
     ⏾ resize the node pool             harbour/k8s                 2d
     ⏾ restore drill                    harbour/infra               6d

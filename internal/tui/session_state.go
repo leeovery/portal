@@ -16,7 +16,6 @@ const (
 	stateAsking sessionState = iota
 	stateWaiting
 	stateWorking
-	stateIdle
 	stateRunning
 	stateShell
 	stateAsleep
@@ -63,7 +62,6 @@ func (s sessionState) look() stateLook {
 		stateAsking:       {"?", "asking", "ASKING", bold(accentAttention), bold(accentAttention), bold(textPrimary)},
 		stateWaiting:      {"←", "waiting", "WAITING", bold(statePositive), bold(statePositive), bold(textPrimary)},
 		stateWorking:      {spinnerFrames[0], "working", "WORKING", bold(accentMode), bold(accentMode), plain(textPrimary)},
-		stateIdle:         {"·", "idle", "IDLE", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateRunning:      {"›", "running", "RUNNING", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateShell:        {"$", "shell", "SHELL", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateAsleep:       {"⏾", "asleep", "ASLEEP", plain(textMuted), plain(textMuted), plain(textMuted)},
@@ -75,7 +73,7 @@ func (s sessionState) look() stateLook {
 // markStates is the state each mark shows a session in.
 var markStates = map[agents.Mark]sessionState{
 	agents.Asking: stateAsking, agents.Waiting: stateWaiting, agents.Working: stateWorking,
-	agents.Idle: stateIdle, agents.Unheard: stateRunning, agents.Shell: stateShell,
+	agents.Unheard: stateRunning, agents.Shell: stateShell,
 }
 
 func (s Session) state() sessionState {

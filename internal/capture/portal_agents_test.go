@@ -17,7 +17,7 @@ func TestTheAgentsScenarioOpensOnEveryStateWithNothingCut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-agents"), harnessSize)
 		screen := p.screen()
-		for _, heading := range []string{"ASKING  1", "WAITING  3", "WORKING  4", "IDLE  1", "RUNNING  1", "SHELL  1", "ASLEEP  7"} {
+		for _, heading := range []string{"ASKING  1", "WAITING  4", "WORKING  4", "RUNNING  1", "SHELL  1", "ASLEEP  7"} {
 			if !strings.Contains(screen, "▼ "+heading) {
 				t.Errorf("the first frame has no heading %q:\n%s", heading, screen)
 			}

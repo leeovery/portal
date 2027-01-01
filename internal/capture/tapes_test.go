@@ -115,7 +115,7 @@ var held = map[string]holding{
 			{at: 9.55, shows: shows{says: []string{"42 - return w.store.Insert", "42 + inv.Key", "Working…"}, not: []string{"go test"}}},
 			{at: 11.2, shows: shows{says: []string{"Running the tests… 1s"}, not: []string{"tests passed"}}},
 			{at: 12.5, shows: shows{says: []string{"WORKING  4", "▌ " + firstSpun + " api-Hq8sWd", "◉ preview api-Hq8sWd", "Running the tests… 2s"}}},
-			{at: 14.2, shows: shows{says: []string{"WAITING  4", "▌ ← api-Hq8sWd", "23 tests passed", "The tests pass."}}},
+			{at: 14.2, shows: shows{says: []string{"WAITING  5", "▌ ← api-Hq8sWd", "23 tests passed", "The tests pass."}}},
 			{at: 15.25, shows: shows{not: []string{"P O R T A L", "$", "❯"}}},
 			{at: 15.85, shows: shows{says: []string{"Last login:", "\n~ $\n"}, not: []string{"P O R T A L"}}},
 			{at: 17.18, shows: shows{says: []string{"✓   Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions"}}},
@@ -129,7 +129,7 @@ var held = map[string]holding{
 	"portal-tour": {
 		plays: scenarioIn("portal-tour"),
 		checkpoints: []checkpoint{
-			{at: 1, shows: shows{says: []string{"ASKING  1", "WAITING  3", "ASLEEP  8", "▌ ? shop-q7KpVe", "11 running · 8 asleep"}}},
+			{at: 1, shows: shows{says: []string{"ASKING  1", "WAITING  4", "ASLEEP  8", "▌ ? shop-q7KpVe", "11 running · 8 asleep"}}},
 			{at: 4, shows: shows{says: []string{"▼ HARBOUR  10", "▼ LUMEN  2", "▼ ORCHARD  5", "▼ PERSONAL  2", "▌ ? shop-q7KpVe"}, not: []string{"ASKING"}}},
 			{at: 5.75, shows: shows{says: []string{"all groups", "▌ orchard", "⏎ show only this"}}},
 			{at: 8.25, shows: shows{says: []string{"Showing orchard only.", "▌ ? shop-q7KpVe"}, not: []string{"▼ LUMEN", "▼ HARBOUR"}}},
@@ -144,7 +144,7 @@ var held = map[string]holding{
 			{at: 23.7, shows: shows{says: []string{"/ docs-2", "1 of 19", "⏾ docs-2nVbLw"}}},
 			{at: 25.1, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
 			{at: 26.8, shows: shows{says: []string{"Refunds aren't in it yet."}, not: []string{"P O R T A L", "resume"}}},
-			{at: 28.25, shows: shows{says: []string{"▌ · docs-2nVbLw", "11 running · 8 asleep"}}},
+			{at: 28.25, shows: shows{says: []string{"▌ ← docs-2nVbLw", "11 running · 8 asleep"}}},
 			{at: 30.9, shows: shows{says: []string{"Start a new session", "/ web", "▌ web "}}},
 			{at: 32.25, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
 		},
@@ -171,7 +171,7 @@ var held = map[string]holding{
 		page: page{title: header + " 11 running · 8 asleep", footer: "⏎ attach · / filter · ␣ close preview · s switch view · n new · t theme · m multi · g groups · z snooze ? help", lists: 19},
 	}},
 	"filtering": {plays: scenarioIn("portal-tour"), ends: shows{
-		says: []string{"/ harbour", "11 of 19", "⏾ harbour photos", "⏾ api-2kVnPz", firstSpun + " api-Hq8sWd", "← docs-2nVbLw", "· infra-Lw5uNe", "› web-Ks2dVf"},
+		says: []string{"/ harbour", "11 of 19", "⏾ harbour photos", "⏾ api-2kVnPz", firstSpun + " api-Hq8sWd", "← docs-2nVbLw", "← infra-Lw5uNe", "› web-Ks2dVf"},
 		page: page{title: "P O R T A L ▌ / harbour█ 11 of 19", footer: "type to filter · ↵ / ↓ browse results · esc clear", lists: 11},
 	}},
 	"new-session": {plays: scenarioIn("portal-tour"), ends: shows{

@@ -2,7 +2,7 @@
   P O R T A L ▌   all  by state  by group  most recent                   15 running · 22 asleep · 3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ▶ HARBOUR  14   ? 1  ← 1
+    ▶ HARBOUR  14   ? 1  ← 2
 
     ▶ LUMEN  3   hidden
 
@@ -22,9 +22,9 @@
     ⏾ new laptop                             kiln                           asleep                   11d
     ? new look for settings                  atelier                        asking                   12m
     ⏾ old exports                            loom                           asleep                    9d
-    · pick the icons                         loom                           idle                      4h
+    ← pick the icons                         loom                           waiting                   4h
     ⏾ print styles                           quill                          asleep                    5d
-    · reading list                           marlow                         idle                      6h
+    ← reading list                           marlow                         waiting                   6h
     ⏾ release notes                          foxglove                       asleep                    2d
     ⏾ search                                 marlow                         asleep                   14d
     ⠋ shape the importer                     tessera                        working                   1m

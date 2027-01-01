@@ -100,7 +100,7 @@ func TestEachBandIsInTheColoursOfItsKind(t *testing.T) {
 			says: "Showing harbour only.", in: informs,
 		},
 		"the restart": {m: func(t *testing.T) Model {
-			m, _ := stoppedList(t, prefs.ModeByState, 120, 40, restartedAt(testNow), ran("idler", agents.Idle, time.Hour))
+			m, _ := stoppedList(t, prefs.ModeByState, 120, 40, restartedAt(testNow), ran("idler", agents.Waiting, time.Hour))
 			return m
 		}, says: "This Mac restarted", in: informs},
 		"one opening":        {m: flat(func(m *Model) { m.opening.name, m.opening.said = "s00", true }), says: "Opening s00…", in: informs},

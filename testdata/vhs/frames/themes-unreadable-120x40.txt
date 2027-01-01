@@ -7,22 +7,22 @@
     ? orchard-pipeline-codify        ├────────────────────────────────────────────┤                              10m
     ? quill-Ue9fLr                   │                                            │                              14h
                                      │   Dark                                     │
-    ▼ WAITING  2                     │   catppuccin-mocha                         │
-    ← lumen webhooks and watchers    │   github-dark                              │                               1h
-    ← relay-v1-api-Hq7wNe            │   gitlab-dark-grey                         │                               7h
-                                     │   gruvbox-dark                             │
-    ▼ WORKING  3                     │   horizon                                  │
-    ⠋ atelier-web-m4TzpD             │   nord                                     │                               2h
-    ⠋ loom-p84cXa                    │   nord-wave                                │                              11h
-    ⠋ orchard-pipeline-code-based    │   rose-pine                                │                               3m
-                                     │   tokyo-night                              │
-    ▼ IDLE  2                        │                                            │
-    · kiln-aws-migration             │   Light                                    │                               5h
-    · kiln-relayx-explore            │   catppuccin-latte                         │                              31m
-                                     │   github-light                             │
-    ▼ SHELL  2                       │   gitlab-light                             │
-    $ relayx-3RJDWA                  │   gruvbox-light                            │                               9h
-    $ tessera-proxy-Vb3kQw           │   nord-light                               │                               1h
+    ▼ WAITING  4                     │   catppuccin-mocha                         │
+    ← kiln-aws-migration             │   github-dark                              │                               5h
+    ← kiln-relayx-explore            │   gitlab-dark-grey                         │                              31m
+    ← lumen webhooks and watchers    │   gruvbox-dark                             │                               1h
+    ← relay-v1-api-Hq7wNe            │   horizon                                  │                               7h
+                                     │   nord                                     │
+    ▼ WORKING  3                     │   nord-wave                                │
+    ⠋ atelier-web-m4TzpD             │   rose-pine                                │                               2h
+    ⠋ loom-p84cXa                    │   tokyo-night                              │                              11h
+    ⠋ orchard-pipeline-code-based    │                                            │                               3m
+                                     │   Light                                    │
+    ▼ SHELL  2                       │   catppuccin-latte                         │
+    $ relayx-3RJDWA                  │   github-light                             │                               9h
+    $ tessera-proxy-Vb3kQw           │   gitlab-light                             │                               1h
+                                     │   gruvbox-light                            │
+                                     │   nord-light                               │
                                      │   rose-pine-dawn                           │
                                      │   tokyo-night-day                          │
                                      │                                            │

@@ -46,7 +46,7 @@ type Session struct {
 	// Snoozed is whether a snooze put one asleep to sleep.
 	Snoozed bool
 	// Killed is when a kill ended it, zero when none did. One killed is neither running nor
-	// asleep: it is kept for a week, for its user to open.
+	// asleep: it is kept for a time, for its user to open.
 	Killed time.Time
 	// NotAnswering marks a session that is listed but did not answer. It shows what
 	// was last recorded under its name, and neither its Created nor its PID is known.

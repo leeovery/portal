@@ -17,12 +17,12 @@ import (
 
 var killCmd = &cobra.Command{
 	Use:   "kill <session>",
-	Short: "Kill a session, keeping it for a week in case it's wanted again",
-	Long: `Kill a session, keeping it for a week in case it's wanted again.
+	Short: "Kill a session, keeping it for 30 days in case it's wanted again",
+	Long: `Kill a session, keeping it for 30 days in case it's wanted again.
 
 It takes the session's exact name, running or asleep. What Portal saved of it, its
-label, scrollback, folder and resume command, is kept for a week under Killed in the
-picker, where its user can open it again. Nothing else brings it back: to every
+label, scrollback, folder and resume command, is kept for 30 days under Killed in
+the picker, where its user can open it again. Nothing else brings it back: to every
 other command it is no session.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -37,7 +37,7 @@ other command it is no session.`,
 		if err := killSession(noticingWaits(cmd), b, tui.Session{Name: name}, "cli", nil); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Killed %s. It's under Killed in the picker for a week.\n", killedCalled(name))
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Killed %s. It's under Killed in the picker for 30 days.\n", killedCalled(name))
 		return err
 	},
 }

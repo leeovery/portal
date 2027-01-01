@@ -81,8 +81,8 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 		s.Asleep = true
 		return s
 	}
-	sessions := append(orderedSessions(), Session{Name: "mute", NotAnswering: true}, Session{Name: "gone", Doing: agents.Doing{Mark: agents.Idle, Since: testNow.Add(-time.Hour)}},
-		unheard("prog", "npm", time.Hour), stopped("halted", agents.Asking), stopped("rested", agents.Idle), Session{Name: "early", Asleep: true})
+	sessions := append(orderedSessions(), Session{Name: "mute", NotAnswering: true}, Session{Name: "gone", Doing: agents.Doing{Mark: agents.Shell, Since: testNow.Add(-time.Hour)}},
+		unheard("prog", "npm", time.Hour), stopped("halted", agents.Asking), stopped("rested", agents.Waiting), Session{Name: "early", Asleep: true})
 	for i := range sessions {
 		sessions[i].Attached = !sessions[i].Asleep
 	}
@@ -190,7 +190,7 @@ func TestAllTheCardsListCanBeReadInEveryTheme(t *testing.T) {
 }
 
 func TestTheHighlightedNameIsInItsOwnColour(t *testing.T) {
-	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Idle, time.Hour), doing("bravo", agents.Idle, time.Hour)}, project.Catalog{})
+	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Shell, time.Hour), doing("bravo", agents.Shell, time.Hour)}, project.Catalog{})
 	if got := inkedAs(t, inkedRow(t, m, "alpha"), m.themeState.active.TextOnSelection); got != "alpha" {
 		t.Errorf("on the highlighted row %q is in text.on-selection, want its name", got)
 	}

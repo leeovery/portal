@@ -2,11 +2,11 @@
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ▼ IDLE  4                                  ╭─ ◉ preview duplicate invoices ──────── ! not answering ─╮
-    · booking calendar                    5h   │ (session not answering)                                 │
-    · pick the icons                      4h   │                                                         │
-    · reading list                        6h   │                                                         │
-    · upgrade the engine                  2h   │                                                         │
+    ▼ WORKING  4                               ╭─ ◉ preview duplicate invoices ──────── ! not answering ─╮
+    ⠋ shape the importer                  1m   │ (session not answering)                                 │
+    ⠋ sign-in redirects twice            11m   │                                                         │
+    ⠋ tidy the shell setup               26m   │                                                         │
+    ⠋ worker shutdown breaks jobs         3m ● │                                                         │
                                                │                                                         │
     ▼ SHELL  1                                 │                                                         │
     $ dev server                          2m ● │                                                         │

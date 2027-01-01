@@ -163,7 +163,7 @@ func TestPickerListsTheKilledLast(t *testing.T) {
 		}
 	})
 
-	t.Run("none past its week, though no daemon has deleted it", func(t *testing.T) {
+	t.Run("none past its time, though no daemon has deleted it", func(t *testing.T) {
 		fake := stageKilled(t, map[string]time.Duration{"past": tui.KilledFor, "nearly": tui.KilledFor - time.Minute})
 		if got, want := names(rows(t, fake)), []string{"api", "asleep", "nearly"}; !slices.Equal(got, want) {
 			t.Errorf("rows = %q, want %q", got, want)

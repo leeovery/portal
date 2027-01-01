@@ -7,10 +7,14 @@
     ? duplicate invoices          4m
     ? new look for settings      12m
 
-    ▼ WAITING  4
+    ▼ WAITING  8
+    ← booking calendar            5h
     ← compare the two models      2h
     ← cut the start-up time      35m
     ← move secrets out of the …  22m
+    ← pick the icons              4h
+    ← reading list                6h
+    ← upgrade the engine          2h
     ← why messages arrive twice   3h
 
     ▼ WORKING  4
@@ -19,12 +23,8 @@
     ⠋ tidy the shell setup       26m
     ⠋ worker shutdown breaks j…   3m ●
 
-    ▼ IDLE  4               ▼ 25 more
-    · booking calendar            5h
-    · pick the icons              4h
-    · reading list                6h
-    · upgrade the engine          2h
-
+    ▼ SHELL  1              ▼ 24 more
+    $ dev server                  2m ●
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · …       ? help

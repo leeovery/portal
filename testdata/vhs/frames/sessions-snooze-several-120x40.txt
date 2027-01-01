@@ -15,10 +15,10 @@
                        │  ? Snooze 6 sessions?                                                 │
                        ├───────────────────────────────────────────────────────────────────────┤
                        │  • move secrets out of the cluster                                    │
-                       │  • tidy the shell setup         terraform-provider-docs is suspended  │
-                       │  • worker shutdown breaks jobs  its agent is working                  │
                        │  • pick the icons                                                     │
                        │  • upgrade the engine           can't tell                            │
+                       │  • tidy the shell setup         terraform-provider-docs is suspended  │
+                       │  • worker shutdown breaks jobs  its agent is working                  │
                        │  • dev server                   npm is running                        │
                        │                                                                       │
                        │  Snoozing ends what's running in them.                                │

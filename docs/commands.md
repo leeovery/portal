@@ -10,7 +10,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | [Sessions](#sessions) | [`xctl list`](#xctl-list) | Lists your sessions, running and asleep. |
 | | [`xctl start`](#xctl-start) | Gets sessions running in the background, leaving your terminal where it is. |
 | | [`xctl snooze`](#xctl-snooze) | Puts sessions to sleep, to come back when they're opened. |
-| | [`xctl kill`](#xctl-kill) | Kills a session, keeping it for a week in case you want it back. |
+| | [`xctl kill`](#xctl-kill) | Kills a session, keeping it for 30 days in case you want it back. |
 | | [`xctl rename`](#xctl-rename) | Sets the current session's label. |
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
 | [Paths](#paths) | [`xctl alias`](#xctl-alias) | Sets, removes and lists path aliases. |
@@ -148,7 +148,7 @@ The long form is for scripts and agents to read too. Its columns are four spaces
 | 2. Label | Its [label](sessions.md#labels), or its name when it has none |
 | 3. Terminal | `attached` while a terminal has it open, else `detached`. `-` for a session that isn't answering |
 | 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it |
-| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `waiting` once it has ended its turn, or `idle`. `running` for a program that says nothing, such as a build or an agent Portal can't hear. `shell` at its prompt, or where Portal can't tell what it runs, as with `top` or anything under `sudo`, or before its first look: no proof that nothing is going on. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
+| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, or `waiting` once it has ended its turn, or while it has nothing under way. `running` for a program that says nothing, such as a build or an agent Portal can't hear. `shell` at its prompt, or where Portal can't tell what it runs, as with `top` or anything under `sudo`, or before its first look: no proof that nothing is going on. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
 | 6. Started | When it was made, or last brought back. `-` for one not answering |
 | 7. Last used | When a terminal last opened or left it: the moment of the listing while one has it open |
 | 8. Program | The name of the [program in it](how-it-works.md#programs-portal-cant-hear), such as `npm`, whatever its state. `-` at a prompt, where Portal can't tell, and for a session that is asleep |
@@ -233,9 +233,9 @@ Kills a session by name, running or [asleep](sessions.md#sleeping-sessions).
 xctl kill api-Rf4TmZ
 ```
 
-What runs in it ends at once, and the command never asks first. Portal keeps the session for a week, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for a week.`
+What runs in it ends at once, and the command never asks first. Portal keeps the session for 30 days, with its label, scrollback, last folder and [resume hook](resume.md), and says so: `Killed api tests. It's under Killed in the picker for 30 days.`
 
-Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the week it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
+Open it from there and it comes back as it was. Nothing else brings it back: not a restart, however eager its hook, nor its name given to `x` or `xctl start`. After the 30 days it is deleted for good. To put away a session you know you'll want again, [snooze](#xctl-snooze) it.
 
 - **It takes the exact name**, never a label or a pattern. To every command, one you've killed is no session found.
 - **A session Portal can't keep is left running,** and the line says why, as when Portal can't write to its state directory. One it could never restore, such as a session whose name ends in `*`, is yours to end: type `exit` in it.
@@ -443,7 +443,7 @@ Then ask it for what you want in your own words:
 ```text
 Start a session on the login tests.
 Which of my sessions are waiting on me?
-Snooze everything in harbour that's waiting or idle.
+Snooze everything in harbour that's waiting.
 Put every project under ~/Code/harbour in one group.
 ```
 

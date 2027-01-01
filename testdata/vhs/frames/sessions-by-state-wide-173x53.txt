@@ -7,10 +7,14 @@
     ? duplicate invoices                                              harbour/api                                                                                      4m
     ? new look for settings                                           personal/atelier                                                                                12m
 
-    ▼ WAITING  4
+    ▼ WAITING  8
+    ← booking calendar                                                lumen/web                                                                                        5h
     ← compare the two models                                          orchard/data                                                                                     2h
     ← cut the start-up time                                           personal/quill                                                                                  35m
     ← move secrets out of the cluster                                 harbour/infra                                                                                   22m
+    ← pick the icons                                                  personal/loom                                                                                    4h
+    ← reading list                                                    personal/marlow                                                                                  6h
+    ← upgrade the engine                                              harbour/workflows                                                                                2h
     ← why messages arrive twice                                       orchard/relay                                                                                    3h
 
     ▼ WORKING  4
@@ -19,16 +23,10 @@
     ⠋ tidy the shell setup                                            personal/kiln                                                                                   26m
     ⠋ worker shutdown breaks jobs                                     harbour/api                                                                                      3m ●
 
-    ▼ IDLE  4
-    · booking calendar                                                lumen/web                                                                                        5h
-    · pick the icons                                                  personal/loom                                                                                    4h
-    · reading list                                                    personal/marlow                                                                                  6h
-    · upgrade the engine                                              harbour/workflows                                                                                2h
-
     ▼ SHELL  1
     $ dev server                                                      sundial                                                                                          2m ●
 
-    ▼ ASLEEP  24                                                                                                                                                  ▼ 5 more
+    ▼ ASLEEP  24                                                                                                                                                  ▼ 3 more
     ⏾ clean the import                                                orchard/data                                                                                     9d
     ⏾ cost alert overnight                                            harbour/infra                                                                                    1d
     ⏾ dark mode                                                       harbour/web                                                                                     12d
@@ -48,6 +46,8 @@
     ⏾ resize the node pool                                            harbour/k8s                                                                                      2d
     ⏾ restore drill                                                   harbour/infra                                                                                    6d
     ⏾ retry failed webhooks                                           harbour/api                                                                                      3d
+    ⏾ search                                                          personal/marlow                                                                                 14d
+    ⏾ search ranking                                                  orchard/lab                                                                                      5d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ attach · / filter · ␣ preview · s switch view · n new · t theme · m multi · g groups · z snooze                                                                  ? help

@@ -5,23 +5,23 @@
     ▼ ASKING  1
     ? checkout on small screens              orchard/shop                                             1h
 
-    ▼ WAITING  1
+    ▼ WAITING  2
     ← cut the start-up time                  personal/quill                                          35m
+    ← pick the icons                         personal/loom                                            4h
 
     ▼ WORKING  1
     ⠋ shape the importer                     personal/tessera                                         1m
-
-    ▼ IDLE  1
-    · pick the icons                         personal/loom                                            4h
 
     ▼ ASLEEP  2
     ⏾ dark mode                              harbour/web                                             12d
     ⏾ email templates                        lumen/api                                                7d
 
     ▼ KILLED  3
-    ✕ duplicate invoices                     harbour/api                                         6d left
-    ✕ reading list                           personal/marlow                                     3d left
+    ✕ duplicate invoices                     harbour/api                                        29d left
+    ✕ reading list                           personal/marlow                                    26d left
     ✕ old exports                            personal/loom                                       3h left
+
+
 
 
 

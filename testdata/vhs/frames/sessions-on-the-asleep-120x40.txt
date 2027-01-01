@@ -15,7 +15,7 @@
     ⏾ restore drill                               infra                              asleep                       6d
     ⏾ retry failed webhooks                       api                                asleep                       3d
     ⠋ sign-in redirects twice                     web                                working                     11m
-    · upgrade the engine                          workflows                          idle                         2h
+    ← upgrade the engine                          workflows                          waiting                      2h
     ⠋ worker shutdown breaks jobs                 api                                working                      3m ●
 
     ▶ LUMEN  3   hidden

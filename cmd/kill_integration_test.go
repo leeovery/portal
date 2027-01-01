@@ -46,7 +46,7 @@ func TestPortalKillAgainstZmx(t *testing.T) {
 	}
 
 	t.Run("it kills the session and moves its index entry to the killed", func(t *testing.T) {
-		if out, err := kill("api-x7Kd9a"); err != nil || out != "Killed api-x7Kd9a · work. It's under Killed in the picker for a week.\n" {
+		if out, err := kill("api-x7Kd9a"); err != nil || out != "Killed api-x7Kd9a · work. It's under Killed in the picker for 30 days.\n" {
 			t.Fatalf("portal kill: %v\n%s", err, out)
 		}
 

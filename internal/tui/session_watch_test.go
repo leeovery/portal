@@ -138,7 +138,7 @@ func TestAWatchListsAgainEverySoOften(t *testing.T) {
 		within  time.Duration
 		want    string
 	}{
-		"one not answering answers":       {mute, []Session{mute[0], doing("mute", agents.Idle, time.Minute)}, 5 * time.Second, "mute s00"},
+		"one not answering answers":       {mute, []Session{mute[0], doing("mute", agents.Waiting, time.Minute)}, 5 * time.Second, "mute s00"},
 		"one stops answering":             {workingSessions(2), []Session{workingSessions(1)[0], {Name: "s01", NotAnswering: true}}, 30 * time.Second, "s00 s01"},
 		"one's daemon is killed outright": {workingSessions(2), workingSessions(1), 30 * time.Second, "s00"},
 	} {
@@ -197,7 +197,7 @@ func TestTheNextWatchKnowsWhenTheSessionsWereListed(t *testing.T) {
 // begun before it knows only the row as it was.
 func TestASignpostsReadIsAReading(t *testing.T) {
 	sessions := []Session{{Name: "mute", NotAnswering: true}, doing("s00", agents.Working, time.Minute)}
-	answering := doing("mute", agents.Idle, time.Minute)
+	answering := doing("mute", agents.Waiting, time.Minute)
 	taken := func(t *testing.T) *watchedPicker {
 		p := watchedList(t, sessions...)
 		p.history = newPreviewHistory(keymapParityHistory{})

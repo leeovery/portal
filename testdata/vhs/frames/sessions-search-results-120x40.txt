@@ -5,7 +5,7 @@
     ⠋ portal-a1b2                                 ~/code/portal                      working                      3m
     ← portal-design-exports-review                …n-exports/frames/archive/2026-q3  waiting                      1h
     $ portal-notes                                /opt/portal-tools                  shell                        1h
-    · legacy-port-shim                                                               idle                        31m
+    ← legacy-port-shim                                                               waiting                     31m
     ? api-work                                    ~/code/portal-gateway              asking                      10m
 
 

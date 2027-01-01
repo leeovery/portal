@@ -435,10 +435,10 @@ func TestDeletingOneKilledNoMore(t *testing.T) {
 }
 
 // Every row of those killed says that what it ends in is left, or none does, and one whose
-// week is up ends in nothing.
-func TestWhatIsLeftOfTheWeekInTheRows(t *testing.T) {
-	left := []time.Duration{6 * day, 23*time.Hour + time.Minute, 5*time.Hour + time.Minute, 59*time.Minute + time.Second, 5*time.Minute + time.Second, time.Second}
-	labels := []string{"6d", "23h", "5h", "59m", "5m", "1m"}
+// time is up ends in nothing.
+func TestWhatIsLeftOfItsTimeInTheRows(t *testing.T) {
+	left := []time.Duration{KilledFor, 6 * day, 23*time.Hour + time.Minute, 5*time.Hour + time.Minute, 59*time.Minute + time.Second, 5*time.Minute + time.Second, time.Second}
+	labels := []string{"30d", "6d", "23h", "5h", "59m", "5m", "1m"}
 	rows := []Session{{Name: "over", Killed: testNow.Add(-KilledFor)}}
 	for i, l := range left {
 		rows = append(rows, Session{Name: "session" + labels[i], Killed: testNow.Add(l - KilledFor)})
@@ -454,7 +454,7 @@ func TestWhatIsLeftOfTheWeekInTheRows(t *testing.T) {
 				said++
 			}
 			if strings.Contains(row, "over") && !strings.HasSuffix(row, "over") {
-				t.Errorf("at %d the row of one whose week is up is %q", width, row)
+				t.Errorf("at %d the row of one whose time is up is %q", width, row)
 			}
 		}
 		if said != 0 && said != len(left) {
@@ -473,7 +473,7 @@ func TestWhatIsLeftOfTheWeekInTheRows(t *testing.T) {
 
 func TestNextLeft(t *testing.T) {
 	for left, want := range map[time.Duration]time.Duration{ // from what is left to what is as it next reads otherwise
-		3*day + time.Hour: 3*day - 1, 2*time.Minute + time.Second: 2*time.Minute - 1, 90 * time.Second: 0, time.Second: 0,
+		KilledFor: KilledFor - 1, 3*day + time.Hour: 3*day - 1, 2*time.Minute + time.Second: 2*time.Minute - 1, 90 * time.Second: 0, time.Second: 0,
 	} {
 		killed := testNow.Add(left - KilledFor)
 		at := nextLeft(killed, testNow)
@@ -482,7 +482,7 @@ func TestNextLeft(t *testing.T) {
 		}
 	}
 	if at := nextLeft(testNow.Add(-KilledFor), testNow); !at.IsZero() {
-		t.Errorf("its week up, it is next to change at %v", at)
+		t.Errorf("its time up, it is next to change at %v", at)
 	}
 }
 

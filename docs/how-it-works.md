@@ -69,7 +69,8 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 - **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on.
 - **An agent with a part still at work shows as working**, though it says it is done or idle itself. With no word from the agent itself, an error in any part shows first, then work.
 - **An agent that says it is done shows as waiting**, since its turn has ended and the next move is yours. It shows so from then until it says something else, as it does once you reply. Portal can't tell whether you've read what it said, so opening its session, or leaving it, changes nothing.
-- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that was done stays waiting, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count.
+- **An agent that says it is idle shows as waiting too.** It has done nothing since it started, or you interrupted it, so the next move is yours all the same.
+- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that said it was done stays waiting, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count.
 
 ### Programs Portal can't hear
 
@@ -100,7 +101,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 | You detach from it | It runs on |
 | You log out, shut down or restart | It is asleep, unless its hook is [eager](resume.md#lazy-or-eager) |
 | You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it, [wake](picker.md#waking-a-session) it or [start](commands.md#xctl-start) it |
-| You kill it in Portal, running or asleep | It ends at once, and is under Killed in the picker for a week, [for you to open again](commands.md#xctl-kill) |
+| You kill it in Portal, running or asleep | It ends at once, and is under Killed in the picker for 30 days, [for you to open again](commands.md#xctl-kill) |
 | Its shell exits, or you `zmx kill` it | It goes for good about two minutes later, with its scrollback and resume hook |
 
 There is nothing to run before you shut down.
@@ -152,4 +153,4 @@ Portal sees the `ssh`, or the container's command, never the agent itself. So an
 Start another agent there, and what it reports of itself replaces what the first said of itself. Two things a part of the first said last until you leave, unless a report clears them:
 
 - a question it was asking still shows;
-- work it was doing still shows as working once the new agent is waiting or idle, and still makes a snooze ask first.
+- work it was doing still shows as working once the new agent is waiting, and still makes a snooze ask first.

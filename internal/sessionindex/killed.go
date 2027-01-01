@@ -8,7 +8,7 @@ import (
 )
 
 // KilledFor is how long a killed session is kept, for its user to open again.
-const KilledFor = 7 * 24 * time.Hour
+const KilledFor = 30 * 24 * time.Hour
 
 // ErrKilled refuses to make an entry of a session a kill has ended: whoever asks
 // saw it before it ended, as a poll's listing or an agent's last words can.

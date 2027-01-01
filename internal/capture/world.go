@@ -65,7 +65,7 @@ func unorderedDesignedSessions() []tui.Session {
 		awake("harbour/infra", "move secrets out of the cluster", agents.Waiting, 22*time.Minute),
 		awake("harbour/api", "worker shutdown breaks jobs", agents.Working, 3*time.Minute),
 		awake("harbour/web", "sign-in redirects twice", agents.Working, 11*time.Minute),
-		awake("harbour/workflows", "upgrade the engine", agents.Idle, 2*time.Hour),
+		awake("harbour/workflows", "upgrade the engine", agents.Waiting, 2*time.Hour),
 		asleep("harbour/infra", "cost alert overnight", 1),
 		asleep("harbour/k8s", "resize the node pool", 2),
 		asleep("harbour/api", "retry failed webhooks", 3),
@@ -80,7 +80,7 @@ func unorderedDesignedSessions() []tui.Session {
 		asleep("orchard/shop", "photo uploads", 2),
 		asleep("orchard/lab", "search ranking", 5),
 		asleep("orchard/data", "clean the import", 9),
-		awake("lumen/web", "booking calendar", agents.Idle, 5*time.Hour),
+		awake("lumen/web", "booking calendar", agents.Waiting, 5*time.Hour),
 		asleep("lumen/web", "opening hours", 4),
 		asleep("lumen/api", "email templates", 7),
 		awake("atelier", "new look for settings", agents.Asking, 12*time.Minute),
@@ -88,8 +88,8 @@ func unorderedDesignedSessions() []tui.Session {
 		awake("relay", "why messages arrive twice", agents.Waiting, 3*time.Hour),
 		awake("tessera", "shape the importer", agents.Working, time.Minute),
 		awake("kiln", "tidy the shell setup", agents.Working, 26*time.Minute),
-		awake("loom", "pick the icons", agents.Idle, 4*time.Hour),
-		awake("marlow", "reading list", agents.Idle, 6*time.Hour),
+		awake("loom", "pick the icons", agents.Waiting, 4*time.Hour),
+		awake("marlow", "reading list", agents.Waiting, 6*time.Hour),
 		awake("sundial", "dev server", agents.Shell, 2*time.Minute),
 		asleep("pebble", "fix the feed", 1),
 		asleep("foxglove", "release notes", 2),
@@ -479,7 +479,7 @@ func programSessions() []tui.Session {
 	}
 	return []tui.Session{
 		designedSession("harbour/api", "duplicate invoices", being(agents.Working, 4*time.Minute), false),
-		designedSession("lumen/web", "booking calendar", being(agents.Idle, 5*time.Hour), false),
+		designedSession("lumen/web", "booking calendar", being(agents.Waiting, 5*time.Hour), false),
 		running("sundial", "dev server", "npm", 2*time.Minute),
 		running("harbour/docs", "on-call runbook", "vim", 3*time.Hour),
 		running("orchard/data", "clean the import", "a-very-long-name-of-a-program", day),
@@ -494,7 +494,7 @@ func finding(text string) []tea.KeyPressMsg { return append(keysTyping("/"), key
 // atWork is sessions doing what a few sessions are doing at any moment, each
 // for longer than the last: all but those that say otherwise themselves.
 func atWork(sessions []tui.Session) []tui.Session {
-	marks := []agents.Mark{agents.Working, agents.Asking, agents.Idle, agents.Waiting, agents.Shell}
+	marks := []agents.Mark{agents.Working, agents.Asking, agents.Waiting, agents.Waiting, agents.Shell}
 	out := slices.Clone(sessions)
 	for i := range out {
 		if s := &out[i]; !s.NotAnswering && s.Doing.Since.IsZero() {

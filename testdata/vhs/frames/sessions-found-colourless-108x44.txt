@@ -14,7 +14,7 @@
     ⏾ restore drill                          harbour/infra                  asleep                    6d
     ⏾ retry failed webhooks                  harbour/api                    asleep                    3d
     ⠋ sign-in redirects twice                harbour/web                    working                  11m
-    · upgrade the engine                     harbour/workflows              idle                      2h
+    ← upgrade the engine                     harbour/workflows              waiting                   2h
     ⠋ worker shutdown breaks jobs            harbour/api                    working                   3m A
     ⏾ search ranking                         orchard/lab                    asleep                    5d
 

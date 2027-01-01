@@ -15,7 +15,7 @@
     ⏾ restore drill                       6d   │                                                         │
     ⏾ retry failed webhooks               3d   │                                                         │
     ⠋ sign-in redirects twice            11m   │                                                         │
-    · upgrade the engine                  2h   │                                                         │
+    ← upgrade the engine                  2h   │                                                         │
     ⠋ worker shutdown breaks jobs         3m ● │                                                         │
                                                │                                                         │
     ▶ LUMEN  3   hidden                        │                                                         │
@@ -36,9 +36,9 @@
     ⏾ new laptop                         11d   │                                                         │
     ? new look for settings              12m   │                                                         │
     ⏾ old exports                         9d   │                                                         │
-    · pick the icons                      4h   │                                                         │
+    ← pick the icons                      4h   │                                                         │
     ⏾ print styles                        5d   │                                                         │
-    · reading list                        6h   ╰─────────────────────────────────────────────────────────╯
+    ← reading list                        6h   ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   ⏎ fold · / filter · s switch view · n new · t theme · g groups · h hide                           ? help

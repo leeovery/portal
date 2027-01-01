@@ -88,6 +88,10 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, programstatus.Working) }, false,
 			agents.Doing{Mark: agents.Working, Since: changed}, time.Time{}, false,
 		},
+		"running, its agent having done nothing since it started": {
+			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, false,
+			agents.Doing{Mark: agents.Waiting, Since: changed}, time.Time{}, false,
+		},
 		"running with no agent, a shell since it was made": {
 			live, entry(sessionindex.Asleep{}), nil, false, agents.Doing{Since: made}, time.Time{}, false,
 		},
