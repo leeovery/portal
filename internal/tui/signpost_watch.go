@@ -186,8 +186,8 @@ func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
 // reconcileSignpost holds the signpost to the listing just taken in: a session it no
 // longer lists, or lists asleep but by no snooze, has ended, and any other shows as
 // listed. A listing doesn't say whether a terminal has a session it finds running, so
-// one that was snoozed or killed stays so until the watch says, though the line the keys
-// act on is, of one killed, its own again at once.
+// the title of one that was snoozed or killed waits for the watch to say. The row of one
+// that was killed is taken in at once all the same, so the keys act on what runs.
 func (m *Model) reconcileSignpost() tea.Cmd {
 	if !m.signpost.follows() {
 		return nil

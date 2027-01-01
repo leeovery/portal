@@ -185,9 +185,9 @@ func (m Model) signpostNote() cardNote {
 }
 
 // Enter opens the session here, the screen staying up until it does. Space shows it in
-// the preview, attaching nothing. Esc goes to the picker, re-read, the cursor still on
-// its row, or for one killed, whose row no cursor follows it to, where it was left. Every
-// other key is ignored.
+// the preview, attaching nothing. Esc goes to the picker, re-read, the cursor on its row:
+// put back there, where it was killed meanwhile, but not for one killed still, whose row
+// no cursor goes to. Every other key is ignored.
 func (m Model) updateSignpost(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -202,6 +202,7 @@ func (m Model) updateSignpost(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case keyIsCode(keyMsg, tea.KeySpace):
 		return m.watchSignposted()
 	case keyIsCode(keyMsg, tea.KeyEscape):
+		m.moveSessionCursor(m.signpost.session.Name)
 		m = m.closeSignpost()
 		return m, m.fetchSessionsCmd()
 	}

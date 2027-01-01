@@ -876,6 +876,55 @@ func TestSignpost_Killed_Keys(t *testing.T) {
 		})
 	}
 
+	// The cursor was on another while it was killed.
+	t.Run("Esc goes to its row once it is back", func(t *testing.T) {
+		back := func(where Whereabouts, row Session) func(p *followedPicker) {
+			return func(p *followedPicker) {
+				p.reader.then(&Sighting{Where: where, Session: row})
+				p.lists(row)
+				p.after(SignpostEvery + moveSettle)
+			}
+		}
+		killed := Signpost{Where: Killed}
+		for name, tt := range map[string]struct {
+			from  Signpost
+			turns func(p *followedPicker)
+			keys  []tea.KeyPressMsg
+		}{
+			"opened elsewhere":    {killed, back(Elsewhere, takenSessions[1]), []tea.KeyPressMsg{keyEsc}},
+			"in the background":   {killed, back(InBackground, takenSessions[1]), []tea.KeyPressMsg{keyEsc}},
+			"opened, then asleep": {killed, back(Snoozed, snoozedAt(testNow)), []tea.KeyPressMsg{keyEsc}},
+			"taken, killed, and opened elsewhere": {takenOverSSHAsk, func(p *followedPicker) {
+				back(Killed, killedAt(testNow))(p)
+				back(Elsewhere, takenSessions[1])(p)
+			}, []tea.KeyPressMsg{keyEsc}},
+			"an open here that failed half way": {killed, func(p *followedPicker) {
+				p.restorer.err = errors.New("Couldn't bring back release checklist: refused. It's asleep now.")
+				p.lists(snoozedAt(testNow))
+				p.press(keyEnter)
+				p.after(moveSettle)
+			}, []tea.KeyPressMsg{keyEsc}},
+			"by way of its preview": {killed, func(p *followedPicker) {
+				p.press(keySpace)
+				back(Elsewhere, takenSessions[1])(p)
+			}, []tea.KeyPressMsg{keyEsc, keyEsc}},
+		} {
+			runInBubble(t, name, func(t *testing.T) {
+				row := takenSessions[1]
+				if tt.from.Where == Killed {
+					row = killedAt(testNow)
+				}
+				p := follow(t, tt.from, row)
+				tt.turns(p)
+				p.press(tt.keys...)
+				p.after(moveSettle)
+				if p.modal != modalNone || selectedSessionName(t, p.Model) != checklist {
+					t.Errorf("modal %v, the cursor on %q; want the picker, on its row", p.modal, selectedSessionName(t, p.Model))
+				}
+			})
+		}
+	})
+
 	runInBubble(t, "an open that failed with the session asleep says why still, over the screen of that", func(t *testing.T) {
 		at := time.Now().Add(-5 * time.Minute)
 		p := follow(t, Signpost{Where: Killed}, killedAt(at))
@@ -1059,6 +1108,18 @@ func TestSignpost_WhileWatching(t *testing.T) {
 		}
 	})
 
+	runInBubble(t, "its killed session listed as ended by a stop, the keys rest as the screen closes off its line", func(t *testing.T) {
+		p := killed(t)
+		stopped := snoozedAt(time.Now())
+		stopped.Snoozed = false
+		p.lists(stopped)
+		p.send(SessionsMsg{Sessions: p.lister.sessions, read: p.readings.begin()})
+		p.after(moveSettle)
+		if p.press(keyEnter, keyEnter); p.modal != modalNone || p.opening.name != "" || p.leaving {
+			t.Errorf("modal %v, opening %q, quit %v; want the list, and nothing opened", p.modal, p.opening.name, p.leaving)
+		}
+	})
+
 	runInBubble(t, "its killed session deleted, the preview closes onto the screen saying it has ended", func(t *testing.T) {
 		p := killed(t)
 		p.lister.sessions = []Session{takenSessions[0], takenSessions[2]}
@@ -1126,6 +1187,11 @@ func TestSignpost_Listings(t *testing.T) {
 			if p.signpost.Where != Killed || p.signpost.watching != (keys != nil) {
 				t.Errorf("%s: where %v, watching %v; want it killed, the same still up", name, p.signpost.Where, p.signpost.watching)
 			}
+			if keys != nil {
+				p.after(moveSettle)
+				p.press(keyEsc)
+			}
+			p.requireReads(killedScreen("just now")...)
 		}
 	})
 

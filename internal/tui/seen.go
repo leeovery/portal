@@ -188,7 +188,7 @@ func (m *Model) noteOwnBehind(was, now look) {
 func (m *Model) cover(was, now look, own bool) {
 	seen, cursor := now.highlighted, now.cursor // Two things under help over a watch.
 	if now.prompt == modalSignpost {
-		switch line := m.sessionList.lineOf(m.signpost.session.line()); {
+		switch line := m.sessionList.lineOf(m.rowOf(m.signpost.session.Name).line()); {
 		case line != lineID{}:
 			seen = line
 		case !own && was.read:

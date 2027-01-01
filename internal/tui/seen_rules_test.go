@@ -96,9 +96,12 @@ import (
 //     too long ago to be a picture: what was highlighted is the line the session is on,
 //     or has folded into. Where it has none, that is where the list's cursor was: as the
 //     user left it, or before the change that closed the watch. Both stay with a session
-//     that is killed, and are then of its line among those, under their heading: nothing
-//     has chosen that for the list's own cursor, which stays off it by 24, so the keys rest
-//     as the signpost closes.
+//     that is killed, and are then of its line among those, under their heading. The
+//     list's own cursor stays off that by 24, so as Esc closes the signpost of one killed
+//     still it is on another line, and the keys rest. Of any other but one that has ended,
+//     one brought back since it was killed too, Esc closes the signpost, and a watch to it,
+//     with the cursor on the session's line, or the one it has folded into, where there is
+//     one.
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
