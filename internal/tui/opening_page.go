@@ -106,26 +106,25 @@ func (m Model) landingPending() bool {
 }
 
 // A signpost lands as the prompt of what a key asked for does, holding to what the listing says of
-// its session, and one gone meanwhile shows none.
+// its session, one killed too, and one gone meanwhile shows none.
 func (m *Model) applySignpostAsk() tea.Cmd {
 	ask := m.signpostAsk
 	m.signpostAsk = Signpost{}
-	s, ok := m.landingRow(ask.Session)
-	if !ok {
+	s := m.rowOf(ask.Session)
+	if !m.landOn(s) {
 		return nil
 	}
 	m.modal, m.signpost = modalSignpost, signpost{Signpost: ask, session: s}
 	return m.reconcileSignpost()
 }
 
-// landingRow is the listed session name, whose row takes the cursor, for what
-// the picker was opened to do to it: none for a session no longer listed, or with
-// no list up.
-func (m *Model) landingRow(name string) (Session, bool) {
-	s, listed := m.sessionNamed(name)
-	if !listed || m.activePage != PageSessions {
-		return Session{}, false
+// landOn has the cursor go to the row of the listed session s, for what the picker was
+// opened to do to it, but for one killed, which no cursor goes to. It reports false for
+// the zero Session, one no longer listed, or with no list up.
+func (m *Model) landOn(s Session) bool {
+	if s.Name == "" || m.activePage != PageSessions {
+		return false
 	}
-	m.moveSessionCursor(name)
-	return s, true
+	m.moveSessionCursor(s.Name)
+	return true
 }

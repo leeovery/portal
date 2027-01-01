@@ -212,7 +212,7 @@ A killed session is kept for 30 days, then goes for good. Until then it is under
 
 The other keys for a session do nothing on one.
 
-Nothing but opening one from this heading brings it back: no restart, `x <name>` or eager resume hook. Nothing else shows it either. It isn't counted at the top right, found by `/`, `x /term` or `-f`, or shown with [one group alone](#one-group-alone). Killed sessions of a [hidden group](#by-group) are here all the same.
+Only opening one brings it back: from this heading, or from [the screen](sessions.md#when-a-session-leaves-your-terminal) left in a terminal that had it open. No restart, `x <name>` or eager resume hook does. Nothing else shows it either. It isn't counted at the top right, found by `/`, `x /term` or `-f`, or shown with [one group alone](#one-group-alone). Killed sessions of a [hidden group](#by-group) are here all the same.
 
 A session that ends by itself, as when its shell exits, isn't killed, and isn't kept here. See [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt).
 

@@ -183,11 +183,12 @@ func (m *Model) noteOwnBehind(was, now look) {
 // picker opens on covers a list no one has seen, and one a watch closes to covers a
 // list seen too long ago: only its highlight says anything, since what covers it
 // names that. A signpost names a session that may have no line, and the list's
-// cursor is then the last one seen.
+// cursor is then the last one seen. One killed is under the heading of those, where the
+// cursor never follows it, so the keys rest as the screen closes.
 func (m *Model) cover(was, now look, own bool) {
 	seen := now.highlighted
 	if now.prompt == modalSignpost {
-		switch line := m.sessionList.lineOf(lineID{lineSession, m.signpost.session.Name}); {
+		switch line := m.sessionList.lineOf(m.signpost.session.line()); {
 		case line != lineID{}:
 			seen = line
 		case !own && was.read:

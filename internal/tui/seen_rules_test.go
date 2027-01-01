@@ -95,7 +95,10 @@ import (
 //     opening the watch from it moves nothing. One a watch closes to covers a list seen
 //     too long ago to be a picture: what was highlighted is the line the session is on,
 //     or has folded into. Where it has none, that is where the list's cursor was: as the
-//     user left it, or before the change that closed the watch.
+//     user left it, or before the change that closed the watch. Both stay with a session
+//     that is killed, and are then of its line among those, under their heading: nothing
+//     has chosen that for the list's own cursor, which stays off it by 24, so the keys rest
+//     as the signpost closes.
 //  12. A screen that comes up by itself, a signpost or the list as the preview over the
 //     whole of it goes, takes no key for 300 ms, whatever the key does, but ctrl+c. Nor
 //     does a signpost, or the watch in its place, as something else becomes of its
@@ -181,7 +184,8 @@ import (
 //     it, and as Enter opens it and k asks to delete it. No other key for a session does
 //     anything there, nor is it marked by a tap, which only puts the highlight on it. What
 //     is found, and a group alone, have none of them. Only Enter there, or a tap, brings
-//     one back: anything else the user asks to open by its name is of the session it was.
+//     one back, and Enter on a signpost of it or in its watch (11), which are of no other:
+//     anything else the user asks to open by its name is of the session it was.
 //  25. A k that kills unasked, or a z that snoozes or wakes so, one session or several, may
 //     be held down or pressed twice. The session highlighted by the next k was never chosen,
 //     and the next z would undo what the last did. So that key does nothing, whatever it is

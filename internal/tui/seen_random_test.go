@@ -130,6 +130,8 @@ func (w *walk) sits(landsOn func(*Model)) {
 		w.opensCard(modalNewSession)
 		w.cards.asked(w.foldersShown())
 		w.requireFolder()
+	case w.modal == modalSignpost:
+		w.opensOn(cmp.Or(w.sessionList.lineOf(w.signpost.session.line()), idOf(w.highlighted())))
 	case w.covered():
 		w.opensOn(idOf(w.highlighted()))
 	}
@@ -189,6 +191,11 @@ func (w *walk) landsOn(m *Model) {
 		m.left = name
 		w.tally["opened on the session left"]++
 	case 3, 6:
+		if killed := slices.IndexFunc(w.sessions, Session.killed); killed >= 0 && w.IntN(3) == 0 {
+			m.signpostAsk = Signpost{Session: w.sessions[killed].Name, Where: Killed}
+			w.tally["opened on the killed screen"]++
+			return
+		}
 		m.signpostAsk = Signpost{Session: name}
 		w.tally["opened on the taken screen"]++
 	}
@@ -438,6 +445,12 @@ func (w *walk) lands(msg tea.Msg) {
 	if signposted && w.signpost.Where != where {
 		w.cameUp()
 		w.tally["signposts turned"]++
+		if w.signpost.Where == Killed {
+			w.tally["signposts turned to killed"]++
+		}
+	}
+	if w.taken != (lineID{}) { // Killed since, or opened again, it has another line.
+		w.taken = w.signpost.session.line()
 	}
 	if w.modal == modalSignpost && prompt != modalSignpost {
 		w.noteFold(was, is)
@@ -460,14 +473,14 @@ func (w *walk) lands(msg tea.Msg) {
 }
 
 // closedWatch notes the prompt of the session taken up in the place of its watch:
-// what was highlighted is that session's line, folded into its heading maybe, or seen where
-// it has none.
+// what was highlighted is that session's line, folded into its heading maybe, as one killed
+// is, which takes the cursor nowhere, or seen where it has none.
 func (w *walk) closedWatch(is frame, seen lineID) {
-	taken := lineID{lineSession, w.signpost.session.Name}
+	taken := w.signpost.session.line()
 	line := w.sessionList.lineOf(taken)
-	switch line {
-	case lineID{}:
-	case taken:
+	switch {
+	case line == lineID{}, taken.kind.killed():
+	case line == taken:
 		w.foldedIn = lineID{}
 	default:
 		w.foldedIn = taken
@@ -705,8 +718,16 @@ func (w *walk) answers() {
 	w.tally["bands"]++
 }
 
-// takenEnds is the taken session ending while its watch is up, and maybe a neighbour.
+// takenEnds is the taken session ending while its watch is up, and maybe a neighbour, or
+// only killed.
 func (w *walk) takenEnds() {
+	if i := slices.IndexFunc(w.sessions, func(s Session) bool { return s.Name == w.signpost.session.Name && !s.killed() }); i >= 0 && w.IntN(2) == 0 {
+		w.sessions = slices.Clone(w.sessions)
+		w.kills(&w.sessions[i])
+		w.say("the taken session is killed")
+		w.lands(w.listing())
+		return
+	}
 	w.sessions = without(w.sessions, w.signpost.session.Name)
 	if len(w.sessions) > 2 && w.IntN(2) == 0 {
 		w.sessions = without(w.sessions, w.frame().cursor.key)
@@ -1740,7 +1761,7 @@ func (w *walk) closes() {
 	is, yes := w.frame(), w.IntN(2) == 0
 	switch {
 	case w.modal == modalSignpost && w.signpost.Where != Ended && (yes || w.tally["watched"] < 2):
-		w.taken = lineID{lineSession, w.signpost.session.Name}
+		w.taken = w.signpost.session.line()
 		w.send(keySpace)
 		w.say("the taken session watched")
 		w.tally["watched"]++
@@ -1888,7 +1909,7 @@ var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "snoozes asked of", "snoozes unasked", "renames",
 	"kills", "kills asked of", "kills unasked", "ks held or doubled", "wakes", "several woken", "zs held or doubled", "zs on one seen asleep as it woke", "zs on one seen running as it slept", "kills of one seen asleep as it woke", "deletes of one brought back", "kills of one that woke", "deletes", "deletes asked of", "those killed folded", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
-	"opened on the kill prompt", "opened killing a session", "opened on the snooze prompt", "opened on the taken screen", "opened on the session left", "signposts turned",
+	"opened on the kill prompt", "opened killing a session", "opened on the snooze prompt", "opened on the taken screen", "opened on the killed screen", "opened on the session left", "signposts turned", "signposts turned to killed",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the themes", "keys on the themes", "themes closed",
 	"opened on the card", "opened on the card typed in", "commands cancelled", "typing cleared",

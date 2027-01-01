@@ -185,7 +185,7 @@ func (m *Model) applySessionAsk() tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	if s, ok := m.landingRow(ask.Session); ok {
+	if s, listed := m.sessionNamed(ask.Session); listed && m.landOn(s) {
 		*m, cmd = m.askEnd(ask.way(), s, ask)
 	}
 	if m.modal == modalNone {

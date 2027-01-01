@@ -166,6 +166,8 @@ Kill a session when you're done with it:
 
 It ends there and then, and leaves your list. A stray kill loses only what was running: for 30 days the session is under [`KILLED`](picker.md#what-youve-killed), at the foot of the picker's list, where opening it brings it back as a [sleeping one](#sleeping-sessions) comes back. After that it goes for good.
 
+A session open in another terminal is killed all the same, and the Portal attached there [says so](#when-a-session-leaves-your-terminal), ready to open it again.
+
 The keys ask first only when [a snooze would](#snoozing-a-session), and in the same way. `y` kills it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Q` or `Alt+Shift+Q`. `xctl kill` never asks.
 
 ## Inside a session
@@ -236,7 +238,7 @@ A plain `zmx attach` on the session is detached to its shell. A Portal attached 
 
 ## When a session leaves your terminal
 
-Another terminal can open the session you're in, or snooze it. Portal then shows where it is, in place of the shell.
+Another terminal can open the session you're in, snooze it or kill it. Portal then shows where it is, in place of the shell.
 
 **Opened somewhere else:**
 
@@ -268,23 +270,37 @@ Snoozed 14 hours ago.
 ⏎ open   space preview   esc picker
 ```
 
-You don't see it where you snoozed the session yourself, with `Alt+Z` or `Alt+Shift+Z`. You do if you ran `xctl snooze` inside the session, since Portal can't tell whether you typed that or an agent ran it.
+**Killed from somewhere else**, by another picker or by `xctl kill`:
+
+```
+✕ Killed
+
+release checklist
+
+Killed 5 minutes ago.
+
+⏎ open   space preview   esc picker
+```
+
+Portal [keeps it for 30 days](#killing-a-session), and `Enter` brings it back here as it was.
+
+You see neither where you ended the session yourself, with `Alt+Z`, `Alt+Shift+Z`, `Alt+Q` or `Alt+Shift+Q`. You do if you ran `xctl snooze` or `xctl kill` inside the session, since Portal can't tell whether you typed that or an agent ran it.
 
 | Key | Action |
 |---|---|
-| `Enter` | Open the session here: take it back, or bring it back from its sleep |
+| `Enter` | Open the session here: take it back, or bring it back once it was snoozed or killed |
 | `Space` | Look at it in the [preview](picker.md#scrollback-preview): live and read-only while it runs, else what was saved of it. `Esc` comes back to this screen |
-| `Esc` | Go to the picker, its cursor on the session |
+| `Esc` | Go to the picker, its cursor on the session. A killed one is under [`KILLED`](picker.md#what-youve-killed), and the cursor is on another session |
 
 If Portal can't open it, the screen stays and says why, until the session goes somewhere else. If the session is lost only as Portal attaches to it, the screen has gone by then, and the picker says why instead. Press `Esc` while a session is still coming back, and Portal stops waiting for it: once back, it runs in the background.
 
-The screen follows the session for as long as you leave it up. Open a snoozed session on another device, and the screen says it's there. Snooze it again, and it says so. If it's running with no terminal on it, as [waking it](picker.md#waking-a-session) or [`xctl start`](commands.md#xctl-start) leaves it, the title is `Running in the background`.
+The screen follows the session for as long as you leave it up. Open a snoozed session on another device, and the screen says it's there. Snooze it again, or kill it, and it says so. If it's running with no terminal on it, as [waking it](picker.md#waking-a-session) or [`xctl start`](commands.md#xctl-start) leaves it, the title is `Running in the background`.
 
 It takes no key for a moment after it appears or its title changes, so an `Enter` you were typing into the session doesn't open it again.
 
 If something else detaches you while another terminal has the session, you land on this screen without the line saying where. If no terminal has it, as when you type `zmx detach` in it, Portal exits to the shell. It does too if you had typed `zmx attach` inside the session, since Portal can't then be sure which session you were in.
 
-If the session ends while the screen is open, the screen says so:
+If the session ends by itself while the screen is open, as when its shell exits, or a killed one is deleted, the screen says so:
 
 ```
 ✕ Session ended

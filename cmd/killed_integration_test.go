@@ -148,13 +148,14 @@ func TestKilledSessionComesBackOnlyAsItIsOpenedAgainstZmx(t *testing.T) {
 }
 
 // Killed from inside, the session's end takes the kill's own terminal with it, and it
-// is kept all the same.
+// is kept all the same. The Portal attached to it says so.
 func TestKillFromInsideItsSessionAgainstZmx(t *testing.T) {
 	w, name, workDir, _ := workingWorld(t)
 	p := w.terminal(t, "open", name)
 	p.awaitClients(t, name, 1)
 	p.awaitAfter(t, 0, keptLine)
 
+	mark := p.mark()
 	p.typeIn(t, w.binary+" kill \"$ZMX_SESSION\"\r")
 
 	if !p.ends(t, name) {
@@ -167,6 +168,7 @@ func TestKillFromInsideItsSessionAgainstZmx(t *testing.T) {
 		t.Fatalf("%s was never kept with the killed\n--- portal.log ---\n%s", name, w.log())
 	}
 	w.assertKilledAsItWas(t, name, workDir)
+	p.awaitAfter(t, mark, killedTitle)
 }
 
 // A session that isn't answering is told to end, and may end at any time after. It

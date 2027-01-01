@@ -19,6 +19,7 @@ import (
 	"github.com/leeovery/portal/internal/saverhost"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/snooze"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -621,8 +622,9 @@ func TestTake_Landing(t *testing.T) {
 	}
 }
 
-// Whoever snoozed it, the snooze marks the entry before it ends the session.
-func TestSnoozedElsewhere_Landing(t *testing.T) {
+// Whoever asked for it, a snooze marks the entry before it ends the session, and a kill
+// has moved it to the killed by the time it lets go of the session's lock.
+func TestEndedElsewhere_Landing(t *testing.T) {
 	created := time.Now().Add(-time.Hour)
 	// asleep is the session's entry once by left it so.
 	asleep := func(by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
@@ -641,23 +643,34 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// entry is what the attach's end finds under the session's name.
-		entry  func() sessionindex.Entry
+		entry func() sessionindex.Entry
+		// killed is when a kill then moved that to the killed, nil for never.
+		killed func() time.Time
 		result string
 		why    dropWhy
 	}{
-		{"a snooze", func() sessionindex.Entry { return asleep(sessionindex.AsleepBySnooze, time.Now()) }, "snoozed", dropSnoozed},
+		{"a snooze", func() sessionindex.Entry { return asleep(sessionindex.AsleepBySnooze, time.Now()) }, nil, "snoozed", dropSnoozed},
 		{"a snooze before this attach began", func() sessionindex.Entry {
 			return asleep(sessionindex.AsleepBySnooze, time.Now().Add(-time.Minute))
-		}, "shell", dropEnded},
+		}, nil, "shell", dropEnded},
 		{"a snooze of an earlier session of the name", func() sessionindex.Entry {
 			e := asleep(sessionindex.AsleepBySnooze, time.Now())
 			e.CreatedAt, e.PID = created.Add(-time.Hour), 4100
 			return e
-		}, "shell", dropEnded},
-		{"a stop", func() sessionindex.Entry { return asleep(sessionindex.AsleepByStop, time.Now()) }, "shell", dropEnded},
+		}, nil, "shell", dropEnded},
+		{"a kill", func() sessionindex.Entry { return asleep(sessionindex.AsleepBySnooze, time.Now()) }, time.Now, "killed", dropKilled},
+		{"a kill before this attach began", func() sessionindex.Entry {
+			return asleep(sessionindex.AsleepBySnooze, time.Now().Add(-time.Minute))
+		}, func() time.Time { return time.Now().Add(-time.Minute) }, "shell", dropEnded},
+		{"a kill of an earlier session of the name", func() sessionindex.Entry {
+			e := asleep(sessionindex.AsleepBySnooze, time.Now())
+			e.CreatedAt, e.PID = created.Add(-time.Hour), 4100
+			return e
+		}, time.Now, "shell", dropEnded},
+		{"a stop", func() sessionindex.Entry { return asleep(sessionindex.AsleepByStop, time.Now()) }, nil, "shell", dropEnded},
 		{"its own exit", func() sessionindex.Entry {
 			return sessionindex.Entry{Name: takenSession, CreatedAt: created, PID: 4242}
-		}, "shell", dropEnded},
+		}, nil, "shell", dropEnded},
 	} {
 		t.Run("an attach whose session ended by "+tc.name, func(t *testing.T) {
 			sink := logtest.Install(t)
@@ -665,6 +678,9 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 			rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
 				waitForCall(t, fake, backendtest.OpSession)
 				saveIndex(t, dir, tc.entry())
+				if tc.killed != nil {
+					killEntryAt(t, takenSession, tc.killed())
+				}
 				fake.Remove(takenSession)
 			}})
 
@@ -673,8 +689,8 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 				t.Fatalf("openSession: %v", err)
 			}
 			var want []tui.Signpost
-			if tc.result == "snoozed" {
-				want = []tui.Signpost{{Session: takenSession, Where: tui.Snoozed}}
+			if where, lands := map[string]tui.Whereabouts{"snoozed": tui.Snoozed, "killed": tui.Killed}[tc.result]; lands {
+				want = []tui.Signpost{{Session: takenSession, Where: where}}
 				if len(picker.since) == 1 && picker.since[0].Before(began) {
 					t.Errorf("shown since %v, want since the attach began", picker.since[0])
 				}
@@ -709,6 +725,60 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 		}
 		assertDropJudged(t, sink, "snoozed", dropSnoozed)
 	})
+
+	t.Run("a kill yet to move it to the killed, which it does before it lets go of the session", func(t *testing.T) {
+		sink := logtest.Install(t)
+		fake, rec, picker, dir := stage(t)
+		rec.runners.confirm = func(context.Context) error { return errNotLeading }
+		rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
+			saveIndex(t, dir, asleep(sessionindex.AsleepBySnooze, time.Now()))
+			if err := state.Snoozing.Set(dir, takenSession); err != nil {
+				t.Error(err)
+			}
+			fake.Remove(takenSession)
+			rec.runners.onLock = func(string) { killEntry(t, takenSession) }
+		}})
+
+		if err := openSession(contextCommand(), takenSession); err != nil {
+			t.Fatalf("openSession: %v", err)
+		}
+		if want := []tui.Signpost{{Session: takenSession, Where: tui.Killed}}; !slices.Equal(picker.signposts, want) {
+			t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
+		}
+		assertDropJudged(t, sink, "killed", dropKilled)
+	})
+
+	for _, tc := range []struct {
+		name   string
+		killed bool
+		where  tui.Whereabouts
+		result string
+		why    dropWhy
+	}{
+		{"snooze", false, tui.Snoozed, "snoozed", dropSnoozed},
+		{"kill", true, tui.Killed, "killed", dropKilled},
+	} {
+		t.Run("a "+tc.name+" of a session that never said which it was is told by its time alone", func(t *testing.T) {
+			sink := logtest.Install(t)
+			fake, rec, picker, dir := stage(t)
+			fake.Fail(backendtest.OpSession, backend.ErrTimeout)
+			rec.answer(runResult{out: runner.Outcome{Dropped: true}, ended: func() {
+				saveIndex(t, dir, asleep(sessionindex.AsleepBySnooze, time.Now()))
+				if tc.killed {
+					killEntry(t, takenSession)
+				}
+				fake.Remove(takenSession)
+			}})
+
+			if err := openSession(contextCommand(), takenSession); err != nil {
+				t.Fatalf("openSession: %v", err)
+			}
+			if want := []tui.Signpost{{Session: takenSession, Where: tc.where}}; !slices.Equal(picker.signposts, want) {
+				t.Errorf("picker landings = %+v, want %+v", picker.signposts, want)
+			}
+			assertDropJudged(t, sink, tc.result, tc.why)
+		})
+	}
 
 	t.Run("an index that can't be read judges nothing", func(t *testing.T) {
 		sink := logtest.Install(t)

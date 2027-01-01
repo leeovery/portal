@@ -106,7 +106,7 @@ func (m *Model) takeInRead(s Session) bool {
 	if i < 0 {
 		return false
 	}
-	s.Attached = m.sessions[i].Attached && !s.Asleep && !s.NotAnswering
+	s.Attached = m.sessions[i].Attached && !s.notRunning() && !s.NotAnswering
 	if m.sessions[i].same(s) {
 		return false
 	}

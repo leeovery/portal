@@ -259,6 +259,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSnoozedElsewhereFixture,
 		sessionsSnoozedElsewhereOpeningFixture,
 		sessionsSnoozedElsewhereStillAsleepFixture,
+		sessionsKilledElsewhereFixture,
 		sessionsInBackgroundFixture,
 		sessionsMultiSelectActiveFixture,
 		sessionsUnsupportedTerminalFixture,
@@ -637,6 +638,20 @@ func sessionsSnoozedElsewhereStillAsleepFixture() *Fixture {
 	fx := sessionsSnoozedElsewhereFixture()
 	fx.name = "sessions-snoozed-elsewhere-still-asleep"
 	fx.failures = []error{errors.New("Couldn't bring back api · user search: /Volumes/Orchard isn't there. It's still asleep.")} //nolint:staticcheck // user-facing message
+	return fx
+}
+
+// The screen an attach lands on whose session was killed from somewhere else, saying
+// how long ago.
+func sessionsKilledElsewhereFixture() *Fixture {
+	fx := sessionsLabelledFixture()
+	fx.name = "sessions-killed-elsewhere"
+	for i, s := range fx.Lister.sessions {
+		if s.Name == "orchard-pipeline-Hq7wNe" {
+			fx.Lister.sessions[i].Killed = fixtureNow.Add(-5 * time.Minute)
+		}
+	}
+	fx.signpost = tui.Signpost{Session: "orchard-pipeline-Hq7wNe", Where: tui.Killed}
 	return fx
 }
 
