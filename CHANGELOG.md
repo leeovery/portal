@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.13.0] - 2027-01-02
+
+🔧 Changed
+
+- Snoozing a session from inside it with Alt+Z now leaves you on its Snoozed screen rather than the session list, so you can reopen it with Enter once it's asleep, preview it with Space or press Esc for the list, and if the snooze fails you're told why.
+
 ## [2.12.0] - 2027-01-01
 
 ✨ Added
