@@ -91,7 +91,8 @@ import (
 //  11. The watch a signpost opens is of its session, and shows that, whether or not the
 //     list has its line, until an arrow goes to another, and again once one comes back.
 //     Where it has no line, an arrow goes from the list's own cursor, as 7 has it: from
-//     where the picture had that, in the picture. The signpost names the session, so
+//     where the picture had that, in the picture. Of one being snoozed it is as that was
+//     asked, whatever is listed, until that is over. The signpost names the session, so
 //     opening the watch from it moves nothing. One a watch closes to covers a list seen
 //     too long ago to be a picture: what was highlighted is the line the session is on,
 //     or has folded into. Where it has none, that is where the list's cursor was: as the
@@ -109,7 +110,12 @@ import (
 //     not every one of them asks. The prompt that deletes a killed session does, since
 //     every such k asks. Nor do the themes, come up as the picker opens with none saved for
 //     the mode the terminal is in. Only time ends that. It is no rest: it neither begins
-//     nor ends one, and a tap is no key.
+//     nor ends one, and a tap is no key. A signpost the user's own key put up, by snoozing
+//     the session from inside, hears Esc at once all the same, whatever it turns to, since
+//     they aren't typing into what it covered, and once that has closed it every key is
+//     heard. It says the session is being snoozed until that is over, whatever is listed
+//     meanwhile, and Enter there, or in its watch, only says so. The end of that is what
+//     they wait for, so turning to it rests no key.
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no

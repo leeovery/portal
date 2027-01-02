@@ -64,7 +64,7 @@ type pickerLanding struct {
 	// opens with the highlight on it.
 	left string
 	// ask is what a key asked for from inside a session, to snooze it or kill it: the
-	// picker opens and does it.
+	// picker opens and does it, a snooze on its screen.
 	ask tui.SessionAsk
 	// signpost is the session that left this terminal: the picker opens on the
 	// screen saying where it is, whose Enter opens it here.

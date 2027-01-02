@@ -117,11 +117,12 @@ func (l look) asksOfWork(was look) bool {
 // cameUp is whether a screen whose keys mean other things came up in place of
 // was: a signpost, or the list as a preview over the whole of it went. So does one
 // whose session something else has become of, or the watch of it in its place, since
-// Enter then does something else. The themes card is only where it asks for a theme, since
+// Enter then does something else. The end of a snooze is none of that: its user asked for
+// it, and is waiting for it. The themes card is only where it asks for a theme, since
 // otherwise it comes up by its key.
 func (l look) cameUp(was look) bool {
 	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
-	turned := l.signposted && was.signposted && l.where != was.where
+	turned := l.signposted && was.signposted && l.where != was.where && was.where != Snoozing
 	asks := l.prompt == modalThemes && was.prompt != modalThemes
 	return gone || turned || asks || l.signpostUp(was)
 }

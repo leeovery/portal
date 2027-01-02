@@ -102,7 +102,7 @@ func notSnoozed(s tui.Session, err error) error {
 	case errors.Is(err, snooze.ErrUnconfirmed):
 		return fmt.Errorf("%s hasn't ended yet, and may still go to sleep.", label) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUnmarked):
-		return fmt.Errorf("%s has ended, but %w.", label, err) //nolint:staticcheck // user-facing message
+		return tui.EndedError{Err: fmt.Errorf("%s has ended, but %w.", label, err)} //nolint:staticcheck // user-facing message
 	case errors.Is(err, errBeingEnded):
 		return fmt.Errorf("%s is being snoozed or killed already.", label) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUntold):

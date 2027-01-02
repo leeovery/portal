@@ -27,11 +27,11 @@ var attachLogger = log.For("attach")
 // runner, listed in the runner registry while it is attached, taking the
 // session from every other terminal first. Each time the attach ends asking
 // for the picker, it opens the plain picker with the highlight on the session, killing it
-// when a kill key asked, snoozing it when a snooze key did, or on the
-// signpost saying where it went, and attaches its pick; each time
-// a switch ends it, it attaches the session switched to; until the picker is
-// quit or an attach ends any other way. Inside a session it switches instead:
-// through the registry when a runner's terminal leads the session.
+// when a kill key asked, or on the signpost saying where it went, snoozing it when a
+// snooze key asked, and attaches its pick; each time a switch ends it, it attaches the
+// session switched to; until the picker is quit or an attach ends any other way. Inside
+// a session it switches instead: through the registry when a runner's terminal leads the
+// session.
 type attachConnector struct {
 	cmd     *cobra.Command
 	backend backend.Backend
@@ -119,9 +119,9 @@ func (c attachConnector) attachOrPicker(name string, listing runnerListing) (att
 // next is the session to attach after the attach of name ended with out
 // other than by a switch: the picker's pick, the picker opening with the
 // highlight on name, killing or snoozing it when a key asked to, and on name's
-// signpost when it left this terminal. It is empty when Portal exits instead, with
-// the error to exit with: as after the keys that end a session and go to the shell,
-// unless the picker has to ask first. The runner is unlisted meanwhile.
+// signpost when it left this terminal or is snoozed. It is empty when Portal exits
+// instead, with the error to exit with: as after the keys that end a session and go to
+// the shell, unless the picker has to ask first. The runner is unlisted meanwhile.
 func (c attachConnector) next(name string, out attachEnd, listing runnerListing) (string, error) {
 	listing.Close()
 	if !out.Picker() {

@@ -17,6 +17,8 @@ const (
 	Elsewhere Whereabouts = iota
 	// InBackground is running, in no terminal.
 	InBackground
+	// Snoozing is being put to sleep, by the snooze its user asked for here.
+	Snoozing
 	// Snoozed is put to sleep, by a snooze.
 	Snoozed
 	// Killed is ended by a kill, and kept for its user to open again.
@@ -25,25 +27,30 @@ const (
 	Ended
 )
 
-// Signpost is a session that left this terminal with nobody here asking it to: another
-// terminal took it, or it was snoozed or killed from somewhere else. The picker opens on a
-// screen that says where it is, and follows it.
+// Signpost is a session that left this terminal: another terminal took it, it was snoozed
+// or killed from somewhere else, or its user snoozed it from inside (SessionAsk). The picker
+// opens on a screen that says where it is, and follows it.
 type Signpost struct {
 	Session string
 	Where   Whereabouts
 	// By is where another terminal took it, empty when that isn't known.
 	By string
-	// Since is when this terminal began showing it: whatever took it did so after.
+	// Since is when this terminal began showing it, or its user asked for its snooze:
+	// whatever took it did so after.
 	Since time.Time
 }
 
 // signpost is the screen a Signpost opens, up while it names a session.
 type signpost struct {
 	Signpost
+	// session is as its row shows it, or while it is being snoozed as that was asked.
 	session Session
 	// watching is set while its preview is up in its place, closing back to it, and
 	// steppedOff once the user has stepped from there to another session.
 	watching, steppedOff bool
+	// asked is that its user's own key put the screen up, by snoozing the session, and
+	// saysSo that it says that is under way, Enter having been pressed meanwhile.
+	asked, saysSo bool
 }
 
 func (s signpost) up() bool { return s.session.Name != "" }
@@ -51,6 +58,25 @@ func (s signpost) up() bool { return s.session.Name != "" }
 // follows is whether there is anything still to follow: a session that has ended
 // doesn't come back, as one killed may.
 func (s signpost) follows() bool { return s.up() && s.Where != Ended }
+
+// takesNews is whether a listing, or a read of its session, says where that is. While it is
+// being snoozed only the end of that does: it is marked asleep before it is ended, and runs
+// until then.
+func (s signpost) takesNews() bool { return s.follows() && s.Where != Snoozing }
+
+// takeInEnd takes in the end of a, reporting whether that is the snooze the screen tells
+// of. A snooze that worked has the session asleep whatever a listing that failed, or ran
+// behind, has.
+func (s *signpost) takeInEnd(a *sessionAct) bool {
+	if s.Where != Snoozing || a.fate != sleeps || a.session.Name != s.session.Name {
+		return false
+	}
+	s.Where, s.saysSo = Snoozed, false
+	if a.err != nil {
+		s.Where = InBackground
+	}
+	return true
+}
 
 // signpostLook is how the screen is drawn over one of the whereabouts, and what
 // its keys are called there.
@@ -69,6 +95,9 @@ const (
 	overSSH         = "SSH from "
 	onThisMac       = " on this Mac"
 	anotherTerminal = "another terminal on this Mac"
+
+	// sentenceToCome keeps the row a sentence will have, so the box doesn't grow as it comes.
+	sentenceToCome = " "
 )
 
 func (w Whereabouts) look() signpostLook {
@@ -78,6 +107,8 @@ func (w Whereabouts) look() signpostLook {
 	switch w {
 	case InBackground:
 		return signpostLook{"▹", "Running in the background", live("open", "watch")}
+	case Snoozing:
+		return signpostLook{stateAsleep.look().glyph, "Snoozing", live("open", "preview")[1:]} // Nothing opens it yet.
 	case Snoozed:
 		return signpostLook{stateAsleep.look().glyph, "Snoozed", live("open", "preview")}
 	case Killed:
@@ -93,6 +124,8 @@ func (s signpost) says(now time.Time) string {
 	switch s.Where {
 	case InBackground:
 		return ""
+	case Snoozing:
+		return sentenceToCome
 	case Snoozed:
 		if !s.session.Asleep {
 			return "" // Listed running since: what its row says began isn't its sleep.
@@ -161,7 +194,7 @@ func printableOf(s string) string {
 // accent, what is known of where it is as of now, then note.
 func signpostSpec(s signpost, now time.Time, note cardNote, th theme.Theme, colourless bool) destructiveConfirmSpec {
 	look := s.Where.look()
-	return destructiveConfirmSpec{
+	spec := destructiveConfirmSpec{
 		header:      modalTitle(look.glyph, look.title, th, colourless),
 		targetName:  s.session.DisplayName(),
 		harmless:    true,
@@ -169,25 +202,69 @@ func signpostSpec(s signpost, now time.Time, note cardNote, th theme.Theme, colo
 		note:        note,
 		hints:       look.hints,
 	}
+	if s.Where == Snoozing {
+		spec.hintsToCome = Snoozed.look().hints
+	}
+	return spec
 }
 
 func renderSignpostOnClearedCanvas(s signpost, now time.Time, note cardNote, width, height int, th theme.Theme, colourless bool) string {
 	return placeConfirmation(signpostSpec(s, now, note, th, colourless), width, height, th, colourless)
 }
 
-// signpostNote is what the screen says of an open asked for there: that it is taking
-// a while, or why one came to nothing.
+// signpostNote is what the screen says of an open asked for there: that its session is
+// being snoozed, that it is taking a while, or why one came to nothing. It is also why a
+// snooze did.
 func (m Model) signpostNote() cardNote {
+	if snooze := m.ending(m.signpost.session.Name, openKeyGlyph); m.signpost.saysSo && snooze != nil {
+		return cardNote{text: snooze.going().text}
+	}
 	if said, live := m.openingClaim(); live {
 		return cardNote{text: said.text}
 	}
 	return cardNote{text: m.failures.said(), amiss: true}
 }
 
-// Enter opens the session here, the screen staying up until it does. Space shows it in
-// the preview, attaching nothing. Esc goes to the picker, re-read, the cursor on its row:
-// put back there, where it was killed meanwhile, but not for one killed still, whose row
-// no cursor goes to. Every other key is ignored.
+// openSignpost puts up the screen s, of its session as last listed, one killed too, unless
+// it has that as it was asked to be snoozed. One that isn't listed has none.
+func (m *Model) openSignpost(s signpost) tea.Cmd {
+	row := m.rowOf(s.Session)
+	if !m.landOn(row) {
+		return nil
+	}
+	if !s.up() {
+		s.session = row
+	}
+	m.modal, m.signpost = modalSignpost, s
+	return m.reconcileSignpost()
+}
+
+// signpostSnooze puts up the screen of the session name, which a key asked from inside to
+// snooze: as that is under way, or as it is listed where it had ended by then. With nothing
+// to snooze it through, or it on its way out or back already, there is none.
+func (m *Model) signpostSnooze(name string) tea.Cmd {
+	s := signpost{Signpost: Signpost{Session: name, Since: m.clock()}, asked: true}
+	switch under := m.ending(name, snoozeKey); {
+	case m.sessionSnoozer == nil:
+		return nil
+	case under != nil && under.fate == sleeps:
+		s.Where, s.session = Snoozing, under.session
+	case under != nil || !m.rowOf(name).notRunning():
+		return nil
+	}
+	return m.openSignpost(s)
+}
+
+// hearsAtOnce is whether key does what it does though the screen has just come up, or
+// turned: the Esc of one its user put up, who isn't typing into the session it covered.
+func (m Model) hearsAtOnce(key tea.KeyPressMsg) bool {
+	return m.modal == modalSignpost && m.signpost.asked && keyIsCode(key, tea.KeyEscape)
+}
+
+// Enter opens the session here, the screen staying up until it does, or while it is being
+// snoozed says so. Space shows it in the preview, attaching nothing. Esc goes to the
+// picker, re-read, the cursor on its row: put back there, where it was killed meanwhile,
+// but not for one killed still, whose row no cursor goes to. Every other key is ignored.
 func (m Model) updateSignpost(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -224,8 +301,12 @@ func (m Model) updateSignpostEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 }
 
 // openSignposted opens the screen's session by its row, which is one killed's only way
-// back.
+// back. While it is being snoozed nothing opens it, which the screen then says.
 func (m Model) openSignposted() (tea.Model, tea.Cmd) {
+	if m.signpost.Where == Snoozing {
+		m.signpost.saysSo = true
+		return m, nil
+	}
 	return m.openRow(m.rowOf(m.signpost.session.Name))
 }
 
@@ -242,8 +323,9 @@ func (m Model) watchSignposted() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// closeSignpost closes the screen, and the preview in its place with it.
+// closeSignpost closes the screen, and the preview in its place with it. Its user's own key
+// did, so the next is heard at once too.
 func (m Model) closeSignpost() Model {
-	m.modal, m.signpost = modalNone, signpost{}
+	m.modal, m.signpost, m.unheard = modalNone, signpost{}, time.Time{}
 	return m
 }

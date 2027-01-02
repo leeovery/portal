@@ -90,6 +90,7 @@ func TestWhenTheThemesDontComeUp(t *testing.T) {
 		"a command to start":             {deps: func(d *Deps) { d.Command = []string{"make"} }},
 		"a pick under way":               {deps: seeded(CaptureSeeds{MultiSelect: []string{"alpha"}})},
 		"an open under way":              {deps: seeded(CaptureSeeds{Opening: "alpha"})},
+		"a session snoozed from inside":  {deps: func(d *Deps) { d.SessionAsk, d.Snoozer = SessionAsk{Session: "alpha"}, &snoozerStub{} }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if p := stage.open(t); p.asked() {

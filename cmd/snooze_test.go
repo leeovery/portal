@@ -462,8 +462,13 @@ func TestNotSnoozed_Words(t *testing.T) {
 		"a session held under other case": {&backend.HeldAsError{Held: "API-x7Kd9a"}, "No session found: api work; did you mean API-x7Kd9a?"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := notSnoozed(tui.Session{Name: "api-x7Kd9a", Label: "api work"}, tc.err).Error(); got != tc.want {
+			shown := notSnoozed(tui.Session{Name: "api-x7Kd9a", Label: "api work"}, tc.err)
+			if got := shown.Error(); got != tc.want {
 				t.Errorf("shown as %q, want %q", got, tc.want)
+			}
+			_, ended := errors.AsType[tui.EndedError](shown)
+			if want := errors.Is(tc.err, snooze.ErrUnmarked); ended != want {
+				t.Errorf("it says the session has ended %v, want %v", ended, want)
 			}
 		})
 	}
@@ -571,7 +576,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	runInBubble(t, "begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
-		stageRealPickers(t, fake, []pickerStep{rested, typed('y'), typed('q')})
+		stageRealPickers(t, fake, []pickerStep{rested, typed('y'), typedCode(tea.KeyEscape), typed('q')})
 		if got := open(t, "api-x7Kd9a"); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
@@ -632,7 +637,7 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		moved, cwdFile := t.TempDir(), filepath.Join(t.TempDir(), "cwd")
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.SetWorkDir("api-x7Kd9a", moved) }})
-		stageRealPickers(t, fake, []pickerStep{typed('q')})
+		stageRealPickers(t, fake, []pickerStep{typedCode(tea.KeyEscape), typed('q')})
 
 		if _, _, err := runRootCmd(t, "open", "--cwd-file", cwdFile, "api-x7Kd9a"); err != nil {
 			t.Fatalf("open: %v", err)
@@ -642,17 +647,17 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		}
 	})
 
-	t.Run("the picker puts it to sleep", func(t *testing.T) {
+	t.Run("the picker puts it to sleep on the screen that says so, which Esc leaves for the list", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
+		pickers := stageRealPickers(t, fake, []pickerStep{typedCode(tea.KeyEscape), typed('q')})
 
 		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{ask: tui.SessionAsk{Session: "api-x7Kd9a"}}); err != nil {
 			t.Fatalf("reopenPicker: %v", err)
 		}
 
 		assertSnoozed(t, fake, dir)
-		if strings.Contains(pickers.opened[0], "Snooze session?") {
-			t.Errorf("the picker asked first:\n%s", pickers.opened[0])
+		if screen, list := pickers.opened[0], pickers.shown[0][0]; !strings.Contains(screen, "⏾ Snoozing") || !strings.Contains(list, "most recent") {
+			t.Errorf("the picker opened on\n%s\nand Esc led to\n%s\nwant it snoozed unasked, then the list", screen, list)
 		}
 	})
 }

@@ -731,7 +731,7 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// One on its way as a screen came up by itself was meant for the last.
-	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) && !m.hearsAtOnce(keyMsg) {
 		return m, nil
 	}
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.pressAtRest(keyMsg) {

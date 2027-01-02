@@ -133,7 +133,15 @@ func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 	if msg.act.err != nil {
 		m.failures.add(msg.act.err)
 	}
-	return m.applySessionsMsg(msg.listing)
+	over := m.signpost.takeInEnd(msg.act)
+	m, cmd := m.applySessionsMsg(msg.listing)
+	// This listing may have failed, or a newer one landed before it. Rows from before the
+	// snooze was over may have it marked asleep though it failed.
+	current := m.sessionsRead >= msg.listing.read
+	if over && (current || msg.act.err == nil) {
+		cmd = tea.Batch(cmd, m.reconcileSignpost())
+	}
+	return m, cmd
 }
 
 // uselessOnce are the fates that leave each key no use on a session: one going to sleep

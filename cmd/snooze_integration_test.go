@@ -33,6 +33,10 @@ import (
 // tells one snoozed from there.
 const zWakes = "wake"
 
+// snoozedJustNow is on the screen a window is left on once the session snoozed from
+// inside it is asleep. Its title is drawn over the last one's, a letter here and there.
+const snoozedJustNow = "Snoozed just now."
+
 // altZ is Portal's default snooze key, as a terminal without the newer encoding
 // sends it.
 const altZ = "\x1bz"
@@ -143,7 +147,8 @@ func TestSnoozeFromTheListAgainstZmx(t *testing.T) {
 }
 
 // The snooze key, typed inside a session at work: Portal detaches, and the
-// picker asks and then snoozes it. The program in it ends as on a closed window, by SIGHUP,
+// picker asks and then snoozes it, leaving its window on the screen that says so, where
+// Enter brings it back and Esc goes to the list. The program in it ends as on a closed window, by SIGHUP,
 // and keeps the resume command it registered.
 func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	w, name, workDir, mark := workingWorld(t)
@@ -162,15 +167,30 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	at := p.mark()
 	p.typeIn(t, altZ)
 	p.answer(t, at, "is running. Snoozing ends it.")
-	p.awaitAfter(t, at, pickerMark)
-	p.awaitAfter(t, at, zWakes)
+	p.awaitAfter(t, at, snoozedJustNow)
+	if shown := p.shownSince(at); strings.Contains(shown, pickerMark) {
+		t.Errorf("it went by way of the list:\n%s", shown)
+	}
 
 	w.assertAsleep(t, name, workDir)
 	w.awaitFile(t, told, "the agent's end hook, told by SIGHUP")
 
-	time.Sleep(pickerRest)
 	p.typeIn(t, "\r")
 	w.awaitFile(t, mark, name+"'s resume command")
+	p.awaitClients(t, name, 1)
+	w.assertRunning(t, name, other)
+	w.awaitNoFlags(t)
+
+	at = p.mark()
+	p.typeIn(t, altZ)
+	p.awaitAfter(t, at, snoozedJustNow)
+	w.assertAsleep(t, name, workDir)
+	p.typeIn(t, "\x1b")
+	p.awaitAfter(t, at, pickerMark)
+	p.awaitAfter(t, at, zWakes)
+	time.Sleep(pickerRest)
+	p.typeIn(t, "\r")
+	p.awaitClients(t, name, 1)
 	w.assertRunning(t, name, other)
 }
 
@@ -218,7 +238,7 @@ func TestSnoozeAsksOfWhatRunsNowAgainstZmx(t *testing.T) {
 	p.awaitAfter(t, at, "now ended.")
 	at = p.mark()
 	p.typeIn(t, altZ)
-	p.awaitAfter(t, at, zWakes)
+	p.awaitAfter(t, at, snoozedJustNow)
 	if shown := p.shownSince(at); strings.Contains(shown, "Snooze session?") {
 		t.Errorf("at its prompt it was asked about:\n%s", shown)
 	}

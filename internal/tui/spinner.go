@@ -143,7 +143,7 @@ func (m Model) spinsOverWholeScreen() bool {
 // spinnerInTitle is the column of a preview's box w wide that a mark that spins has in
 // its title, false where the title has none.
 func (m Model) spinnerInTitle(w int) (at int, ok bool) {
-	s := m.rowOf(m.preview.session)
+	s := m.titledSession()
 	state := m.titledState(s, w)
 	if len(state) == 0 || !s.state().spins() {
 		return 0, false

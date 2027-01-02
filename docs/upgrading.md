@@ -1,9 +1,14 @@
 # Coming from an older version
 
+- [From 2.12.0 or earlier](#from-2120-or-earlier)
 - [From 2.6.0 or earlier](#from-260-or-earlier)
 - [From 2.5.0 or earlier](#from-250-or-earlier)
 - [From 1.1.5](#from-115)
 - [From the tmux version](#from-the-tmux-version)
+
+## From 2.12.0 or earlier
+
+`Alt+Z` leaves you on a [screen that says the session is snoozed](sessions.md#when-a-session-leaves-your-terminal), where it used to go to the picker. `Enter` there opens the session again, `Space` previews it, and `Esc` goes to the picker, with the session highlighted. `Alt+Shift+Z` still goes to the shell, and `z` in the picker stays in the picker.
 
 ## From 2.6.0 or earlier
 
@@ -55,8 +60,8 @@ What you'll meet:
 - **Groups take the place of tags.** Your projects' names and tags stay behind in the old `projects.json`. A project is remembered again as you start a session in it, and you make your [groups](picker.md#groups) afresh.
 - **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list. With no sessions, Portal opens on the empty list.
 - **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
-- **Leave a session, and the picker opens on it.** The highlight used to start on the first row. If the session's group is hidden, by group it starts on the group's heading, and in the other orders on the first row.
-- **`Alt+Z` snoozes the session you're in,** and so does `Alt+Shift+Z`, which goes to the shell. Neither reaches the program there any more. If you had bound one to another action, it stays that action's, and you can [give `snooze` or `snooze_to_shell`](configuration.md) a key of its own.
+- **Detach from a session, and the picker opens on it.** The highlight used to start on the first row. If the session's group is hidden, by group it starts on the group's heading, and in the other orders on the first row.
+- **`Alt+Z` snoozes the session you're in,** and leaves you on a [screen that opens it again](sessions.md#when-a-session-leaves-your-terminal). `Alt+Shift+Z` snoozes it too, and goes to the shell. Neither reaches the program there any more. If you had bound one to another action, it stays that action's, and you can [give `snooze` or `snooze_to_shell`](configuration.md) a key of its own.
 - **A kill no longer asks, unless something is at work.** `k` in the picker and `Alt+Q` in a session kill at once, and what you kill is [kept for 30 days](picker.md#what-youve-killed) at the foot of the list, where opening it brings it back. `Alt+Shift+Q` kills and goes to the shell. It too no longer reaches the program there, unless you'd bound it to another action. If you had turned `kill` off, `kill_to_shell` is on until you [turn that off](configuration.md#rebinding-the-attach-keys) too.
 - **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](resume.md) there. Leave both in, and whichever runs last wins.
 - **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -49,8 +50,9 @@ const (
 	deleteCosts   = "Deletes the session. Can't be undone."
 )
 
-// SessionAsk is what a key asked for from inside a session: that Session be snoozed, or
-// with Kill killed and, with ToShell, that the picker, up only to ask first, then quit.
+// SessionAsk is what a key asked for from inside a session: that Session be snoozed, which
+// leaves the picker on the screen that says so, or with Kill killed, which leaves it on the
+// list. With ToShell the picker, up only to ask first, then quits.
 type SessionAsk struct {
 	Session       string
 	Kill, ToShell bool
@@ -115,7 +117,7 @@ func (e enders) workOf(sessions ...Session) []agents.Work {
 
 // act is ending s, asked being that the user was asked about what that cuts short.
 func (e enders) act(way endWay, s Session, asked bool) *sessionAct {
-	do := func() error { return e.snoozer.Snooze(s, asked) }
+	do := func() error { return leftRunning(e.snoozer.Snooze(s, asked)) }
 	switch way {
 	case killing:
 		do = func() error { return e.killer.KillSession(s, asked) }
@@ -124,6 +126,15 @@ func (e enders) act(way endWay, s Session, asked bool) *sessionAct {
 	}
 	words := way.words()
 	return actOf(s, words.doing, words.done, words.fate, do)
+}
+
+// leftRunning is err, a snooze's, as why its session wasn't snoozed, but for one that says
+// the session has ended.
+func leftRunning(err error) error {
+	if _, ended := errors.AsType[EndedError](err); err == nil || ended {
+		return err
+	}
+	return notSnoozed{err}
 }
 
 // endPrompt is what the prompt over one session asks: whether to end it so, work being
@@ -177,7 +188,7 @@ func (u Unfinished) End(ask SessionAsk, s Session, z SessionSnoozer, k SessionKi
 
 // applySessionAsk does what a key asked for from inside a session as the list is first
 // drawn, its row taking the cursor first. A session no longer listed is gone, and
-// nothing is said of it.
+// nothing is said of it. One that has ended by then has nothing left to end.
 func (m *Model) applySessionAsk() tea.Cmd {
 	ask := m.sessionAsk
 	m.sessionAsk = SessionAsk{}
@@ -194,11 +205,14 @@ func (m *Model) applySessionAsk() tea.Cmd {
 	return cmd
 }
 
-// after goes where the ask by goes once nothing is left to ask of it: nowhere, cmd
-// left to run, or to the shell.
+// after goes where the ask by goes once nothing is left to ask of it, cmd left to run: to
+// the shell, to the screen that says its session is being snoozed, or nowhere.
 func (m Model) after(by SessionAsk, cmd tea.Cmd) (Model, tea.Cmd) {
-	if by.ToShell {
+	switch {
+	case by.ToShell:
 		return m.quit()
+	case by.Session != "" && by.way() == snoozing:
+		cmd = tea.Batch(cmd, m.signpostSnooze(by.Session))
 	}
 	return m, cmd
 }

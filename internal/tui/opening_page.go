@@ -105,17 +105,11 @@ func (m Model) landingPending() bool {
 	return m.sessionAsk.Session != "" || m.signpostAsk.Session != ""
 }
 
-// A signpost lands as the prompt of what a key asked for does, holding to what the listing says of
-// its session, one killed too, and one gone meanwhile shows none.
+// A signpost lands as the prompt of what a key asked for does.
 func (m *Model) applySignpostAsk() tea.Cmd {
 	ask := m.signpostAsk
 	m.signpostAsk = Signpost{}
-	s := m.rowOf(ask.Session)
-	if !m.landOn(s) {
-		return nil
-	}
-	m.modal, m.signpost = modalSignpost, signpost{Signpost: ask, session: s}
-	return m.reconcileSignpost()
+	return m.openSignpost(signpost{Signpost: ask})
 }
 
 // landOn has the cursor go to the row of the listed session s, for what the picker was

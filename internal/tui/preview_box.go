@@ -65,7 +65,7 @@ func (m Model) previewLine(line string, w int) string {
 // shows, and what that is doing and since when, as its row says them. The name
 // is cut to what they leave it.
 func (m Model) previewTop(w int) string {
-	s := m.rowOf(m.preview.session)
+	s := m.titledSession()
 	r := m.sessionRows().row(w, false)
 	if !titles(s, w) {
 		r.put(plain(accentMode), panelFrameTopLeft+panelRuleGlyph)
@@ -86,6 +86,15 @@ func (m Model) previewTop(w int) string {
 	}
 	r.put(plain(accentMode), titleEnd)
 	return r.String()
+}
+
+// titledSession is the session the box's title names: as its row has it, or while the watch
+// is of one being snoozed as that was asked, whether or not it is listed still.
+func (m Model) titledSession() Session {
+	if m.watchesSignposted() && m.signpost.Where == Snoozing {
+		return m.signpost.session
+	}
+	return m.rowOf(m.preview.session)
 }
 
 // titles reports whether the title of a box w wide names s.
