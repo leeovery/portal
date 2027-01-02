@@ -218,7 +218,7 @@ func TestTheEndOfItsSnoozeIsHeldToTheListingAfter(t *testing.T) {
 	}{
 		"killed meanwhile":               {nil, func() Session { return killedAt(time.Now()) }, killedScreen("just now")},
 		"gone":                           {nil, func() Session { return Session{Name: "delta-j1k2l3"} }, endedScreen("It has ended.")},
-		"failed, though asleep since":    {errStillRunning, func() Session { return snoozedAt(time.Now()) }, slices.Insert(snoozedScreen("just now"), 4, slices.Concat([]string{""}, stillRunningSays)...)},
+		"failed, though asleep since":    {errStillRunning, func() Session { return snoozedAt(time.Now()) }, snoozedScreen("just now")},
 		"asleep, by a listing behind it": {nil, func() Session { return takenSessions[1] }, []string{"⏾ Snoozed", "release checklist", "⏎ open   space preview   esc picker"}},
 	} {
 		runInBubble(t, name, func(t *testing.T) {
@@ -261,6 +261,9 @@ func TestEnterAsItIsBeingSnoozedSaysSo(t *testing.T) {
 				t.Errorf("Enter opened %q, %q on its way", p.Selected(), p.opening.name)
 			}
 			over.end(p)
+			if p.signpost.saysSo {
+				t.Error("it is still held to say so")
+			}
 			p.requireReads(over.reads...)
 		})
 	}
@@ -466,4 +469,178 @@ func TestASecondSnoozeFromInsideIsItsOwn(t *testing.T) {
 			t.Errorf("the second picker snoozed %q, want the session", got)
 		}
 	})
+}
+
+// The screen holds the session as its snooze was asked, whatever has become of the row.
+func TestOneKilledAsItsSnoozeIsAskedOfIsWatchedAsItWas(t *testing.T) {
+	runInBubble(t, "Enter in its preview says it is being snoozed, at once", func(t *testing.T) {
+		p := fromInside(t, snoozeInside, takenSessions[1], atWork)
+		p.lists(killedAt(time.Now()))
+		p.send(SessionsMsg{Sessions: p.lister.sessions})
+		p.after(moveSettle)
+		p.press(keyY)
+		p.requireReads(snoozingScreen...)
+		if line := p.signpost.session.line(); line != takenSessions[1].line() {
+			t.Errorf("the screen holds %v, want it as it ran", line)
+		}
+		if p.press(keySpace, keyEnter); !p.signpost.watching || !p.says("release checklist is being snoozed.") {
+			t.Errorf("watching %v, the screen\n%s\nwant it said over the preview", p.signpost.watching, drawn(p.Model))
+		}
+	})
+}
+
+func TestThePreviewOfOneBeingSnoozedNamesItThoughItIsListedNoMore(t *testing.T) {
+	runInBubble(t, "", func(t *testing.T) {
+		p := fromInside(t, snoozeInside, takenSessions[1])
+		p.press(keySpace)
+		p.after(moveSettle)
+		p.press(keySpace)
+		p.lister.sessions = without(p.lister.sessions, checklist)
+		p.send(SessionsMsg{Sessions: p.lister.sessions})
+		if !p.signpost.watching || !p.says("◉ preview release checklist ") {
+			t.Errorf("watching %v, the screen\n%s\nwant its name over the preview", p.signpost.watching, drawn(p.Model))
+		}
+	})
+}
+
+// Its cursor comes to the session only as the screen closes, so an Enter on its way then
+// was for what had been highlighted.
+func TestTheKeysRestAsTheScreenOfOneBroughtBackCloses(t *testing.T) {
+	runInBubble(t, "", func(t *testing.T) {
+		p := fromInside(t, snoozeInside, takenSessions[1], atWork)
+		p.lists(killedAt(time.Now()))
+		p.send(SessionsMsg{Sessions: p.lister.sessions})
+		p.after(moveSettle)
+		p.press(keyY)
+		p.fails()
+		p.after(2 * moveSettle)
+		if p.press(keyEsc); p.modal != modalNone || idOf(p.highlighted()).key != checklist || !p.keysRest() {
+			t.Errorf("modal %v, on %v, its keys resting %v, want the list, on the session, resting", p.modal, idOf(p.highlighted()), p.keysRest())
+		}
+	})
+}
+
+// A screen may be left up for days, so what it says under its title has to be so still.
+func TestWhyASnoozeFailedGoesOnceTheSessionRunsNoMore(t *testing.T) {
+	killed := func() *Sighting { return &Sighting{Where: Killed, Session: killedAt(time.Now())} }
+	asleep := func() *Sighting { return &Sighting{Where: Snoozed, Session: snoozedAt(time.Now())} }
+	failed := slices.Concat(backgroundScreen[:2], []string{""}, stillRunningSays, backgroundScreen[2:])
+
+	for name, tt := range map[string]struct {
+		seen  func() *Sighting
+		reads []string
+	}{
+		"asleep":    {asleep, snoozedScreen("just now")},
+		"killed":    {killed, killedScreen("just now")},
+		"ended":     {func() *Sighting { return &Sighting{Where: Ended} }, endedScreen("It has ended.")},
+		"elsewhere": {func() *Sighting { return &Sighting{By: takenOverSSHAsk.By, Session: takenSessions[1]} }, takenScreen},
+	} {
+		runInBubble(t, name, func(t *testing.T) {
+			p := fromInside(t, snoozeInside, takenSessions[1])
+			p.fails()
+			p.after(SignpostEvery)
+			p.requireReads(failed...)
+			p.reader.then(tt.seen())
+			p.after(SignpostEvery)
+			p.requireReads(tt.reads...)
+			if p.owed() != 0 {
+				t.Error("it is still to be told")
+			}
+		})
+	}
+
+	runInBubble(t, "but not why anything else did, nor another's snooze", func(t *testing.T) {
+		p := fromInside(t, snoozeInside, takenSessions[1])
+		p.fails()
+		p.failures.add(FailureOf(checklist, errors.New("Couldn't rename it.")))                            //nolint:staticcheck // user-facing message
+		p.failures.add(FailureOf(takenSessions[0].Name, notSnoozed{errors.New("Couldn't snooze alpha.")})) //nolint:staticcheck // user-facing message
+		p.reader.then(killed())
+		p.after(SignpostEvery)
+		if got := sortedWords(p.failures.untold); !slices.Equal(got, []string{"Couldn't rename it.", "Couldn't snooze alpha."}) {
+			t.Errorf("still to be told are %q, want the other two", got)
+		}
+	})
+
+	runInBubble(t, "and over the list it stays, whatever becomes of the session", func(t *testing.T) {
+		p := fromInside(t, snoozeInside, takenSessions[1])
+		p.press(keyEsc)
+		p.fails()
+		p.lists(killedAt(time.Now()))
+		p.send(SessionsMsg{Sessions: p.lister.sessions})
+		if !p.says("Couldn't snooze release checklist") {
+			t.Errorf("the list says nothing of it:\n%s", drawn(p.Model))
+		}
+	})
+}
+
+// A listing newer than the one a snooze ends with may have landed before it.
+func TestTheEndOfItsSnoozeIsHeldToTheNewestListing(t *testing.T) {
+	failed := slices.Concat(backgroundScreen[:2], []string{""}, stillRunningSays, backgroundScreen[2:])
+	running := func() Session { return takenSessions[1] }
+	for name, tt := range map[string]struct {
+		err   error
+		row   func() Session
+		reads []string
+	}{
+		"worked, and killed since":         {nil, func() Session { return killedAt(time.Now()) }, killedScreen("just now")},
+		"worked, and listed asleep":        {nil, func() Session { return snoozedAt(time.Now()) }, snoozedScreen("just now")},
+		"worked, though listed as running": {nil, running, []string{"⏾ Snoozed", "release checklist", "⏎ open   space preview   esc picker"}},
+		"failed, and killed since":         {errStillRunning, func() Session { return killedAt(time.Now()) }, killedScreen("just now")},
+		"failed, and runs still":           {errStillRunning, running, failed},
+	} {
+		runInBubble(t, name, func(t *testing.T) {
+			p := fromInside(t, snoozeInside, takenSessions[1])
+			p.snoozer.over <- tt.err
+			synctest.Wait() // Its own listing has been read, and is on its way.
+			p.lists(tt.row())
+			p.send(SessionsMsg{Sessions: p.lister.sessions, read: p.readings.begin()})
+			p.after(time.Millisecond)
+			p.requireReads(tt.reads...)
+		})
+	}
+
+	// It is marked asleep before it is ended, so a listing from before then says only so much.
+	for name, tt := range map[string]struct {
+		err   error
+		reads []string
+	}{
+		"worked": {nil, snoozedScreen("just now")},
+		"failed": {errStillRunning, failed},
+	} {
+		runInBubble(t, name+", the listing after failing and the one before having it marked", func(t *testing.T) {
+			p := fromInside(t, snoozeInside, takenSessions[1])
+			p.lists(snoozedAt(time.Now()))
+			p.send(SessionsMsg{Sessions: p.lister.sessions, read: p.readings.begin()})
+			p.lister.err = errors.New("the sessions can't be listed")
+			p.snoozer.over <- tt.err
+			p.after(time.Millisecond)
+			p.requireReads(tt.reads...)
+		})
+	}
+}
+
+// What an earlier picker asked of the session is said over the list, with nothing of this
+// one's to wait for.
+func TestNoScreenForOneOnItsWayAlready(t *testing.T) {
+	for name, tt := range map[string]struct {
+		doing, done string
+		fate        fate
+	}{
+		"back": {"waking", "woken", wakes},
+		"out":  {"killing", "killed", dies},
+	} {
+		runInBubble(t, name, func(t *testing.T) {
+			over := make(chan struct{})
+			t.Cleanup(func() { close(over) })
+			asleep := snoozedAt(time.Now())
+			under := actOf(asleep, tt.doing, tt.done, tt.fate, nil)
+			under.begin(nil, func() error { <-over; return nil })
+
+			p := fromInside(t, snoozeInside, asleep, func(d *Deps, _ *insidePicker) { d.Unfinished = Unfinished{acts: []*sessionAct{under}} })
+
+			if p.modal != modalNone || !p.says("release checklist is being "+tt.done+".") {
+				t.Errorf("modal %v, the screen\n%s\nwant the list, saying what is under way", p.modal, drawn(p.Model))
+			}
+		})
+	}
 }

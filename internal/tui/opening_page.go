@@ -109,7 +109,7 @@ func (m Model) landingPending() bool {
 func (m *Model) applySignpostAsk() tea.Cmd {
 	ask := m.signpostAsk
 	m.signpostAsk = Signpost{}
-	return m.openSignpost(ask, false)
+	return m.openSignpost(signpost{Signpost: ask})
 }
 
 // landOn has the cursor go to the row of the listed session s, for what the picker was

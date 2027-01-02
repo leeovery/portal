@@ -116,7 +116,12 @@ func (e enders) workOf(sessions ...Session) []agents.Work {
 
 // act is ending s, asked being that the user was asked about what that cuts short.
 func (e enders) act(way endWay, s Session, asked bool) *sessionAct {
-	do := func() error { return e.snoozer.Snooze(s, asked) }
+	do := func() error {
+		if err := e.snoozer.Snooze(s, asked); err != nil {
+			return notSnoozed{err}
+		}
+		return nil
+	}
 	switch way {
 	case killing:
 		do = func() error { return e.killer.KillSession(s, asked) }

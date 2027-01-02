@@ -53,6 +53,11 @@ type notOpened struct{ error }
 
 func (e notOpened) Unwrap() error { return e.error }
 
+// notSnoozed is why a session couldn't be snoozed, which holds for as long as it runs.
+type notSnoozed struct{ error }
+
+func (e notSnoozed) Unwrap() error { return e.error }
+
 // failedToOpen has err told, why the session name was not opened.
 func (m *Model) failedToOpen(name string, err error) {
 	m.failures.add(FailureOf(name, notOpened{err}))
@@ -97,11 +102,18 @@ func (f *failures) drop(err error) {
 
 // dropNotOpened lets go of why the session name was not opened, reporting whether
 // there was anything to.
-func (f *failures) dropNotOpened(name string) bool {
+func (f *failures) dropNotOpened(name string) bool { return dropOf[notOpened](f, name) }
+
+// dropNotSnoozed is dropNotOpened for why it couldn't be snoozed.
+func (f *failures) dropNotSnoozed(name string) bool { return dropOf[notSnoozed](f, name) }
+
+// dropOf lets go of the failure of the session name that is a K, reporting whether there
+// was one.
+func dropOf[K error](f *failures, name string) bool {
 	i := slices.IndexFunc(f.untold, func(err error) bool {
 		of, _ := errors.AsType[failureOf](err)
-		_, opening := errors.AsType[notOpened](err)
-		return opening && of.of == name
+		_, is := errors.AsType[K](err)
+		return is && of.of == name
 	})
 	if i < 0 {
 		return false

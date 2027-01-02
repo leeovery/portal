@@ -63,9 +63,12 @@ func (m Model) ruleColour() theme.Token {
 }
 
 // exitMultiSelect ends the pick. A prompt over it that has closed uncovers the list as it
-// was in the pick, since its end changes what the header names, and maybe the bands.
+// was in the pick, since its end changes what the header names, and maybe the bands. With
+// no pick there is none to keep, and a signpost may be about to cover it again.
 func (m Model) exitMultiSelect() Model {
-	m.uncover()
+	if m.multiSelectMode {
+		m.uncover()
+	}
 	m.multiSelectMode = false
 	m.selectedSessions = nil
 	return m

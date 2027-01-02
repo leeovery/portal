@@ -296,11 +296,12 @@ func (w *walk) frame() frame {
 		f.edge = 46
 	case f.form == previewWhole:
 		f.edge, f.foot = 0, w.footOf()
-		if w.where == Snoozing && !w.covered() && w.watchesSignposted() {
+		switch watched := w.taken != (lineID{}); {
+		case w.where == Snoozing && (w.covered() && watched || !w.covered() && w.watchesSignposted()):
 			f.high = w.watchedLine()
-		} else if !w.covered() {
+		case !w.covered():
 			f.high = w.lineCalled(w.preview.session)
-		} else if w.taken != (lineID{}) { // Under help the watch is of its session still.
+		case watched: // Under help the watch is of its session still.
 			f.high = w.lineCalled(w.taken.key)
 		}
 	}

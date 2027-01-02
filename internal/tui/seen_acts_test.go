@@ -251,7 +251,8 @@ func (w *walk) with(did walkAct) []Session {
 func (w *walk) landsEnd() {
 	did, why := w.ends()
 	w.lands(sessionActedMsg{act: did.act, listing: w.listing()})
-	if why != nil && !slices.ContainsFunc(w.failures.untold, func(err error) bool { return errors.Is(err, why) }) {
+	outdated := did.what == "snooze "+did.name && w.signpost.up() && w.signposted == did.name && w.where != InBackground
+	if why != nil && !outdated && !slices.ContainsFunc(w.failures.untold, func(err error) bool { return errors.Is(err, why) }) {
 		w.failf("%q isn't among what is to be told, %v", why, w.failures.untold)
 	}
 }

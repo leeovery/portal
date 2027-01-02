@@ -119,9 +119,9 @@ func (c attachConnector) attachOrPicker(name string, listing runnerListing) (att
 // next is the session to attach after the attach of name ended with out
 // other than by a switch: the picker's pick, the picker opening with the
 // highlight on name, killing or snoozing it when a key asked to, and on name's
-// signpost when it left this terminal or is snoozed. It is empty when Portal exits instead, with
-// the error to exit with: as after the keys that end a session and go to the shell,
-// unless the picker has to ask first. The runner is unlisted meanwhile.
+// signpost when it left this terminal or is snoozed. It is empty when Portal exits
+// instead, with the error to exit with: as after the keys that end a session and go to
+// the shell, unless the picker has to ask first. The runner is unlisted meanwhile.
 func (c attachConnector) next(name string, out attachEnd, listing runnerListing) (string, error) {
 	listing.Close()
 	if !out.Picker() {

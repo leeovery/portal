@@ -151,7 +151,7 @@ One that was told to end and hasn't may still go to sleep, and one that stops an
 
 - If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes. The session comes back at a shell, in the directory you were in.
 - A session open in another terminal is snoozed all the same, and the Portal attached there [says so](#when-a-session-leaves-your-terminal), ready to open it again.
-- If you quit the picker straight after `z`, close its window, or press `Alt+Shift+Z`, Portal sees the snooze through first, for six seconds at most. It says so if the snooze failed, or if it gave up waiting. Open another session instead, and the snooze goes on beside it. The next picker tells you if it fails, or Portal as it exits.
+- If you quit Portal straight after `z` or `Alt+Z`, close its window, or press `Alt+Shift+Z`, Portal sees the snooze through first, for six seconds at most. It says so if the snooze failed, or if it gave up waiting. Open another session instead, and the snooze goes on beside it. The next picker tells you if it fails, or Portal as it exits.
 - If you open a session by name as it is being snoozed, Portal waits for it to end, then brings it back.
 
 To be done with a session, [kill it](#killing-a-session).

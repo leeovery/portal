@@ -110,10 +110,9 @@ func (w signpostWatch) follow(ctx context.Context, readings *readings, shown tim
 }
 
 // followSignpost keeps the watch of the signpost's session to what the screen shows,
-// begun again once that has changed, and ends it with the screen. It has none to begin while
-// the session is being snoozed. The watch of the
-// list rests while the screen covers it, was being the picker before the message this
-// is for: nothing it would tell of shows.
+// begun again once that has changed, and ends it with the screen. There is none while the
+// session is being snoozed. The watch of the list rests while the screen covers it, was
+// being the picker before the message this is for: nothing it would tell of shows.
 func (m *Model) followSignpost(was Model) tea.Cmd {
 	var list tea.Cmd
 	switch {
@@ -141,10 +140,14 @@ func (m *Model) followSignpost(was Model) tea.Cmd {
 
 // outdateSignpost lets go of why the signpost's session wasn't opened once it is
 // somewhere else than was, the picker before the message this is for, had it: unless it is
-// only where the open that failed has left it.
+// only where the open that failed has left it. Why it wasn't snoozed goes once it is
+// anywhere but running in the background, which is where that left it.
 func (m *Model) outdateSignpost(was Model) {
-	moved := m.signpost.Where != was.signpost.Where && !m.signpost.reopenedFrom(was.signpost)
-	if moved && m.failures.dropNotOpened(m.signpost.session.Name) {
+	s := m.signpost
+	moved := s.Where != was.signpost.Where && !s.reopenedFrom(was.signpost)
+	opens := moved && m.failures.dropNotOpened(s.session.Name)
+	snoozes := s.up() && s.Where != InBackground && m.failures.dropNotSnoozed(s.session.Name)
+	if opens || snoozes {
 		m.resyncLayout()
 	}
 }
