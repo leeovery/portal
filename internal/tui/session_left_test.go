@@ -116,12 +116,13 @@ func TestTheSessionLeftAsleepIsOnItsOwnRow(t *testing.T) {
 	}
 }
 
+// Its screen closes to the list on the session it was of.
 func TestTheHighlightGoesWithASessionSnoozedFromInside(t *testing.T) {
 	for name, ask := range map[string]bool{"unasked": false, "once y says so": true} {
 		snooze := func(t *testing.T) (Model, tea.Cmd) {
 			t.Helper()
 			asleep := slices.Clone(snoozeRows)
-			asleep[1].Asleep = true
+			asleep[1].Asleep, asleep[1].Snoozed = true, true
 			snoozer := &snoozerStub{}
 			if ask {
 				snoozer.working = []string{leftName}
@@ -144,6 +145,7 @@ func TestTheHighlightGoesWithASessionSnoozedFromInside(t *testing.T) {
 		t.Run(name+", for Enter to bring it back", func(t *testing.T) {
 			m, cmd := snooze(t)
 			m, _ = land(t, m, cmd)
+			m, _ = pressKeys(m, keyEsc)
 			s, ok := m.selectedSessionItem()
 			if !ok || s.Session.Name != leftName || !s.Session.Asleep {
 				t.Fatalf("the highlight is on %+v, want %q asleep", s.Session, leftName)
@@ -155,7 +157,7 @@ func TestTheHighlightGoesWithASessionSnoozedFromInside(t *testing.T) {
 
 		t.Run(name+", unless the user has moved it", func(t *testing.T) {
 			m, cmd := snooze(t)
-			m, _ = pressKeys(m, keyDown)
+			m, _ = pressKeys(m, keyEsc, keyDown)
 			moved := selectedSessionName(t, m)
 			m, _ = land(t, m, cmd)
 			if got := selectedSessionName(t, m); got != moved || moved == leftName {

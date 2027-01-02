@@ -88,6 +88,8 @@ type sitting struct {
 	// of it since, which never says who has one that runs.
 	signposted string
 	where      Whereabouts
+	// own is whether the user's own key put that up.
+	own bool
 }
 
 func newWalk(t *testing.T, seed uint64) *walk {
@@ -123,6 +125,10 @@ func (w *walk) sits(landsOn func(*Model)) {
 	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.readProjects()))), w.width(), 14+w.IntN(26)))
 	w.hand.now = *w.watchedPicker.now
+	if w.own { // As it was before it was stood, since its Esc is heard even then.
+		w.deafen()
+		w.cameUp()
+	}
 	if !w.modeResolved() {
 		w.Model = deliver(t, w.Model, darkBg)
 		w.cameUp()
@@ -136,15 +142,13 @@ func (w *walk) sits(landsOn func(*Model)) {
 		w.requireFolder()
 	case w.signposted != "":
 		w.hearsOfTaken()
-		w.requireSignpost()
-		w.requireOnTaken(w.frame().cursor)
-		w.opensOn(cmp.Or(w.sessionList.lineOf(w.takenLine()), w.frame().cursor))
+		w.opensOnTaken()
 	case w.covered():
 		w.opensOn(idOf(w.highlighted()))
 	}
-	for at := len(w.doing); at < len(w.acts); at++ { // What the picker was opened to kill, unasked.
+	for at := len(w.doing); at < len(w.acts); at++ { // What the picker was opened to do, unasked.
 		s := w.acts[at].session
-		w.beganAt(at, "kill", s.Name, s.DisplayName())
+		w.beganAt(at, map[fate]string{dies: "kill", sleeps: "snooze"}[w.acts[at].fate], s.Name, s.DisplayName())
 	}
 	w.boxOn = w.sessionList.began
 }
@@ -152,8 +156,9 @@ func (w *walk) sits(landsOn func(*Model)) {
 // landings is how many ways a walk's picker opens: on its list, on a filter that
 // matches or doesn't, on the card a command opens, with nothing typed in it or
 // something, on the themes, none being picked, or on each prompt, the taken one twice,
-// since nothing else leads to a watch.
-const landings = 11
+// since nothing else leads to a watch, and the one a snooze from inside asks or leaves up
+// twice, since it is any of several.
+const landings = 12
 
 func (w *walk) landsOn(m *Model) {
 	switch w.seed % landings {
@@ -190,10 +195,21 @@ func (w *walk) landsOn(m *Model) {
 		}
 		w.snoozer.working = append(w.snoozer.working, name)
 		w.tally["opened on the kill prompt"]++
-	case 2:
-		w.snoozer.working = append(w.snoozer.working, name)
+	case 2, 11:
+		ended := slices.IndexFunc(w.sessions, Session.notRunning)
+		switch {
+		case ended >= 0 && w.IntN(4) == 0: // Since the key was pressed.
+			name = w.sessions[ended].Name
+			w.onOwnSignpost(name, Elsewhere)
+			w.tally["opened to snooze one that had ended"]++
+		case !w.atWork(name) && w.IntN(3) > 0:
+			w.onOwnSignpost(name, Snoozing)
+			w.tally["opened snoozing a session"]++
+		default:
+			w.snoozer.working = append(w.snoozer.working, name)
+			w.tally["opened on the snooze prompt"]++
+		}
 		m.sessionAsk = SessionAsk{Session: name}
-		w.tally["opened on the snooze prompt"]++
 	case 9:
 		m.left = name
 		w.tally["opened on the session left"]++
@@ -280,7 +296,9 @@ func (w *walk) frame() frame {
 		f.edge = 46
 	case f.form == previewWhole:
 		f.edge, f.foot = 0, w.footOf()
-		if !w.covered() {
+		if w.where == Snoozing && !w.covered() && w.watchesSignposted() {
+			f.high = w.watchedLine()
+		} else if !w.covered() {
 			f.high = w.lineCalled(w.preview.session)
 		} else if w.taken != (lineID{}) { // Under help the watch is of its session still.
 			f.high = w.lineCalled(w.taken.key)
@@ -438,7 +456,9 @@ func (w *walk) typing() bool { return w.sessionList.SettingFilter() }
 // lands is msg changing the list, as none of the user's doing.
 func (w *walk) lands(msg tea.Msg) {
 	was, prompt, before, hidden := w.frame(), w.modal, w.foldersShown(), w.hiddenGroups()
+	from := w.where
 	w.send(msg)
+	w.endsSnooze(msg)
 	is := w.frame()
 	w.followGroups()
 	w.followHidden(hidden, was.high)
@@ -450,7 +470,8 @@ func (w *walk) lands(msg tea.Msg) {
 		w.picks.other(before, w.foldersShown(), w.hand.now)
 		w.requireAgent()
 	}
-	if signposted := prompt == modalSignpost || w.taken != (lineID{}); w.hearsOfTaken() && signposted {
+	w.hearsOfTaken()
+	if signposted := prompt == modalSignpost || w.taken != (lineID{}); signposted && w.where != from && from != Snoozing {
 		w.cameUp()
 		w.tally["signposts turned"]++
 		if w.where == Killed {
@@ -461,7 +482,7 @@ func (w *walk) lands(msg tea.Msg) {
 		w.requireSignpost()
 	}
 	if w.taken != (lineID{}) { // Killed since, or opened again, it has another line.
-		w.taken = w.takenLine()
+		w.taken = w.watchedLine()
 	}
 	if w.modal == modalSignpost && prompt != modalSignpost {
 		w.noteFold(was, is)
@@ -483,6 +504,41 @@ func (w *walk) lands(msg tea.Msg) {
 	w.changed(was, is)
 }
 
+// onOwnSignpost is the user's own key having put up, or being about to, the signpost of the
+// session name, which is where.
+func (w *walk) onOwnSignpost(name string, where Whereabouts) {
+	w.signposted, w.where, w.own = name, where, true
+}
+
+// opensOnTaken holds the signpost just put up to being the one it should, the highlight on
+// its session's line, over a list nobody has seen.
+func (w *walk) opensOnTaken() {
+	w.Helper()
+	w.requireSignpost()
+	w.requireOnTaken(w.frame().cursor)
+	w.opensOn(cmp.Or(w.sessionList.lineOf(w.takenLine()), w.frame().cursor))
+}
+
+// endsSnooze takes in msg where it is the end of the snooze the signpost waits on.
+func (w *walk) endsSnooze(msg tea.Msg) {
+	over, ok := msg.(sessionActedMsg)
+	if !ok || w.where != Snoozing || over.act.session.Name != w.signposted || over.act.fate != sleeps {
+		return
+	}
+	switch {
+	case w.signpost.watching:
+		w.tally["snoozing screens watched"]++
+	case w.modal == modalSignpost:
+		w.tally["snoozing screens"]++
+	default:
+		w.tally["snoozing screens left"]++
+	}
+	if w.where = Snoozed; over.act.err != nil {
+		w.where = InBackground
+		w.tally["snoozing screens that failed"]++
+	}
+}
+
 // takenLine is the line of the session the signpost is for, as what is so elsewhere has
 // it: that it had as it ran, once it has gone.
 func (w *walk) takenLine() lineID {
@@ -493,14 +549,22 @@ func (w *walk) takenLine() lineID {
 	return w.sessions[i].line()
 }
 
-// hearsOfTaken takes in what a listing just landed says has become of the session the
-// signpost is for, reporting whether that is anything else. One that has ended is followed
-// no more.
-func (w *walk) hearsOfTaken() bool {
-	if w.signposted == "" || w.where == Ended {
-		return false
+// watchedLine is the line of what the watch of it shows: that it had as it ran, for as long
+// as it is being snoozed.
+func (w *walk) watchedLine() lineID {
+	if w.where == Snoozing {
+		return lineID{lineSession, w.signposted}
 	}
-	was := w.where
+	return w.takenLine()
+}
+
+// hearsOfTaken takes in what a listing just landed says has become of the session the
+// signpost is for. One that has ended is followed no more, and none says anything of one
+// being snoozed.
+func (w *walk) hearsOfTaken() {
+	if w.signposted == "" || w.where == Ended || w.where == Snoozing {
+		return
+	}
 	i := slices.IndexFunc(w.sessions, func(s Session) bool { return s.Name == w.signposted })
 	switch {
 	case i < 0, w.sessions[i].Asleep && !w.sessions[i].Snoozed:
@@ -510,7 +574,6 @@ func (w *walk) hearsOfTaken() bool {
 	case w.sessions[i].Asleep:
 		w.where = Snoozed
 	}
-	return w.where != was
 }
 
 // requireSignpost holds the signpost to the session it opened for, and to what has become
@@ -903,7 +966,7 @@ func (w *walk) stepped(is frame) {
 	}
 	w.taken = lineID{}
 	if now.high.key == w.signposted {
-		w.taken = w.takenLine()
+		w.taken = w.watchedLine()
 	} else {
 		w.tally["steps off a watch"]++
 	}
@@ -949,6 +1012,9 @@ func (w *walk) probe() {
 		return
 	case w.cardUp():
 		w.probeCard()
+		return
+	case w.modal == modalSignpost:
+		w.probeSignpost()
 		return
 	case w.covered():
 		return
@@ -1036,9 +1102,60 @@ func (w *walk) opensMarked(m Model, cmd tea.Cmd) {
 	}
 }
 
-// probeDeaf holds every key to doing nothing as a screen has come up by itself.
+// probeSignpost holds Enter on the signpost to opening its session, and that alone, and to
+// only saying so of one being snoozed.
+func (w *walk) probeSignpost() {
+	m, cmd := pressKeys(w.Model, keyEnter)
+	switch w.where {
+	case Ended:
+		if m.modal != modalNone || m.Selected() != "" {
+			w.failf("Enter on a session ended left modal %v up, %q opened", m.modal, m.Selected())
+		}
+	case Snoozing:
+		says := w.goingAtAll(w.signposted)
+		if got := m.signpostNote(); m.modal != modalSignpost || m.Selected() != "" || m.opening.gen != w.opening.gen || got != (cardNote{text: says}) {
+			w.failf("Enter on a session being snoozed left modal %v up, %q opened, saying %q; want %q said", m.modal, m.Selected(), got.text, says)
+		}
+		w.tally["asked for from the snoozing screen"]++
+	default:
+		if got := w.opened(m, cmd); got.key != w.signposted {
+			w.failf("Enter on the signpost of %q opened %v", w.signposted, got)
+		}
+	}
+}
+
+// escHeard is whether Esc is, whatever else isn't: on a signpost of the user's own.
+func (w *walk) escHeard() bool { return w.own && w.modal == modalSignpost }
+
+// leavesDeaf presses Esc on a signpost that hears nothing else yet.
+func (w *walk) leavesDeaf() {
+	w.say("esc on %q, at once", w.signposted)
+	w.escsSignpost()
+	w.tally["esc heard at once"]++
+}
+
+// escsSignpost presses Esc on the signpost, which closes it.
+func (w *walk) escsSignpost() {
+	is := w.frame()
+	if w.where == Ended {
+		w.send(keyEsc)
+	} else {
+		is = w.leavesSignpost(is)
+	}
+	if w.covered() {
+		w.failf("esc left the signpost up")
+	}
+	w.uncovers(is)
+	w.deaf = time.Time{}
+}
+
+// probeDeaf holds every key to doing nothing as a screen has come up by itself, but for the
+// Esc of one the user put up.
 func (w *walk) probeDeaf(is frame) {
 	for _, key := range []tea.KeyPressMsg{keyEnter, keyEsc, keySpace, keyDown, press('q'), press('k'), press('z'), press('n')} {
+		if key == keyEsc && w.escHeard() {
+			continue
+		}
 		m, cmd := pressKeys(w.Model, key)
 		if m.Selected() != "" || quits(cmd) || m.modal != w.modal || m.activePage != w.activePage || m.previewForm() != is.form || idOf(m.sessionList.SelectedItem()) != is.cursor {
 			w.failf("%s did something, pressed as the screen came up by itself", key)
@@ -1835,7 +1952,7 @@ func (w *walk) closes() {
 	is, yes := w.frame(), w.IntN(2) == 0
 	switch {
 	case w.modal == modalSignpost && w.where != Ended && !woken && (yes || w.tally["watched"] < 2):
-		w.taken = w.takenLine()
+		w.taken = w.watchedLine()
 		w.send(keySpace)
 		w.say("the taken session watched")
 		w.tally["watched"]++
@@ -1846,8 +1963,10 @@ func (w *walk) closes() {
 		w.forget()
 		w.goesTo(w.taken)
 		return
-	case w.modal == modalSignpost && w.where != Ended:
-		is = w.leavesSignpost(is)
+	case w.modal == modalSignpost:
+		w.escsSignpost()
+		w.say("and closed, on %v", w.frame().high)
+		return
 	case slices.Contains([]modalState{modalSnooze, modalKillConfirm, modalDelete}, w.modal) && (yes || w.endPrompt.by.Session != ""):
 		w.confirmEnd(is)
 		return
@@ -1905,6 +2024,9 @@ func (w *walk) act() {
 		w.landing = w.landing[1:]
 		land()
 	case !w.heard():
+		if w.escHeard() && w.IntN(4) == 0 {
+			w.leavesDeaf()
+		}
 	case w.modal == modalThemes:
 		w.inThemes()
 	case w.cardUp():
@@ -2003,7 +2125,9 @@ var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "snoozes asked of", "snoozes unasked", "renames",
 	"kills", "kills asked of", "kills unasked", "ks held or doubled", "wakes", "several woken", "zs held or doubled", "zs on one seen asleep as it woke", "zs on one seen running as it slept", "kills of one seen asleep as it woke", "deletes of one brought back", "kills of one that woke", "deletes", "deletes asked of", "those killed folded", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "previews closed by esc", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
-	"opened on the kill prompt", "opened killing a session", "opened on the snooze prompt", "opened on the taken screen", "opened on the killed screen", "opened on the session left", "signposts turned", "signposts turned to killed", "cursors put back by a signpost",
+	"opened on the kill prompt", "opened killing a session", "opened on the snooze prompt", "opened on the taken screen", "opened on the killed screen", "opened on the session left", "signposts turned", "signposts turned to killed",
+	"opened snoozing a session", "opened to snooze one that had ended", "snoozing screens asked of", "asked for from the snoozing screen", "esc heard at once",
+	"snoozing screens", "snoozing screens that failed", "snoozing screens watched", "snoozing screens left", "cursors put back by a signpost",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the themes", "keys on the themes", "themes closed",
 	"opened on the card", "opened on the card typed in", "commands cancelled", "typing cleared",

@@ -110,7 +110,8 @@ func (w signpostWatch) follow(ctx context.Context, readings *readings, shown tim
 }
 
 // followSignpost keeps the watch of the signpost's session to what the screen shows,
-// begun again once that has changed, and ends it with the screen. The watch of the
+// begun again once that has changed, and ends it with the screen. It has none to begin while
+// the session is being snoozed. The watch of the
 // list rests while the screen covers it, was being the picker before the message this
 // is for: nothing it would tell of shows.
 func (m *Model) followSignpost(was Model) tea.Cmd {
@@ -123,7 +124,7 @@ func (m *Model) followSignpost(was Model) tea.Cmd {
 	}
 	w := &m.signpostWatch
 	switch {
-	case !m.signpost.follows() || w.reader == nil || w.every <= 0:
+	case !m.signpost.takesNews() || w.reader == nil || w.every <= 0:
 		w.rest()
 		return list
 	case w.stop != nil && w.of == m.signpost:
@@ -162,7 +163,7 @@ func (s signpost) reopenedFrom(was signpost) bool {
 // row is a reading as a listing is, so none begun before it puts the row back. While
 // it is being opened here nothing is, since one half brought back is seen running.
 func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
-	if msg.gen != m.signpostWatch.gen || !m.signpost.follows() {
+	if msg.gen != m.signpostWatch.gen || !m.signpost.takesNews() {
 		return nil
 	}
 	m.signpostWatch.rest()
@@ -189,7 +190,7 @@ func (m *Model) landSighting(msg signpostSeenMsg) tea.Cmd {
 // the title of one that was snoozed or killed waits for the watch to say. The row of one
 // that was killed is taken in at once all the same, so the keys act on what runs.
 func (m *Model) reconcileSignpost() tea.Cmd {
-	if !m.signpost.follows() {
+	if !m.signpost.takesNews() {
 		return nil
 	}
 	row := m.rowOf(m.signpost.session.Name)

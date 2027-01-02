@@ -133,6 +133,7 @@ func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 	if msg.act.err != nil {
 		m.failures.add(msg.act.err)
 	}
+	m.signpost.takeInEnd(msg.act)
 	return m.applySessionsMsg(msg.listing)
 }
 

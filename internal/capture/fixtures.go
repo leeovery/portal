@@ -59,8 +59,8 @@ type Fixture struct {
 	// ends is what ending each session it names would cut short, which a snooze or a kill
 	// asks about first.
 	ends map[string]agents.Work
-	// signpost opens the picker as an attach whose session went elsewhere does: on
-	// the screen saying where.
+	// signpost opens the picker as an attach whose session went elsewhere, or was snoozed
+	// from inside, does: on the screen saying where.
 	signpost           tui.Signpost
 	initialMultiSelect []string
 	initialCursor      string
@@ -256,6 +256,8 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSnoozedFixture,
 		sessionsTakenFixture,
 		sessionsTakenEndedFixture,
+		sessionsSnoozingFixture,
+		sessionsSnoozingFailedFixture,
 		sessionsSnoozedElsewhereFixture,
 		sessionsSnoozedElsewhereOpeningFixture,
 		sessionsSnoozedElsewhereStillAsleepFixture,
@@ -599,6 +601,23 @@ func sessionsTakenEndedFixture() *Fixture {
 	fx := sessionsTakenFixture()
 	fx.name = "sessions-taken-ended"
 	fx.signpost.Where = tui.Ended
+	return fx
+}
+
+// The screen the snooze key lands on from inside the session, which a one-shot render
+// can't wait for the snooze to end on.
+func sessionsSnoozingFixture() *Fixture {
+	fx := sessionsLabelledFixture()
+	fx.name = "sessions-snoozing"
+	fx.signpost = tui.Signpost{Session: "orchard-pipeline-Hq7wNe", Where: tui.Snoozing}
+	return fx
+}
+
+// The same screen once that snooze has failed, the session running still.
+func sessionsSnoozingFailedFixture() *Fixture {
+	fx := sessionsInBackgroundFixture()
+	fx.name = "sessions-snoozing-failed"
+	fx.failures = []error{errors.New("Couldn't snooze api · user search: it isn't answering. It's still running.")} //nolint:staticcheck // user-facing message
 	return fx
 }
 

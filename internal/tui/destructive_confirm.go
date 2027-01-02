@@ -53,6 +53,9 @@ type destructiveConfirmSpec struct {
 	// hints, when set, are the footer's key hints whole, in place of the
 	// confirmation's and cancel's: for a modal that confirms nothing.
 	hints []footerHintGroup
+	// hintsToCome, when set, are those hints with the ones about to join them, whose room
+	// the footer keeps, so that the box doesn't change its size as they do.
+	hintsToCome []footerHintGroup
 }
 
 // listedName is a name among several, and what is said beside it, if anything.
@@ -94,7 +97,7 @@ func destructiveConfirmCompartments(spec destructiveConfirmSpec, wrapWidth int, 
 		header = destructiveHeaderRow(spec.title, th, colourless)
 	}
 	body := destructiveBodyRows(spec, wrapWidth, th, colourless)
-	footer := modalFooterRows(destructiveHints(spec), wrapWidth, th, colourless)
+	footer := destructiveFooterRows(spec, wrapWidth, th, colourless)
 	return [][]string{{cutCells(header, wrapWidth, "…")}, body, footer}
 }
 
@@ -265,6 +268,23 @@ func wrappedInkRows(text string, wrapWidth int, style lipgloss.Style) []string {
 	rows := make([]string, 0, len(lines))
 	for _, line := range lines {
 		rows = append(rows, style.Render(line))
+	}
+	return rows
+}
+
+func destructiveFooterRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
+	if len(spec.hintsToCome) == 0 {
+		return modalFooterRows(destructiveHints(spec), wrapWidth, th, colourless)
+	}
+	toCome := modalFooterRows(spec.hintsToCome, wrapWidth, th, colourless)
+	width := lipgloss.Width(strings.Join(toCome, "\n"))
+	rows := modalFooterRows(destructiveHints(spec), width, th, colourless)
+	blank := headerCanvasBg(th, colourless)
+	for len(rows) < len(toCome) {
+		rows = append(rows, "")
+	}
+	for i, row := range rows {
+		rows[i] = row + blank.Render(spaces(width-lipgloss.Width(row)))
 	}
 	return rows
 }

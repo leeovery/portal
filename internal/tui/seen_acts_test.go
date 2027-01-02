@@ -237,7 +237,7 @@ func (w *walk) with(did walkAct) []Session {
 		case did.what == "kill "+did.name:
 			w.kills(s)
 		case did.what == "snooze "+did.name:
-			s.Asleep = true
+			s.Asleep, s.Snoozed = true, true
 		case did.what == "wake "+did.name:
 			s.Asleep, s.Snoozed = false, false
 		default:
@@ -371,6 +371,13 @@ func (w *walk) confirmEnd(is frame) {
 	before, p, said := len(w.acts), w.endPrompt, w.flashText
 	w.say("y, to %s %v", p.way.verb(), p.session.line())
 	w.send(press('y'))
+	if w.covered() && p.by.Session != "" {
+		w.began(before, p.way.verb(), p.session.Name, p.session.DisplayName())
+		w.onOwnSignpost(p.session.Name, Snoozing)
+		w.opensOnTaken()
+		w.tally["snoozing screens asked of"]++
+		return
+	}
 	w.uncovers(is)
 	w.viewed(is, w.frame())
 	if p.way == deleting && !slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == p.session.Name && s.Killed.Equal(p.session.Killed) }) {

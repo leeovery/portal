@@ -16,7 +16,7 @@ const (
 	// Kill detaches from the session and returns to the picker, which kills it.
 	Kill
 	// Snooze detaches from the session and returns to the picker, which
-	// snoozes it.
+	// snoozes it and opens on the screen that says so.
 	Snooze
 	// SnoozeToShell detaches from the session and exits to the shell, the session
 	// snoozed: through the picker only where that asks first.

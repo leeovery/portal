@@ -92,7 +92,8 @@ type Deps struct {
 	// highlight on it, where the list has it.
 	Left string
 	// SessionAsk is what a key asked for from inside a session: the picker snoozes or
-	// kills it, as z and k do, once its row is listed. Keys typed before then are dropped.
+	// kills it, as z and k do, once its row is listed, one snoozed then on its
+	// Signpost. Keys typed before then are dropped.
 	SessionAsk SessionAsk
 	// Snoozer puts sessions to sleep; without one, none can be.
 	Snoozer SessionSnoozer

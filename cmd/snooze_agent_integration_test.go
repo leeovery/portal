@@ -23,8 +23,8 @@ func (a *standIn) attach(t *testing.T) *portalTerm {
 }
 
 // snoozeFrom has p, attached to the agent's session, snooze it, answering yes to
-// the question it asks, "" for one it asks nothing of, and waits for the picker's
-// keys to act on it.
+// the question it asks, "" for one it asks nothing of, and waits for the screen it is
+// left on to take a key.
 func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm, asks string) {
 	t.Helper()
 	at := p.mark()
@@ -32,12 +32,12 @@ func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm, asks string) {
 	if asks != "" {
 		p.answer(t, at, asks)
 	}
-	p.awaitAfter(t, at, zWakes)
+	p.awaitAfter(t, at, snoozedJustNow)
 	a.w.assertGone(t, a.session)
 	if e, held := a.w.entry(a.session); !held || !e.Snoozed() {
 		t.Fatalf("entry for %s = %+v, %v; want it snoozed\n--- portal.log ---\n%s", a.session, e, held, a.w.log())
 	}
-	time.Sleep(pickerRest)
+	time.Sleep(takenDeaf)
 }
 
 // answer has p say yes to the snooze prompt, once that asks since at and has stood

@@ -216,11 +216,15 @@ func (m Model) snoozeFromPreview(seen picture) (tea.Model, tea.Cmd) {
 }
 
 // openPreviewed opens the session previewed. A signpost's own is opened from the
-// screen, which stays up until it has; opening any other is done with that.
+// screen, which stays up until it has; opening any other is done with that. One on its
+// way out isn't opened, which is said over the preview.
 func (m Model) openPreviewed() (tea.Model, tea.Cmd) {
 	shown, ok := m.chosenSession()
 	if !ok {
 		return m, nil
+	}
+	if going := m.ending(shown.Session.Name, openKeyGlyph); going != nil {
+		return m.sayEnding(going)
 	}
 	switch {
 	case !m.signpost.watching:
