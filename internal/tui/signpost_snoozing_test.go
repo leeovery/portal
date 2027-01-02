@@ -573,6 +573,25 @@ func TestWhyASnoozeFailedGoesOnceTheSessionRunsNoMore(t *testing.T) {
 	})
 }
 
+// The session is lost, and nothing else tells its user so.
+func TestThatASnoozeLostItsSessionStaysUntilAnswered(t *testing.T) {
+	runInBubble(t, "", func(t *testing.T) {
+		p := fromInside(t, snoozeInside, takenSessions[1])
+		lost := EndedError{errors.New("release checklist has ended, but Portal couldn't record it as asleep: disk full.")} //nolint:staticcheck // user-facing message
+		p.ends(lost, Session{Name: "delta-j1k2l3"}, &Sighting{Where: Ended})
+		ended := endedScreen("It has ended.")
+		said := slices.Concat(ended[:4], []string{"", "⚠ release checklist has ended, but Portal couldn't", "record it as asleep: disk full."}, ended[4:])
+		p.requireReads(said...)
+		p.after(time.Hour)
+		p.requireReads(said...)
+		p.press(press('x'))
+		p.requireReads(ended...)
+		if p.owed() != 0 {
+			t.Error("it is still to be told")
+		}
+	})
+}
+
 // A listing newer than the one a snooze ends with may have landed before it.
 func TestTheEndOfItsSnoozeIsHeldToTheNewestListing(t *testing.T) {
 	failed := slices.Concat(backgroundScreen[:2], []string{""}, stillRunningSays, backgroundScreen[2:])

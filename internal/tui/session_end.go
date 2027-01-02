@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -116,12 +117,7 @@ func (e enders) workOf(sessions ...Session) []agents.Work {
 
 // act is ending s, asked being that the user was asked about what that cuts short.
 func (e enders) act(way endWay, s Session, asked bool) *sessionAct {
-	do := func() error {
-		if err := e.snoozer.Snooze(s, asked); err != nil {
-			return notSnoozed{err}
-		}
-		return nil
-	}
+	do := func() error { return leftRunning(e.snoozer.Snooze(s, asked)) }
 	switch way {
 	case killing:
 		do = func() error { return e.killer.KillSession(s, asked) }
@@ -130,6 +126,15 @@ func (e enders) act(way endWay, s Session, asked bool) *sessionAct {
 	}
 	words := way.words()
 	return actOf(s, words.doing, words.done, words.fate, do)
+}
+
+// leftRunning is err, a snooze's, as why its session wasn't snoozed, but for one that says
+// the session has ended.
+func leftRunning(err error) error {
+	if _, ended := errors.AsType[EndedError](err); err == nil || ended {
+		return err
+	}
+	return notSnoozed{err}
 }
 
 // endPrompt is what the prompt over one session asks: whether to end it so, work being

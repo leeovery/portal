@@ -462,8 +462,13 @@ func TestNotSnoozed_Words(t *testing.T) {
 		"a session held under other case": {&backend.HeldAsError{Held: "API-x7Kd9a"}, "No session found: api work; did you mean API-x7Kd9a?"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := notSnoozed(tui.Session{Name: "api-x7Kd9a", Label: "api work"}, tc.err).Error(); got != tc.want {
+			shown := notSnoozed(tui.Session{Name: "api-x7Kd9a", Label: "api work"}, tc.err)
+			if got := shown.Error(); got != tc.want {
 				t.Errorf("shown as %q, want %q", got, tc.want)
+			}
+			_, ended := errors.AsType[tui.EndedError](shown)
+			if want := errors.Is(tc.err, snooze.ErrUnmarked); ended != want {
+				t.Errorf("it says the session has ended %v, want %v", ended, want)
 			}
 		})
 	}

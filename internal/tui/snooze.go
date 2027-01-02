@@ -17,9 +17,18 @@ type SessionSnoozer interface {
 	Work(sessions ...Session) []agents.Work
 	// Snooze returns once s sleeps, or with why it doesn't, which is the user's to
 	// read. asked is that the user was asked about what it cuts short: unasked, one
-	// that has begun something since is left running, and that is why.
+	// that has begun something since is left running, and that is why. It is an EndedError
+	// where s has ended all the same.
 	Snooze(s Session, asked bool) error
 }
+
+// EndedError is why a session that a snooze ended isn't known to be asleep, so it may
+// never be opened again.
+type EndedError struct{ Err error }
+
+func (e EndedError) Error() string { return e.Err.Error() }
+
+func (e EndedError) Unwrap() error { return e.Err }
 
 // WithSessionSnoozer has the picker snooze a session that runs through z. Without it, z
 // does nothing to one.
